@@ -681,9 +681,9 @@ the ISO, `ap_trampoline.bin`, `demo.bin`, `child.elf`, `BOOTX64.EFI`, and `yef`
   IPI/TLB shootdown and cross-CPU contention increment is `3d65e00`, the
   multi-CPU scheduling increment is `7a93974`, the reschedule-IPI increment is
   `056aab1`, the per-AP timer calibration increment is `dc91437`, and the
-  VMM-lock and cross-CPU stress increment is `4d8aaed` (published on `main` on
+  VMM-lock and cross-CPU stress increment is `5ef3a2d` (published on `main` on
   the same branch).
-- Prior local commits: `4d8aaed` (VMM lock + cross-CPU stress), `dc91437`
+- Prior local commits: `5ef3a2d` (VMM lock + cross-CPU stress), `dc91437`
   (per-AP timer calibration), `056aab1`
   (reschedule IPI), `7a93974` (multi-CPU scheduling), `9d48c43` (per-AP
   TSS/IST1, LAPIC timer, AP idle loops),

@@ -107,6 +107,7 @@ static u64 g_ap_idle_rsp[PERCPU_MAX_CPUS];
 static Spinlock g_sched_lock = SPINLOCK_INIT;
 static volatile int g_sched_active;
 static int g_ap_dispatch_hold;
+static int g_ap_kernel_dispatch;
 static u64 g_kernel_cr3;
 static int g_next_pid;
 static u64 g_spawned_total;
@@ -128,9 +129,10 @@ void sched_release_sched_lock(void) {
     spin_unlock(&g_sched_lock);
 }
 
-/* Caller holds the scheduler lock. Wake idle APs when READY user work may be
+/* Caller holds the scheduler lock. Wake idle APs when READY user work (or
+ * AP-eligible kernel work while AP kernel dispatch is enabled) may be
  * available so they pull it at once instead of waiting for a timer tick.
- * While a spawn batch is open APs cannot pick user tasks. */
+ * While a spawn batch is open APs cannot pick tasks. */
 static void kick_idle_aps_locked(void) {
     if (g_ap_dispatch_hold > 0) return;
     smp_resched_ipi_idle_aps();
@@ -185,7 +187,9 @@ static u64 effective_priority(int priority, u64 wait_ticks, int kind) {
 
 /* Pick the highest effective-priority READY task for a CPU, scanning
  * round-robin from the task after prev_i. CPU 0 may run kernel and user
- * tasks; application processors pick only READY user tasks. */
+ * tasks; application processors run READY user tasks and, when AP kernel
+ * dispatch is enabled, READY kernel tasks other than the CPU0 shell and
+ * global idle task. */
 static int pick_next_locked(u32 cpu, int prev_i) {
     int k;
     int best = -1;
@@ -204,16 +208,18 @@ static int pick_next_locked(u32 cpu, int prev_i) {
             }
         }
     } else {
-        int count = MAX_TASKS - USER_SLOT_FIRST;
-        int start = (prev_i >= USER_SLOT_FIRST) ? prev_i : (USER_SLOT_FIRST - 1);
         /* APs wait until the bootstrap CPU finishes a spawn batch, so all
          * demo PIDs exist before any of them starts running. */
         if (g_ap_dispatch_hold > 0) return -1;
-        for (k = 1; k <= count; k++) {
-            int i = USER_SLOT_FIRST + ((start - USER_SLOT_FIRST + k) % count);
+        for (k = 1; k <= MAX_TASKS; k++) {
+            int i = (prev_i + k + MAX_TASKS) % MAX_TASKS;
             Task *t = &g_tasks[i];
             u64 eff;
-            if (!t->is_user || t->state != TASK_READY) continue;
+            if (t->state != TASK_READY) continue;
+            if (!t->is_user) {
+                if (!g_ap_kernel_dispatch) continue;
+                if (i == SLOT_SHELL || i == SLOT_IDLE) continue;
+            }
             eff = effective_priority(t->priority, t->wait_ticks, t->kind);
             if (best < 0 || eff > best_eff) {
                 best = i;
@@ -279,6 +285,8 @@ static void switch_to_locked(u32 cpu, int prev_i, int next_i) {
     percpu_note_context_switch(next->kstack_top);
     if (next->is_user) {
         percpu_note_user_dispatch((u64)(u32)next->pid);
+    } else {
+        percpu_note_kernel_dispatch((u32)next_i);
     }
 
     if (prev_i >= 0) {
@@ -434,16 +442,20 @@ static void teardown_task_resources(u64 pml4_addr, u64 kstack_base) {
 static void wake_sleepers_locked(void) {
     u64 now = pit_ticks();
     int i;
-    int woke_user = 0;
+    int woke_ap_task = 0;
     for (i = 1; i < MAX_TASKS; i++) {
         Task *t = &g_tasks[i];
         if (t->state == TASK_SLEEPING && now >= t->wake_tick) {
             t->state = TASK_READY;
             t->wait_ticks = 0;
-            if (t->is_user) woke_user = 1;
+            if (t->is_user) {
+                woke_ap_task = 1;
+            } else if (g_ap_kernel_dispatch && t->kind == KIND_KWORKER) {
+                woke_ap_task = 1;
+            }
         }
     }
-    if (woke_user) kick_idle_aps_locked();
+    if (woke_ap_task) kick_idle_aps_locked();
 }
 
 void sched_init(void) {
@@ -469,6 +481,7 @@ void sched_init(void) {
     g_fault_total = 0;
     g_kworker_loops = 0;
     g_ap_dispatch_hold = 0;
+    g_ap_kernel_dispatch = 0;
 
     shell = &g_tasks[SLOT_SHELL];
     shell->state = TASK_RUNNING;
@@ -526,10 +539,149 @@ void sched_end_user_batch(void) {
     sched_unlock_irqrestore(flags);
 }
 
-/* AP idle loop: pull READY user tasks from the shared run queue, or halt with
- * interrupts enabled until the AP's LAPIC timer or a reschedule IPI wakes this
- * loop. idle_waiting is published under g_sched_lock so a wake-up path that
- * makes user work READY sends vector 49 to this CPU. */
+/* Opt-in AP kernel-task dispatch. When enabled, APs may pick READY kernel
+ * tasks other than the CPU0 shell and global idle task (the built-in kworker
+ * is the first user). Default off keeps normal boot, user-demo and idle
+ * behavior deterministic; the `ktasks` QA command enables it temporarily. */
+void sched_set_ap_kernel_dispatch(int enabled) {
+    u64 flags = sched_lock_irqsave();
+    g_ap_kernel_dispatch = enabled ? 1 : 0;
+    if (g_ap_kernel_dispatch) {
+        Task *kw = &g_tasks[SLOT_KWORKER];
+        if (kw->state == TASK_SLEEPING) {
+            kw->wake_tick = pit_ticks();
+            kw->state = TASK_READY;
+            kw->wait_ticks = 0;
+        }
+        kick_idle_aps_locked();
+    }
+    sched_unlock_irqrestore(flags);
+}
+
+#define AP_KTASK_MIN_DISPATCHES 3u
+#define AP_KTASK_TIMEOUT_TICKS  600u
+
+/* QA helper for the `ktasks` shell command. Enables AP kernel-task dispatch
+ * while the shell keeps CPU0 busy, waits for the kworker to be dispatched on
+ * application processors several times, then disables the path and reports
+ * per-CPU kernel/user dispatch deltas. */
+int sched_ap_kernel_test(void) {
+    u64 before_k[PERCPU_MAX_CPUS];
+    u64 before_u[PERCPU_MAX_CPUS];
+    u32 cpus = percpu_online_count();
+    u32 i;
+    u64 loops_before = sched_kworker_loops();
+    u64 loops_after;
+    u64 total = 0u;
+    u64 distinct = 0u;
+    u64 start;
+    int owner_cpu = -1;
+    int ok = 1;
+    u64 flags;
+
+    if (cpus > PERCPU_MAX_CPUS) cpus = (u32)PERCPU_MAX_CPUS;
+    if (!g_sched_active || cpus < 2u) {
+        kprintf("YEEYEEOS_AP_KTASK result=FAIL cpus=%u reason=no_aps\n",
+                (unsigned)cpus);
+        return 0;
+    }
+    for (i = 0u; i < cpus; i++) {
+        CpuState *c = percpu_state(i);
+        before_k[i] = (c != (CpuState *)0)
+            ? __atomic_load_n(&c->kernel_dispatches, __ATOMIC_RELAXED) : 0u;
+        before_u[i] = (c != (CpuState *)0)
+            ? __atomic_load_n(&c->user_dispatches, __ATOMIC_RELAXED) : 0u;
+    }
+
+    flags = sched_lock_irqsave();
+    g_ap_kernel_dispatch = 1;
+    {
+        Task *kw = &g_tasks[SLOT_KWORKER];
+        if (kw->state == TASK_SLEEPING) {
+            kw->wake_tick = pit_ticks();
+            kw->state = TASK_READY;
+            kw->wait_ticks = 0;
+        }
+    }
+    kick_idle_aps_locked();
+    sched_unlock_irqrestore(flags);
+
+    /* Keep CPU0 in this kernel command (not runnable shell scheduling), so
+     * only APs can pick the READY kworker while dispatch is enabled. */
+    start = pit_ticks();
+    for (;;) {
+        u64 sum = 0u;
+        for (i = 1u; i < cpus; i++) {
+            CpuState *c = percpu_state(i);
+            if (c != (CpuState *)0) {
+                u64 now = __atomic_load_n(&c->kernel_dispatches, __ATOMIC_RELAXED);
+                if (now >= before_k[i]) sum += now - before_k[i];
+            }
+        }
+        total = sum;
+        if (sum >= AP_KTASK_MIN_DISPATCHES) break;
+        if ((u64)(pit_ticks() - start) >= (u64)AP_KTASK_TIMEOUT_TICKS) {
+            ok = 0;
+            break;
+        }
+        __asm__ volatile("pause");
+    }
+
+    /* Stop new AP kernel picks, then wait for an in-flight kworker run to
+     * park itself in sched_sleep_ticks(). */
+    flags = sched_lock_irqsave();
+    g_ap_kernel_dispatch = 0;
+    sched_unlock_irqrestore(flags);
+    start = pit_ticks();
+    for (;;) {
+        int st;
+        flags = sched_lock_irqsave();
+        st = g_tasks[SLOT_KWORKER].state;
+        owner_cpu = g_tasks[SLOT_KWORKER].owner_cpu;
+        sched_unlock_irqrestore(flags);
+        if (st != TASK_RUNNING) break;
+        if ((u64)(pit_ticks() - start) >= 20u) break;
+        __asm__ volatile("pause");
+    }
+    loops_after = sched_kworker_loops();
+
+    total = 0u;
+    distinct = 0u;
+    {
+        u64 user_delta_total = 0u;
+        for (i = 1u; i < cpus; i++) {
+            CpuState *c = percpu_state(i);
+            u64 dk = 0u, du = 0u;
+            if (c != (CpuState *)0) {
+                u64 nk = __atomic_load_n(&c->kernel_dispatches, __ATOMIC_RELAXED);
+                u64 nu = __atomic_load_n(&c->user_dispatches, __ATOMIC_RELAXED);
+                if (nk >= before_k[i]) dk = nk - before_k[i];
+                if (nu >= before_u[i]) du = nu - before_u[i];
+            }
+            total += dk;
+            user_delta_total += du;
+            if (dk > 0u) distinct++;
+            kprintf("YEEYEEOS_AP_KTASK_CPU cpu=%u kernel_dispatches=%llu delta=%llu user_dispatches_delta=%llu\n",
+                    (unsigned)i, (unsigned long long)(before_k[i] + dk),
+                    (unsigned long long)dk, (unsigned long long)du);
+        }
+        if (user_delta_total != 0u) ok = 0;
+    }
+    if (total < AP_KTASK_MIN_DISPATCHES || distinct == 0u) ok = 0;
+    if (owner_cpu < 1) ok = 0;
+    if (loops_after <= loops_before) ok = 0;
+    kprintf("YEEYEEOS_AP_KTASK result=%s cpus=%u ap_dispatches=%llu ap_cpus=%u owner_cpu=%d loops_before=%llu loops_after=%llu\n",
+            ok ? "PASS" : "FAIL", (unsigned)cpus,
+            (unsigned long long)total, (unsigned)distinct, owner_cpu,
+            (unsigned long long)loops_before, (unsigned long long)loops_after);
+    return ok;
+}
+
+/* AP idle loop: pull READY tasks from the shared run queue (user tasks and,
+ * when enabled, AP-eligible kernel tasks), or halt with interrupts enabled
+ * until the AP's LAPIC timer or a reschedule IPI wakes this loop. idle_waiting
+ * is published under g_sched_lock so a wake-up path that makes work READY
+ * sends vector 49 to this CPU. */
 void sched_ap_start(void) {
     u32 cpu = percpu_current_id();
     CpuState *c = percpu_current();
@@ -1072,8 +1224,9 @@ void sched_print_tasks(void) {
     klog("  shell: prio=%d state=%s", snap[SLOT_SHELL].priority,
          state_name(snap[SLOT_SHELL].state));
     klog("  idle: prio=%d state=%s", PRIO_IDLE, state_name(snap[SLOT_IDLE].state));
-    klog("  kworker: prio=%d loops=%llu state=%s", PRIO_KWORKER,
-         (unsigned long long)sched_kworker_loops(), state_name(snap[SLOT_KWORKER].state));
+    klog("  kworker: prio=%d loops=%llu state=%s cpu=%d", PRIO_KWORKER,
+         (unsigned long long)sched_kworker_loops(), state_name(snap[SLOT_KWORKER].state),
+         snap[SLOT_KWORKER].owner_cpu);
     for (i = USER_SLOT_FIRST; i < MAX_TASKS; i++) {
         Task *t = &snap[i];
         if (!t->is_user || t->state == TASK_FREE) continue;
@@ -1083,7 +1236,7 @@ void sched_print_tasks(void) {
     }
     for (i = 0; i < (int)PERCPU_MAX_CPUS; i++) {
         CpuState *c = percpu_state((u32)i);
-        u64 switches, dispatches, last_pid;
+        u64 switches, dispatches, last_pid, kdispatches, kslot;
         u32 resched_ipis, resched_wakes;
         if (c == (CpuState *)0 || !c->present) continue;
         switches = __atomic_load_n(&c->context_switches, __ATOMIC_RELAXED);
@@ -1091,14 +1244,19 @@ void sched_print_tasks(void) {
         last_pid = __atomic_load_n(&c->last_pid, __ATOMIC_RELAXED);
         resched_ipis = __atomic_load_n(&c->resched_ipis, __ATOMIC_RELAXED);
         resched_wakes = __atomic_load_n(&c->resched_wakes, __ATOMIC_RELAXED);
-        klog("  cpu%u: switches=%llu user_dispatches=%llu last_pid=%llu resched_ipis=%u resched_wakes=%u",
+        kdispatches = __atomic_load_n(&c->kernel_dispatches, __ATOMIC_RELAXED);
+        kslot = __atomic_load_n(&c->last_kernel_slot, __ATOMIC_RELAXED);
+        klog("  cpu%u: switches=%llu user_dispatches=%llu last_pid=%llu",
              (unsigned)i, (unsigned long long)switches,
-             (unsigned long long)dispatches, (unsigned long long)last_pid,
-             (unsigned)resched_ipis, (unsigned)resched_wakes);
-        kprintf("YEEYEEOS_SCHED cpu=%u switches=%llu user_dispatches=%llu last_pid=%llu resched_ipis=%u resched_wakes=%u\n",
+             (unsigned long long)dispatches, (unsigned long long)last_pid);
+        klog("    cpu%u: resched_ipis=%u resched_wakes=%u kdisp=%llu kslot=%llu",
+             (unsigned)i, (unsigned)resched_ipis, (unsigned)resched_wakes,
+             (unsigned long long)kdispatches, (unsigned long long)kslot);
+        kprintf("YEEYEEOS_SCHED cpu=%u switches=%llu user_dispatches=%llu last_pid=%llu resched_ipis=%u resched_wakes=%u kernel_dispatches=%llu last_kernel_slot=%llu\n",
                 (unsigned)i, (unsigned long long)switches,
                 (unsigned long long)dispatches, (unsigned long long)last_pid,
-                (unsigned)resched_ipis, (unsigned)resched_wakes);
+                (unsigned)resched_ipis, (unsigned)resched_wakes,
+                (unsigned long long)kdispatches, (unsigned long long)kslot);
     }
 }
 

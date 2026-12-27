@@ -10,8 +10,8 @@
  * guarded IST1 stack, runs its own LAPIC timer, and marks its slot online
  * before entering the scheduler idle loop. Each CPU records its current task
  * slot, its syscall kernel-stack top (read by syscall_entry.S through GS),
- * user dispatch count, and last dispatched pid. The kernel reserves the GS
- * base; user-mode GS/TLS is not supported.
+ * user/kernel dispatch counts, and last dispatched pid/task slot. The kernel
+ * reserves the GS base; user-mode GS/TLS is not supported.
  */
 #include "kernel.h"
 #include "io.h"
@@ -37,6 +37,7 @@ void percpu_init_bsp(u64 kernel_stack_top) {
     c->kernel_stack_top = kernel_stack_top;
     c->syscall_kstack_top = kernel_stack_top;
     c->current_slot = 0u;
+    c->last_kernel_slot = (u64)PERCPU_SLOT_NONE;
     g_idle_stack_top[0] = kernel_stack_top;
     c->cpu_id = 0u;
     c->apic_id = (u32)cpu_initial_apic_id();
@@ -161,6 +162,7 @@ int percpu_init_ap(u32 cpu_id, u64 kernel_stack_top, u32 tss_selector) {
     c->kernel_stack_top = kernel_stack_top;
     c->syscall_kstack_top = kernel_stack_top;
     c->current_slot = PERCPU_SLOT_NONE;
+    c->last_kernel_slot = (u64)PERCPU_SLOT_NONE;
     g_idle_stack_top[cpu_id] = kernel_stack_top;
     c->tss_selector = tss_selector & 0xFFFFu;
     __asm__ volatile("" ::: "memory");
@@ -228,6 +230,12 @@ void percpu_note_user_dispatch(u64 pid) {
     c->last_pid = pid;
 }
 
+void percpu_note_kernel_dispatch(u32 slot) {
+    CpuState *c = percpu_current();
+    __atomic_fetch_add(&c->kernel_dispatches, 1ULL, __ATOMIC_RELAXED);
+    c->last_kernel_slot = (u64)slot;
+}
+
 void percpu_print_status(void) {
     u32 i;
     u32 present = percpu_present_count();
@@ -252,6 +260,8 @@ void percpu_print_status(void) {
         u32 timer_calib_counts;
         u32 timer_calib_ticks;
         u32 timer_calib_ok;
+        u64 kernel_dispatches;
+        u64 last_kernel_slot;
         int guard_unmapped;
 
         if (!c->present) continue;
@@ -268,6 +278,8 @@ void percpu_print_status(void) {
         timer_calib_counts = __atomic_load_n(&c->timer_calib_counts, __ATOMIC_RELAXED);
         timer_calib_ticks = __atomic_load_n(&c->timer_calib_ticks, __ATOMIC_RELAXED);
         timer_calib_ok = __atomic_load_n(&c->timer_calib_ok, __ATOMIC_ACQUIRE);
+        kernel_dispatches = __atomic_load_n(&c->kernel_dispatches, __ATOMIC_RELAXED);
+        last_kernel_slot = __atomic_load_n(&c->last_kernel_slot, __ATOMIC_RELAXED);
         klog("  cpu%u: apic_id=%u online=%s stack_top=0x%llx irqs=%llu switches=%llu timer_ticks=%llu tss=0x%x ist1=0x%llx ist1_guard=%s",
              (unsigned)i, (unsigned)c->apic_id, c->online ? "yes" : "no",
              (unsigned long long)c->kernel_stack_top,
@@ -275,9 +287,11 @@ void percpu_print_status(void) {
              (unsigned long long)timer_ticks, (unsigned)c->tss_selector,
              (unsigned long long)gdt_ist_top_va(i),
              guard_unmapped ? "unmapped" : "mapped");
-        klog("    cpu%u: ipis=%llu tlb_seq=%llu resched_ipis=%u resched_wakes=%u",
+        klog("    cpu%u: ipis=%llu tlb_seq=%llu resched_ipis=%u resched_wakes=%u kdisp=%llu kslot=%llu",
              (unsigned)i, (unsigned long long)ipis, (unsigned long long)tlb_seq,
-             (unsigned)resched_ipis, (unsigned)resched_wakes);
+             (unsigned)resched_ipis, (unsigned)resched_wakes,
+             (unsigned long long)kernel_dispatches,
+             (unsigned long long)last_kernel_slot);
         klog("    cpu%u: timer_per_tick=%u timer_calib_ticks=%u timer_calib_counts=%u timer_calib_ok=%u",
              (unsigned)i, (unsigned)timer_per_tick, (unsigned)timer_calib_ticks,
              (unsigned)timer_calib_counts, (unsigned)timer_calib_ok);
@@ -299,6 +313,8 @@ void percpu_print_status(void) {
         u32 timer_calib_counts;
         u32 timer_calib_ticks;
         u32 timer_calib_ok;
+        u64 kernel_dispatches;
+        u64 last_kernel_slot;
         int guard_unmapped;
 
         if (!c->present) continue;
@@ -315,7 +331,9 @@ void percpu_print_status(void) {
         timer_calib_counts = __atomic_load_n(&c->timer_calib_counts, __ATOMIC_RELAXED);
         timer_calib_ticks = __atomic_load_n(&c->timer_calib_ticks, __ATOMIC_RELAXED);
         timer_calib_ok = __atomic_load_n(&c->timer_calib_ok, __ATOMIC_ACQUIRE);
-        kprintf("YEEYEEOS_PERCPU_CPU id=%u apic=%u online=%u stack_top=0x%llx irqs=%llu switches=%llu timer_ticks=%llu tss=0x%x ist1=0x%llx ist1_guard=%s ipis=%llu tlb_seq=%llu resched_ipis=%u resched_wakes=%u timer_per_tick=%u timer_calib_ticks=%u timer_calib_counts=%u timer_calib_ok=%u\n",
+        kernel_dispatches = __atomic_load_n(&c->kernel_dispatches, __ATOMIC_RELAXED);
+        last_kernel_slot = __atomic_load_n(&c->last_kernel_slot, __ATOMIC_RELAXED);
+        kprintf("YEEYEEOS_PERCPU_CPU id=%u apic=%u online=%u stack_top=0x%llx irqs=%llu switches=%llu timer_ticks=%llu tss=0x%x ist1=0x%llx ist1_guard=%s ipis=%llu tlb_seq=%llu resched_ipis=%u resched_wakes=%u timer_per_tick=%u timer_calib_ticks=%u timer_calib_counts=%u timer_calib_ok=%u kernel_dispatches=%llu last_kernel_slot=%llu\n",
                 (unsigned)i, (unsigned)c->apic_id, (unsigned)(c->online ? 1u : 0u),
                 (unsigned long long)c->kernel_stack_top,
                 (unsigned long long)irqs, (unsigned long long)switches,
@@ -325,7 +343,9 @@ void percpu_print_status(void) {
                 (unsigned long long)ipis, (unsigned long long)tlb_seq,
                 (unsigned)resched_ipis, (unsigned)resched_wakes,
                 (unsigned)timer_per_tick, (unsigned)timer_calib_ticks,
-                (unsigned)timer_calib_counts, (unsigned)timer_calib_ok);
+                (unsigned)timer_calib_counts, (unsigned)timer_calib_ok,
+                (unsigned long long)kernel_dispatches,
+                (unsigned long long)last_kernel_slot);
     }
 }
 

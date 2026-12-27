@@ -60,6 +60,8 @@ typedef struct __attribute__((aligned(64))) {
     u32 timer_calib_counts;      /* LAPIC counts measured during calibration */
     u32 timer_calib_ticks;       /* reference system ticks used by calibration */
     u32 timer_calib_ok;          /* 1 when this CPU calibrated its LAPIC timer */
+    u64 kernel_dispatches;       /* non-user task dispatches on this CPU */
+    u64 last_kernel_slot;        /* last non-user task slot dispatched here */
 } CpuState;
 
 /* Page-table entry flags used by the user address-space code. */
@@ -237,6 +239,7 @@ void percpu_record_timer_calibration(u32 cpu_id, u32 per_tick, u32 counts,
                                      u32 ticks);
 void percpu_note_context_switch(u64 next_stack_top);
 void percpu_note_user_dispatch(u64 pid);
+void percpu_note_kernel_dispatch(u32 slot);
 void percpu_print_status(void);
 int percpu_self_test(void);
 
@@ -419,6 +422,8 @@ void sched_init(void);
 void sched_ap_start(void) NORETURN;
 void sched_begin_user_batch(void);
 void sched_end_user_batch(void);
+void sched_set_ap_kernel_dispatch(int enabled);
+int sched_ap_kernel_test(void);
 int sched_spawn_user(const char *name, const u8 *image, u64 image_size);
 void sched_yield(void);
 void sched_timer_irq(Registers *regs);

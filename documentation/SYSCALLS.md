@@ -190,14 +190,16 @@ break unchanged. `YEE_USER_HEAP_START = YEE_USER_BASE + 64 KiB`,
 | `YEEYEEOS_SPINLOCK_SELFTEST result=PASS` | Boot spinlock self-test passed (trylock, owner, irqsave, timer-IRQ contention) |
 | `YEEYEEOS_SPINLOCK_CONTENTION busy=... acquired=... checks=...` | Timer-IRQ probe observed the lock held (`busy`) then acquired (`acquired`); `checks = busy + acquired` |
 | `YEEYEEOS_PERCPU present=... online=... max=16 gs_base=0x... current=0` | `percpu` command summary; on `-smp 2`: present=2, online=2, GS base `0x153400`; `-smp 4`: present=4, online=4 |
-| `YEEYEEOS_PERCPU_CPU id=... apic=... online=... stack_top=0x... irqs=... switches=... timer_ticks=... tss=0x... ist1=0x... ist1_guard=... ipis=... tlb_seq=... resched_ipis=... resched_wakes=... timer_per_tick=... timer_calib_ticks=... timer_calib_counts=... timer_calib_ok=...` | One `percpu` line per slot with per-CPU timer ticks, loaded TSS selector, IST1 stack top, guard state, vector 48 IPI count, TLB sequence, vector 49 reschedule IPI count, count of reschedule IPIs received while idle-waiting, and this CPU's LAPIC calibration (counts per system tick, reference ticks, raw measured counts, and success flag); on `-smp 2` CPU0 (APIC 0, stack `0x1ba000`, IST1 `0x143000`) and CPU1 (APIC 1, stack `0xad8000`, IST1 `0x124000`, zero switches before user tasks exist) are online and service timer IRQs; on `-smp 4` CPU0–3 are online with distinct stacks and IST1 stacks, each CPU has its own calibrated `timer_per_tick`, and the APs show non-zero `resched_ipis`/`resched_wakes` after the user demo |
-| `YEEYEEOS_SCHED cpu=... switches=... user_dispatches=... last_pid=... resched_ipis=... resched_wakes=...` | One `sched` line per CPU; APs show non-zero `user_dispatches`, `switches`, `resched_ipis`, and `resched_wakes` after the `user` demo (BSP reschedule counters stay 0). `sched` also prints `SCHEDULER (multi-CPU, priority + aging)` and task lines with `cpu=` |
+| `YEEYEEOS_PERCPU_CPU id=... apic=... online=... stack_top=0x... irqs=... switches=... timer_ticks=... tss=0x... ist1=0x... ist1_guard=... ipis=... tlb_seq=... resched_ipis=... resched_wakes=... timer_per_tick=... timer_calib_ticks=... timer_calib_counts=... timer_calib_ok=... kernel_dispatches=... last_kernel_slot=...` | One `percpu` line per slot with per-CPU timer ticks, loaded TSS selector, IST1 stack top, guard state, vector 48 IPI count, TLB sequence, vector 49 reschedule IPI count, count of reschedule IPIs received while idle-waiting, this CPU's LAPIC calibration (counts per system tick, reference ticks, raw measured counts, and success flag), and kernel-task dispatch count / last kernel slot; on `-smp 2` CPU0 (APIC 0, stack `0x1ba000`, IST1 `0x143000`) and CPU1 (APIC 1, stack `0xad8000`, IST1 `0x124000`, zero switches before user tasks exist) are online and service timer IRQs; on `-smp 4` CPU0–3 are online with distinct stacks and IST1 stacks, each CPU has its own calibrated `timer_per_tick`, and the APs show non-zero `resched_ipis`/`resched_wakes` after the user demo; after `ktasks`, AP1 reports `kernel_dispatches=3 last_kernel_slot=2` and other APs stay 0 |
+| `YEEYEEOS_SCHED cpu=... switches=... user_dispatches=... last_pid=... resched_ipis=... resched_wakes=... kernel_dispatches=... last_kernel_slot=...` | One `sched` line per CPU; APs show non-zero `user_dispatches`, `switches`, `resched_ipis`, and `resched_wakes` after the `user` demo (BSP reschedule counters stay 0); `kernel_dispatches`/`last_kernel_slot` track non-user dispatches such as kworker on APs under `ktasks`. `sched` also prints `SCHEDULER (multi-CPU, priority + aging)` and task lines with `cpu=` |
 | `YEEYEEOS_AP_TRAMPOLINE addr=0x8000 param=0x9000 vector=0x08 size=139` | BSP copied the 139-byte AP trampoline to reserved low page `0x8000` (RX) and uses params at `0x9000` (RW/NX) with SIPI vector `0x08` |
 | `YEEYEEOS_AP_ONLINE cpu=... apic=... stack_top=0x... guard=unmapped online_by=ap tss=0x28 ist1=0x... ist1_guard=unmapped timer=32 hz=100 per_tick=...` | An AP entered long mode, applied CPU features, loaded its own GDT/TSS (`ltr 0x28`), shared IDT, and SYSCALL MSRs, calibrated its own LAPIC timer against 10 system ticks, started its periodic timer on vector 32 at the measured rate (`per_tick`), verified CPUID APIC ID and `%gs:0` slot, marked its own slot online, and entered `sched_ap_start()` (pull loop, `sti; hlt` when idle); its 4-page stack has an unmapped guard and its own 4 KiB IST1 stack has an unmapped guard |
 | `YEEYEEOS_AP_CALIBRATION cpu=... per_tick=... counts=... ticks=... bsp_per_tick=...` | Per-AP LAPIC calibration result: the AP measured `counts` LAPIC counts over `ticks` system ticks (`per_tick = counts / ticks`); `bsp_per_tick` is the bootstrap CPU's rate for comparison |
 | `YEEYEEOS_AP_TIMER cpu=... vector=32 hz=100 irqs=... timer_ticks=... switches=0 per_tick=...` | BSP observed the AP service its own periodic timer IRQs during boot before any user task exists (no context switches yet) at its calibrated `per_tick` |
 | `YEEYEEOS_SMP_SELFTEST result=PASS present=... online=... aps_started=... ap_timers=...` | AP startup/timer self-test passed (`-smp 2`: present=2 online=2 aps_started=1 ap_timers=1; `-smp 4`: present=4 online=4 aps_started=3 ap_timers=3; `-smp 1`: present=1 online=1 aps_started=0 ap_timers=0) |
 | `YEEYEEOS_SMP_STRESS result=PASS cpus=4 rounds=32 lock_ops=3072 pmm_ops=3072 heap_ops=3072 guard_ops=128 fail=0` | `stress` shell command passed on `-smp 4`: 32 rounds of 24 iterations per CPU of lock/PMM/heap work, 128 guard/unguard operations, zero failures; followed by `SMP STRESS: PASS` |
+| `YEEYEEOS_AP_KTASK result=PASS cpus=4 ap_dispatches=3 ap_cpus=1 owner_cpu=1 loops_before=6 loops_after=9` | `ktasks` QA command enabled opt-in AP kernel dispatch, observed three kworker dispatches on AP1 only, disabled it, and saw kworker return to CPU0 |
+| `YEEYEEOS_AP_KTASK_CPU cpu=... kdisp_delta=... user_delta=...` | Per-AP dispatch deltas observed during `ktasks`; CPU1 shows `kdisp_delta=3`, CPU2/3 and all user deltas show 0 |
 | `[KERNEL] Stack canary: active (global guard, stack-protector-strong)` | Compiler stack protection and guard initialized |
 | `[KERNEL] Kernel W^X active: text=RX rodata=R-NX data=RW-NX; shell + IST stack guards unmapped` | Kernel image permission split and shell/IST guard pages applied |
 | `YEEYEEOS_HARDENING_SELFTEST result=PASS` | Boot W^X and kernel-stack guard self-test passed |
@@ -242,13 +244,16 @@ break unchanged. `YEE_USER_HEAP_START = YEE_USER_BASE + 64 KiB`,
   fd/IPC-state/keyboard/console state and is held across context switches,
   with leaf locks for serial, log, PMM, heap, IPC pools, IPI/TLB, and shared
   identity-map mutators (`g_vmm_lock`, lock order `g_vmm_lock` → `g_ipi_lock` →
-  `g_stress_lock`/`g_pmm_lock`/`g_kheap_lock`). Kernel tasks
-  (shell, idle, kworker) stay pinned to CPU0, which owns the system tick and
-  keyboard; kernel tasks are not preempted. Each AP calibrates its own LAPIC
-  timer against the 100 Hz system tick (10 ticks) and reports the result in
-  `percpu`. Vector 49 reschedule IPIs wake idle APs when a user task becomes
-  READY; the handler only counts the IPI and sends EOI, so it does not preempt
-  a running task. There is no call IPI and no cross-CPU kernel preemption.
+  `g_stress_lock`/`g_pmm_lock`/`g_kheap_lock`). Shell and the global idle task
+  stay on CPU0, which owns the system tick and keyboard; the opt-in
+  `sched_set_ap_kernel_dispatch()` path (`ktasks` QA command/suite) also lets
+  APs run READY non-shell kernel tasks such as kworker while enabled (off by
+  default, kworker only). Kernel tasks are not preempted. Each AP calibrates
+  its own LAPIC timer against the 100 Hz system tick (10 ticks) and reports
+  the result in `percpu`. Vector 49 reschedule IPIs wake idle APs when a user
+  task (or kworker with AP kernel dispatch enabled) becomes READY; the handler
+  only counts the IPI and sends EOI, so it does not preempt a running task.
+  There is no call IPI and no cross-CPU kernel preemption.
   The bounded `stress` shell command/suite exercises cross-CPU lock, PMM, heap,
   and TLB-guard paths (32 rounds × 24 iterations × 4 CPUs = 3,072
   lock/PMM/heap ops and 128 guard ops; 5/5 checks on `-smp 4`); it is not a

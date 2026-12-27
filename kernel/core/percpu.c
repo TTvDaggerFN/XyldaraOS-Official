@@ -6,8 +6,9 @@
  * global CPU index.
  *
  * MADT-listed CPUs get offline slots at boot. smp.c starts them with
- * INIT/SIPI; each AP installs its own GS pointer and marks its slot online
- * before parking with interrupts disabled. The scheduler is still single-CPU.
+ * INIT/SIPI; each AP installs its own GS pointer, its own TSS (TR 0x28) and
+ * guarded IST1 stack, runs its own LAPIC timer, and marks its slot online
+ * before idling with interrupts enabled. The scheduler is still single-CPU.
  * The kernel reserves the GS base; user-mode GS/TLS is not supported.
  */
 #include "kernel.h"
@@ -19,6 +20,7 @@ static CpuState g_cpus[PERCPU_MAX_CPUS] __attribute__((aligned(64)));
 
 void percpu_init_bsp(u64 kernel_stack_top) {
     CpuState *c = &g_cpus[0];
+    u16 tr = 0u;
 
     memset(g_cpus, 0, sizeof(g_cpus));
     c->self = (u64)(uintptr_t)c;
@@ -27,6 +29,8 @@ void percpu_init_bsp(u64 kernel_stack_top) {
     c->apic_id = (u32)cpu_initial_apic_id();
     c->present = 1u;
     c->online = 1u;
+    __asm__ volatile("str %0" : "=r"(tr));
+    c->tss_selector = (u32)tr;
     write_msr(MSR_GS_BASE, (u64)(uintptr_t)c);
 }
 
@@ -125,13 +129,15 @@ void percpu_register_madt_cpus(void) {
 }
 
 /* Called by an application processor on its own stack after the low
- * trampoline enters long mode and loads the kernel GDT/IDT. Verifies the GS
- * self pointer and APIC ID, then marks the slot online. */
-int percpu_init_ap(u32 cpu_id, u64 kernel_stack_top) {
+ * trampoline enters long mode and the AP loads its own GDT/TSS. Verifies the
+ * GS self pointer and APIC ID, records its TSS selector (TR loaded with its
+ * own TSS), then marks the slot online. */
+int percpu_init_ap(u32 cpu_id, u64 kernel_stack_top, u32 tss_selector) {
     CpuState *c;
 
     if (cpu_id == 0u || cpu_id >= PERCPU_MAX_CPUS) return -1;
     if (kernel_stack_top == 0u || (kernel_stack_top & 0xFu) != 0u) return -1;
+    if ((tss_selector & 0xFFFFu) != 0x28u) return -1;
     c = &g_cpus[cpu_id];
     if (!c->present || c->self != (u64)(uintptr_t)c) return -1;
     if (__atomic_load_n(&c->online, __ATOMIC_ACQUIRE) != 0u) return -1;
@@ -140,6 +146,8 @@ int percpu_init_ap(u32 cpu_id, u64 kernel_stack_top) {
     if (percpu_current() != c) return -1;
     if (percpu_current_id() != cpu_id) return -1;
     c->kernel_stack_top = kernel_stack_top;
+    c->tss_selector = tss_selector & 0xFFFFu;
+    __asm__ volatile("" ::: "memory");
     __atomic_store_n(&c->online, 1u, __ATOMIC_RELEASE);
     return 0;
 }
@@ -149,12 +157,18 @@ void percpu_set_kernel_stack(u64 top) {
 }
 
 void percpu_note_irq(void) {
-    percpu_current()->irq_count++;
+    CpuState *c = percpu_current();
+    __atomic_fetch_add(&c->irq_count, 1ULL, __ATOMIC_RELAXED);
+}
+
+void percpu_note_timer_tick(void) {
+    CpuState *c = percpu_current();
+    __atomic_fetch_add(&c->timer_ticks, 1ULL, __ATOMIC_RELAXED);
 }
 
 void percpu_note_context_switch(u64 next_stack_top) {
     CpuState *c = percpu_current();
-    c->context_switches++;
+    __atomic_fetch_add(&c->context_switches, 1ULL, __ATOMIC_RELAXED);
     c->kernel_stack_top = next_stack_top;
 }
 
@@ -170,24 +184,50 @@ void percpu_print_status(void) {
          (unsigned long long)gs_base);
     for (i = 0; i < PERCPU_MAX_CPUS; i++) {
         CpuState *c = &g_cpus[i];
+        u64 guard;
+        u64 irqs;
+        u64 switches;
+        u64 timer_ticks;
+        int guard_unmapped;
+
         if (!c->present) continue;
-        klog("  cpu%u: apic_id=%u online=%s stack_top=0x%llx irqs=%llu switches=%llu",
+        guard = (i == 0u) ? gdt_ist_guard_va() : gdt_ap_ist_guard_va((u32)i);
+        guard_unmapped = guard != 0u && !vmm_identity_mapped(guard);
+        irqs = __atomic_load_n(&c->irq_count, __ATOMIC_RELAXED);
+        switches = __atomic_load_n(&c->context_switches, __ATOMIC_RELAXED);
+        timer_ticks = __atomic_load_n(&c->timer_ticks, __ATOMIC_RELAXED);
+        klog("  cpu%u: apic_id=%u online=%s stack_top=0x%llx irqs=%llu switches=%llu timer_ticks=%llu tss=0x%x ist1=0x%llx ist1_guard=%s",
              (unsigned)i, (unsigned)c->apic_id, c->online ? "yes" : "no",
              (unsigned long long)c->kernel_stack_top,
-             (unsigned long long)c->irq_count,
-             (unsigned long long)c->context_switches);
+             (unsigned long long)irqs, (unsigned long long)switches,
+             (unsigned long long)timer_ticks, (unsigned)c->tss_selector,
+             (unsigned long long)gdt_ist_top_va(i),
+             guard_unmapped ? "unmapped" : "mapped");
     }
     kprintf("YEEYEEOS_PERCPU present=%u online=%u max=%u gs_base=0x%llx current=%u\n",
             (unsigned)present, (unsigned)online, (unsigned)PERCPU_MAX_CPUS,
             (unsigned long long)gs_base, (unsigned)percpu_current()->cpu_id);
     for (i = 0; i < PERCPU_MAX_CPUS; i++) {
         CpuState *c = &g_cpus[i];
+        u64 guard;
+        u64 irqs;
+        u64 switches;
+        u64 timer_ticks;
+        int guard_unmapped;
+
         if (!c->present) continue;
-        kprintf("YEEYEEOS_PERCPU_CPU id=%u apic=%u online=%u stack_top=0x%llx irqs=%llu switches=%llu\n",
+        guard = (i == 0u) ? gdt_ist_guard_va() : gdt_ap_ist_guard_va((u32)i);
+        guard_unmapped = guard != 0u && !vmm_identity_mapped(guard);
+        irqs = __atomic_load_n(&c->irq_count, __ATOMIC_RELAXED);
+        switches = __atomic_load_n(&c->context_switches, __ATOMIC_RELAXED);
+        timer_ticks = __atomic_load_n(&c->timer_ticks, __ATOMIC_RELAXED);
+        kprintf("YEEYEEOS_PERCPU_CPU id=%u apic=%u online=%u stack_top=0x%llx irqs=%llu switches=%llu timer_ticks=%llu tss=0x%x ist1=0x%llx ist1_guard=%s\n",
                 (unsigned)i, (unsigned)c->apic_id, (unsigned)(c->online ? 1u : 0u),
                 (unsigned long long)c->kernel_stack_top,
-                (unsigned long long)c->irq_count,
-                (unsigned long long)c->context_switches);
+                (unsigned long long)irqs, (unsigned long long)switches,
+                (unsigned long long)timer_ticks, (unsigned)c->tss_selector,
+                (unsigned long long)gdt_ist_top_va(i),
+                guard_unmapped ? "unmapped" : "mapped");
     }
 }
 
@@ -205,6 +245,7 @@ int percpu_self_test(void) {
     if (cur->cpu_id != 0u || !cur->present || !cur->online) return 0;
     if (cur->apic_id != (u32)cpu_initial_apic_id()) return 0;
     if (cur->kernel_stack_top == 0u) return 0;
+    if (cur->tss_selector != 0x28u) return 0;
     if (percpu_find_cpu(cur->apic_id) != 0) return 0;
     if (base_online < 1u || base_present < 1u) return 0;
 

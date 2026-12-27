@@ -22,7 +22,7 @@ the source and from what has been run under QEMU + OVMF. Anything marked
 OVMF firmware
   -> El Torito EFI boot image (FAT12) -> \EFI\BOOT\BOOTX64.EFI  (PE32+, 23,161 bytes)
      -> GOP mode 1280x800, splash, boot.cfg (kernel path, cmdline, delay 800 ms)
-     -> read \EFI\YEEYEE\kernel.elf (129,896 bytes), validate ELF64, load at 0x100000
+     -> read \EFI\YEEYEE\kernel.elf (134,416 bytes), validate ELF64, load at 0x100000
      -> capture UEFI memory map (122 entries x 48 bytes), RSDP 0xfb7e014
      -> ExitBootServices, disable firmware W^X as needed, jump to entry 0x100000
         in long mode with the SysV ABI: RDI = BootInfo *, RSI = magic
@@ -58,7 +58,9 @@ own storage and verifies the magic and version before using it.
    periodic LAPIC timer on vector 32; otherwise keep PIC/PIT. Enable interrupts.
    Run the per-CPU-state and spinlock boot self-tests (the spinlock test waits
    for timer IRQs), then start MADT application processors with INIT/SIPI
-   (`smp_start_aps()`); boot fails if any registered CPU is not online.
+   (`smp_start_aps()`), which prepares per-AP GDT/TSS/IST1 tables and waits for
+   each AP's own LAPIC timer to deliver two IRQs; boot fails if any registered
+   CPU is not online or its timer does not tick.
 9. Shell task 0 becomes the running task.
 
 There is no dynamic kernel module loader. Every kernel component is linked into
@@ -77,14 +79,22 @@ There is no dynamic kernel module loader. Every kernel component is linked into
 | `0x20` | Ring-3 code (`0x23` with RPL 3) |
 | `0x28` | 16-byte 64-bit available TSS descriptor |
 
-The TSS holds RSP0 (the current task's kernel stack top), an IST1 stack pointer
-pointing to the top of one 4 KiB stack, and an I/O map base set to the TSS size
-so ring-3 port I/O is denied. `tss_set_rsp0()` is called on every task switch
-and at scheduler initialisation. `ltr` loads selector `0x28`.
+The bootstrap CPU's TSS holds RSP0 (the current task's kernel stack top), an
+IST1 stack pointer pointing to the top of one 4 KiB stack, and an I/O map base
+set to the TSS size so ring-3 port I/O is denied. `tss_set_rsp0()` is called on
+every task switch and at scheduler initialisation. `ltr` loads selector `0x28`.
+Each application processor gets its own GDT copy (same code/data selectors),
+its own 64-bit TSS (RSP0 = AP stack top; IST1 = top of its own 4 KiB stack,
+with the 4 KiB page below it unmapped), and runs `ltr 0x28`;
+`gdt_prepare_ap()` builds the table and unmaps the guard on the BSP before
+SIPI, and `gdt_ap_install()` loads the AP's table. `gdt_ist_top_va()`,
+`gdt_ap_ist_guard_va()`, and `gdt_ap_ist_guards_ok()` report BSP/AP IST1 state;
+`percpu` prints each CPU's `tss`, `ist1`, and `ist1_guard`.
 
-Vector 8 (double fault) uses IST1. This is installed, **not yet exercised by an
-automated test**. Other exceptions use the current RSP0/stack without a
-dedicated IST.
+Vector 8 (double fault) uses IST1 on every CPU. Guard settings are fault-tested
+for the BSP; the double-fault path itself and AP exception injection are **not
+yet exercised by an automated test**. Other exceptions use the current
+RSP0/stack without a dedicated IST.
 
 ### SYSCALL/SYSRET MSRs (`kernel/syscalls/syscall.c`)
 
@@ -107,12 +117,16 @@ uniform `Registers` frame. Dispatch rules:
   and registers; print the report to serial and the framebuffer and halt.
 - Every hardware IRQ vector `< 48` increments the current CPU's per-CPU IRQ
   counter (`percpu_note_irq()`) before dispatch.
-- APIC mode (`mode=apic`): vector 32 is the periodic LAPIC timer
-  (`spinlock_irq_probe()`, `timer_tick()`, LAPIC EOI, then
-  `sched_timer_irq(regs)`); vector 33 is the IOAPIC keyboard (`keyboard_irq()`,
-  LAPIC EOI); vector 47 is the LAPIC spurious vector and is ignored without EOI.
-- PIC fallback mode: IRQ0 (PIT) runs `spinlock_irq_probe()` then `pit_irq()`,
-  sends the PIC EOI, then calls `sched_timer_irq(regs)`; IRQ1 (PS/2 keyboard)
+- APIC mode (`mode=apic`): vector 32 is the periodic LAPIC timer. It increments
+  the current CPU's `timer_ticks`; on the bootstrap CPU (`percpu_current_id()
+  == 0`) it runs `spinlock_irq_probe()`, `timer_tick()`, LAPIC EOI, then
+  `sched_timer_irq(regs)`. On an AP it only sends its own LAPIC EOI (the system
+  tick and scheduler stay on CPU0). Vector 33 is the IOAPIC keyboard on CPU0
+  (`keyboard_irq()`, LAPIC EOI; an AP only sends EOI); vector 47 is the LAPIC
+  spurious vector and is ignored without EOI.
+- PIC fallback mode (bootstrap CPU only): IRQ0 (PIT) runs
+  `spinlock_irq_probe()`, increments `timer_ticks`, then `pit_irq()`, sends the
+  PIC EOI, then calls `sched_timer_irq(regs)`; IRQ1 (PS/2 keyboard)
   pushes bytes into the keyboard queue and wakes console readers via
   `sched_console_input()`.
 
@@ -135,9 +149,12 @@ PIT ticks, masks all IOAPIC entries, routes keyboard IRQ1 (via any MADT
 override, usually GSI1) to vector 33 for the bootstrap LAPIC, masks the 8259
 PIC, and starts the periodic LAPIC timer on vector 32. If startup, calibration,
 or the three-tick post-switch check fails, the PIC/PIT path stays active. The
-bootstrap CPU runs the timer and keyboard. Enabled MADT CPU APIC IDs are stored
-(up to 16), registered as per-CPU slots, and extra CPUs are started by
-`smp_start_aps()` after boot self-tests.
+bootstrap CPU runs the system timer, scheduler, and keyboard. Enabled MADT CPU
+APIC IDs are stored (up to 16), registered as per-CPU slots, and extra CPUs are
+started by `smp_start_aps()` after boot self-tests. Each started AP calls
+`apic_ap_start()`, which enables its own LAPIC (`IA32_APIC_BASE`, TPR 0, SVR
+vector 47), confirms LAPIC ID equals CPUID APIC ID, and starts its periodic
+vector 32 timer with the calibrated per-tick count.
 
 ### SMP groundwork: spinlocks and per-CPU state (`spinlock.c`, `percpu.c`)
 
@@ -161,10 +178,11 @@ bootstrap CPU runs the timer and keyboard. Enabled MADT CPU APIC IDs are stored
   setup. The first field is `self`, so `percpu_current()` reads `%gs:0` to find
   the current `CpuState` without a global CPU index. Fields: `self`,
   `kernel_stack_top`, `irq_count`, `context_switches`, `cpu_id`, `apic_id`,
-  `present`, `online` (48 bytes). `percpu_note_irq()` increments `irq_count` in
-  interrupt dispatch; `percpu_note_context_switch()` updates `kernel_stack_top`
-  and increments `context_switches` in `switch_to()`; scheduler init/first-entry
-  paths also set the kernel stack top.
+  `present`, `online`, `tss_selector` (64 bytes). `percpu_note_irq()` and
+  `percpu_note_timer_tick()` atomically increment `irq_count` and `timer_ticks`
+  in interrupt dispatch; `percpu_note_context_switch()` updates
+  `kernel_stack_top` and increments `context_switches` in `switch_to()`;
+  scheduler init/first-entry paths also set the kernel stack top.
 - **Slot lifecycle and MADT registration:** `percpu_prepare_cpu(apic_id)`
   returns an existing matching slot or allocates the first free slot as present
   and offline; `percpu_mark_online()`, `percpu_mark_offline()`,
@@ -174,14 +192,16 @@ bootstrap CPU runs the timer and keyboard. Enabled MADT CPU APIC IDs are stored
   existing slot. MADT APs start offline; `smp_start_aps()` brings them online
   and each AP marks its own slot online.
 - **Shell and boot tests:** `percpu` prints present/online counts, `IA32_GS_BASE`,
-  and one line per slot, followed by `YEEYEEOS_PERCPU` and
-  `YEEYEEOS_PERCPU_CPU` markers; `status` prints `cpu: N online of M per-CPU
-  slot(s)`. `percpu_self_test()` checks the `%gs:0` self pointer and BSP fields,
-  duplicate prepare behavior, and (when a free slot exists) a synthetic APIC
-  `0xFE` slot that is prepared, marked online/offline, and released.
+  and one line per slot (including `timer_ticks`, `tss`, `ist1`, `ist1_guard`),
+  followed by `YEEYEEOS_PERCPU` and `YEEYEEOS_PERCPU_CPU` markers; `status`
+  prints `cpu: N online of M per-CPU slot(s)`. `percpu_self_test()` checks the
+  `%gs:0` self pointer and BSP fields (including TR `0x28`), duplicate prepare
+  behavior, and (when a free slot exists) a synthetic APIC `0xFE` slot that is
+  prepared, marked online/offline, and released.
 - **Limits:** there is no `swapgs`. The kernel reserves GS base in both ring 0
   and ring 3, so user-mode GS/TLS is unsupported. Only the bootstrap CPU runs
-  scheduler tasks and interrupts; started APs park. Most kernel structures still
+  scheduler tasks, the system tick, and the keyboard; each started AP runs only
+  its own LAPIC timer and `sti; hlt` idle loop. Most kernel structures still
   rely on single-CPU interrupt-disable critical sections and are not yet
   SMP-safe.
 
@@ -202,29 +222,55 @@ bootstrap CPU runs the timer and keyboard. Enabled MADT CPU APIC IDs are stored
   protected mode selector `0x08`; enables CR4.PAE, loads the kernel CR3, ORs
   EFER (LME/NXE) and sets CR0.PG|WP; far-jumps to 64-bit selector `0x18`; then
   loads RSP from the stack-top parameter, passes the CPU slot id and stack top,
-  and jumps to `ap_entry64`. `ap_entry64` calls `ap_entry_c`, which runs
-  `gdt_init_ap()` (load shared kernel GDT, no LTR), `idt_init_ap()` (load shared
-  IDT), and `percpu_init_ap(cpu_id, stack_top)`, then parks in `cli; hlt`.
+  and jumps to `ap_entry64`. `ap_entry64` calls `ap_entry_c`, which loads the
+  shared IDT (`idt_init_ap()`), loads the AP's own GDT and runs `ltr 0x28`
+  (`gdt_ap_install()`), enables the AP's own LAPIC periodic timer
+  (`apic_ap_start()`), calls `percpu_init_ap(cpu_id, stack_top, 0x28)`, and then
+  loops in `sti; hlt`.
+- **Per-AP GDT/TSS/IST1:** `gdt_prepare_ap(cpu_id, stack_top)` (BSP, before
+  SIPI) fills a per-AP GDT copy with the same selectors (`0x08`, `0x10`, `0x18`,
+  `0x20`), a per-AP 64-bit TSS (RSP0 = AP stack top, IST1 = top of a static
+  4 KiB stack, I/O map base = TSS size), and unmaps the 4 KiB guard page below
+  that IST1 stack. Per-AP tables live in static arrays for up to 16 slots.
+  `gdt_ap_install()` loads the table and executes `ltr 0x28`, returning the
+  selector read back with `str`. `gdt_ist_top_va()`, `gdt_ap_ist_guard_va()`,
+  and `gdt_ap_ist_guards_ok()` expose IST1 stack/guard state; `hardening`
+  reports `ap_ist1=unmapped`.
+- **Per-AP LAPIC timer:** `apic_ap_start()` runs with interrupts disabled. It
+  sets `IA32_APIC_BASE` (base + global enable, xAPIC MMIO), checks LAPIC ID
+  equals CPUID leaf 1's initial APIC ID, sets TPR 0, SVR = `0x100 | 47`, masks
+  LINT0/LINT1/error, sets timer divide-by-16, and starts a periodic vector 32
+  timer with the BSP-calibrated `g_timer_per_tick` count. After `sti`, each
+  timer IRQ increments the AP's `irq_count`/`timer_ticks` and writes its LAPIC
+  EOI; the scheduler/system tick stay on CPU0.
 - **Per-CPU verification:** `percpu_init_ap()` reads the APIC ID through CPUID
   leaf 1, loads `IA32_GS_BASE` with its slot, checks `%gs:0` equals that slot
-  and the slot's CPU/APIC IDs match, records the stack top, and release-stores
-  `online = 1`. The AP itself sets its own online flag; the BSP only reads it.
+  and the slot's CPU/APIC IDs match, records the stack top and TSS selector,
+  and release-stores `online = 1`. The AP itself sets its own online flag; the
+  BSP only reads it.
 - **BSP startup sequence:** for each present offline slot `i > 0`, `smp.c`
-  allocates 4 stack pages plus one guard page (made unmapped), fills the
-  parameter page, and sends LAPIC INIT (`ICR low 0x4500`) and waits 2 ticks
-  (~20 ms). It sends SIPI vector `0x08` (`0x608`), waits up to 20 ticks,
-  retries SIPI once, then waits up to 100 ticks for the slot online flag, stack
-  top match, and own GS/IVT state. On success it logs `YEEYEEOS_AP_ONLINE
-  cpu=... apic=... stack_top=0x... guard=unmapped online_by=ap`; after all APs
-  it logs `YEEYEEOS_SMP_SELFTEST result=PASS present=N online=N aps_started=N-1`.
-  Startup requires APIC mode (`apic_mode_active()`); if extra MADT CPUs exist
-  without APIC mode, the self-test fails. With `-smp 1` there are no APs and
-  the marker reports `present=1 online=1 aps_started=0`.
+  allocates 4 stack pages plus one guard page (made unmapped), prepares the
+  AP's GDT/TSS/IST1 (guard unmapped), fills the parameter page, and sends LAPIC
+  INIT (`ICR low 0x4500`) and waits 2 ticks (~20 ms). It sends SIPI vector
+  `0x08` (`0x608`), waits up to 20 ticks, retries SIPI once, then waits up to
+  100 ticks for the slot online flag. It verifies the stack top, TSS selector
+  `0x28`, zero context switches, unmapped stack and IST1 guards, and waits up
+  to 50 ticks for at least two timer IRQs/timer ticks. On success it logs
+  `YEEYEEOS_AP_ONLINE cpu=... apic=... stack_top=0x... guard=unmapped
+  online_by=ap tss=0x28 ist1=0x... ist1_guard=unmapped timer=32 hz=100` and
+  `YEEYEEOS_AP_TIMER cpu=... vector=32 hz=100 irqs=... timer_ticks=...
+  switches=0`; after all APs it logs `YEEYEEOS_SMP_SELFTEST result=PASS
+  present=N online=N aps_started=N-1 ap_timers=N-1`. Startup requires APIC mode
+  (`apic_mode_active()`); if extra MADT CPUs exist without APIC mode, the
+  self-test fails. With `-smp 1` there are no APs and the marker reports
+  `present=1 online=1 aps_started=0 ap_timers=0`.
 - **Limits:** AP stacks are allocated per AP (4 pages plus an unmapped guard)
-  and kept forever. APs have no TSS/IST (`ltr` is not run), no APIC timer or
-  interrupt work, and no scheduler participation; they spin only in `cli; hlt`.
-  Only QEMU `-smp 2` is tested, though the loop handles up to 16 slots. No
-  cross-CPU spinlock/memory-ordering stress test exists, no `swapgs`, and user
+  and kept forever; each AP's 8 KiB GDT/TSS/IST1 static region is kept forever
+  (guard unmapped). APs run only their own LAPIC timer and `sti; hlt` idle
+  loop; they do not run scheduler tasks, ring-3 code, or the system tick. Only
+  QEMU `-smp 2` and `-smp 4` are verified, though the loop handles up to 16
+  slots. There is no per-AP timer calibration, no cross-CPU IPI/TLB shootdown,
+  no cross-CPU spinlock/memory-ordering stress test, no `swapgs`, and user
   GS/TLS remains unsupported.
 
 ### CPU state and isolation (`cpu.c`, `uaccess.c`, `sched.c`)
@@ -257,9 +303,9 @@ bootstrap CPU runs the timer and keyboard. Enabled MADT CPU APIC IDs are stored
 
 - `pmm.c`: bitmap allocator over the low 4 GiB described by the UEFI memory
   map. In the 256 MiB QEMU configuration it tracks 249 MiB (63,944 pages). Boot
-  reports 63,655 free pages at PMM report (289 used). The W^X split allocates
+  reports 63,618 free pages at PMM report (326 used). The W^X split allocates
   2,048 page-table pages (8 MiB) and the 128 KiB heap uses 32 pages; after the
-  demo and reap, 61,575 pages remain free (2,369 used).
+  demo and reap, 61,538 pages remain free (2,406 used).
 - `kheap.c`: single 128 KiB kernel heap for small kernel allocations, with its
   own self-test. It is reset to 0 bytes used after the test.
 
@@ -496,9 +542,10 @@ loader. All user output goes to COM1.
   validation; records enabled CPUs, LAPIC base, IOAPICs, and IRQ overrides.
 - `apic.c`: LAPIC MMIO setup, five-PIT-tick timer calibration, periodic 100 Hz
   LAPIC timer on vector 32, IOAPIC GSI1 keyboard route on vector 33, LAPIC EOI,
-  and fallback to 8259 PIC/PIT. The bootstrap CPU runs the timer and keyboard;
-  INIT/SIPI AP startup (`smp.c`) brings extra CPUs online and parks them with
-  interrupts disabled.
+  and fallback to 8259 PIC/PIT. The bootstrap CPU runs the system timer,
+  scheduler, and keyboard; INIT/SIPI AP startup (`smp.c`) brings extra CPUs
+  online, and each AP enables its own LAPIC timer (`apic_ap_start()`) and idles
+  with interrupts enabled.
 - `pci.c`: read-only PCI configuration mechanism #1 access through ports
   `0xCF8`/`0xCFC`. Scans buses 0–255, slots 0–31, and functions 0–7 (all 8 only
   when the multifunction bit is set), storing up to 64 entries with
@@ -560,8 +607,8 @@ writes, NX execution, and canary overflow.
 ## What is deliberately absent
 
 The following are not part of 0.3.0 and should not be inferred from this
-document: multi-CPU scheduling and AP task/interrupt execution, per-AP TSS/IST,
-broader SMP-safe locking of kernel structures, x2APIC, MSI, multi-IOAPIC
+document: multi-CPU scheduling and AP task execution, broader SMP-safe locking
+of kernel structures, x2APIC, MSI, multi-IOAPIC
 routing, ACPI AML/MCFG/DSDT, KASLR/ASLR, AVX-512 or other XCR0 state, XSAVE
 compaction, huge-page identity mappings, shared memory,
 signals, timeouts, nonblocking/line-edited console input, fd duplication,

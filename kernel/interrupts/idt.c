@@ -99,15 +99,23 @@ void isr_dispatch(Registers *regs) {
     }
     if (vector < 48u) {
         u8 irq = (u8)(vector - 32u);
+        u32 cpu = percpu_current_id();
         percpu_note_irq();
         if (apic_mode_active()) {
             if (irq == 0u) {
-                spinlock_irq_probe();
-                timer_tick();
-                apic_send_eoi();
-                sched_timer_irq(regs);
+                percpu_note_timer_tick();
+                if (cpu == 0u) {
+                    spinlock_irq_probe();
+                    timer_tick();
+                    apic_send_eoi();
+                    sched_timer_irq(regs);
+                } else {
+                    /* APs run only their own LAPIC timer and idle loop; the
+                     * system tick and scheduler stay on the bootstrap CPU. */
+                    apic_send_eoi();
+                }
             } else if (irq == 1u) {
-                keyboard_irq();
+                if (cpu == 0u) keyboard_irq();
                 apic_send_eoi();
             } else if (irq != 15u) {
                 /* Vector 47 is the LAPIC spurious vector; it needs no EOI. */
@@ -115,8 +123,14 @@ void isr_dispatch(Registers *regs) {
             }
             return;
         }
+        if (cpu != 0u) {
+            /* APs stay disabled without APIC mode; acknowledge and return. */
+            pic_send_eoi(irq);
+            return;
+        }
         if (irq == 0u) {
             spinlock_irq_probe();
+            percpu_note_timer_tick();
             pit_irq();
         } else if (irq == 1u) {
             keyboard_irq();

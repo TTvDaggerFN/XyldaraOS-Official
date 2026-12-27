@@ -39,10 +39,12 @@ typedef struct {
     u64 kernel_stack_top;
     u64 irq_count;
     u64 context_switches;
+    u64 timer_ticks;
     u32 cpu_id;
     u32 apic_id;
     u32 present;
     u32 online;
+    u32 tss_selector;
 } CpuState;
 
 /* Page-table entry flags used by the user address-space code. */
@@ -195,7 +197,7 @@ int spinlock_self_test(void);
 
 /* core/percpu.c: GS-based per-CPU state and MADT CPU slot registration. */
 void percpu_init_bsp(u64 kernel_stack_top);
-int percpu_init_ap(u32 cpu_id, u64 kernel_stack_top);
+int percpu_init_ap(u32 cpu_id, u64 kernel_stack_top, u32 tss_selector);
 void percpu_register_madt_cpus(void);
 CpuState *percpu_current(void);
 u32 percpu_current_id(void);
@@ -209,6 +211,7 @@ u32 percpu_present_count(void);
 u32 percpu_online_count(void);
 void percpu_set_kernel_stack(u64 top);
 void percpu_note_irq(void);
+void percpu_note_timer_tick(void);
 void percpu_note_context_switch(u64 next_stack_top);
 void percpu_print_status(void);
 int percpu_self_test(void);
@@ -268,6 +271,7 @@ int apic_mode_active(void);
 void apic_send_eoi(void);
 int apic_send_init_ipi(u32 apic_id);
 int apic_send_sipi(u32 apic_id, u8 vector);
+int apic_ap_start(void);
 const char *apic_timer_source(void);
 u64 apic_lapic_base(void);
 u64 apic_ioapic_base(void);
@@ -305,8 +309,13 @@ int kheap_self_test(void);
 /* arch/x86_64/gdt.c */
 void gdt_init(void);
 void gdt_init_ap(void);
+int gdt_prepare_ap(u32 cpu_id, u64 stack_top);
+int gdt_ap_install(u32 cpu_id);
 void tss_set_rsp0(u64 rsp);
 u64 gdt_ist_guard_va(void);
+u64 gdt_ap_ist_guard_va(u32 cpu_id);
+u64 gdt_ist_top_va(u32 cpu_id);
+int gdt_ap_ist_guards_ok(void);
 
 /* interrupts/idt.c */
 void idt_init(void);

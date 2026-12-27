@@ -31,9 +31,14 @@ This repository contains two proprietary products developed by YeeYeeDevelopment
   state and protects the 100 Hz tick counter with a spinlock. The AP startup
   increment adds a low-memory trampoline and INIT/SIPI bring-up so a second CPU
   enters long mode, installs its own GS per-CPU slot and guarded stack, and
-  parks with interrupts disabled. The automated QEMU tests pass **48/48 boot
-  checks, 5/5 APIC checks, 5/5 per-CPU checks, 5/5 AP startup checks, and 10/10
-  hardening checks**; multi-CPU scheduling and other items remain open (see
+  marks itself online. The AP interrupt increment adds a per-AP GDT/TSS with a
+  guarded IST1 double-fault stack, a per-AP LAPIC periodic timer (vector 32),
+  and an idle loop with interrupts enabled (`sti; hlt`); APs service their own
+  timer IRQs without context switches while the scheduler stays on the bootstrap
+  CPU. Four CPUs were verified on QEMU `-smp 4`. The automated QEMU tests pass
+  **48/48 boot checks, 5/5 APIC checks, 5/5 per-CPU checks, 5/5 AP startup
+  checks, 5/5 AP interrupt checks, and 10/10 hardening checks**; multi-CPU
+  scheduling and other items remain open (see
   [PROJECT_STATUS.md](PROJECT_STATUS.md)).
 
 ---
@@ -83,8 +88,9 @@ otherwise:
   the RSP0 kernel stack and guarded IST1 double-fault stack, 256-entry IDT, ACPI
   MADT parser, test-and-set spinlocks, GS-based per-CPU state, 100 Hz LAPIC
   timer (calibrated from five PIT ticks), spinlock-protected tick counter,
-  INIT/SIPI application-processor startup with a low-memory trampoline and
-  guarded AP stacks, IOAPIC
+  INIT/SIPI application-processor startup with a low-memory trampoline,
+  per-AP GDT/TSS/IST1 tables, guarded AP stacks, per-AP LAPIC timers with
+  interrupt-enabled idle loops, IOAPIC
   keyboard route (GSI1 to vector 33), 8259 PIC/PIT fallback, `SYSCALL`/`SYSRET`
   MSRs, EFER.NXE, CR0.WP, and a panic screen.
   When CPUID reports them, the kernel enables FXSR/SSE (CR0.EM/TS cleared,
@@ -125,7 +131,7 @@ otherwise:
   both, reaps it with `waitpid`, then exercises SSE/AVX steps. PID 5 blocks in
   console `read`, echoes `hi`, PID 6 checks `brk`, `setprio`, and `sleep`, and
   PIDs 3/4 trigger isolated RX-write and NX-stack faults. Result: 7 spawned,
-  5 exited, 2 faults, 61,575 free pages after reaping (the 4 GiB W^X split uses
+  5 exited, 2 faults, 61,538 free pages after reaping (the 4 GiB W^X split uses
   2,048 page-table pages). The automated test drives the keyboard and checks
   all markers.
 - **Stack canary**: the kernel is compiled with `-fstack-protector-strong` and
@@ -152,9 +158,9 @@ otherwise:
   the keyboard uses IOAPIC GSI1 to vector 33. The PIC is masked in APIC mode;
   the timer is calibrated against five PIT ticks while LINT0 stays ExtINT. A
   failed LAPIC start, calibration, or timer check falls back to PIC/PIT. The
-  bootstrap CPU runs the timer and keyboard; MADT APs are started and parked
-  (see below). `apic` emits `YEEYEEOS_APIC`, and boot emits `YEEYEEOS_ACPI` and
-  `YEEYEEOS_INTERRUPTS`.
+  bootstrap CPU runs the scheduler timer and keyboard; each started AP runs
+  its own LAPIC timer and idle loop (see below). `apic` emits `YEEYEEOS_APIC`,
+  and boot emits `YEEYEEOS_ACPI` and `YEEYEEOS_INTERRUPTS`.
 - **SMP groundwork increment** (`spinlock.c`, `percpu.c`, `percpu` command):
   real test-and-set spinlocks (`xchgl`, pause backoff, `spin_trylock`, owner
   CPU ID diagnostics, `spin_lock_irqsave`/`spin_unlock_irqrestore`) protect the
@@ -162,7 +168,8 @@ otherwise:
   contention. Per-CPU state uses `IA32_GS_BASE` pointing to a 64-byte-aligned
   16-slot array; offset 0 is a self pointer, and `percpu_current()` reads
   `%gs:0`. Fields hold CPU/APIC IDs, presence/online flags, kernel stack top,
-  IRQ count, and context switch count. Boot registers every MADT CPU as a slot
+  IRQ count, context-switch count, per-CPU timer ticks, and the loaded TSS
+  selector (64 bytes, 64-byte aligned). Boot registers every MADT CPU as a slot
   (only the bootstrap CPU is online before AP startup). The `percpu` shell
   command and `status` report CPU slots; boot self-tests check the GS
   self-pointer, slot lifecycle, trylock, IRQ-state save/restore, and timer-IRQ
@@ -176,16 +183,34 @@ otherwise:
   RW/NX page `0x9000`, and sends LAPIC INIT (`0x4500`) plus SIPI vector `0x08`
   (with one retry) to each offline MADT CPU. Each AP gets a 4-page PMM stack
   with an unmapped guard page, enters protected and long mode with CR0.WP,
-  CR4.PAE, and EFER.LME (plus NXE when supported), loads the kernel GDT/IDT,
-  verifies its CPUID APIC ID and `%gs:0` self pointer, sets its own stack top
-  and online flag, and parks with interrupts disabled. With QEMU `-smp 2`,
-  `percpu` reports 2 online of 2: CPU0 (APIC 0, stack `0x183000`) and CPU1
-  (APIC 1, stack `0xaa1000`, zero IRQs/switches) while the BSP timer continues;
-  `YEEYEEOS_AP_TRAMPOLINE`, `YEEYEEOS_AP_ONLINE`, and
-  `YEEYEEOS_SMP_SELFTEST result=PASS present=2 online=2 aps_started=1` record
-  the boot result. **Limits:** APs do not run tasks or interrupts; the scheduler
-  is single-CPU; most kernel structures are not yet SMP-safe; only QEMU `-smp 2`
-  is tested.
+  CR4.PAE, and EFER.LME (plus NXE when supported), loads its own GDT/TSS and
+  the shared IDT, verifies its CPUID APIC ID and `%gs:0` self pointer, starts
+  its own LAPIC timer, sets its own stack top and online flag, and idles with
+  interrupts enabled. With QEMU `-smp 2`, `percpu` reports 2 online of 2: CPU0
+  (APIC 0, stack `0x1a6000`, IST1 `0x140000`) and CPU1 (APIC 1, stack
+  `0xac4000`, IST1 `0x121000`, zero switches) while both timers run;
+  `YEEYEEOS_AP_TRAMPOLINE`, `YEEYEEOS_AP_ONLINE`, `YEEYEEOS_AP_TIMER`, and
+  `YEEYEEOS_SMP_SELFTEST result=PASS present=2 online=2 aps_started=1 ap_timers=1`
+  record the boot result. **Limits:** APs do not run scheduler tasks; the
+  scheduler is single-CPU; most kernel structures are not yet SMP-safe; QEMU
+  `-smp 2` and `-smp 4` are tested.
+- **AP interrupt increment** (`gdt.c`, `apic.c`, `smp.c`, `-smp 4` test): each
+  AP gets its own GDT copy (same code/data selectors), its own 64-bit TSS, and
+  its own 4 KiB IST1 double-fault stack with an unmapped 4 KiB guard page below
+  it; the bootstrap CPU prepares the table and unmaps the guard before SIPI.
+  The AP loads its table (`gdt_ap_install()`), runs `ltr 0x28`, enables its LAPIC
+  (`apic_ap_start()`, TPR 0, SVR vector 47), confirms its LAPIC ID matches CPUID,
+  and starts its periodic LAPIC timer on vector 32 at the calibrated per-tick
+  count. After `percpu_init_ap()` marks the slot online, the AP loops in
+  `sti; hlt`; its vector 32 handler increments the per-CPU IRQ/timer counters
+  and sends EOI without touching the BSP scheduler or system tick. With QEMU
+  `-smp 4`, `YEEYEEOS_SMP_SELFTEST result=PASS present=4 online=4 aps_started=3
+  ap_timers=3`: APIC 1–3 use stacks `0xac4000`, `0xac9000`, `0xace000` and IST1
+  stacks `0x121000`, `0x123000`, `0x125000`; each AP's timer ticks and IRQs
+  advance together over 0.6 s with `switches=0` while the BSP scheduler switches
+  (17 → 39); `hardening` reports `ap_ist1=unmapped`. **Limits:** APs do not run
+  scheduler tasks or ring-3 code; there is no cross-CPU IPI/TLB shootdown; only
+  xAPIC mode is supported; user-mode GS/TLS is unsupported.
 - **CPU-state hardening increment**: CPUID leaf 1/7 and 0xD checks; per-task
   XSAVE/XRSTOR areas (FXSAVE fallback) for x87, SSE, and AVX YMM state;
   CR4.OSXSAVE and XCR0 = x87|SSE|AVX when supported; SMEP and SMAP enabled when
@@ -209,8 +234,8 @@ otherwise:
 - **Build and QA**: reproducible source build with Make, a FAT12 El Torito boot
   image inside an ISO, 48 automated QEMU/OVMF boot checks, 5 QEMU/OVMF APIC
   checks, 5 QEMU/OVMF per-CPU checks and 5 QEMU/OVMF AP startup checks
-  (`-smp 2`), 10 QEMU/OVMF hardening fault-injection checks, and 17 host YEF
-  checks.
+  (`-smp 2`), 5 QEMU/OVMF AP interrupt checks (`-smp 4`), 10 QEMU/OVMF
+  hardening fault-injection checks, and 17 host YEF checks.
 
 ## Not built yet
 
@@ -219,10 +244,11 @@ Do not expect these in 0.3.0:
 - YeeYee Desktop, compositor, window manager, and `.yee` application loading
 - YeeYeeFS, block devices, SATA/NVMe/USB storage, partitions, installer, recovery
 - KASLR/ASLR, demand paging, swap, kernel preemption, huge-page identity mappings
-- Multi-CPU scheduling and AP task/interrupt execution, x2APIC, MSI,
+- Multi-CPU scheduling and AP task execution, x2APIC, MSI,
   multi-IOAPIC routing, ACPI AML/DSDT/MCFG, and power management (INIT/SIPI AP
-  startup and GS per-CPU state exist; started APs park with interrupts disabled,
-  only the bootstrap CPU schedules tasks, and user-mode GS/TLS is unsupported)
+  startup, per-AP TSS/IST1, GS per-CPU state, and per-AP LAPIC timers with
+  interrupt-enabled idle loops exist; APs do not run scheduler tasks, only the
+  bootstrap CPU schedules tasks, and user-mode GS/TLS is unsupported)
 - AVX-512, XSAVE compaction, or other XCR0 states (x87/SSE/AVX YMM0-15 only)
 - General kernel-thread creation API (only built-in idle and kworker tasks)
 - Timeouts, signals, nonblocking or line-edited input, shared memory, fd
@@ -280,7 +306,7 @@ Outputs:
 - `build/user/child.elf` — static ELF64 child program loaded by `exec(1)`
 - `build/yef` — host YEF packager/validator tool
 - `build/test-artifacts/` — boot suite serial/QEMU logs, screenshots, JSON results
-- `build/apic-artifacts/`, `build/percpu-artifacts/`, and `build/smp-artifacts/` — APIC, per-CPU, and AP startup serial logs and JSON results
+- `build/apic-artifacts/`, `build/percpu-artifacts/`, `build/smp-artifacts/`, and `build/apirq-artifacts/` — APIC, per-CPU, AP startup, and AP interrupt serial logs and JSON results
 - `build/hardening-artifacts/` — per-case hardening serial logs and JSON results
 
 See [documentation/BUILD.md](documentation/BUILD.md) for details and tool versions.
@@ -291,7 +317,7 @@ See [documentation/BUILD.md](documentation/BUILD.md) for details and tool versio
 boot/uefi/          Original UEFI bootloader and its minimal UEFI ABI header
 boot/boot.cfg       Bootloader configuration
 shared/             BootInfo and syscall contracts, drawing helpers, formatter, font
-kernel/arch/x86_64/ Entry assembly, GDT/TSS, CPUID/XSAVE/AVX/FXSAVE/SMEP/SMAP, stack canary seed, uaccess, AP trampoline and INIT/SIPI startup
+kernel/arch/x86_64/ Entry assembly, GDT/TSS (per-AP TSS/IST1), CPUID/XSAVE/AVX/FXSAVE/SMEP/SMAP, stack canary seed, uaccess, AP trampoline and INIT/SIPI startup
 kernel/core/        Kernel main, log ring, panic, canary, spinlocks, per-CPU state, hardening, string runtime, UI, shell
 kernel/memory/      VMM, user address spaces, ELF64 loader, physical allocator, kernel heap
 kernel/ipc/         Pipes and keyed message queues
@@ -302,7 +328,7 @@ kernel/drivers/     Serial, framebuffer, PIT, PS/2 keyboard, read-only PCI inven
 user/               Ring-3 demo, static ELF64 child, linker script, minimal SDK header
 yef/specification/  YEF 1.0-draft binary format specification
 yef/tools/          YEF create / inspect / verify / extract host tool
-tests/              Automated QEMU+OVMF boot/process, APIC, per-CPU, AP startup, hardening fault-injection, and YEF tests
+tests/              Automated QEMU+OVMF boot/process, APIC, per-CPU, AP startup, AP interrupt, hardening fault-injection, and YEF tests
 scripts/            QEMU launcher and toolchain check
 documentation/      Architecture, build, syscalls, security, licensing, hardware
 PROJECT_STATUS.md   Evidence-based status, limitations, and next milestone

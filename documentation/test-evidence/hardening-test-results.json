@@ -1,10 +1,10 @@
 {
   "iso": "/workspace/chats/8207515a5ea64b463d6ad46a/build/YeeYeeOS-0.3.0-devpreview-x86_64.iso",
-  "iso_sha256": "0ea0e90c84bdc323f5841a36b0058b422d8ba131dc3a88bc8e8513a5135c6706",
+  "iso_sha256": "994539471c2449842fcb52029719cba958918396638c2992292c1960449377c3",
   "emulator": "qemu-system-x86_64",
   "firmware": "/workspace/homes/8207515a5ea64b463d6ad46a/toolchain/root/usr/share/OVMF",
   "acceleration": "kvm",
-  "duration_seconds": 59.81,
+  "duration_seconds": 42.83,
   "failures": [],
   "checks": [
     {
@@ -25,17 +25,17 @@
     {
       "name": "Fault injection: shell kernel-stack guard write faults",
       "ok": true,
-      "detail": "CR2=0x172000 error=0x2, probe did not survive"
+      "detail": "CR2=0x195000 error=0x2, probe did not survive"
     },
     {
       "name": "Fault injection: IST1 guard write faults",
       "ok": true,
-      "detail": "CR2=0x11b000 error=0x2, probe did not survive"
+      "detail": "CR2=0x13e000 error=0x2, probe did not survive"
     },
     {
       "name": "Fault injection: allocated user kernel-stack guard write faults",
       "ok": true,
-      "detail": "CR2=0xa9c000 error=0x2, probe did not survive"
+      "detail": "CR2=0xabf000 error=0x2, probe did not survive"
     },
     {
       "name": "Fault injection: kernel text write is blocked (RX)",
@@ -45,12 +45,12 @@
     {
       "name": "Fault injection: kernel rodata write is blocked (R/NX)",
       "ok": true,
-      "detail": "CR2=0x114000 error=0x3, probe did not survive"
+      "detail": "CR2=0x115000 error=0x3, probe did not survive"
     },
     {
       "name": "Fault injection: kernel data execution is blocked (RW/NX)",
       "ok": true,
-      "detail": "CR2=0x12d650 error=0x11, probe did not survive"
+      "detail": "CR2=0x150750 error=0x11, probe did not survive"
     },
     {
       "name": "Fault injection: stack canary overflow triggers __stack_chk_fail panic",

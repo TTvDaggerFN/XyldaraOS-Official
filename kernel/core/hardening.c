@@ -53,6 +53,7 @@ int hardening_self_test(void) {
     if (!vmm_identity_mapped((u64)(uintptr_t)&kernel_stack_bottom[0])) ok = 0;
     if (!text_is_rx() || !rodata_is_readonly_nx() || !data_is_rw_nx()) ok = 0;
     if (!sched_kstack_guards_self_test()) ok = 0;
+    if (!gdt_ap_ist_guards_ok()) ok = 0;
     return ok;
 }
 
@@ -60,8 +61,9 @@ void hardening_print(void) {
     int shell_unmapped = guard_is_unmapped((u64)(uintptr_t)kernel_stack_guard);
     int ist_unmapped = guard_is_unmapped(gdt_ist_guard_va());
     int sched_guards = sched_kstack_guards_self_test();
+    int ap_ist_guards = gdt_ap_ist_guards_ok();
     int wx_ok = text_is_rx() && rodata_is_readonly_nx() && data_is_rw_nx();
-    int ok = shell_unmapped && ist_unmapped && sched_guards && wx_ok;
+    int ok = shell_unmapped && ist_unmapped && sched_guards && ap_ist_guards && wx_ok;
 
     klog("KERNEL HARDENING");
     klog("  W^X: text=%s rodata=%s data=%s nx=%s",
@@ -73,15 +75,18 @@ void hardening_print(void) {
     klog("  IST1 stack guard: %s", ist_unmapped ? "unmapped" : "MAPPED");
     klog("  idle/kworker/user kernel-stack guards: %s",
          sched_guards ? "unmapped" : "BAD");
+    klog("  AP IST1 stack guards: %s",
+         ap_ist_guards ? "unmapped" : "BAD");
     kprintf("YEEYEEOS_HARDENING wx text=%s rodata=%s data=%s nx=%s\n",
             text_is_rx() ? "RX" : "BAD",
             rodata_is_readonly_nx() ? "R-NX" : "BAD",
             data_is_rw_nx() ? "RW-NX" : "BAD",
             cpu_nx_active() ? "active" : "off");
-    kprintf("YEEYEEOS_HARDENING stack_guards shell=%s ist=%s idle_kworker_user=%s\n",
+    kprintf("YEEYEEOS_HARDENING stack_guards shell=%s ist=%s idle_kworker_user=%s ap_ist1=%s\n",
             shell_unmapped ? "unmapped" : "mapped",
             ist_unmapped ? "unmapped" : "mapped",
-            sched_guards ? "unmapped" : "bad");
+            sched_guards ? "unmapped" : "bad",
+            ap_ist_guards ? "unmapped" : "bad");
     kprintf("YEEYEEOS_HARDENING_DONE result=%s\n", ok ? "PASS" : "FAIL");
 }
 

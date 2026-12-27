@@ -1,33 +1,33 @@
 {
   "iso": "/workspace/chats/8207515a5ea64b463d6ad46a/build/YeeYeeOS-0.3.0-devpreview-x86_64.iso",
-  "iso_sha256": "0ea0e90c84bdc323f5841a36b0058b422d8ba131dc3a88bc8e8513a5135c6706",
+  "iso_sha256": "994539471c2449842fcb52029719cba958918396638c2992292c1960449377c3",
   "emulator": "qemu-system-x86_64",
   "firmware": "/workspace/homes/8207515a5ea64b463d6ad46a/toolchain/root/usr/share/OVMF",
   "acceleration": "kvm",
   "smp": 2,
   "suite": "ap-startup",
-  "duration_seconds": 20.49,
+  "duration_seconds": 8.5,
   "failures": [],
   "checks": [
     {
       "name": "AP startup boot markers and self-test pass",
       "ok": true,
-      "detail": "trampoline=139 bytes, ap_stack=0xaa1000, aps_started=1"
+      "detail": "trampoline=139 bytes, ap_stack=0xac4000, tss=0x28, ap_timer_ticks=2, aps_started=1"
     },
     {
-      "name": "Both CPUs are online in per-CPU slots",
+      "name": "Both CPUs are online in per-CPU slots with own TSS and IST1",
       "ok": true,
-      "detail": "present=2, online=2, gs=0x12d340, cpu0_stack=0x183000, cpu1_stack=0xaa1000"
+      "detail": "present=2, online=2, gs=0x150340, cpu0_stack=0x1a6000, cpu1_stack=0xac4000, cpu0_ist1=0x140000, cpu1_ist1=0x121000"
     },
     {
-      "name": "AP stays parked with zero IRQs/switches while BSP services timer",
+      "name": "AP runs its own LAPIC timer with zero switches while BSP runs scheduler",
       "ok": true,
-      "detail": "cpu0 irqs 111 -> 197, switches=35; cpu1 online, stack=0xaa1000, irqs=0, switches=0"
+      "detail": "cpu0 irqs 116 -> 235, switched=37; cpu1 online, stack=0xac4000, irqs 87 -> 194, timer_ticks 87 -> 194, switches=0"
     },
     {
       "name": "BSP timer still advances in APIC mode with AP online",
       "ok": true,
-      "detail": "interrupts=apic/lapic, ticks 233 -> 322 (delta=89)"
+      "detail": "interrupts=apic/lapic, ticks 271 -> 362 (delta=91)"
     },
     {
       "name": "Shell status reports 2 online CPUs of 2 per-CPU slots",

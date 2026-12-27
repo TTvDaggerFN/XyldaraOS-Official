@@ -1,9 +1,10 @@
 /* SPDX-License-Identifier: LicenseRef-YeeYeeOS-Proprietary */
 /*
- * Local APIC timer and I/O APIC keyboard routing for the bootstrap CPU.
- * The LAPIC timer is calibrated against five PIT ticks while the legacy PIC
- * is still active. If calibration or IOAPIC setup fails, the PIC/PIT path
- * stays in control.
+ * Local APIC timer and I/O APIC keyboard routing. The LAPIC timer is
+ * calibrated on the bootstrap CPU against five PIT ticks while the legacy
+ * PIC is still active. If calibration or IOAPIC setup fails, the PIC/PIT
+ * path stays in control. Started APs enable their own LAPIC and periodic
+ * timer at the same calibrated rate with apic_ap_start().
  */
 #include "kernel.h"
 #include "io.h"
@@ -324,6 +325,41 @@ int apic_send_init_ipi(u32 apic_id) {
 
 int apic_send_sipi(u32 apic_id, u8 vector) {
     return lapic_send_ipi(apic_id, LAPIC_ICR_STARTUP | (u32)vector);
+}
+
+/* Start the calling application processor's own LAPIC timer at the calibrated
+ * periodic rate (vector 32) and enable its LAPIC. Runs with interrupts
+ * disabled; pending timer interrupts are delivered after the AP does STI. */
+int apic_ap_start(void) {
+    u64 base;
+    u64 msr;
+    u64 desired;
+    u8 id;
+
+    if (!g_apic_mode || g_lapic_base == 0u || g_timer_per_tick == 0u) return -1;
+    base = g_lapic_base;
+    msr = read_msr(MSR_IA32_APIC_BASE);
+    desired = (msr & ~0x0000000FFFFFF000ULL) | (base & 0x0000000FFFFFF000ULL);
+    desired |= (1ULL << 11);   /* APIC global enable */
+    desired &= ~(1ULL << 10);  /* use xAPIC MMIO, not x2APIC */
+    if (desired != msr) {
+        write_msr(MSR_IA32_APIC_BASE, desired);
+    }
+
+    id = (u8)((lapic_read(LAPIC_REG_ID) >> 24) & 0xFFu);
+    if (id != cpu_current_apic_id()) return -1;
+
+    lapic_write(LAPIC_REG_TPR, 0u);
+    lapic_write(LAPIC_REG_EOI, 0u);
+    lapic_write(LAPIC_REG_LVT_TIMER, LAPIC_LVT_MASKED | LAPIC_TIMER_VECTOR);
+    lapic_write(LAPIC_REG_LVT_LINT0, LAPIC_LVT_MASKED);
+    lapic_write(LAPIC_REG_LVT_LINT1, LAPIC_LVT_MASKED);
+    lapic_write(LAPIC_REG_LVT_ERROR, LAPIC_LVT_MASKED);
+    lapic_write(LAPIC_REG_SVR, 0x100u | LAPIC_SPURIOUS_VECTOR);
+    lapic_write(LAPIC_REG_DIVIDE, LAPIC_DIVIDE_BY_16);
+    lapic_write(LAPIC_REG_LVT_TIMER, LAPIC_TIMER_VECTOR | LAPIC_LVT_PERIODIC);
+    lapic_write(LAPIC_REG_TIMER_INIT, g_timer_per_tick);
+    return 0;
 }
 
 const char *apic_timer_source(void) {

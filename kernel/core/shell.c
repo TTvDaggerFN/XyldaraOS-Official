@@ -15,7 +15,7 @@ static void cmd_help(void) {
     klog("  heap    - kernel heap diagnostics");
     klog("  cpu     - CPU vendor, brand and long mode");
     klog("  apic    - show ACPI MADT, LAPIC timer and IOAPIC status");
-    klog("  percpu  - show per-CPU state (GS base, CPU slots, IRQ counts)");
+    klog("  percpu  - show per-CPU state (slots, IRQ/timer counts, TSS/IST1)");
     klog("  hw      - hardware inventory (CPU, RAM, framebuffer, PCI)");
     klog("  fb      - framebuffer information");
     klog("  ticks   - timer ticks and approximated uptime");
@@ -102,7 +102,8 @@ static void cmd_cpu(void) {
     klog("AVX: %s", cpu_avx_active() ? "active" : (cpu_has_avx() ? "supported, off" : "not supported"));
     klog("SMEP: %s", cpu_smep_active() ? "active" : (cpu_has_smep() ? "supported, off" : "not supported"));
     klog("SMAP: %s", cpu_smap_active() ? "active" : (cpu_has_smap() ? "supported, off" : "not supported"));
-    klog("SMP: not supported in 0.3.0 (single bootstrap CPU)");
+    klog("SMP: %u online of %u CPU(s), per-CPU slots with GS state",
+         (unsigned)percpu_online_count(), (unsigned)percpu_present_count());
 }
 
 static void cmd_hw(void) {

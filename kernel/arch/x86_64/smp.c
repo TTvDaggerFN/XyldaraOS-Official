@@ -5,11 +5,13 @@
  * The bootstrap CPU copies the low trampoline blob to physical 0x8000 and
  * maps that reserved page RX (read-only executable); parameters live in the
  * reserved RW/NX page at 0x9000. Each MADT-registered AP gets a guarded PMM
- * stack, an INIT IPI, a SIPI for vector 0x08, and up to two SIPI attempts.
- * The AP executes the trampoline, enters long mode with the kernel PML4,
- * loads the kernel GDT/IDT, installs its GS-based CpuState, and marks its own
- * slot online before parking with interrupts disabled. The scheduler remains
- * single-CPU; APs do not run tasks yet.
+ * stack, its own GDT/TSS/IST1 table, an INIT IPI, a SIPI for vector 0x08,
+ * and up to two SIPI attempts. The AP executes the trampoline, enters long
+ * mode with the kernel PML4, loads the shared IDT, installs its own GDT/TSS
+ * (TR selector 0x28) and GS-based CpuState, enables its own LAPIC periodic
+ * timer (vector 32, calibrated 100 Hz), marks its own slot online, and then
+ * idles with interrupts enabled. The scheduler and system tick remain
+ * single-CPU on the bootstrap CPU; APs never run scheduler tasks.
  */
 #include "kernel.h"
 #include "io.h"
@@ -22,6 +24,8 @@
 #define AP_STACK_REGION_PAGES    (AP_STACK_PAGES + 1u)
 #define AP_FIRST_SIPI_TICKS      20u
 #define AP_ONLINE_TIMEOUT_TICKS  100u
+#define AP_TIMER_TIMEOUT_TICKS   50u
+#define AP_TIMER_WAIT_TICKS      2u
 
 /* Parameter offsets in the 0x9000 page, shared with ap_trampoline.S. */
 #define AP_PARAM_CR3             0x00u
@@ -90,6 +94,26 @@ static int ap_wait_online(CpuState *slot, u64 timeout_ticks) {
     return __atomic_load_n(&slot->online, __ATOMIC_ACQUIRE) != 0u;
 }
 
+/* Wait until the AP's own LAPIC timer has delivered timer IRQs to its idle
+ * loop. The BSP keeps running its own timer and scheduler meanwhile. */
+static int ap_wait_ap_timer(CpuState *slot, u64 ticks, u64 timeout_ticks) {
+    u64 start = pit_ticks();
+
+    while (pit_ticks() - start < timeout_ticks) {
+        if (__atomic_load_n(&slot->timer_ticks, __ATOMIC_ACQUIRE) >= ticks &&
+            __atomic_load_n(&slot->irq_count, __ATOMIC_ACQUIRE) >= ticks) {
+            return 1;
+        }
+        if ((read_rflags() & (1ULL << 9)) != 0ULL) {
+            hlt();
+        } else {
+            __asm__ volatile("pause");
+        }
+    }
+    return __atomic_load_n(&slot->timer_ticks, __ATOMIC_ACQUIRE) >= ticks &&
+           __atomic_load_n(&slot->irq_count, __ATOMIC_ACQUIRE) >= ticks;
+}
+
 static int ap_prepare_trampoline(void) {
     const u64 gdt[4] = {
         0x0000000000000000ULL, /* null */
@@ -148,6 +172,9 @@ static int ap_start_one(u32 cpu_id, u64 timeout_ticks) {
     u64 region;
     u64 stack_top;
     u64 guard;
+    u64 irqs;
+    u64 ticks;
+    u64 switches;
 
     if (slot == (CpuState *)0 || cpu_id == 0u || !slot->present ||
         __atomic_load_n(&slot->online, __ATOMIC_ACQUIRE) != 0u) {
@@ -170,6 +197,14 @@ static int ap_start_one(u32 cpu_id, u64 timeout_ticks) {
     }
     g_ap_stack_region[cpu_id] = region;
 
+    /* Per-AP GDT/TSS with its own guarded IST1 stack, unmapped before SIPI. */
+    if (gdt_prepare_ap(cpu_id, stack_top) != 0) return -1;
+    if (gdt_ap_ist_guard_va(cpu_id) == 0u ||
+        vmm_identity_mapped(gdt_ap_ist_guard_va(cpu_id)) ||
+        !vmm_identity_mapped(gdt_ist_top_va(cpu_id) - YEE_PAGE_SIZE)) {
+        return -1;
+    }
+
     ap_write_u64(AP_PARAM_ADDR + AP_PARAM_STACK_TOP, stack_top);
     ap_write_u32(AP_PARAM_ADDR + AP_PARAM_CPU_ID, cpu_id);
     __asm__ volatile("" ::: "memory");
@@ -184,12 +219,31 @@ static int ap_start_one(u32 cpu_id, u64 timeout_ticks) {
     }
 
     if (slot->kernel_stack_top != stack_top) return -1;
-    if (slot->irq_count != 0u || slot->context_switches != 0u) return -1;
+    if (__atomic_load_n(&slot->tss_selector, __ATOMIC_ACQUIRE) != 0x28u) return -1;
+    if (__atomic_load_n(&slot->context_switches, __ATOMIC_ACQUIRE) != 0u) return -1;
     if (vmm_identity_mapped(guard)) return -1;
+    if (!ap_wait_ap_timer(slot, AP_TIMER_WAIT_TICKS, AP_TIMER_TIMEOUT_TICKS)) {
+        return -1;
+    }
+    if (__atomic_load_n(&slot->online, __ATOMIC_ACQUIRE) == 0u) return -1;
+    if (__atomic_load_n(&slot->context_switches, __ATOMIC_ACQUIRE) != 0u) return -1;
+    if (__atomic_load_n(&slot->kernel_stack_top, __ATOMIC_ACQUIRE) != stack_top) {
+        return -1;
+    }
 
-    kprintf("YEEYEEOS_AP_ONLINE cpu=%u apic=%u stack_top=0x%llx guard=unmapped online_by=ap\n",
+    irqs = __atomic_load_n(&slot->irq_count, __ATOMIC_RELAXED);
+    ticks = __atomic_load_n(&slot->timer_ticks, __ATOMIC_RELAXED);
+    switches = __atomic_load_n(&slot->context_switches, __ATOMIC_RELAXED);
+    kprintf("YEEYEEOS_AP_ONLINE cpu=%u apic=%u stack_top=0x%llx guard=unmapped online_by=ap tss=0x%x ist1=0x%llx ist1_guard=unmapped timer=32 hz=%llu\n",
             (unsigned)cpu_id, (unsigned)slot->apic_id,
-            (unsigned long long)slot->kernel_stack_top);
+            (unsigned long long)slot->kernel_stack_top,
+            (unsigned)slot->tss_selector,
+            (unsigned long long)gdt_ist_top_va(cpu_id),
+            (unsigned long long)pit_hz());
+    kprintf("YEEYEEOS_AP_TIMER cpu=%u vector=32 hz=%llu irqs=%llu timer_ticks=%llu switches=%llu\n",
+            (unsigned)cpu_id, (unsigned long long)pit_hz(),
+            (unsigned long long)irqs, (unsigned long long)ticks,
+            (unsigned long long)switches);
     return 0;
 }
 
@@ -197,6 +251,7 @@ int smp_start_aps(void) {
     u32 present = percpu_present_count();
     u32 online = percpu_online_count();
     u32 started = 0u;
+    u32 timed = 0u;
     u32 i;
     int needs_aps = 0;
     int ok = 1;
@@ -236,20 +291,47 @@ int smp_start_aps(void) {
     present = percpu_present_count();
     online = percpu_online_count();
     if (online != present) ok = 0;
-    kprintf("YEEYEEOS_SMP_SELFTEST result=%s present=%u online=%u aps_started=%u\n",
+    for (i = 1u; i < PERCPU_MAX_CPUS; i++) {
+        CpuState *slot = percpu_state(i);
+        if (slot == (CpuState *)0) continue;
+        if (__atomic_load_n(&slot->online, __ATOMIC_ACQUIRE) == 0u) {
+            ok = 0;
+            continue;
+        }
+        if (__atomic_load_n(&slot->timer_ticks, __ATOMIC_ACQUIRE) == 0u) {
+            ok = 0;
+        } else {
+            timed++;
+        }
+    }
+    kprintf("YEEYEEOS_SMP_SELFTEST result=%s present=%u online=%u aps_started=%u ap_timers=%u\n",
             ok ? "PASS" : "FAIL", (unsigned)present, (unsigned)online,
-            (unsigned)started);
+            (unsigned)started, (unsigned)timed);
     return ok;
 }
 
 /* C entry for each application processor. Runs on the AP's own stack after
  * the low trampoline enters long mode with the kernel PML4 and temp GDT. */
 void ap_entry_c(u32 cpu_id, u64 stack_top) {
+    int tss;
+
     gdt_init_ap();
     idt_init_ap();
-    (void)percpu_init_ap(cpu_id, stack_top);
+    tss = gdt_ap_install(cpu_id);
+    if (tss < 0) goto park;
+    if (apic_ap_start() != 0) goto park;
+    if (percpu_init_ap(cpu_id, stack_top, (u32)tss) != 0) goto park;
+
+    /* Idle with interrupts enabled; the per-AP LAPIC timer wakes this loop
+     * and its IRQ handler sends EOI. No scheduler or system tick here. */
     for (;;) {
-        cli();
+        sti();
+        hlt();
+    }
+
+park:
+    cli();
+    for (;;) {
         hlt();
     }
 }

@@ -7,7 +7,7 @@ release is **0.3.0 Developer Preview** (2026-12-27). Previous releases were
 | Phase | Target version | Scope | Current status (0.3.0) |
 | --- | --- | --- | --- |
 | 1. Bootable foundation | 0.1.0 | Repo, toolchain, UEFI loader, kernel entry, framebuffer, diagnostics, QEMU/OVMF image | **Done in QEMU/OVMF.** Secure Boot and physical hardware not done. |
-| 2. Kernel | 0.2.0–0.3.0 | Virtual memory hardening, interrupts/APIC, scheduler, threads, processes, syscalls, IPC | **Substantially implemented; partial.** 0.3.0 adds priority scheduling with aging, idle + kworker threads, sleep/wait states, `fork`/`exec`/`waitpid`, strict ELF64 loader, per-task fds, pipes, message queues, `brk`, 16 syscalls, a compiler stack canary, kernel stack/IST guard pages, kernel W^X, ACPI MADT parsing, a calibrated 100 Hz LAPIC timer, IOAPIC keyboard routing with PIC/PIT fallback, spinlocks, GS-based per-CPU state with MADT CPU slots, INIT/SIPI AP startup with a low-memory trampoline, and fault-injection tests (48/48 boot + 5/5 APIC + 5/5 per-CPU + 5/5 AP startup + 10/10 hardening QEMU checks). **Still missing:** multi-CPU scheduling and AP task/interrupt execution, x2APIC/MSI, KASLR/ASLR, AVX-512 state, general kernel-thread API, kernel preemption, signals, timeouts, shared memory. |
+| 2. Kernel | 0.2.0–0.3.0 | Virtual memory hardening, interrupts/APIC, scheduler, threads, processes, syscalls, IPC | **Substantially implemented; partial.** 0.3.0 adds priority scheduling with aging, idle + kworker threads, sleep/wait states, `fork`/`exec`/`waitpid`, strict ELF64 loader, per-task fds, pipes, message queues, `brk`, 16 syscalls, a compiler stack canary, kernel stack/IST guard pages, kernel W^X, ACPI MADT parsing, a calibrated 100 Hz LAPIC timer, IOAPIC keyboard routing with PIC/PIT fallback, spinlocks, GS-based per-CPU state with MADT CPU slots, INIT/SIPI AP startup with a low-memory trampoline, per-AP GDT/TSS/IST1 tables, per-AP LAPIC timers with interrupt-enabled AP idle loops, and fault-injection tests (48/48 boot + 5/5 APIC + 5/5 per-CPU + 5/5 AP startup + 5/5 AP interrupt (`-smp 4`) + 10/10 hardening QEMU checks). **Still missing:** multi-CPU scheduling and AP task execution, x2APIC/MSI, KASLR/ASLR, AVX-512 state, general kernel-thread API, kernel preemption, signals, timeouts, shared memory. |
 | 3. Hardware | 0.3.x–0.4.x | PCI, ACPI, timers, storage, USB, Ethernet | **Partial.** Read-only legacy PCI inventory + `hw`; ACPI RSDP/XSDT/RSDT/MADT parser; LAPIC 100 Hz timer + IOAPIC keyboard with PIC/PIT fallback. No PCIe resource assignment, ACPI AML/MCFG, storage, USB, or network drivers. |
 | 4. Graphics | 0.4.0 | Compositor, window manager, YeeYee Shell, Launcher, Explorer, Settings | Not started. Kernel console UI is only a diagnostic interface. |
 | 5. Native ecosystem | 0.4.0–0.5.0 | YEF spec, loader, SDK, packaging, YeeYee Store | Partial: YEF 1.0-draft spec + host tool 0.1.0 + 17 tests, minimal `user/sdk/yee_user.h` and static ELF64 `exec`. No in-OS YEF loader, full SDK, or store. |
@@ -15,15 +15,15 @@ release is **0.3.0 Developer Preview** (2026-12-27). Previous releases were
 | 7. Compatibility | 0.6.0 / 0.7.0 | Linux ABI/runtime; Wine-based Windows layer; unified Bridge UI | Not started. ELF loading alone is not Linux compatibility. |
 | 8. Installation/release | 0.8.0–1.0.0 | Installer, recovery, updates, hardware validation, docs, stable release | Not started. No installer, recovery environment, or update system. |
 
-## Implemented in 0.3.0 (verified 48/48 boot + 5/5 APIC + 5/5 per-CPU + 5/5 AP startup + 10/10 hardening checks in QEMU/OVMF KVM)
+## Implemented in 0.3.0 (verified 48/48 boot + 5/5 APIC + 5/5 per-CPU + 5/5 AP startup + 5/5 AP interrupt + 10/10 hardening checks in QEMU/OVMF KVM)
 
 - **Scheduler depth:** priority scheduler with aging (+1 effective priority per
   4 waiting ticks, capped at +5) over 12 slots (shell, idle, kworker, 9 user).
   `setprio` (1..9), sleep with 100 Hz system-tick wake, console/IPC/child-wait/sleep wait
   states, dedicated idle task, built-in kworker kernel thread, and a `sched`
   shell command. Kernel tasks are not preempted; most critical sections still
-  disable interrupts on the single CPU, with spinlock/per-CPU groundwork now
-  present but no SMP scheduling yet.
+  disable interrupts on the single CPU, with spinlock/per-CPU groundwork and
+  per-AP timer/idle loops now present but no SMP scheduling yet.
 - **Process lifecycle:** `fork` clones address space, heap pages, fds, priority,
   and live FPU state; child returns 0 through the copied syscall frame. `exec(1)`
   replaces the image with the embedded static ELF64 child and keeps fds.
@@ -53,23 +53,42 @@ release is **0.3.0 Developer Preview** (2026-12-27). Previous releases were
 - **SMP groundwork:** test-and-set spinlocks (`xchgl`, pause backoff,
   `spin_trylock`, owner CPU ID, irqsave/irqrestore) protect the 100 Hz tick
   counter, and a timer-IRQ probe observes real single-CPU contention. GS-based
-  per-CPU state (`IA32_GS_BASE`, 16 slots, self pointer at `%gs:0`) tracks CPU
-  and APIC IDs, online/present flags, kernel stack top, IRQ count, and context
-  switches. MADT CPUs are registered as slots; boot self-tests, shell `percpu`,
-  and the `status` CPU-slot line are implemented. No `swapgs`; user-mode GS/TLS
-  is reserved and unsupported.
+  per-CPU state (`IA32_GS_BASE`, 16 slots, self pointer at `%gs:0`, 64 bytes)
+  tracks CPU and APIC IDs, online/present flags, kernel stack top, IRQ count,
+  context-switch count, per-CPU timer ticks, and the loaded TSS selector.
+  MADT CPUs are registered as slots; boot self-tests, shell `percpu` (including
+  `tss`, `ist1`, and `ist1_guard`), and the `status` CPU-slot line are
+  implemented. No `swapgs`; user-mode GS/TLS is reserved and unsupported.
 - **AP startup:** a 139-byte trampoline linked at `0x8000` is copied to
   reserved low page `0x8000` (mapped RX, read-only; no W+X); parameters live in
   reserved RW/NX page `0x9000` (kernel PML4, stack, CPU slot, EFER bits, GDTR,
   entry). The BSP sends LAPIC INIT (`0x4500`) and SIPI vector `0x08` (up to two
   SIPI tries) to each offline MADT AP. Each AP gets 4 PMM stack pages plus an
-  unmapped guard page, enters protected and long mode (CR0.WP, CR4.PAE,
-  EFER.LME plus NXE when supported), loads the kernel GDT/IDT, verifies its
-  CPUID APIC ID and `%gs:0` self pointer, stores its stack top, sets its own
-  slot online, and parks with interrupts disabled. QEMU `-smp 2`: `percpu`
-  reports 2 online of 2 with CPU1 APIC 1 stack `0xaa1000` and zero IRQs/switches
-  while the BSP timer keeps running (`ticks` 233 → 322). APs do not run tasks
-  or interrupts; scheduler remains single-CPU.
+  unmapped guard page and an 8 KiB per-AP GDT/TSS/IST1 region (4 KiB unmapped
+  guard plus 4 KiB stack), enters protected and long mode (CR0.WP, CR4.PAE,
+  EFER.LME plus NXE when supported), loads the shared IDT, its own GDT/TSS
+  (`ltr 0x28`), enables its own LAPIC periodic timer, verifies its CPUID APIC
+  ID and `%gs:0` self pointer, stores its stack top and TSS selector, sets its
+  own slot online, and idles with interrupts enabled. QEMU `-smp 2`: `percpu`
+  reports 2 online of 2 with CPU1 APIC 1 stack `0xac4000`, IST1 `0x121000`, TSS
+  `0x28`, zero switches, and timer IRQs advancing while the BSP timer keeps
+  running (`ticks` 271 → 362); QEMU `-smp 4` brings CPU1–3 online with
+  `present=4 online=4 aps_started=3 ap_timers=3`. APs do not run scheduler
+  tasks; the scheduler remains single-CPU.
+- **AP interrupts and per-AP TSS/IST1:** the BSP prepares a per-AP GDT copy, a
+  per-AP 64-bit TSS (RSP0 = AP stack top; IST1 = top of its own 4 KiB stack
+  with an unmapped 4 KiB guard page below it), and unmaps the guard before
+  SIPI. Each AP loads its own table and runs `ltr 0x28`; enables its LAPIC
+  (TPR 0, SVR vector 47, LINT0/LINT1/error masked, timer divide-by-16, periodic
+  vector 32 at the calibrated per-tick count) after confirming LAPIC ID equals
+  CPUID APIC ID; marks its slot online; and loops `sti; hlt`. Vector 32 on an AP
+  increments its `irq_count`/`timer_ticks` and sends its own LAPIC EOI without
+  calling `timer_tick()` or `sched_timer_irq()`. QEMU `-smp 4`: CPUs 1–3 online
+  with stacks `0xac4000`/`0xac9000`/`0xace000` and IST1 stacks
+  `0x121000`/`0x123000`/`0x125000` (CPU0 IST1 `0x140000`), all TSS `0x28`, all
+  IST1 guards unmapped; each AP's timer ticks/IRQs advance by 134–135 over
+  ~0.6 s with `switches=0` while the BSP scheduler switches (17 → 39);
+  `hardening` reports `ap_ist1=unmapped`.
 - **Kernel memory hardening:** unmapped 4 KiB guard pages below the shell stack,
   idle and kworker stacks, IST1 stack, and each user kernel stack (guard PTE
   restored before PMM reuse). The 4 GiB identity map is split into 4 KiB pages:
@@ -81,14 +100,15 @@ release is **0.3.0 Developer Preview** (2026-12-27). Previous releases were
 - **User demo:** 6 initial processes; PID 1 forks/execs PID 7, exchanges pipe
   and message data, reaps status 7; PID 5 blocks on console read; PID 6 tests
   `brk`, priority, sleep; PIDs 3/4 fault alone. 7 spawned, 5 exited, 2 faults.
-- **QA:** 48 QEMU boot checks in 19.02 s, 5 QEMU APIC checks in 7.39 s, 5 QEMU
-  per-CPU checks in 7.11 s (`-smp 2`), 5 QEMU AP startup checks in 20.49 s
-  (`-smp 2`), and 10 QEMU hardening checks in 59.81 s; reproducible clean build;
+- **QA:** 48 QEMU boot checks in 16.4 s, 5 QEMU APIC checks in 6.49 s, 5 QEMU
+  per-CPU checks in 7.04 s (`-smp 2`), 5 QEMU AP startup checks in 8.5 s
+  (`-smp 2`), 5 QEMU AP interrupt checks in 8.26 s (`-smp 4`), and 10 QEMU
+  hardening checks in 42.83 s; reproducible clean build;
   evidence files under `documentation/test-evidence/` and
   `documentation/screenshots/`.
 - **Not included in 0.3.0:** platform/SMP items still open (multi-CPU
-  scheduling and AP task/interrupt execution, per-AP TSS/IST, broader SMP lock
-  coverage, x2APIC/MSI, ACPI AML/MCFG),
+  scheduling and AP task execution, broader SMP lock coverage, x2APIC/MSI,
+  ACPI AML/MCFG),
   KASLR/ASLR, AVX-512, shared memory,
   signals/timeouts, allocation rollback fault injection, continuous fuzzing,
   huge-page identity maps, framebuffer cache attributes, physical hardware
@@ -110,7 +130,9 @@ release is **0.3.0 Developer Preview** (2026-12-27). Previous releases were
   the SMP-groundwork increment adds spinlocks, GS-based per-CPU state, MADT CPU
   slots, and the 5-check `-smp 2` suite; the AP startup increment adds the
   low-memory trampoline, INIT/SIPI bring-up, guarded AP stacks, and a second
-  5-check `-smp 2` suite.
+  5-check `-smp 2` suite; the AP interrupt increment adds per-AP GDT/TSS/IST1
+  tables, guarded AP IST1 stacks, per-AP LAPIC periodic timers, interrupt-enabled
+  AP idle loops, and a 5-check `-smp 4` suite.
 
 ## Next milestone — close the 0.3.x gaps and move to 0.4.0
 
@@ -120,12 +142,15 @@ release is **0.3.0 Developer Preview** (2026-12-27). Previous releases were
    W^X, and the canary on the tested KVM host. Remaining: evaluate KASLR
    (requires position-independent kernel work), restore huge-page performance
    where safe, and add allocation-rollback fault injection.
-2. **Platform and SMP (AP startup done on QEMU `-smp 2`):** ACPI MADT parsing,
-   LAPIC timer, IOAPIC keyboard routing, spinlocks, GS-based per-CPU state, and
-   INIT/SIPI AP startup with guarded AP stacks are implemented. Started APs
-   park with interrupts disabled. Next add per-AP TSS/IST, AP task/interrupt
-   scheduling and per-AP timer/idle work, extend spinlock protection to kernel
-   structures, test more than two CPUs, then consider kernel preemption.
+2. **Platform and SMP (AP startup, per-AP TSS/IST1, and per-AP timer/idle
+   loops done on QEMU `-smp 2` and `-smp 4`):** ACPI MADT parsing, LAPIC timer,
+   IOAPIC keyboard routing, spinlocks, GS-based per-CPU state, INIT/SIPI AP
+   startup, per-AP GDT/TSS/IST1 tables, and per-AP LAPIC timers are implemented.
+   Started APs run their own timer and an interrupt-enabled idle loop but do
+   not run scheduler tasks. Next add AP task/interrupt scheduling and load
+   balancing, extend spinlock protection to kernel structures, add cross-CPU
+   lock stress and IPI/TLB shootdown where needed, then consider kernel
+   preemption.
 3. **Process and IPC depth:** COW fork, `exec` from filesystem/memory with
    arguments, shared memory, signals, read timeouts, nonblocking console input,
    fd duplication, general kernel-thread creation API.

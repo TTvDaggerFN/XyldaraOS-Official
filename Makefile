@@ -85,7 +85,7 @@ KERNEL_OBJS := $(patsubst %.c,$(BUILD)/obj/%.o,$(KERNEL_C_SRCS)) \
 	$(BUILD)/obj/user_child_elf_blob.o \
 	$(BUILD)/obj/ap_trampoline_blob.o
 
-.PHONY: all image kernel bootloader yef run test test-apic test-percpu test-smp test-hardening test-yef test-all clean check-tools
+.PHONY: all image kernel bootloader yef run test test-apic test-percpu test-smp test-apirq test-hardening test-yef test-all clean check-tools
 
 all: image
 
@@ -205,6 +205,7 @@ test: image
 	python3 tests/apic_test.py --iso "$(ISO)"
 	python3 tests/percpu_test.py --iso "$(ISO)"
 	python3 tests/smp_test.py --iso "$(ISO)"
+	python3 tests/apirq_test.py --iso "$(ISO)"
 	python3 tests/hardening_test.py --iso "$(ISO)"
 
 test-apic: image
@@ -215,6 +216,9 @@ test-percpu: image
 
 test-smp: image
 	python3 tests/smp_test.py --iso "$(ISO)"
+
+test-apirq: image
+	python3 tests/apirq_test.py --iso "$(ISO)"
 
 test-hardening: image
 	python3 tests/hardening_test.py --iso "$(ISO)"

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: LicenseRef-YeeYeeOS-Proprietary
-"""QEMU/OVMF tests for SMP: spinlocks, GS-based per-CPU state, AP online slots."""
+"""QEMU/OVMF tests for SMP: spinlocks, GS-based per-CPU state, AP timer IRQs."""
 from __future__ import annotations
 
 import argparse
@@ -17,6 +17,30 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from boot_test import QemuSession, find_ovmf_dir  # noqa: E402
+
+CPU_LINE = re.compile(
+    r"YEEYEEOS_PERCPU_CPU id=(\d+) apic=(\d+) online=([01]) "
+    r"stack_top=(0x[0-9a-f]+) irqs=(\d+) switches=(\d+) timer_ticks=(\d+) "
+    r"tss=0x([0-9a-f]+) ist1=(0x[0-9a-f]+) ist1_guard=(unmapped|mapped)"
+)
+
+
+def parse_cpu_lines(out: str) -> list[dict[str, object]]:
+    cpus = []
+    for m in CPU_LINE.finditer(out):
+        cpus.append({
+            "id": int(m.group(1)),
+            "apic": int(m.group(2)),
+            "online": int(m.group(3)),
+            "stack": int(m.group(4), 16),
+            "irqs": int(m.group(5)),
+            "switches": int(m.group(6)),
+            "timer_ticks": int(m.group(7)),
+            "tss": int(m.group(8), 16),
+            "ist1": int(m.group(9), 16),
+            "ist1_guard": m.group(10),
+        })
+    return cpus
 
 
 def run_test(args: argparse.Namespace) -> int:
@@ -50,8 +74,8 @@ def run_test(args: argparse.Namespace) -> int:
 
     names = [
         "Per-CPU and spinlock boot self-tests pass",
-        "MADT-listed second CPU is online in its per-CPU slot",
-        "BSP per-CPU IRQ counter advances; AP stays parked",
+        "Two MADT CPUs are online in per-CPU slots with own stacks, TSS, and IST1",
+        "BSP and AP both service timer IRQs; AP never context-switches",
         "Timer-IRQ spinlock contention is observed (trylock fails, then succeeds)",
         "Shell status reports 2 online CPUs of 2 per-CPU slots",
     ]
@@ -88,7 +112,7 @@ def run_test(args: argparse.Namespace) -> int:
                 contention_ok, detail = False, "YEEYEEOS_SPINLOCK_CONTENTION marker missing"
             check(names[3], contention_ok, detail)
 
-            def read_percpu() -> tuple[str, list[tuple[int, int, int, int, int]]] | None:
+            def read_percpu() -> dict[str, object] | None:
                 p = len(q.serial_text())
                 q.send_text("percpu")
                 if not q.wait_for("YEEYEEOS_PERCPU_CPU id=1", 5.0, start=p):
@@ -102,31 +126,23 @@ def run_test(args: argparse.Namespace) -> int:
                 )
                 if not mm:
                     return None
-                cpus = [
-                    tuple(int(x, 0) for x in m.groups())
-                    for m in re.finditer(
-                        r"YEEYEEOS_PERCPU_CPU id=(\d+) apic=(\d+) online=([01]) "
-                        r"stack_top=(0x[0-9a-f]+) irqs=(\d+) switches=(\d+)",
-                        out,
-                    )
-                ]
-                # Keep the six fields from each CPU line (id, apic, online, stack, irqs, switches).
-                info = {
+                return {
                     "out": out,
                     "present": int(mm.group(1)),
                     "online": int(mm.group(2)),
                     "max": int(mm.group(3)),
                     "gs": int(mm.group(4), 16),
                     "current": int(mm.group(5)),
-                    "cpus": cpus,
+                    "cpus": parse_cpu_lines(out),
                 }
-                return info  # type: ignore[return-value]
 
             p1 = read_percpu()
+            time.sleep(0.3)
             p2 = read_percpu()
             if p1 and p2:
-                cpus1 = {c[0]: c for c in p1["cpus"]}
-                cpus2 = {c[0]: c for c in p2["cpus"]}
+                cpus1 = {c["id"]: c for c in p1["cpus"]}
+                cpus2 = {c["id"]: c for c in p2["cpus"]}
+                c0, c1 = cpus1.get(0), cpus1.get(1)
                 slot_ok = (
                     p1["present"] == 2 and p1["online"] == 2 and p1["current"] == 0
                     and p1["gs"] != 0 and (p1["gs"] & 0x3F) == 0
@@ -134,37 +150,54 @@ def run_test(args: argparse.Namespace) -> int:
                     and "slots: present=2 online=2 max=16" in p1["out"]
                     and "cpu0: apic_id=0 online=yes" in p1["out"]
                     and "cpu1: apic_id=1 online=yes" in p1["out"]
-                    and 0 in cpus1 and 1 in cpus1
-                    and cpus1[0][1] == 0 and cpus1[0][2] == 1 and cpus1[0][3] != 0
-                    and cpus1[1][1] == 1 and cpus1[1][2] == 1 and cpus1[1][3] != 0
-                    and cpus1[1][3] != cpus1[0][3]
-                    and cpus1[1][4] == 0 and cpus1[1][5] == 0
+                    and c0 is not None and c1 is not None
+                    and c0["apic"] == 0 and c1["apic"] == 1
+                    and c0["online"] == 1 and c1["online"] == 1
+                    and c0["stack"] != 0 and c1["stack"] != 0
+                    and c1["stack"] != c0["stack"]
+                    and c0["tss"] == 0x28 and c1["tss"] == 0x28
+                    and c0["ist1"] != 0 and c1["ist1"] != 0
+                    and c1["ist1"] != c0["ist1"]
+                    and c0["ist1_guard"] == "unmapped"
+                    and c1["ist1_guard"] == "unmapped"
+                    and c1["switches"] == 0
                 )
                 detail = (
                     f"present={p1['present']}, online={p1['online']}, gs=0x{p1['gs']:x}, "
-                    f"cpu1_apic={cpus1.get(1, [-1, -1])[1]}, "
-                    f"cpu1_stack=0x{cpus1.get(1, [0, 0, 0, 0])[3]:x}"
+                    f"cpu0_stack=0x{c0['stack'] if c0 else 0:x}, "
+                    f"cpu1_stack=0x{c1['stack'] if c1 else 0:x}, "
+                    f"cpu1_tss=0x{c1['tss'] if c1 else 0:x}, "
+                    f"cpu1_ist1=0x{c1['ist1'] if c1 else 0:x}"
                 )
             else:
                 slot_ok, detail = False, "percpu shell marker missing"
             check(names[1], slot_ok, detail)
 
-            if p1 and p2 and 0 in {c[0] for c in p1["cpus"]} and 0 in {c[0] for c in p2["cpus"]}:
-                c1 = {c[0]: c for c in p1["cpus"]}[0]
-                c2 = {c[0]: c for c in p2["cpus"]}[0]
-                cpu1_2 = {c[0]: c for c in p2["cpus"]}.get(1)
+            if p1 and p2 and 0 in {c["id"] for c in p1["cpus"]} and 1 in {c["id"] for c in p1["cpus"]} \
+                    and 0 in {c["id"] for c in p2["cpus"]} and 1 in {c["id"] for c in p2["cpus"]}:
+                c01 = {c["id"]: c for c in p1["cpus"]}[0]
+                c02 = {c["id"]: c for c in p2["cpus"]}[0]
+                c11 = {c["id"]: c for c in p1["cpus"]}[1]
+                c12 = {c["id"]: c for c in p2["cpus"]}[1]
                 progress_ok = (
-                    p2["gs"] == p1["gs"] and c2[1] == c1[1] and c2[2] == 1
-                    and c2[3] == c1[3] != 0
-                    and c2[4] > c1[4] and c2[5] >= c1[5] and c2[5] > 0
-                    and cpu1_2 is not None and cpu1_2[2] == 1
-                    and cpu1_2[3] == {c[0]: c for c in p1["cpus"]}[1][3]
-                    and cpu1_2[3] != 0
-                    and cpu1_2[4] == 0 and cpu1_2[5] == 0
+                    p2["gs"] == p1["gs"]
+                    and c02["apic"] == c01["apic"] and c02["online"] == 1
+                    and c02["stack"] == c01["stack"] != 0
+                    and c02["irqs"] > c01["irqs"]
+                    and c02["switches"] >= c01["switches"] and c02["switches"] > 0
+                    and c02["timer_ticks"] > c01["timer_ticks"]
+                    and c12["online"] == 1
+                    and c12["stack"] == c11["stack"] != 0
+                    and c12["tss"] == 0x28 and c12["ist1_guard"] == "unmapped"
+                    and c12["irqs"] > c11["irqs"]
+                    and c12["timer_ticks"] > c11["timer_ticks"]
+                    and c12["switches"] == 0
                 )
                 detail = (
-                    f"cpu0 irqs {c1[4]} -> {c2[4]}, switches={c2[5]}, gs=0x{p2['gs']:x}; "
-                    f"cpu1 online irqs=0 switches=0"
+                    f"cpu0 irqs {c01['irqs']} -> {c02['irqs']}, timer_ticks "
+                    f"{c01['timer_ticks']} -> {c02['timer_ticks']}, switches={c02['switches']}; "
+                    f"cpu1 irqs {c11['irqs']} -> {c12['irqs']}, timer_ticks "
+                    f"{c11['timer_ticks']} -> {c12['timer_ticks']}, switches=0"
                 )
             else:
                 progress_ok, detail = False, "per-CPU counters missing"
@@ -192,6 +225,7 @@ def run_test(args: argparse.Namespace) -> int:
         "firmware": str(ovmf_dir),
         "acceleration": "kvm" if use_kvm else "tcg",
         "smp": 2,
+        "suite": "smp-percpu",
         "duration_seconds": round(time.monotonic() - t0, 2),
         "failures": failures,
         "checks": checks,

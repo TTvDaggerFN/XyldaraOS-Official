@@ -42,7 +42,7 @@ toolchain path via standard environment variables (`OVMF_DIR`, `OVMF_CODE`,
 
 ```text
 build/BOOTX64.EFI                              UEFI PE32+ bootloader
-build/kernel.elf                               ELF64 kernel at 0x100000 (117,792 bytes; demo and child embedded)
+build/kernel.elf                               ELF64 kernel at 0x100000 (128,976 bytes; demo and child embedded)
 build/efiboot.img                              4 MiB FAT12 El Torito boot image
 build/YeeYeeOS-0.3.0-devpreview-x86_64.iso     UEFI bootable ISO
 build/user/demo.o                              Ring-3 demo, relocatable ELF64 object
@@ -136,7 +136,7 @@ compiler, hence mingw-w64.
 
 1. `truncate -s 4M build/efiboot.img`
 2. `mkfs.fat --invariant -F 12 -n YEEYEEEFI build/efiboot.img`
-3. Copy `EFI/BOOT/BOOTX64.EFI`, `EFI/YEEYEE/kernel.elf` (117,792 bytes), and
+3. Copy `EFI/BOOT/BOOTX64.EFI`, `EFI/YEEYEE/kernel.elf` (128,976 bytes), and
    `EFI/YEEYEE/boot.cfg` into the FAT image with `mmd`/`mcopy`.
 4. Put `efiboot.img` in the ISO root and create an El Torito UEFI boot record
    with `xorriso -as mkisofs ... -eltorito-platform efi -eltorito-boot
@@ -158,6 +158,8 @@ The script selects KVM when `/dev/kvm` is readable and writable, otherwise QEMU
 TCG. It copies the OVMF variables template to `build/OVMF_VARS_run.fd` so
 firmware settings stay per-run. QEMU uses `-machine q35 -m 256M -smp 1 -nic none
 -vga std`; no network device is attached. Serial output goes to the terminal.
+The automated boot, APIC, and hardening tests use `-smp 1`; `tests/percpu_test.py`
+uses `-smp 2` to check two per-CPU slots.
 
 To run headless with the test harness:
 
@@ -189,7 +191,16 @@ the same ISO and checks five results: the `YEEYEEOS_ACPI` MADT marker (enabled
 CPU, LAPIC, IOAPIC, overrides, BSP APIC ID), the `YEEYEEOS_INTERRUPTS` active
 APIC/timer marker, the `apic` shell command output, two `ticks` reads advancing
 at 100 Hz, and `status` reporting `interrupts: mode=apic timer=lapic`. The
-recorded result is 5/5 APIC checks in 5.79 s.
+recorded result is 5/5 APIC checks in 5.77 s.
+
+`make test` then runs `tests/percpu_test.py` with `-smp 2`. It boots one fresh
+QEMU session with the same ISO and checks five results: the per-CPU and spinlock
+boot self-tests pass; `YEEYEEOS_SPINLOCK_CONTENTION` shows real timer-IRQ
+contention (`busy=1 acquired=1 checks=2`); `percpu` reports `present=2 online=1
+max=16` with a 64-byte-aligned GS base, APIC 0 online and APIC 1 offline; the
+BSP IRQ count advances while CPU1 stays at zero; and `status` reports `cpu: 1
+online of 2 per-CPU slot(s)`. The recorded result is 5/5 SMP-groundwork checks
+in 5.56 s.
 
 `make test` then runs `tests/hardening_test.py`, which boots eight fresh QEMU
 sessions with the same ISO: one `hardening` status session and seven single-shot
@@ -197,11 +208,12 @@ fault-injection sessions (`fault stack`, `ist`, `kstack`, `text`, `rodata`,
 `nx`, `canary`). It checks the guard CR2/error (`0x2`), RX/R-NX write error
 (`0x3`), NX execute error (`0x11`), or canary software panic, and checks that
 each probe did not survive. The recorded result is 10/10 hardening checks in
-37.15 s, in addition to 48/48 boot checks in 15.19 s.
+36.43 s, in addition to 48/48 boot checks in 15.12 s.
 
 On a host with `/dev/kvm` the test runs with `-accel kvm -cpu host`; otherwise it
 falls back to `-accel tcg -cpu qemu64`. The recorded evidence (48/48 boot checks
-in 15.19 s, 5/5 APIC checks in 5.79 s, and 10/10 hardening checks in 37.15 s)
+in 15.12 s, 5/5 APIC checks in 5.77 s, 5/5 SMP-groundwork checks in 5.56 s, and
+10/10 hardening checks in 36.43 s)
 used KVM with a host CPU that
 reports SSE/FXSR, XSAVE/AVX, SMEP, SMAP, SYSCALL, and NX. TCG was not timed for
 0.3.0; the NX fault tests, the W^X guard checks, and the CPU-state hardening
@@ -214,10 +226,12 @@ Boot-suite artifacts are written to `build/test-artifacts/`: `run/serial.log`,
 `run/qemu.log`, `test-results.json`, and `screenshots/{boot-splash,kernel-console,
 kernel-shell,kernel-processes,kernel-panic}.png`. APIC artifacts are written
 to `build/apic-artifacts/`: `serial.log`, `qemu.log`, and `test-results.json`.
-Hardening artifacts are written to `build/hardening-artifacts/`: per-session
-subdirectories with `serial.log`, `qemu.log`, and `test-results.json`. Copies of
-the reviewed 0.3.0 evidence are in `documentation/test-evidence/`
-(`boot-test-results.json`, `apic-test-results.json`,
+SMP-groundwork artifacts are written to `build/percpu-artifacts/`: `serial.log`,
+`qemu.log`, and `test-results.json`. Hardening artifacts are written to
+`build/hardening-artifacts/`: per-session subdirectories with `serial.log`,
+`qemu.log`, and `test-results.json`. Copies of the reviewed 0.3.0 evidence are
+in `documentation/test-evidence/` (`boot-test-results.json`,
+`apic-test-results.json`, `percpu-test-results.json`,
 `hardening-test-results.json`, plus local `*.log` serial files ignored by Git)
 and `documentation/screenshots/`.
 
@@ -234,10 +248,11 @@ and `documentation/screenshots/`.
 - `mkfs.fat --invariant` fixes the FAT volume ID and time fields; `mcopy`/`mmd`
   use `SOURCE_DATE_EPOCH`; `xorriso` receives `--modification-date` and
   `--set_all_file_dates` derived from the same epoch.
-- Two clean `make clean && make image yef` builds on 2026-12-27 produced
-  identical SHA-256 digests for `BOOTX64.EFI`, `kernel.elf`, `efiboot.img`, the
-  ISO, `user/demo.bin`, `user/child.elf`, and `yef`. The tested ISO was built
-  cleanly and matches those digests; exact values are in `PROJECT_STATUS.md`.
+- Two clean `make clean && make image yef` builds on 2026-12-27 after the
+  SMP-groundwork changes produced identical SHA-256 digests for `BOOTX64.EFI`,
+  `kernel.elf`, `efiboot.img`, the ISO, `user/demo.bin`, `user/child.elf`, and
+  `yef`. The tested ISO was built cleanly and matches those digests; exact
+  values are in `PROJECT_STATUS.md`.
 - YEF containers are deterministic: the default build timestamp is `0`, and
   `SOURCE_DATE_EPOCH` sets a fixed timestamp. `tests/yef_test.py` verifies that
   two identical invocations produce byte-identical `.yee` files.
@@ -250,6 +265,11 @@ and `documentation/screenshots/`.
   - `[KERNEL] Stack canary: active (global guard, stack-protector-strong)`
   - `[KERNEL] Kernel W^X active: text=RX rodata=R-NX data=RW-NX; shell + IST stack guards unmapped`
   - `[KERNEL] Hardening self-test (W^X + stack guards): PASS` / `YEEYEEOS_HARDENING_SELFTEST result=PASS`
+  - `[KERNEL] Per-CPU state self-test: PASS` / `YEEYEEOS_PERCPU_SELFTEST result=PASS`
+  - `[KERNEL] Spinlock self-test (trylock, irqsave, timer-IRQ contention): PASS` / `YEEYEEOS_SPINLOCK_SELFTEST result=PASS`
+  - `YEEYEEOS_SPINLOCK_CONTENTION busy=... acquired=... checks=...`
+  - `YEEYEEOS_PERCPU present=... online=... max=16 gs_base=0x... current=0`
+  - `YEEYEEOS_PERCPU_CPU id=... apic=... online=... stack_top=0x... irqs=... switches=...`
   - `[KERNEL] ELF64 loader self-test: PASS` and `[KERNEL] Scheduler priority aging self-test: PASS`
   - `[KERNEL] IPC ready: pipes and message queues; kworker + idle tasks`
   - `YEEYEEOS_KTHREAD name=kworker ready`

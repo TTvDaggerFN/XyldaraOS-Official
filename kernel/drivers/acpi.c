@@ -55,6 +55,9 @@ static int acpi_parse_madt(const u8 *madt, u32 len) {
             flags = acpi_read32(madt + offset + 4u);
             if ((flags & 1u) != 0u) {
                 g_acpi.enabled_cpus++;
+                if (g_acpi.stored_cpus < ACPI_MAX_CPUS) {
+                    g_acpi.lapic_ids[g_acpi.stored_cpus++] = apic_id;
+                }
                 if (apic_id == g_acpi.bsp_apic_id) {
                     g_acpi.bsp_listed = 1;
                 }

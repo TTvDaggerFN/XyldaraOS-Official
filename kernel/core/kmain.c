@@ -90,7 +90,8 @@ void kernel_main(BootInfo *raw) {
 
     gdt_init();
     idt_init();
-    kprintf("[KERNEL] GDT and IDT installed\n");
+    percpu_init_bsp((u64)(uintptr_t)&kernel_stack_top[0]);
+    kprintf("[KERNEL] GDT and IDT installed; per-CPU GS base ready\n");
 
     pmm_init(&g_bootinfo);
     if (pmm_free_pages_count() == 0u) {
@@ -107,6 +108,7 @@ void kernel_main(BootInfo *raw) {
 
     hardening_init();
     acpi_init();
+    percpu_register_madt_cpus();
 
     kheap_init();
     heap_test = kheap_self_test();
@@ -198,6 +200,16 @@ void kernel_main(BootInfo *raw) {
                 apic_timer_source(), (unsigned long long)pit_ticks());
         apic_print_boot_status();
     }
+    {
+        int percpu_ok = percpu_self_test();
+        int spinlock_ok = spinlock_self_test();
+        kprintf("[KERNEL] Per-CPU state self-test: %s\n", percpu_ok ? "PASS" : "FAIL");
+        kprintf("YEEYEEOS_PERCPU_SELFTEST result=%s\n", percpu_ok ? "PASS" : "FAIL");
+        kprintf("[KERNEL] Spinlock self-test (trylock, irqsave, timer-IRQ contention): %s\n",
+                spinlock_ok ? "PASS" : "FAIL");
+        kprintf("YEEYEEOS_SPINLOCK_SELFTEST result=%s\n", spinlock_ok ? "PASS" : "FAIL");
+        if (!percpu_ok || !spinlock_ok) init_failure("SMP groundwork self-test failed");
+    }
 
     klog("YEEYEEOS 0.3.0 // DOWN SOUTH");
     klog("[OK] BootInfo copied: %u bytes", (unsigned)g_bootinfo.size);
@@ -212,6 +224,8 @@ void kernel_main(BootInfo *raw) {
     klog("[OK] Ring-3, syscalls and scheduler ready");
     klog("[OK] Kernel stack canary active");
     klog("[OK] Kernel W^X and stack guard pages active");
+    klog("[OK] Per-CPU slots: %u online of %u; spinlocks ready",
+         (unsigned)percpu_online_count(), (unsigned)percpu_present_count());
     klog("[%s] %s %llu Hz timer", (g_bootinfo.boot_flags & YEE_BF_INTERRUPTS) ? "OK" : "FAIL",
          apic_mode_active() ? "LAPIC timer + IOAPIC" : "PIC + PIT",
          (unsigned long long)pit_hz());

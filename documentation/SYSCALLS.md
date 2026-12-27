@@ -19,6 +19,9 @@ YeeYeeOS uses the x86-64 `syscall` instruction:
 - `FMASK` clears IF, TF, DF, and AC on entry. Interrupts are disabled while the
   kernel handles a call. A call yields the CPU by `yield`, `exit`, faulting,
   `sleep`, a blocking `read`, `waitpid`, or blocking IPC.
+- The kernel uses `IA32_GS_BASE` for per-CPU state and does not swap GS on
+  `syscall`/`sysret`. User-mode GS base is reserved; user programs must not use
+  GS-based TLS yet.
 - There is no `errno`. Failures return `-1`; most calls do not report partial
   success except pipe read/write as described below.
 - A user helper header is at [`user/sdk/yee_user.h`](../user/sdk/yee_user.h).
@@ -180,6 +183,11 @@ break unchanged. `YEE_USER_HEAP_START = YEE_USER_BASE + 64 KiB`,
 | `YEEYEEOS_ACPI madt=0x... root=xsdt@0x... cpus=... bsp_apic=... bsp_listed=... local_apic=0x... ioapics=... ioapic0=0x... overrides=...` | ACPI RSDP/RSDT/XSDT/MADT parsed; QEMU q35 reports MADT `0xfb78000`, XSDT `0xfb7d0e8`, 1 CPU, 1 IOAPIC, 5 overrides |
 | `YEEYEEOS_INTERRUPTS mode=apic timer=lapic hz=100 vector=32 keyboard_gsi=1 keyboard_vector=33 lapic=0x... ioapic=0x...` | Active interrupt path at boot (fallback prints `mode=pic timer=pit`) |
 | `YEEYEEOS_APIC ...` | `apic` shell command: ACPI MADT, LAPIC timer calibration, IOAPIC keyboard route, and fallback status |
+| `YEEYEEOS_PERCPU_SELFTEST result=PASS` | Boot per-CPU state self-test passed (`%gs:0` self pointer, BSP fields, slot lifecycle) |
+| `YEEYEEOS_SPINLOCK_SELFTEST result=PASS` | Boot spinlock self-test passed (trylock, owner, irqsave, timer-IRQ contention) |
+| `YEEYEEOS_SPINLOCK_CONTENTION busy=... acquired=... checks=...` | Timer-IRQ probe observed the lock held (`busy`) then acquired (`acquired`); `checks = busy + acquired` |
+| `YEEYEEOS_PERCPU present=... online=... max=16 gs_base=0x... current=0` | `percpu` command summary; on `-smp 2`: present=2, online=1, GS base `0x12d2c0` |
+| `YEEYEEOS_PERCPU_CPU id=... apic=... online=... stack_top=0x... irqs=... switches=...` | One `percpu` line per slot; non-boot MADT CPU slots are offline with zero counters |
 | `[KERNEL] Stack canary: active (global guard, stack-protector-strong)` | Compiler stack protection and guard initialized |
 | `[KERNEL] Kernel W^X active: text=RX rodata=R-NX data=RW-NX; shell + IST stack guards unmapped` | Kernel image permission split and shell/IST guard pages applied |
 | `YEEYEEOS_HARDENING_SELFTEST result=PASS` | Boot W^X and kernel-stack guard self-test passed |
@@ -218,5 +226,7 @@ break unchanged. `YEE_USER_HEAP_START = YEE_USER_BASE + 64 KiB`,
 - `read`/`write` cap at 256 bytes; console input has no line editing or echo.
 - Pipes are limited to 8 objects of 256 bytes; message queues to 8 keys x 4
   slots x 64 bytes.
-- Kernel tasks are not preempted; single-CPU critical sections disable
-  interrupts. The numeric ABI is a 0.3.0 preview and may change.
+- Kernel tasks are not preempted; most critical sections disable interrupts on
+  the single CPU, and spinlocks/per-CPU state are SMP groundwork only (no AP is
+  started). User GS/TLS is reserved and unsupported. The numeric ABI is a 0.3.0
+  preview and may change.

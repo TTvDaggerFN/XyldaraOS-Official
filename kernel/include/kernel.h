@@ -25,6 +25,26 @@ typedef int64_t  i64;
 #define PACKED __attribute__((packed))
 #define NORETURN __attribute__((noreturn))
 
+/* SMP groundwork: test-and-set spinlocks and per-CPU state. */
+#define SPINLOCK_NO_OWNER 0xFFFFFFFFu
+typedef struct {
+    volatile u32 locked;
+    volatile u32 owner;
+} Spinlock;
+#define SPINLOCK_INIT { 0u, SPINLOCK_NO_OWNER }
+
+#define PERCPU_MAX_CPUS 16
+typedef struct {
+    u64 self;
+    u64 kernel_stack_top;
+    u64 irq_count;
+    u64 context_switches;
+    u32 cpu_id;
+    u32 apic_id;
+    u32 present;
+    u32 online;
+} CpuState;
+
 /* Page-table entry flags used by the user address-space code. */
 #define YEE_PTE_PRESENT  0x001ULL
 #define YEE_PTE_WRITE    0x002ULL
@@ -161,9 +181,39 @@ void timer_tick(void);
 u64 pit_ticks(void);
 u64 pit_hz(void);
 
+/* core/spinlock.c: SMP spinlocks (normal, trylock, and IRQ-safe forms). */
+void spinlock_init(Spinlock *lock);
+void spin_lock(Spinlock *lock);
+int spin_trylock(Spinlock *lock);
+void spin_unlock(Spinlock *lock);
+u64 spin_lock_irqsave(Spinlock *lock);
+void spin_unlock_irqrestore(Spinlock *lock, u64 flags);
+void spinlock_irq_probe(void);
+int spinlock_self_test(void);
+
+/* core/percpu.c: GS-based per-CPU state and MADT CPU slot registration. */
+void percpu_init_bsp(u64 kernel_stack_top);
+void percpu_register_madt_cpus(void);
+CpuState *percpu_current(void);
+u32 percpu_current_id(void);
+CpuState *percpu_state(u32 cpu_id);
+int percpu_find_cpu(u32 apic_id);
+int percpu_prepare_cpu(u32 apic_id);
+int percpu_mark_online(u32 cpu_id);
+void percpu_mark_offline(u32 cpu_id);
+int percpu_release_cpu(u32 cpu_id);
+u32 percpu_present_count(void);
+u32 percpu_online_count(void);
+void percpu_set_kernel_stack(u64 top);
+void percpu_note_irq(void);
+void percpu_note_context_switch(u64 next_stack_top);
+void percpu_print_status(void);
+int percpu_self_test(void);
+
 /* drivers/acpi.c: ACPI RSDP/RSDT/XSDT/MADT discovery. */
 #define ACPI_MAX_IOAPICS 4
 #define ACPI_MAX_OVERRIDES 16
+#define ACPI_MAX_CPUS 16
 typedef struct {
     u8 id;
     u64 base;
@@ -188,6 +238,8 @@ typedef struct {
     u32 enabled_cpus;
     u8 bsp_apic_id;
     int bsp_listed;
+    u8 lapic_ids[ACPI_MAX_CPUS];
+    u32 stored_cpus;
     u32 ioapic_count;
     AcpiIoApic ioapics[ACPI_MAX_IOAPICS];
     u32 override_count;

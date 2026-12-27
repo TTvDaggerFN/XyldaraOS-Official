@@ -78,7 +78,7 @@ def ppm_to_png(ppm_path: Path, png_path: Path) -> None:
 
 
 class QemuSession:
-    def __init__(self, iso: Path, work: Path, qemu: str, ovmf_dir: Path, use_kvm: bool):
+    def __init__(self, iso: Path, work: Path, qemu: str, ovmf_dir: Path, use_kvm: bool, smp: int = 1):
         self.iso = iso
         self.work = work
         self.work.mkdir(parents=True, exist_ok=True)
@@ -94,7 +94,7 @@ class QemuSession:
         shutil.copyfile(ovmf_dir / "OVMF_VARS_4M.fd", self.vars)
 
         cmd = [
-            qemu, "-machine", "q35", "-m", "256M", "-smp", "1", "-nic", "none",
+            qemu, "-machine", "q35", "-m", "256M", "-smp", str(smp), "-nic", "none",
             "-drive", f"if=pflash,format=raw,unit=0,readonly=on,file={ovmf_dir / 'OVMF_CODE_4M.fd'}",
             "-drive", f"if=pflash,format=raw,unit=1,file={self.vars}",
             "-cdrom", str(iso), "-boot", "d", "-vga", "std", "-display", "none",

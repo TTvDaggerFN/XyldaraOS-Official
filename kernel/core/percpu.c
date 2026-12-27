@@ -1,0 +1,211 @@
+/* SPDX-License-Identifier: LicenseRef-YeeYeeOS-Proprietary */
+/*
+ * Per-CPU state groundwork for SMP. The bootstrap CPU installs a per-CPU
+ * area in IA32_GS_BASE; the first field is a self pointer, so GS-relative
+ * code can find the current CpuState without a global CPU index.
+ *
+ * Only the bootstrap CPU runs today. MADT-listed CPUs get offline slots so
+ * application-processor startup can attach stacks and online flags later.
+ * The kernel reserves the GS base; user-mode GS/TLS is not supported.
+ */
+#include "kernel.h"
+#include "io.h"
+
+#define MSR_GS_BASE 0xC0000101u
+
+static CpuState g_cpus[PERCPU_MAX_CPUS] __attribute__((aligned(64)));
+
+void percpu_init_bsp(u64 kernel_stack_top) {
+    CpuState *c = &g_cpus[0];
+
+    memset(g_cpus, 0, sizeof(g_cpus));
+    c->self = (u64)(uintptr_t)c;
+    c->kernel_stack_top = kernel_stack_top;
+    c->cpu_id = 0u;
+    c->apic_id = (u32)cpu_initial_apic_id();
+    c->present = 1u;
+    c->online = 1u;
+    write_msr(MSR_GS_BASE, (u64)(uintptr_t)c);
+}
+
+CpuState *percpu_current(void) {
+    CpuState *self;
+    __asm__ volatile("movq %%gs:0, %0" : "=r"(self));
+    return self;
+}
+
+u32 percpu_current_id(void) {
+    return percpu_current()->cpu_id;
+}
+
+CpuState *percpu_state(u32 cpu_id) {
+    if (cpu_id >= PERCPU_MAX_CPUS || !g_cpus[cpu_id].present) return (CpuState *)0;
+    return &g_cpus[cpu_id];
+}
+
+int percpu_find_cpu(u32 apic_id) {
+    u32 i;
+    if (apic_id > 255u) return -1;
+    for (i = 0; i < PERCPU_MAX_CPUS; i++) {
+        if (g_cpus[i].present && g_cpus[i].apic_id == apic_id) return (int)i;
+    }
+    return -1;
+}
+
+int percpu_prepare_cpu(u32 apic_id) {
+    u32 i;
+
+    if (apic_id > 255u) return -1;
+    for (i = 0; i < PERCPU_MAX_CPUS; i++) {
+        if (g_cpus[i].present && g_cpus[i].apic_id == apic_id) return (int)i;
+    }
+    for (i = 0; i < PERCPU_MAX_CPUS; i++) {
+        if (!g_cpus[i].present) {
+            memset(&g_cpus[i], 0, sizeof(g_cpus[i]));
+            g_cpus[i].self = (u64)(uintptr_t)&g_cpus[i];
+            g_cpus[i].cpu_id = i;
+            g_cpus[i].apic_id = apic_id;
+            g_cpus[i].present = 1u;
+            g_cpus[i].online = 0u;
+            return (int)i;
+        }
+    }
+    return -1;
+}
+
+int percpu_mark_online(u32 cpu_id) {
+    if (cpu_id >= PERCPU_MAX_CPUS || !g_cpus[cpu_id].present) return -1;
+    g_cpus[cpu_id].online = 1u;
+    return 0;
+}
+
+void percpu_mark_offline(u32 cpu_id) {
+    if (cpu_id == 0u || cpu_id >= PERCPU_MAX_CPUS || !g_cpus[cpu_id].present) return;
+    g_cpus[cpu_id].online = 0u;
+}
+
+int percpu_release_cpu(u32 cpu_id) {
+    if (cpu_id == 0u || cpu_id >= PERCPU_MAX_CPUS || !g_cpus[cpu_id].present ||
+        g_cpus[cpu_id].online) {
+        return -1;
+    }
+    memset(&g_cpus[cpu_id], 0, sizeof(g_cpus[cpu_id]));
+    return 0;
+}
+
+u32 percpu_present_count(void) {
+    u32 i, count = 0u;
+    for (i = 0; i < PERCPU_MAX_CPUS; i++) {
+        if (g_cpus[i].present) count++;
+    }
+    return count;
+}
+
+u32 percpu_online_count(void) {
+    u32 i, count = 0u;
+    for (i = 0; i < PERCPU_MAX_CPUS; i++) {
+        if (g_cpus[i].present && g_cpus[i].online) count++;
+    }
+    return count;
+}
+
+void percpu_register_madt_cpus(void) {
+    const AcpiInfo *acpi = acpi_info();
+    u32 i;
+
+    if (!acpi->madt_found) return;
+    for (i = 0; i < acpi->stored_cpus; i++) {
+        (void)percpu_prepare_cpu((u32)acpi->lapic_ids[i]);
+    }
+}
+
+void percpu_set_kernel_stack(u64 top) {
+    percpu_current()->kernel_stack_top = top;
+}
+
+void percpu_note_irq(void) {
+    percpu_current()->irq_count++;
+}
+
+void percpu_note_context_switch(u64 next_stack_top) {
+    CpuState *c = percpu_current();
+    c->context_switches++;
+    c->kernel_stack_top = next_stack_top;
+}
+
+void percpu_print_status(void) {
+    u32 i;
+    u32 present = percpu_present_count();
+    u32 online = percpu_online_count();
+    u64 gs_base = read_msr(MSR_GS_BASE);
+
+    klog("PER-CPU STATE (SMP groundwork; bootstrap CPU running)");
+    klog("  slots: present=%u online=%u max=%u; GS base=0x%llx",
+         (unsigned)present, (unsigned)online, (unsigned)PERCPU_MAX_CPUS,
+         (unsigned long long)gs_base);
+    for (i = 0; i < PERCPU_MAX_CPUS; i++) {
+        CpuState *c = &g_cpus[i];
+        if (!c->present) continue;
+        klog("  cpu%u: apic_id=%u online=%s stack_top=0x%llx irqs=%llu switches=%llu",
+             (unsigned)i, (unsigned)c->apic_id, c->online ? "yes" : "no",
+             (unsigned long long)c->kernel_stack_top,
+             (unsigned long long)c->irq_count,
+             (unsigned long long)c->context_switches);
+    }
+    kprintf("YEEYEEOS_PERCPU present=%u online=%u max=%u gs_base=0x%llx current=%u\n",
+            (unsigned)present, (unsigned)online, (unsigned)PERCPU_MAX_CPUS,
+            (unsigned long long)gs_base, (unsigned)percpu_current()->cpu_id);
+    for (i = 0; i < PERCPU_MAX_CPUS; i++) {
+        CpuState *c = &g_cpus[i];
+        if (!c->present) continue;
+        kprintf("YEEYEEOS_PERCPU_CPU id=%u apic=%u online=%u stack_top=0x%llx irqs=%llu switches=%llu\n",
+                (unsigned)i, (unsigned)c->apic_id, (unsigned)(c->online ? 1u : 0u),
+                (unsigned long long)c->kernel_stack_top,
+                (unsigned long long)c->irq_count,
+                (unsigned long long)c->context_switches);
+    }
+}
+
+int percpu_self_test(void) {
+    CpuState *cur = percpu_current();
+    u64 gs_base = read_msr(MSR_GS_BASE);
+    u32 base_present = percpu_present_count();
+    u32 base_online = percpu_online_count();
+    int fake;
+    CpuState *fs;
+
+    if (cur != &g_cpus[0]) return 0;
+    if (cur->self != (u64)(uintptr_t)cur) return 0;
+    if (gs_base != (u64)(uintptr_t)cur) return 0;
+    if (cur->cpu_id != 0u || !cur->present || !cur->online) return 0;
+    if (cur->apic_id != (u32)cpu_initial_apic_id()) return 0;
+    if (cur->kernel_stack_top == 0u) return 0;
+    if (percpu_find_cpu(cur->apic_id) != 0) return 0;
+    if (base_online < 1u || base_present < 1u) return 0;
+
+    /* Re-preparing the BSP's APIC ID must return the existing slot. */
+    if (percpu_prepare_cpu(cur->apic_id) != 0) return 0;
+    if (percpu_present_count() != base_present) return 0;
+
+    if (base_present < PERCPU_MAX_CPUS && percpu_find_cpu(0xFEu) < 0) {
+        fake = percpu_prepare_cpu(0xFEu);
+        if (fake <= 0) return 0;
+        if (percpu_find_cpu(0xFEu) != fake) return 0;
+        if (percpu_present_count() != base_present + 1u) return 0;
+        if (percpu_online_count() != base_online) return 0;
+        fs = percpu_state((u32)fake);
+        if (fs == (CpuState *)0) return 0;
+        if (fs->self != (u64)(uintptr_t)fs || fs->cpu_id != (u32)fake ||
+            fs->apic_id != 0xFEu || fs->online) {
+            return 0;
+        }
+        if (percpu_mark_online((u32)fake) != 0) return 0;
+        if (percpu_online_count() != base_online + 1u || !fs->online) return 0;
+        percpu_mark_offline((u32)fake);
+        if (percpu_online_count() != base_online || fs->online) return 0;
+        if (percpu_release_cpu((u32)fake) != 0) return 0;
+        if (percpu_find_cpu(0xFEu) != -1) return 0;
+        if (percpu_present_count() != base_present) return 0;
+    }
+    return 1;
+}

@@ -95,8 +95,10 @@ void isr_dispatch(Registers *regs) {
     }
     if (vector < 48u) {
         u8 irq = (u8)(vector - 32u);
+        percpu_note_irq();
         if (apic_mode_active()) {
             if (irq == 0u) {
+                spinlock_irq_probe();
                 timer_tick();
                 apic_send_eoi();
                 sched_timer_irq(regs);
@@ -110,6 +112,7 @@ void isr_dispatch(Registers *regs) {
             return;
         }
         if (irq == 0u) {
+            spinlock_irq_probe();
             pit_irq();
         } else if (irq == 1u) {
             keyboard_irq();

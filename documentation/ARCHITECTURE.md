@@ -22,7 +22,7 @@ the source and from what has been run under QEMU + OVMF. Anything marked
 OVMF firmware
   -> El Torito EFI boot image (FAT12) -> \EFI\BOOT\BOOTX64.EFI  (PE32+, 23,161 bytes)
      -> GOP mode 1280x800, splash, boot.cfg (kernel path, cmdline, delay 800 ms)
-     -> read \EFI\YEEYEE\kernel.elf (117,792 bytes), validate ELF64, load at 0x100000
+     -> read \EFI\YEEYEE\kernel.elf (128,976 bytes), validate ELF64, load at 0x100000
      -> capture UEFI memory map (122 entries x 48 bytes), RSDP 0xfb7e014
      -> ExitBootServices, disable firmware W^X as needed, jump to entry 0x100000
         in long mode with the SysV ABI: RDI = BootInfo *, RSI = magic
@@ -43,17 +43,21 @@ own storage and verifies the magic and version before using it.
 3. CPUID feature detection (NX, SYSCALL, FXSR/SSE, SMEP, SMAP), EFER.NXE,
    CR0.WP, CR0.EM/TS clear and CR4.OSFXSR/OSXMMEXCPT/SMEP/SMAP enablement,
    read-only legacy PCI inventory, framebuffer geometry checks.
-4. GDT + TSS + guarded IST1, IDT stubs and 256-entry IDT.
+4. GDT + TSS + guarded IST1, IDT stubs and 256-entry IDT. Install the bootstrap
+   CPU's per-CPU area in `IA32_GS_BASE` (`percpu_init_bsp`).
 5. PMM init/self-test, boot serial hardware-inventory markers.
 6. Kernel hardening: split the identity map to 4 KiB pages with W^X, clear the
-   shell and IST1 guard pages. Parse the ACPI RSDP → RSDT/XSDT → MADT and emit
-   `YEEYEEOS_ACPI`.
+   shell and IST1 guard pages. Parse the ACPI RSDP → RSDT/XSDT → MADT, emit
+   `YEEYEEOS_ACPI`, and register each stored MADT CPU APIC ID as a per-CPU slot
+   (offline except CPU0).
 7. Kernel heap (128 KiB) self-test; IPC and scheduler init (clear idle/kworker
    guard pages); hardening self-test.
 8. PIC remap, PIT at 100 Hz, PS/2 keyboard. With MADT/LAPIC/IOAPIC present,
    calibrate the LAPIC timer against five PIT ticks while LINT0 stays ExtINT,
    route IOAPIC GSI1 to vector 33, mask the 8259 PIC, and start the 100 Hz
    periodic LAPIC timer on vector 32; otherwise keep PIC/PIT. Enable interrupts.
+   Run the per-CPU-state and spinlock boot self-tests (the spinlock test waits
+   for timer IRQs).
 9. Shell task 0 becomes the running task.
 
 There is no dynamic kernel module loader. Every kernel component is linked into
@@ -100,13 +104,16 @@ uniform `Registers` frame. Dispatch rules:
   next runnable task. The faulting process is never resumed.
 - Kernel-mode exception: panic with vector, name, RIP, error code, CS, RFLAGS,
   and registers; print the report to serial and the framebuffer and halt.
-- APIC mode (`mode=apic`): vector 32 is the periodic LAPIC timer (`timer_tick()`,
-  LAPIC EOI, then `sched_timer_irq(regs)`); vector 33 is the IOAPIC keyboard
-  (`keyboard_irq()`, LAPIC EOI); vector 47 is the LAPIC spurious vector and is
-  ignored without EOI.
-- PIC fallback mode: IRQ0 (PIT, after PIC EOI) calls `pit_irq()` then
-  `sched_timer_irq(regs)`; IRQ1 (PS/2 keyboard) pushes bytes into the keyboard
-  queue and wakes console readers via `sched_console_input()`.
+- Every hardware IRQ vector `< 48` increments the current CPU's per-CPU IRQ
+  counter (`percpu_note_irq()`) before dispatch.
+- APIC mode (`mode=apic`): vector 32 is the periodic LAPIC timer
+  (`spinlock_irq_probe()`, `timer_tick()`, LAPIC EOI, then
+  `sched_timer_irq(regs)`); vector 33 is the IOAPIC keyboard (`keyboard_irq()`,
+  LAPIC EOI); vector 47 is the LAPIC spurious vector and is ignored without EOI.
+- PIC fallback mode: IRQ0 (PIT) runs `spinlock_irq_probe()` then `pit_irq()`,
+  sends the PIC EOI, then calls `sched_timer_irq(regs)`; IRQ1 (PS/2 keyboard)
+  pushes bytes into the keyboard queue and wakes console readers via
+  `sched_console_input()`.
 
 ### ACPI MADT, LAPIC, and IOAPIC (`acpi.c`, `apic.c`)
 
@@ -127,7 +134,54 @@ PIT ticks, masks all IOAPIC entries, routes keyboard IRQ1 (via any MADT
 override, usually GSI1) to vector 33 for the bootstrap LAPIC, masks the 8259
 PIC, and starts the periodic LAPIC timer on vector 32. If startup, calibration,
 or the three-tick post-switch check fails, the PIC/PIT path stays active. SMP is
-not started; only the bootstrap CPU is used.
+not started; only the bootstrap CPU is used. Enabled MADT CPU APIC IDs are
+stored (up to 16) and registered as offline per-CPU slots for later AP startup.
+
+### SMP groundwork: spinlocks and per-CPU state (`spinlock.c`, `percpu.c`)
+
+- **Spinlocks (`Spinlock`):** a 32-bit `locked` word and a diagnostic `owner`
+  CPU ID. `spin_lock()` uses `xchgl` test-and-set with a test-and-test-and-set
+  pause loop; `spin_trylock()`, `spin_unlock()`, `spinlock_init()`, and
+  `SPINLOCK_INIT` are provided. `spin_lock_irqsave()` disables local interrupts
+  before taking the lock and returns RFLAGS; `spin_unlock_irqrestore()` releases
+  and restores them. The 100 Hz tick counter is protected by `g_tick_lock`:
+  `timer_tick()` takes it from the timer IRQ path, `pit_ticks()` uses the
+  IRQ-safe read, and `pit_init()` resets the counter under the lock.
+- **Contention self-test:** with interrupts enabled and the timer online,
+  `spinlock_self_test()` checks trylock failure while held, owner recording,
+  IF save/restore, then holds a stack-local lock with interrupts enabled so the
+  timer IRQ probe calls `spin_trylock()` on the same lock. It waits until one
+  probe observes the lock held (`busy`) and a later probe acquires it
+  (`acquired`), then prints `YEEYEEOS_SPINLOCK_CONTENTION`. This is real IRQ
+  contention on one CPU; it does not test cross-CPU cache coherence.
+- **Per-CPU state (`CpuState`, `g_cpus[16]`, 64-byte aligned):** the bootstrap
+  CPU writes `IA32_GS_BASE` (`MSR 0xC0000101`) to `&g_cpus[0]` after GDT/IDT
+  setup. The first field is `self`, so `percpu_current()` reads `%gs:0` to find
+  the current `CpuState` without a global CPU index. Fields: `self`,
+  `kernel_stack_top`, `irq_count`, `context_switches`, `cpu_id`, `apic_id`,
+  `present`, `online` (48 bytes). `percpu_note_irq()` increments `irq_count` in
+  interrupt dispatch; `percpu_note_context_switch()` updates `kernel_stack_top`
+  and increments `context_switches` in `switch_to()`; scheduler init/first-entry
+  paths also set the kernel stack top.
+- **Slot lifecycle and MADT registration:** `percpu_prepare_cpu(apic_id)`
+  returns an existing matching slot or allocates the first free slot as present
+  and offline; `percpu_mark_online()`, `percpu_mark_offline()`,
+  `percpu_release_cpu()`, and count/lookup helpers manage slots.
+  `percpu_register_madt_cpus()` reserves slots for all stored MADT enabled CPU
+  APIC IDs. Slot 0 is the bootstrap CPU; a duplicate APIC ID maps to the
+  existing slot. Application processors are not started, so non-boot slots stay
+  offline.
+- **Shell and boot tests:** `percpu` prints present/online counts, `IA32_GS_BASE`,
+  and one line per slot, followed by `YEEYEEOS_PERCPU` and
+  `YEEYEEOS_PERCPU_CPU` markers; `status` prints `cpu: N online of M per-CPU
+  slot(s)`. `percpu_self_test()` checks the `%gs:0` self pointer and BSP fields,
+  duplicate prepare behavior, and (when a free slot exists) a synthetic APIC
+  `0xFE` slot that is prepared, marked online/offline, and released.
+- **Limits:** there is no `swapgs`. The kernel reserves GS base in both ring 0
+  and ring 3, so user-mode GS/TLS is unsupported. Only the bootstrap CPU runs;
+  per-AP GDT/IDT/TSS/stacks and AP startup are not built. Most kernel structures
+  still rely on single-CPU interrupt-disable critical sections and are not yet
+  SMP-safe.
 
 ### CPU state and isolation (`cpu.c`, `uaccess.c`, `sched.c`)
 
@@ -460,7 +514,8 @@ writes, NX execution, and canary overflow.
 ## What is deliberately absent
 
 The following are not part of 0.3.0 and should not be inferred from this
-document: SMP, spinlocks/per-CPU state, x2APIC, MSI, multi-IOAPIC routing, ACPI
+document: SMP application-processor startup and multi-CPU scheduling, broader
+SMP-safe locking of kernel structures, x2APIC, MSI, multi-IOAPIC routing, ACPI
 AML/MCFG/DSDT, KASLR/ASLR, AVX-512 or other XCR0 state, XSAVE compaction, huge-page identity mappings, shared memory,
 signals, timeouts, nonblocking/line-edited console input, fd duplication,
 path-based `exec`/argv/env, dynamic linking, in-OS YEF loading, copy-on-write

@@ -210,6 +210,7 @@ static void switch_to(int prev_i, int next_i) {
 
     tss_set_rsp0(next->kstack_top);
     syscall_set_kstack_top(next->kstack_top);
+    percpu_note_context_switch(next->kstack_top);
     /* Save the outgoing task's x87/SSE/AVX state and load the incoming state. */
     fpu_save(g_fpu_state[prev_i]);
     fpu_restore(g_fpu_state[next_i]);
@@ -377,6 +378,7 @@ void sched_init(void) {
     g_current = SLOT_SHELL;
     tss_set_rsp0(shell->kstack_top);
     syscall_set_kstack_top(shell->kstack_top);
+    percpu_set_kernel_stack(shell->kstack_top);
     syscall_init();
     g_sched_active = 1;
 }
@@ -1047,6 +1049,7 @@ void sched_enter_first(void) {
 
     tss_set_rsp0(t->kstack_top);
     syscall_set_kstack_top(t->kstack_top);
+    percpu_set_kernel_stack(t->kstack_top);
     vmm_load_cr3(t->cr3);
     user_enter(t->entry, t->user_rsp);
     panic("user_enter returned");

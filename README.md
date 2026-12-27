@@ -41,9 +41,11 @@ This repository contains two proprietary products developed by YeeYeeDevelopment
   self-test. The multi-CPU scheduling increment lets application processors
   pull and run READY ring-3 user tasks from a shared run queue, with per-CPU
   syscall stacks/TSS and SMP spinlocks around the scheduler, PMM, heap, IPC,
-  console, keyboard, serial, and log paths. The automated QEMU tests pass
+  console, keyboard, serial, and log paths. The reschedule-IPI increment adds
+  vector 49 so scheduler wake paths wake idle APs at once instead of waiting
+  for their next timer tick. The automated QEMU tests pass
   **48/48 boot checks, 5/5 APIC checks, 5/5 per-CPU checks, 5/5 AP startup
-  checks, 5/5 AP interrupt checks, 5/5 IPI checks, 5/5 SMP scheduler checks,
+  checks, 5/5 AP interrupt checks, 5/5 IPI checks, 6/6 SMP scheduler checks,
   and 10/10 hardening checks**; remaining multi-CPU limits and other items are
   listed in [PROJECT_STATUS.md](PROJECT_STATUS.md).
 
@@ -97,7 +99,8 @@ otherwise:
   INIT/SIPI application-processor startup with a low-memory trampoline,
   per-AP GDT/TSS/IST1 tables, guarded AP stacks, per-AP LAPIC timers with
   interrupt-enabled idle loops, multi-CPU scheduling of READY ring-3 tasks,
-  per-CPU syscall stacks and TSS RSP0, vector 48 IPI/TLB shootdown, IOAPIC
+  per-CPU syscall stacks and TSS RSP0, vector 48 IPI/TLB shootdown, vector 49
+  reschedule IPI for idle APs, IOAPIC
   keyboard route (GSI1 to vector 33), 8259 PIC/PIT fallback, `SYSCALL`/`SYSRET`
   MSRs, EFER.NXE, CR0.WP, and a panic screen.
   When CPUID reports them, the kernel enables FXSR/SSE (CR0.EM/TS cleared,
@@ -114,17 +117,20 @@ otherwise:
   table, descriptors, IPC state, keyboard queue, and console/blocking wait
   coordination; it is held across a context switch and released by the task
   that runs next. An AP timer IRQ can preempt its current user task at slice
-  end; kernel tasks are not preempted. Built-in idle and kworker kernel
-  threads; the kworker sleeps on 100 Hz system ticks and logs
+  end; kernel tasks are not preempted. When a user task becomes READY (spawn,
+  fork, batch release, sleep wake, IPC or console wake, child exit), wake
+  paths send vector 49 reschedule IPIs to idle APs, which pull the new work at
+  once instead of waiting for their next timer tick. Built-in idle and kworker
+  kernel threads; the kworker sleeps on 100 Hz system ticks and logs
   `YEEYEEOS_KTHREAD name=kworker ready`. Separate wait states for console,
   IPC, child wait, and sleep. The `sched` shell command prints
   `SCHEDULER (multi-CPU, priority + aging)`, per-CPU `cpuN:` lines with
-  `switches`, `user_dispatches`, and `last_pid`, `YEEYEEOS_SCHED` markers, and
-  the task list. A user-task batch gate keeps APs from pulling demo tasks
-  until all six PIDs exist so role-by-PID mapping stays deterministic. Limits:
-  no reschedule IPI (idle APs wake on their own ≤10 ms timer tick to pull
-  work), no cross-CPU kernel preemption, no per-AP timer calibration. Each task
-  has a 64-byte-aligned 4096-byte XSAVE area reset on spawn and switched with
+  `switches`, `user_dispatches`, `last_pid`, `resched_ipis`, and
+  `resched_wakes`, `YEEYEEOS_SCHED` markers, and the task list. A user-task
+  batch gate keeps APs from pulling demo tasks until all six PIDs exist so
+  role-by-PID mapping stays deterministic. Limits: no call IPI, no cross-CPU
+  kernel preemption, no per-AP timer calibration. Each task has a
+  64-byte-aligned 4096-byte XSAVE area reset on spawn and switched with
   XSAVE/XRSTOR (FXSAVE fallback).
 - **Process lifecycle and ELF64 loading**: `fork` clones user pages (including
   heap), descriptors, priority, and FPU state; `exec(1)` loads the embedded
@@ -186,13 +192,14 @@ otherwise:
   CPU ID diagnostics, `spin_lock_irqsave`/`spin_unlock_irqrestore`) protect the
   100 Hz tick counter, and a timer-IRQ probe observes real single-CPU
   contention. Per-CPU state uses `IA32_GS_BASE` pointing to a 64-byte-aligned
-  16-slot array (108 bytes of fields, 128-byte stride); offset 0 is a self
+  16-slot array (128 bytes of fields, 128-byte stride); offset 0 is a self
   pointer, and `percpu_current()` reads `%gs:0`. Fields hold CPU/APIC IDs,
   presence/online flags, kernel stack top, IRQ count, context-switch count,
   per-CPU timer ticks, IPI count, TLB acknowledgement sequence, user dispatch
   count, last dispatched PID, current task slot, per-CPU syscall stack top and
-  temporary user RSP (offsets 16/24, read by `syscall_entry.S` via `%gs`), and
-  the loaded TSS selector. Boot registers every MADT CPU as a slot
+  temporary user RSP (offsets 16/24, read by `syscall_entry.S` via `%gs`), the
+  loaded TSS selector, the AP idle-wait flag, reschedule IPI count, and
+  reschedule-wake count. Boot registers every MADT CPU as a slot
   (only the bootstrap CPU is online before AP startup). The `percpu` shell
   command and `status` report CPU slots; boot self-tests check the GS
   self-pointer, slot lifecycle, trylock, IRQ-state save/restore, and timer-IRQ
@@ -215,8 +222,9 @@ otherwise:
   before any user task exists) while both timers run; `YEEYEEOS_AP_TRAMPOLINE`,
   `YEEYEEOS_AP_ONLINE`, `YEEYEEOS_AP_TIMER`, and `YEEYEEOS_SMP_SELFTEST
   result=PASS present=2 online=2 aps_started=1 ap_timers=1` record the boot
-  result. **Limits:** no per-AP timer calibration; no reschedule IPI (APs pull
-  work on their own timer tick); QEMU `-smp 2` and `-smp 4` are tested.
+  result. **Limits:** no per-AP timer calibration; idle APs wake on a vector 49
+  reschedule IPI when user work becomes READY, or on their own timer tick;
+  QEMU `-smp 2` and `-smp 4` are tested.
 - **AP interrupt increment** (`gdt.c`, `apic.c`, `smp.c`, `-smp 4` test): each
   AP gets its own GDT copy (same code/data selectors), its own 64-bit TSS, and
   its own 4 KiB IST1 double-fault stack with an unmapped 4 KiB guard page below
@@ -232,11 +240,10 @@ otherwise:
   stacks `0xad6000`, `0xadb000`, `0xae0000` and IST1 stacks `0x122000`,
   `0x124000`, `0x126000` (CPU0 stack `0x1b8000`, IST1 `0x141000`); in the
   pre-demo AP interrupt suite each AP's timer ticks and IRQs advance together
-  over 0.6 s with `switches=0` while the BSP scheduler switches (17 → 39);
+  over 0.6 s with `switches=0` while the BSP scheduler switches (17 → 38);
   `hardening` reports `ap_ist1=unmapped`. APs switch and run tasks once user
   tasks exist (see the multi-CPU scheduler increment below). **Limits:** no
-  reschedule/call IPI; only xAPIC mode is supported; user-mode GS/TLS is
-  unsupported.
+  call IPI; only xAPIC mode is supported; user-mode GS/TLS is unsupported.
 - **IPI/TLB shootdown increment** (`apic.c`, `smp.c`, `vmm.c`, `spinlock.c`,
   `isr.S`, `idt.c`, `-smp 4` test): vector 48 is a fixed-delivery LAPIC IPI
   (`apic_send_ipi()`). The BSP sends it to every other online CPU with a TLB
@@ -247,14 +254,15 @@ otherwise:
   (`YEEYEEOS_SMP_IPI_SELFTEST result=PASS cpus=4 acked=3 ipis=3 seq=5`) and a
   cross-CPU spinlock contention test (`YEEYEEOS_SPINLOCK_XCPU_CONTENTION
   busy=3 acquired=3 checks=6 cpus=4`) run before the shell. `percpu` reports
-  per-CPU `ipis` and `tlb_seq`: after boot APs 1–3 have `ipis=7/5/3` with
-  `tlb_seq=7`; the `user` demo on `-smp 4` triggers 14 more shootdowns
-  (`tlb_seq=21`, total delivery +42: AP deltas +14/+13/+14, BSP +1), after which
-  AP switches are frozen at 3/11/2 during idle and the BSP scheduler switches
-  (61 → 81). Any CPU can initiate a shootdown; CPUs waiting for the IPI lock
+  per-CPU `ipis`, `tlb_seq`, `resched_ipis`, and `resched_wakes`: after boot
+  APs 1–3 have `ipis=7/5/3` with `tlb_seq=7`; the `user` demo on `-smp 4`
+  triggers 14 more shootdowns (`tlb_seq=21`, total delivery +42: AP deltas
+  +13/+13/+14, BSP +2), after which AP switches are frozen at 4/7/8 during
+  idle, AP reschedule counters are 5/1/7, and the BSP scheduler switches
+  (59 → 79). Any CPU can initiate a shootdown; CPUs waiting for the IPI lock
   keep interrupts enabled with a trylock/sti/pause/cli loop so they can still
-  answer. **Limits:** one address per request; no shootdown range or
-  reschedule/call IPI; no sustained cross-CPU stress beyond the suites.
+  answer. **Limits:** one address per request; no shootdown range or call IPI;
+  no sustained cross-CPU stress beyond the suites.
 - **Multi-CPU scheduler increment** (`sched.c`, `switch.S`, `syscall_entry.S`,
   `syscall.c`, `ipc.c`, `keyboard.c`, `serial.c`, `log.c`, `pmm.c`, `kheap.c`,
   `smp.c`, `gdt.c`, `cpu.c`, `percpu.c`, `-smp 4` test): APs call
@@ -263,14 +271,20 @@ otherwise:
   every switch, and `cpu_enable_ap_features()`/`syscall_init()` run on each AP.
   New leaf spinlocks protect serial, log, PMM, heap, and the shared scheduler/
   fd/IPC/keyboard/console state; spawn/fork/reap reserve or detach task slots
-  under the scheduler lock and do PMM/VMM/guard work outside it. On QEMU
-  `-smp 4`, after the `user` demo APs report `user_dispatches=5/3/2` (total 10),
-  `switches=8/5/4`, last PIDs 5/1/2, and return to their idle stacks with
-  `tlb_seq=21`; over a 0.5 s idle interval AP switches/dispatches and IPIs stay
-  frozen while AP timer ticks advance by 125 and the BSP keeps switching
-  (71 → 121). **Limits:** kernel tasks stay pinned to CPU0; one global
-  scheduler lock is held across context switches; no reschedule IPI, cross-CPU
-  kernel preemption, or per-AP timer calibration.
+  under the scheduler lock and do PMM/VMM/guard work outside it. The
+  **reschedule-IPI increment** (`smp.c`, `sched.c`, `isr.S`, `idt.c`,
+  `percpu.c`, `kernel.h`, `-smp 4` test) adds vector 49: READY-user-task wake
+  paths send it to APs waiting in their idle loop, so new work is picked up at
+  once instead of on the next timer tick. Idle APs count received reschedule
+  IPIs and idle wakes in `CpuState`. On QEMU `-smp 4`, after the `user` demo
+  APs report `user_dispatches=4/3/5` (total 12), `switches=6/4/9`, last PIDs
+  5/2/5, `resched_ipis=3/1/9` with matching `resched_wakes=3/1/9` (BSP 0), and
+  return to their idle stacks with `tlb_seq=21`; over a 0.5 s idle interval AP
+  switches/dispatches, IPIs, and reschedule counters stay frozen while AP timer
+  ticks advance by 126 and the BSP keeps switching (70 → 120). **Limits:**
+  kernel tasks stay pinned to CPU0; one global scheduler lock is held across
+  context switches; no call IPI, cross-CPU kernel preemption, or per-AP timer
+  calibration.
 - **CPU-state hardening increment**: CPUID leaf 1/7 and 0xD checks; per-task
   XSAVE/XRSTOR areas (FXSAVE fallback) for x87, SSE, and AVX YMM state;
   CR4.OSXSAVE and XCR0 = x87|SSE|AVX when supported; SMEP and SMAP enabled when
@@ -295,7 +309,7 @@ otherwise:
   image inside an ISO, 48 automated QEMU/OVMF boot checks, 5 QEMU/OVMF APIC
   checks, 5 QEMU/OVMF per-CPU checks and 5 QEMU/OVMF AP startup checks
   (`-smp 2`), 5 QEMU/OVMF AP interrupt checks (`-smp 4`), 5 QEMU/OVMF IPI
-  checks (`-smp 4`), 5 QEMU/OVMF SMP scheduler checks (`-smp 4`), 10 QEMU/OVMF
+  checks (`-smp 4`), 6 QEMU/OVMF SMP scheduler checks (`-smp 4`), 10 QEMU/OVMF
   hardening fault-injection checks, and 17 host YEF checks.
 
 ## Not built yet
@@ -309,7 +323,7 @@ Do not expect these in 0.3.0:
   AML/DSDT/MCFG, and power management (ring-3 user tasks now run on APs via
   the shared run queue with per-CPU syscall/TSS state; kernel tasks stay
   pinned to CPU0, one global scheduler lock is held across switches, there is
-  no reschedule IPI or cross-CPU kernel preemption, and user-mode GS/TLS is
+  no call IPI or cross-CPU kernel preemption, and user-mode GS/TLS is
   unsupported)
 - AVX-512, XSAVE compaction, or other XCR0 states (x87/SSE/AVX YMM0-15 only)
 - General kernel-thread creation API (only built-in idle and kworker tasks)

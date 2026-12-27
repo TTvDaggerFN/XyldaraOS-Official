@@ -22,7 +22,7 @@ the source and from what has been run under QEMU + OVMF. Anything marked
 OVMF firmware
   -> El Torito EFI boot image (FAT12) -> \EFI\BOOT\BOOTX64.EFI  (PE32+, 23,161 bytes)
      -> GOP mode 1280x800, splash, boot.cfg (kernel path, cmdline, delay 800 ms)
-     -> read \EFI\YEEYEE\kernel.elf (140,088 bytes), validate ELF64, load at 0x100000
+     -> read \EFI\YEEYEE\kernel.elf (140,208 bytes), validate ELF64, load at 0x100000
      -> capture UEFI memory map (122 entries x 48 bytes), RSDP 0xfb7e014
      -> ExitBootServices, disable firmware W^X as needed, jump to entry 0x100000
         in long mode with the SysV ABI: RDI = BootInfo *, RSI = magic
@@ -198,20 +198,21 @@ vector 32 timer with the calibrated per-tick count.
   CPU writes `IA32_GS_BASE` (`MSR 0xC0000101`) to `&g_cpus[0]` after GDT/IDT
   setup. The first field is `self`, so `percpu_current()` reads `%gs:0` to find
   the current `CpuState` without a global CPU index. Fields: `self`,
-  `kernel_stack_top`, `irq_count`, `context_switches`, `timer_ticks`,
-  `syscall_kstack_top` (offset 16), `syscall_tmp_rsp` (offset 24), `current_slot`
-  (offset 32, `PERCPU_SLOT_NONE` when idle), `irq_count`, `context_switches`,
-  `timer_ticks`, `ipi_count`, `tlb_seq`, `user_dispatches`, `last_pid`, `cpu_id`,
-  `apic_id`, `present`, `online`, and `tss_selector` (108 bytes of fields;
-  128-byte stride, 64-byte aligned; `percpu.c` static-asserts the stride and
-  GS offsets used by `syscall_entry.S`).
+  `kernel_stack_top`, `syscall_kstack_top` (offset 16), `syscall_tmp_rsp`
+  (offset 24), `current_slot` (offset 32, `PERCPU_SLOT_NONE` when idle),
+  `irq_count`, `context_switches`, `timer_ticks`, `ipi_count`, `tlb_seq`,
+  `user_dispatches`, `last_pid`, `cpu_id`, `apic_id`, `present`, `online`,
+  `tss_selector`, `idle_waiting`, `resched_ipis`, and `resched_wakes` (128 bytes
+  of fields; 128-byte stride, 64-byte aligned; `percpu.c` static-asserts the
+  stride and GS offsets used by `syscall_entry.S`).
   `percpu_note_irq()` and `percpu_note_timer_tick()` atomically increment
   `irq_count` and `timer_ticks` in interrupt dispatch; `percpu_note_context_switch()`
   updates `kernel_stack_top`, `syscall_kstack_top`, `current_slot`, and
   increments `context_switches` in `switch_to()`; scheduler init/first-entry
   paths also set the kernel stack top. `percpu_note_user_dispatch()` records
   `user_dispatches` and `last_pid`. Vector 48 IPIs atomically increment
-  `ipi_count` and release-store `tlb_seq`.
+  `ipi_count` and release-store `tlb_seq`; vector 49 reschedule IPIs increment
+  `resched_ipis` and, when `idle_waiting` is set, `resched_wakes`.
 - **Slot lifecycle and MADT registration:** `percpu_prepare_cpu(apic_id)`
   returns an existing matching slot or allocates the first free slot as present
   and offline; `percpu_mark_online()`, `percpu_mark_offline()`,
@@ -222,8 +223,10 @@ vector 32 timer with the calibrated per-tick count.
   and each AP marks its own slot online.
 - **Shell and boot tests:** `percpu` prints present/online counts, `IA32_GS_BASE`,
   and one line per slot (including `timer_ticks`, `tss`, `ist1`, `ist1_guard`)
-  plus a second line with `ipis` and `tlb_seq`, followed by `YEEYEEOS_PERCPU`
-  and `YEEYEEOS_PERCPU_CPU` markers (ending with `ipis=... tlb_seq=...`);
+  plus a second line with `ipis`, `tlb_seq`, `resched_ipis`, and
+  `resched_wakes`, followed by `YEEYEEOS_PERCPU` and `YEEYEEOS_PERCPU_CPU`
+  markers (ending with `ipis=... tlb_seq=... resched_ipis=...
+  resched_wakes=...`);
   `status` prints `cpu: N online of M per-CPU slot(s)`. `percpu_self_test()` checks the
   `%gs:0` self pointer and BSP fields (including TR `0x28`), duplicate prepare
   behavior, and (when a free slot exists) a synthetic APIC `0xFE` slot that is
@@ -232,8 +235,10 @@ vector 32 timer with the calibrated per-tick count.
   and ring 3, so user-mode GS/TLS is unsupported. CPU0 owns the system tick and
   keyboard; every CPU runs scheduler code, and APs pull READY ring-3 tasks.
   Kernel tasks stay pinned to CPU0; one global scheduler lock is held across
-  context switches, and there is no reschedule IPI or cross-CPU kernel
-  preemption. Sustained cross-CPU stress beyond the tested suites is unverified.
+  context switches. Wake paths send vector 49 reschedule IPIs to idle APs when
+  user work becomes READY; the handler takes no locks and does not preempt a
+  running task. There is no call IPI or cross-CPU kernel preemption. Sustained
+  cross-CPU stress beyond the tested suites is unverified.
 
 ### AP startup (INIT/SIPI) (`smp.c`, `ap_trampoline.S`)
 
@@ -259,7 +264,9 @@ vector 32 timer with the calibrated per-tick count.
   (`apic_ap_start()`), loads SYSCALL MSRs (`syscall_init()`), calls
   `percpu_init_ap(cpu_id, stack_top, 0x28)`, and then calls
   `sched_ap_start()`: the AP idle loop that pulls READY user tasks from the
-  shared run queue and waits in `sti; hlt` when none is ready.
+  shared run queue, waits in `sti; hlt` when none is ready (with `idle_waiting`
+  set under the scheduler lock), and wakes on its LAPIC timer or a vector 49
+  reschedule IPI.
 - **  Per-AP GDT/TSS/IST1:** `gdt_prepare_ap(cpu_id, stack_top)` (BSP, before
   SIPI) fills a per-AP GDT copy with the same selectors (`0x08`, `0x10`, `0x18`,
   `0x20`), a per-AP 64-bit TSS (initial RSP0 = AP idle stack top, IST1 = top of
@@ -304,10 +311,10 @@ vector 32 timer with the calibrated per-tick count.
   are no APs and the markers report `present=1 online=1 aps_started=0
   ap_timers=0`, `SMP_IPI_SELFTEST result=PASS cpus=1 acked=0 ipis=0`, and
   `SPINLOCK_XCPU_CONTENTION cpus=1 skipped=1`.
-- **Cross-CPU IPIs and TLB shootdown (`apic.c`, `smp.c`, `isr.S`, `idt.c`,
-  `vmm.c`):** the IDT installs vectors 0..48; vector 48 has an IPI stub and
-  `apic_send_ipi(apic_id, vector)` sends a fixed-delivery physical LAPIC IPI
-  (vectors below 48 rejected). `smp_tlb_shootdown(va)` takes `g_ipi_lock` with
+- **Cross-CPU IPIs, TLB shootdown, and reschedule IPI (`apic.c`, `smp.c`,
+  `isr.S`, `idt.c`, `vmm.c`, `sched.c`):** the IDT installs vectors 0..49;
+  vectors 48 and 49 have IPI stubs and `apic_send_ipi(apic_id, vector)` sends a
+  fixed-delivery physical LAPIC IPI (vectors below 48 rejected). `smp_tlb_shootdown(va)` takes `g_ipi_lock` with
   interrupts saved, increments `g_ipi_seq`, publishes `g_ipi_va`, sends vector
   48 to every other online CPU, and waits (pause loop, 200,000,000 iterations
   per target) until each target's `tlb_seq` is at least the new sequence; it
@@ -325,15 +332,28 @@ vector 32 timer with the calibrated per-tick count.
   1–4, the self-test produces sequence 5 (`acked=3 ipis=3`), and the two
   contention barriers produce sequences 6–7; AP `ipis` are 7/5/3 and all CPUs
   share `tlb_seq=7`. The `-smp 4` IPI suite runs the `user` demo: 14 shootdowns
-  advance `tlb_seq` to 21 and deliver 42 IPIs in total (AP deltas +14/+13/+14,
-  BSP +1), after which AP switches are frozen at 3/11/2 during idle.
+  advance `tlb_seq` to 21 and deliver 42 IPIs in total (AP deltas +13/+13/+14,
+  BSP +2), after which AP switches are frozen at 4/7/8 during idle.
+  **Reschedule IPI (vector 49):** `smp_resched_ipi_idle_aps()` runs under
+  `g_sched_lock` from every wake path that makes a user task READY (spawn,
+  fork, batch release, CPU0 sleeper wake, IPC/console wake, parent wake on
+  exit/fault) and sends a fixed-delivery vector 49 IPI to each other online CPU
+  whose `idle_waiting` flag is set. `sched_ap_start()` sets `idle_waiting` under
+  the scheduler lock before `sti; hlt` and clears it before switching to a
+  task, so a wake path either sees the flag and sends the IPI or the AP sees
+  the READY work itself; an open spawn batch suppresses kicks.
+  `smp_resched_irq()` takes no locks, increments `resched_ipis` (and
+  `resched_wakes` when `idle_waiting` is set), sends LAPIC EOI, and returns to
+  the pull loop, which picks READY work at once instead of waiting up to 10 ms
+  for its timer tick. In the `-smp 4` SMP scheduler suite the demo leaves AP
+  `resched_ipis`/`resched_wakes` at 3/1/9 and 3/1/9 (BSP 0), frozen while idle.
 - **Limits:** AP stacks are allocated per AP (4 pages plus an unmapped guard)
   and kept forever; each AP's 8 KiB GDT/TSS/IST1 static region is kept forever
-  (guard unmapped). APs run their own LAPIC timer, vector 48 IPIs, and the
-  scheduler pull loop, including ring-3 user tasks and their syscalls; CPU0
+  (guard unmapped). APs run their own LAPIC timer, vector 48 and 49 IPIs, and
+  the scheduler pull loop, including ring-3 user tasks and their syscalls; CPU0
   still owns the system tick and keyboard. Only QEMU `-smp 2` and `-smp 4` are
   verified, though the loop handles up to 16 slots. There is no per-AP timer
-  calibration, no reschedule/call IPI, no cross-CPU kernel preemption, no
+  calibration, no call IPI, no cross-CPU kernel preemption, no
   shootdown range, and no sustained cross-CPU stress beyond the suites; the
   `vmm_guard_page()` 2 MiB split path flushes only the local CR3 and is not
   used after AP startup; no `swapgs`, and user GS/TLS remains unsupported.
@@ -510,8 +530,9 @@ return. Idle APs switch through a per-CPU idle context (`sched_ap_start()`,
 The 100 Hz LAPIC timer (vector 32, or PIT IRQ0 fallback on CPU0) fires on every
 CPU. `sched_timer_irq(regs)` checks that the interrupted CS is ring 3 and that
 the current task is a running user task. It decrements the current task's
-2-tick (20 ms) slice; at zero it calls `sched_reschedule()`, which round-robins
-among `READY` user tasks starting after the current slot from the shared run
+2-tick (20 ms) slice; at zero it marks the task READY and calls
+`resched_locked()`, which picks the highest effective-priority READY user task
+(round-robin on ties) starting after the current slot from the shared run
 queue. On CPU0 the timer IRQ also advances the system tick, wakes sleepers,
 and ages waiters. Interrupted user state lives in the interrupt frame on that
 task's kernel stack, so the task resumes correctly when scheduled again, on
@@ -521,21 +542,24 @@ the same or another CPU.
 mode, but they return without rescheduling. Scheduling happens at explicit
 points: `yield`/`exit` syscalls, a blocking console read or IPC call, a user
 fault, a user task's slice expiry on any CPU, or an AP waking from its idle
-loop.
+loop on a vector 49 reschedule IPI or its own timer tick.
 
 The shell runs `user` as follows:
 
 1. Spawn six processes from the same embedded image (PIDs 1..6) between
    `sched_begin_user_batch()` and `sched_end_user_batch()`; APs may not pull
    user tasks until the batch ends, so the PID-based roles are deterministic.
+   Releasing the batch sends vector 49 reschedule IPIs to idle APs.
 2. `sched_wait_users()` marks task 0 `BLOCKED` and switches CPU0 to a runnable
-   user process; APs pull the other runnable user tasks from the shared queue.
+   user process; APs pull the other runnable user tasks from the shared queue
+   (woken at once by the reschedule IPIs, and by later kicks on fork, sleeper,
+   IPC, console, and parent wakeups).
    The shell is woken by `maybe_wake_shell()` when no runnable user task remains
    (all exited or faulted, or only console readers are blocked).
 3. If only console readers remain blocked, the shell task stays in
    `sched_wait_users()` in an idle loop with interrupts enabled (`sti; hlt`).
-   A keyboard IRQ wakes a reader (`sched_console_input_locked()`), and the
-   shell switches to it.
+   A keyboard IRQ wakes a reader (`sched_console_input_locked()`, which also
+   kicks idle APs), and the shell switches to it.
 4. `sched_reap_zombies()` detaches zombies under the lock, frees all zombie
    address spaces and kernel stacks outside it, and resets the slots.
 5. The shell logs `YEEYEEOS_PROC_DONE` with cumulative counters and free pages.
@@ -693,16 +717,20 @@ user UI.
 kworker 2, user 3..11). Effective priority = base + min(waiting ticks/4, 5),
 idle always 0; ties round-robin; 2-tick slice; user wait states for console,
 IPC, child wait, and sleep. Kernel tasks stay pinned to CPU0; every AP runs the
-polling pull loop (`sched_ap_start()`), idles in `sti; hlt`, and takes READY
-user tasks from the shared run queue, with migration at scheduling points.
+pull loop (`sched_ap_start()`), idles in `sti; hlt`, and takes READY user tasks
+from the shared run queue, with migration at scheduling points. Wake paths that
+make a user task READY (spawn, fork, batch release, sleeper/IPC/console/parent
+wake) send vector 49 reschedule IPIs to idle APs, which pull the new work at
+once instead of waiting for their next timer tick.
 `g_sched_lock` is held across context switches and released by the next task.
 Kernel tasks are not preempted; an AP timer can preempt its current ring-3
 task at slice end. CPU0 idle runs `sti; hlt`; kworker sleeps on 100 Hz system
 ticks (LAPIC timer, or PIT fallback). The shell blocks in `TASK_BLOCKED_CONSOLE`
 while waiting for input (when no user task exists) so idle/kworker can run.
 `sched` lists tasks, priorities, states, per-CPU switches/user_dispatches/
-last_pid, and kworker loops, and emits `YEEYEEOS_SCHED cpu=... switches=...
-user_dispatches=... last_pid=...` markers.
+last_pid/resched_ipis/resched_wakes, and kworker loops, and emits
+`YEEYEEOS_SCHED cpu=... switches=... user_dispatches=... last_pid=...
+resched_ipis=... resched_wakes=...` markers.
 - **Process lifecycle:** `fork` clones pages via `vmm_clone_user_address_space`,
 copies the SyscallFrame with RAX=0 to the child kernel stack, and returns via
 `syscall_ret_frame`; `exec(1)` uses `elf64_load_user_image`, swaps CR3, destroys
@@ -736,8 +764,9 @@ writes, NX execution, and canary overflow.
 ## What is deliberately absent
 
 The following are not part of 0.3.0 and should not be inferred from this
-document: kernel-task execution on APs, a reschedule/call IPI, cross-CPU kernel
-preemption, sustained cross-CPU stress, x2APIC, MSI, multi-IOAPIC
+document: kernel-task execution on APs, a call IPI, cross-CPU kernel
+preemption (vector 49 reschedule IPIs only wake idle APs), sustained cross-CPU
+stress, x2APIC, MSI, multi-IOAPIC
 routing, ACPI AML/MCFG/DSDT, KASLR/ASLR, AVX-512 or other XCR0 state, XSAVE
 compaction, huge-page identity mappings, shared memory,
 signals, timeouts, nonblocking/line-edited console input, fd duplication,

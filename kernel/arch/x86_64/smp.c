@@ -15,8 +15,10 @@
  * tasks (shell, idle, kworker) stay on the bootstrap CPU. Vector 48 delivers
  * fixed-delivery IPIs to every other online CPU for TLB shootdowns after
  * shared kernel guard-page changes and for the cross-CPU spinlock contention
- * self-test. The global system tick counter is still driven by the bootstrap
- * CPU only; AP timers provide per-CPU slices and wake idle APs.
+ * self-test. Vector 49 is a reschedule IPI: scheduler wake paths send it to
+ * idle APs so they pull new READY user tasks at once instead of waiting for
+ * their next timer tick. The global system tick counter is still driven by
+ * the bootstrap CPU only; AP timers provide per-CPU slices and wake idle APs.
  */
 #include "kernel.h"
 #include "io.h"
@@ -357,6 +359,42 @@ void smp_ipi_irq(void) {
     spinlock_irq_probe();
     __atomic_fetch_add(&c->ipi_count, 1ULL, __ATOMIC_RELAXED);
     __atomic_store_n(&c->tlb_seq, seq, __ATOMIC_RELEASE);
+    apic_send_eoi();
+}
+
+/* Send a fixed-delivery reschedule IPI to every other online CPU that waits
+ * in its per-CPU idle loop. Called with the scheduler lock held: a CPU sets
+ * or clears idle_waiting under the same lock, so it either sees READY work
+ * itself or has this IPI pending before it halts. Sends are fire-and-forget;
+ * the handler does not take the scheduler lock and does not wait for an ack. */
+void smp_resched_ipi_idle_aps(void) {
+    u32 cur = percpu_current_id();
+    u32 i;
+
+    if (!apic_mode_active()) return;
+    for (i = 0u; i < PERCPU_MAX_CPUS; i++) {
+        CpuState *slot;
+        if (i == cur) continue;
+        slot = percpu_state(i);
+        if (slot == (CpuState *)0) continue;
+        if (__atomic_load_n(&slot->online, __ATOMIC_ACQUIRE) == 0u) continue;
+        if (__atomic_load_n(&slot->idle_waiting, __ATOMIC_ACQUIRE) == 0u) continue;
+        /* Best effort: on failure the AP still wakes on its next timer tick. */
+        (void)apic_send_ipi(slot->apic_id, SMP_RESCHED_VECTOR);
+    }
+}
+
+/* Vector 49 handler. It counts the IPI, notes whether it arrived while this
+ * CPU was waiting in its idle loop, sends LAPIC EOI, and returns to the idle
+ * loop, which pulls READY user tasks at once instead of waiting for the next
+ * timer tick. It takes no locks and does no context switch itself. */
+void smp_resched_irq(void) {
+    CpuState *c = percpu_current();
+
+    __atomic_fetch_add(&c->resched_ipis, 1u, __ATOMIC_RELAXED);
+    if (__atomic_load_n(&c->idle_waiting, __ATOMIC_ACQUIRE) != 0u) {
+        __atomic_fetch_add(&c->resched_wakes, 1u, __ATOMIC_RELAXED);
+    }
     apic_send_eoi();
 }
 

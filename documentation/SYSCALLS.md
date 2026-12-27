@@ -190,8 +190,8 @@ break unchanged. `YEE_USER_HEAP_START = YEE_USER_BASE + 64 KiB`,
 | `YEEYEEOS_SPINLOCK_SELFTEST result=PASS` | Boot spinlock self-test passed (trylock, owner, irqsave, timer-IRQ contention) |
 | `YEEYEEOS_SPINLOCK_CONTENTION busy=... acquired=... checks=...` | Timer-IRQ probe observed the lock held (`busy`) then acquired (`acquired`); `checks = busy + acquired` |
 | `YEEYEEOS_PERCPU present=... online=... max=16 gs_base=0x... current=0` | `percpu` command summary; on `-smp 2`: present=2, online=2, GS base `0x1513c0`; `-smp 4`: present=4, online=4 |
-| `YEEYEEOS_PERCPU_CPU id=... apic=... online=... stack_top=0x... irqs=... switches=... timer_ticks=... tss=0x... ist1=0x... ist1_guard=... ipis=... tlb_seq=...` | One `percpu` line per slot with per-CPU timer ticks, loaded TSS selector, IST1 stack top, guard state, IPI count, and TLB sequence; on `-smp 2` CPU0 (APIC 0, stack `0x1b8000`, IST1 `0x141000`) and CPU1 (APIC 1, stack `0xad6000`, IST1 `0x122000`, zero switches before user tasks exist) are online and service timer IRQs; on `-smp 4` CPU0–3 are online with distinct stacks and IST1 stacks |
-| `YEEYEEOS_SCHED cpu=... switches=... user_dispatches=... last_pid=...` | One `sched` line per CPU; APs show non-zero `user_dispatches` and `switches` after the `user` demo. `sched` also prints `SCHEDULER (multi-CPU, priority + aging)` and task lines with `cpu=` |
+| `YEEYEEOS_PERCPU_CPU id=... apic=... online=... stack_top=0x... irqs=... switches=... timer_ticks=... tss=0x... ist1=0x... ist1_guard=... ipis=... tlb_seq=... resched_ipis=... resched_wakes=...` | One `percpu` line per slot with per-CPU timer ticks, loaded TSS selector, IST1 stack top, guard state, vector 48 IPI count, TLB sequence, vector 49 reschedule IPI count, and count of reschedule IPIs received while idle-waiting; on `-smp 2` CPU0 (APIC 0, stack `0x1b8000`, IST1 `0x141000`) and CPU1 (APIC 1, stack `0xad6000`, IST1 `0x122000`, zero switches before user tasks exist) are online and service timer IRQs; on `-smp 4` CPU0–3 are online with distinct stacks and IST1 stacks, and the APs show non-zero `resched_ipis`/`resched_wakes` after the user demo |
+| `YEEYEEOS_SCHED cpu=... switches=... user_dispatches=... last_pid=... resched_ipis=... resched_wakes=...` | One `sched` line per CPU; APs show non-zero `user_dispatches`, `switches`, `resched_ipis`, and `resched_wakes` after the `user` demo (BSP reschedule counters stay 0). `sched` also prints `SCHEDULER (multi-CPU, priority + aging)` and task lines with `cpu=` |
 | `YEEYEEOS_AP_TRAMPOLINE addr=0x8000 param=0x9000 vector=0x08 size=139` | BSP copied the 139-byte AP trampoline to reserved low page `0x8000` (RX) and uses params at `0x9000` (RW/NX) with SIPI vector `0x08` |
 | `YEEYEEOS_AP_ONLINE cpu=... apic=... stack_top=0x... guard=unmapped online_by=ap tss=0x28 ist1=0x... ist1_guard=unmapped timer=32 hz=100` | An AP entered long mode, applied CPU features, loaded its own GDT/TSS (`ltr 0x28`), shared IDT, and SYSCALL MSRs, verified CPUID APIC ID and `%gs:0` slot, started its own LAPIC timer on vector 32, marked its own slot online, and entered `sched_ap_start()` (pull loop, `sti; hlt` when idle); its 4-page stack has an unmapped guard and its own 4 KiB IST1 stack has an unmapped guard |
 | `YEEYEEOS_AP_TIMER cpu=... vector=32 hz=100 irqs=... timer_ticks=... switches=0` | BSP observed the AP service its own periodic timer IRQs during boot before any user task exists (no context switches yet) |
@@ -240,9 +240,10 @@ break unchanged. `YEE_USER_HEAP_START = YEE_USER_BASE + 64 KiB`,
   fd/IPC-state/keyboard/console state and is held across context switches,
   with leaf locks for serial, log, PMM, heap, and IPC pools. Kernel tasks
   (shell, idle, kworker) stay pinned to CPU0, which owns the system tick and
-  keyboard; kernel tasks are not preempted. There is no reschedule/call IPI
-  (idle APs wake on their own ≤10 ms timer tick to pull work) and no cross-CPU
-  kernel preemption; sustained cross-CPU stress beyond the tested suites is
-  unverified.
+  keyboard; kernel tasks are not preempted. Vector 49 reschedule IPIs wake
+  idle APs when a user task becomes READY; the handler only counts the IPI and
+  sends EOI, so it does not preempt a running task. There is no call IPI and no
+  cross-CPU kernel preemption; sustained cross-CPU stress beyond the tested
+  suites is unverified.
   User GS/TLS is reserved and unsupported (no `swapgs`). The numeric ABI is a
   0.3.0 preview and may change.

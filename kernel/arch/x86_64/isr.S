@@ -74,6 +74,9 @@ ISR_NOERR 47
 /* Vector 48: SMP IPI and TLB shootdown. */
 ISR_NOERR 48
 
+/* Vector 49: reschedule IPI for idle application processors. */
+ISR_NOERR 49
+
 .type isr_common, @function
 isr_common:
     pushq %rax
@@ -169,5 +172,6 @@ isr_stub_table:
     .quad isr_stub_46
     .quad isr_stub_47
     .quad isr_stub_48
+    .quad isr_stub_49
 
 .section .note.GNU-stack,"",@progbits

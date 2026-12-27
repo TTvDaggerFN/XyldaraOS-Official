@@ -1,12 +1,12 @@
 {
   "iso": "/workspace/chats/8207515a5ea64b463d6ad46a/build/YeeYeeOS-0.3.0-devpreview-x86_64.iso",
-  "iso_sha256": "aae814f1db769726fd5e19bc0504c537962000aa926f6cef6f04c2a3370a7613",
+  "iso_sha256": "3ef770977dd052764c5b3a1f09a1dcb0b708c38d73db66b1d0b407e741453642",
   "emulator": "qemu-system-x86_64",
   "firmware": "/workspace/homes/8207515a5ea64b463d6ad46a/toolchain/root/usr/share/OVMF",
   "acceleration": "kvm",
   "smp": 4,
   "suite": "ap-irq",
-  "duration_seconds": 7.64,
+  "duration_seconds": 8.71,
   "failures": [],
   "checks": [
     {
@@ -22,12 +22,12 @@
     {
       "name": "Every AP LAPIC timer delivers periodic interrupts in the AP idle loop",
       "ok": true,
-      "detail": "over ~0.6s: bsp ticks +135, irqs +149; cpu1 ticks +135, irqs +135, cpu2 ticks +135, irqs +135, cpu3 ticks +135, irqs +135"
+      "detail": "over ~0.6s: bsp ticks +137, irqs +151; cpu1 ticks +139, irqs +139, cpu2 ticks +139, irqs +139, cpu3 ticks +139, irqs +139"
     },
     {
       "name": "APs never context-switch and keep their stacks; BSP scheduler switches",
       "ok": true,
-      "detail": "bsp stack=0x1b8000, switches 17 -> 39; cpu1 stack=0xad6000, switches=0, cpu2 stack=0xadb000, switches=0, cpu3 stack=0xae0000, switches=0"
+      "detail": "bsp stack=0x1b8000, switches 17 -> 38; cpu1 stack=0xad6000, switches=0, cpu2 stack=0xadb000, switches=0, cpu3 stack=0xae0000, switches=0"
     },
     {
       "name": "Shell hardening reports AP IST1 guards unmapped; status shows 4 online CPUs",

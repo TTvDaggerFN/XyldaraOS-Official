@@ -23,7 +23,7 @@ CPU_LINE = re.compile(
     r"YEEYEEOS_PERCPU_CPU id=(\d+) apic=(\d+) online=([01]) "
     r"stack_top=(0x[0-9a-f]+) irqs=(\d+) switches=(\d+) timer_ticks=(\d+) "
     r"tss=0x([0-9a-f]+) ist1=(0x[0-9a-f]+) ist1_guard=(unmapped|mapped) "
-    r"ipis=(\d+) tlb_seq=(\d+)"
+    r"ipis=(\d+) tlb_seq=(\d+) resched_ipis=(\d+) resched_wakes=(\d+)"
 )
 SCHED_LINE = re.compile(
     r"YEEYEEOS_SCHED cpu=(\d+) switches=(\d+) user_dispatches=(\d+) last_pid=(\d+)"
@@ -46,6 +46,8 @@ def parse_cpu_lines(out: str) -> list[dict[str, object]]:
             "ist1_guard": m.group(10),
             "ipis": int(m.group(11)),
             "tlb_seq": int(m.group(12)),
+            "resched_ipis": int(m.group(13)),
+            "resched_wakes": int(m.group(14)),
         })
     return cpus
 
@@ -95,8 +97,9 @@ def run_test(args: argparse.Namespace) -> int:
         "Boot brings 4 CPUs online with zero AP dispatches before any user task exists",
         "User demo completes correctly with tasks running on application processors",
         "APs dispatch ring-3 tasks from the shared run queue and report their PIDs",
+        "Idle APs receive vector 49 reschedule IPIs that wake them from idle wait",
         "APs return to their idle stacks with TSS 0x28 and unmapped guards",
-        "During idle, AP switches/dispatches/IPIs freeze while AP timers and the BSP scheduler run",
+        "During idle, AP switches/dispatches/IPIs/resched IPIs freeze while AP timers and the BSP scheduler run",
     ]
 
     def fail_rest(reason: str) -> None:
@@ -162,6 +165,8 @@ def run_test(args: argparse.Namespace) -> int:
                 and all(base_sched_map[i]["switches"] == 0 and base_sched_map[i]["dispatches"] == 0
                         for i in range(1, SMP_CPUS))
                 and base_sched_map[0]["dispatches"] == 0
+                and all(base_cpu_map[i]["resched_ipis"] == 0 and base_cpu_map[i]["resched_wakes"] == 0
+                        for i in range(SMP_CPUS))
             )
             check(
                 names[0], base_ok,
@@ -235,6 +240,23 @@ def run_test(args: argparse.Namespace) -> int:
 
             post_cpu = read_percpu()
             post_cpu_map = {int(c["id"]): c for c in post_cpu["cpus"]} if post_cpu else {}
+            resched_ok = (
+                post_cpu is not None and base_cpu is not None
+                and sorted(post_cpu_map) == list(range(SMP_CPUS))
+                and all(post_cpu_map[i]["resched_ipis"] >= 1
+                        and post_cpu_map[i]["resched_wakes"] >= 1
+                        and post_cpu_map[i]["resched_wakes"] <= post_cpu_map[i]["resched_ipis"]
+                        for i in range(1, SMP_CPUS))
+                and post_cpu_map[0]["resched_ipis"] == 0
+                and post_cpu_map[0]["resched_wakes"] == 0
+            )
+            resched_detail = (
+                f"ap_resched_ipis={[post_cpu_map[i]['resched_ipis'] for i in range(1, SMP_CPUS)] if post_cpu_map else 'missing'}, "
+                f"ap_resched_wakes={[post_cpu_map[i]['resched_wakes'] for i in range(1, SMP_CPUS)] if post_cpu_map else 'missing'}, "
+                f"bsp_resched={post_cpu_map[0]['resched_ipis'] if post_cpu_map else 'missing'}"
+            )
+            check(names[3], resched_ok, resched_detail)
+
             cpu_ok = (
                 post_cpu is not None and base_cpu is not None
                 and sorted(post_cpu_map) == list(range(SMP_CPUS))
@@ -248,7 +270,7 @@ def run_test(args: argparse.Namespace) -> int:
                 and len({post_cpu_map[i]["tlb_seq"] for i in range(SMP_CPUS)}) == 1
             )
             check(
-                names[3], cpu_ok,
+                names[4], cpu_ok,
                 f"ap_stacks_back_to_idle={[hex(post_cpu_map[i]['stack']) for i in range(1, SMP_CPUS)] if post_cpu_map else 'missing'}, "
                 f"tss=0x28, tlb_seq={post_cpu_map[0]['tlb_seq'] if post_cpu_map else 'missing'}",
             )
@@ -275,6 +297,9 @@ def run_test(args: argparse.Namespace) -> int:
                             for i in range(SMP_CPUS))
                     and all(later_cpu_map[i]["stack"] == base_cpu_map[i]["stack"]
                             for i in range(1, SMP_CPUS))
+                    and all(later_cpu_map[i]["resched_ipis"] == post_cpu_map[i]["resched_ipis"]
+                            and later_cpu_map[i]["resched_wakes"] == post_cpu_map[i]["resched_wakes"]
+                            for i in range(SMP_CPUS))
                     and all(later_sched_map[i]["switches"] == post_sched_map[i]["switches"]
                             and later_sched_map[i]["dispatches"] == post_sched_map[i]["dispatches"]
                             for i in range(1, SMP_CPUS))
@@ -284,12 +309,14 @@ def run_test(args: argparse.Namespace) -> int:
                     f"ap_ticks +{ap_ticks}, ap_switches frozen at "
                     f"{[later_cpu_map[i]['switches'] for i in range(1, SMP_CPUS)]}, "
                     f"ap_ipis frozen at {[later_cpu_map[i]['ipis'] for i in range(1, SMP_CPUS)]}, "
+                    f"resched_ipis frozen at {[later_cpu_map[i]['resched_ipis'] for i in range(1, SMP_CPUS)]}, "
+                    f"resched_wakes frozen at {[later_cpu_map[i]['resched_wakes'] for i in range(1, SMP_CPUS)]}, "
                     f"bsp_switches {post_sched_map[0]['switches']} -> {later_sched_map[0]['switches']}"
                 )
             pos = len(q.serial_text())
             q.send_text("echo sched alive")
             alive = q.wait_for("\nsched alive\n", 5.0, start=pos)
-            check(names[4], idle_ok and alive, idle_detail + f", shell_alive={alive}")
+            check(names[5], idle_ok and alive, idle_detail + f", shell_alive={alive}")
     except Exception as exc:  # noqa: BLE001
         fail_rest(f"exception: {exc}")
     finally:

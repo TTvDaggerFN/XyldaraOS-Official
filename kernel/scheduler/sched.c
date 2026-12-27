@@ -7,6 +7,9 @@
  * tasks from the shared run queue, so idle APs pull work and user tasks can
  * migrate at scheduling points. Kernel-mode code is not preempted; timer
  * preemption switches ring-3 tasks directly from each CPU's vector 32 path.
+ * When a user task becomes READY, wake paths send vector 49 reschedule IPIs
+ * to idle APs so they pull the new work at once instead of waiting for their
+ * next timer tick.
  *
  * One global scheduler lock covers the task table, file descriptors, IPC
  * state, and blocked-console wakeups. It is held across context switches and
@@ -125,6 +128,14 @@ void sched_release_sched_lock(void) {
     spin_unlock(&g_sched_lock);
 }
 
+/* Caller holds the scheduler lock. Wake idle APs when READY user work may be
+ * available so they pull it at once instead of waiting for a timer tick.
+ * While a spawn batch is open APs cannot pick user tasks. */
+static void kick_idle_aps_locked(void) {
+    if (g_ap_dispatch_hold > 0) return;
+    smp_resched_ipi_idle_aps();
+}
+
 /* Build a clean save image: default x87 control word, empty x87 stack, default
  * MXCSR, zero XMM/YMM registers. On XSAVE hosts, XSTATE_BV marks x87, SSE and
  * AVX as present; XRSTOR loads it on a task's first run. */
@@ -238,14 +249,17 @@ static void maybe_wake_shell_locked(void) {
 /* Caller holds the scheduler lock. */
 static void wake_parent_locked(int child_pid, int parent_pid) {
     int i;
+    int woke = 0;
     if (parent_pid == 0) return; /* shell reaps orphans after the demo */
     for (i = USER_SLOT_FIRST; i < MAX_TASKS; i++) {
         Task *t = &g_tasks[i];
         if (t->is_user && t->state == TASK_BLOCKED_WAIT && t->pid == parent_pid &&
             (t->wait_pid <= 0 || t->wait_pid == child_pid)) {
             t->state = TASK_READY;
+            woke = 1;
         }
     }
+    if (woke) kick_idle_aps_locked();
 }
 
 /* Switch from prev_i to next_i. Called with g_sched_lock held and interrupts
@@ -420,13 +434,16 @@ static void teardown_task_resources(u64 pml4_addr, u64 kstack_base) {
 static void wake_sleepers_locked(void) {
     u64 now = pit_ticks();
     int i;
+    int woke_user = 0;
     for (i = 1; i < MAX_TASKS; i++) {
         Task *t = &g_tasks[i];
         if (t->state == TASK_SLEEPING && now >= t->wake_tick) {
             t->state = TASK_READY;
             t->wait_ticks = 0;
+            if (t->is_user) woke_user = 1;
         }
     }
+    if (woke_user) kick_idle_aps_locked();
 }
 
 void sched_init(void) {
@@ -505,13 +522,17 @@ void sched_begin_user_batch(void) {
 void sched_end_user_batch(void) {
     u64 flags = sched_lock_irqsave();
     if (g_ap_dispatch_hold > 0) g_ap_dispatch_hold--;
+    kick_idle_aps_locked();
     sched_unlock_irqrestore(flags);
 }
 
 /* AP idle loop: pull READY user tasks from the shared run queue, or halt with
- * interrupts enabled until the AP's LAPIC timer or an IPI wakes this loop. */
+ * interrupts enabled until the AP's LAPIC timer or a reschedule IPI wakes this
+ * loop. idle_waiting is published under g_sched_lock so a wake-up path that
+ * makes user work READY sends vector 49 to this CPU. */
 void sched_ap_start(void) {
     u32 cpu = percpu_current_id();
+    CpuState *c = percpu_current();
 
     if (cpu == 0u) panic("sched_ap_start called on bootstrap CPU");
     for (;;) {
@@ -521,11 +542,13 @@ void sched_ap_start(void) {
         spin_lock(&g_sched_lock);
         next = pick_next_locked(cpu, -1);
         if (next < 0) {
+            __atomic_store_n(&c->idle_waiting, 1u, __ATOMIC_RELEASE);
             spin_unlock(&g_sched_lock);
             irq_restore(flags);
             __asm__ volatile("sti\n\thlt\n\tcli" ::: "memory");
             continue;
         }
+        __atomic_store_n(&c->idle_waiting, 0u, __ATOMIC_RELEASE);
         switch_to_locked(cpu, -1, next);
         /* Resumed when this CPU has no runnable user task left. */
         irq_restore(flags);
@@ -638,6 +661,7 @@ int sched_spawn_user(const char *name, const u8 *image, u64 image_size) {
     flags = sched_lock_irqsave();
     g_tasks[slot] = task;
     g_spawned_total++;
+    kick_idle_aps_locked();
     sched_unlock_irqrestore(flags);
     kprintf("[PROC] spawned pid=%d name=%s entry=0x%llx user_rsp=0x%llx kstack=0x%llx cr3=0x%llx\n",
             task.pid, task.name, (unsigned long long)task.entry,
@@ -807,6 +831,7 @@ void sched_block_ipc_locked(const char *wait) {
 /* Called from keyboard_push() with the scheduler lock held. */
 void sched_console_input_locked(void) {
     int i;
+    int woke_user = 0;
 
     if (!g_sched_active) return;
     for (i = 0; i < MAX_TASKS; i++) {
@@ -815,22 +840,27 @@ void sched_console_input_locked(void) {
             t->state = TASK_READY;
             if (t->is_user) {
                 kprintf("YEEYEEOS_TASK_WAKE pid=%d wait=console\n", t->pid);
+                woke_user = 1;
             }
         }
     }
+    if (woke_user) kick_idle_aps_locked();
 }
 
 /* Called by IPC when data, space, EOF, or a message changes state. Caller
  * holds the scheduler lock. */
 void sched_ipc_wake_all_locked(void) {
     int i;
+    int woke = 0;
     if (!g_sched_active) return;
     for (i = USER_SLOT_FIRST; i < MAX_TASKS; i++) {
         Task *t = &g_tasks[i];
         if (t->is_user && t->state == TASK_BLOCKED_IPC) {
             t->state = TASK_READY;
+            woke = 1;
         }
     }
+    if (woke) kick_idle_aps_locked();
 }
 
 /* Block the kernel shell task while it waits for a keyboard character. The
@@ -1054,16 +1084,21 @@ void sched_print_tasks(void) {
     for (i = 0; i < (int)PERCPU_MAX_CPUS; i++) {
         CpuState *c = percpu_state((u32)i);
         u64 switches, dispatches, last_pid;
+        u32 resched_ipis, resched_wakes;
         if (c == (CpuState *)0 || !c->present) continue;
         switches = __atomic_load_n(&c->context_switches, __ATOMIC_RELAXED);
         dispatches = __atomic_load_n(&c->user_dispatches, __ATOMIC_RELAXED);
         last_pid = __atomic_load_n(&c->last_pid, __ATOMIC_RELAXED);
-        klog("  cpu%u: switches=%llu user_dispatches=%llu last_pid=%llu",
+        resched_ipis = __atomic_load_n(&c->resched_ipis, __ATOMIC_RELAXED);
+        resched_wakes = __atomic_load_n(&c->resched_wakes, __ATOMIC_RELAXED);
+        klog("  cpu%u: switches=%llu user_dispatches=%llu last_pid=%llu resched_ipis=%u resched_wakes=%u",
              (unsigned)i, (unsigned long long)switches,
-             (unsigned long long)dispatches, (unsigned long long)last_pid);
-        kprintf("YEEYEEOS_SCHED cpu=%u switches=%llu user_dispatches=%llu last_pid=%llu\n",
+             (unsigned long long)dispatches, (unsigned long long)last_pid,
+             (unsigned)resched_ipis, (unsigned)resched_wakes);
+        kprintf("YEEYEEOS_SCHED cpu=%u switches=%llu user_dispatches=%llu last_pid=%llu resched_ipis=%u resched_wakes=%u\n",
                 (unsigned)i, (unsigned long long)switches,
-                (unsigned long long)dispatches, (unsigned long long)last_pid);
+                (unsigned long long)dispatches, (unsigned long long)last_pid,
+                (unsigned)resched_ipis, (unsigned)resched_wakes);
     }
 }
 
@@ -1160,6 +1195,7 @@ long sched_fork_current(const SyscallFrame *frame) {
     }
     g_tasks[slot] = nt;
     g_spawned_total++;
+    kick_idle_aps_locked();
     sched_unlock_irqrestore(flags);
     kprintf("YEEYEEOS_PROC_FORK parent=%d pid=%d\n", parent_pid, pid);
     return pid;

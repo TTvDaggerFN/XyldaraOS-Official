@@ -53,6 +53,9 @@ typedef struct __attribute__((aligned(64))) {
     u32 present;
     u32 online;
     u32 tss_selector;
+    u32 idle_waiting;            /* 1 while this CPU waits in the AP idle loop */
+    u32 resched_ipis;            /* vector 49 reschedule IPIs received */
+    u32 resched_wakes;           /* reschedule IPIs received while idle-waiting */
 } CpuState;
 
 /* Page-table entry flags used by the user address-space code. */
@@ -231,13 +234,17 @@ void percpu_print_status(void);
 int percpu_self_test(void);
 
 /* arch/x86_64/smp.c: AP startup (INIT/SIPI), cross-CPU IPIs, and TLB
- * shootdown. Vector 48 is the fixed-delivery IPI vector. */
+ * shootdown. Vector 48 is the fixed-delivery IPI vector; vector 49 is the
+ * reschedule IPI that wakes idle APs. */
 #define SMP_IPI_VECTOR 48u
+#define SMP_RESCHED_VECTOR 49u
 int smp_start_aps(void);
 u32 smp_online_ap_count(void);
 int smp_ipi_barrier(void);
 void smp_tlb_shootdown(u64 va);
 void smp_ipi_irq(void);
+void smp_resched_irq(void);
+void smp_resched_ipi_idle_aps(void);
 void ap_entry_c(u32 cpu_id, u64 stack_top) NORETURN;
 extern void ap_entry64(void);
 

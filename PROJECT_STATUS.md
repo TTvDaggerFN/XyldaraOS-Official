@@ -1,18 +1,32 @@
 # YeeYeeOS Project Status
 
 **Last verified:** 2026-12-27 (QEMU 8.2.2 + OVMF 2024.02, KVM)
-**Current milestone:** 0.2.0 Developer Preview — kernel expansion: ring-3 user mode, syscalls, processes, preemptive scheduler
+**Current milestone:** 0.2.0 Developer Preview — kernel expansion: ring-3 user mode, syscalls, processes, preemptive scheduler; plus a post-0.2.0 hardware-discovery increment (read-only PCI inventory and `hw` command)
 **Previous milestone:** 0.1.0 Developer Preview — bootable foundation (local commit `5069b76`)
 
 This page reports what was built and observed, not what is planned. For plans, see
 [documentation/ROADMAP.md](documentation/ROADMAP.md).
+
+## Related product: YeeYee AI 0.1.0
+
+YeeYee AI is a separate product in [YeeYeeAI/](YeeYeeAI/README.md). Its 0.1.0
+milestone (core engine and working local AI connection) is verified on the
+development host: 77 unit tests pass, 7/7 live tests pass against a freshly
+started managed llama.cpp server with the pinned Qwen2.5-0.5B-Instruct Q4_K_M
+model, `yyai doctor` passes 9/9, and the local web UI was exercised in a real
+browser. Cloud AI, persistent memory, voice, file/document intelligence, image
+generation, YeeYee AutoPilot/Driver Scout, and OS control are **not** in 0.1.0.
+YeeYee AI currently runs as a normal user-space process; it is not yet a
+YeeYeeOS service. Evidence: [YeeYeeAI/docs/TEST_EVIDENCE.md](YeeYeeAI/docs/TEST_EVIDENCE.md)
+and [YeeYeeAI/docs/IMPLEMENTATION_CHECKLIST.md](YeeYeeAI/docs/IMPLEMENTATION_CHECKLIST.md).
 
 ## Verification summary
 
 | Check | Result | Evidence |
 | --- | --- | --- |
 | Clean build twice, compare hashes | **PASS** — all artifacts identical | Reproducible rebuild on 2026-12-27 |
-| `make test` (QEMU + OVMF + KVM, 1280x800) | **PASS — 29/29 checks in 14.38 s** | [boot-test-results.json](documentation/test-evidence/boot-test-results.json) |
+| `make test` (QEMU + OVMF + KVM, 1280x800) | **PASS — 31/31 checks in 15.14 s** | [boot-test-results.json](documentation/test-evidence/boot-test-results.json) |
+| Hardware discovery | **PASS — 5 PCI devices listed at boot and by `hw`** | `YEEYEEOS_HW_*` / `YEEYEEOS_PCI` in [serial-0.2.0.log](documentation/test-evidence/serial-0.2.0.log) |
 | `make test-yef` | **PASS — 17/17 checks** | [yef-test-results.json](documentation/test-evidence/yef-test-results.json) |
 | Screendump review | **PASS** — 5 real QEMU screendumps reviewed | [documentation/screenshots/](documentation/screenshots) |
 | Ring-3 demo serial log | Confirmed in final run | [serial-0.2.0.log](documentation/test-evidence/serial-0.2.0.log) |
@@ -20,10 +34,12 @@ This page reports what was built and observed, not what is planned. For plans, s
 Final boot test checks cover: UEFI splash and screendump, BOOT_OK version 0.2.0
 and 1280x800, BootInfo handoff, private page tables, CPUID, PMM self-test, heap
 self-test, PIT interrupts, config load, TSS/syscall/scheduler initialisation,
-console screendump, keyboard input and shell `help`, `mem`, `echo`, `status`, shell
-screendump, ring-3 demo completion, user syscalls, timer preemption, syscall
-validation, RX and NX fault isolation, clean exits after sibling faults, process
-screendump, shell resume, and the #UD panic path with screendump.
+boot hardware inventory markers (CPU, RAM, framebuffer, RSDP, PCI devices),
+console screendump, keyboard input and shell `help`, `mem`, `echo`, `status`,
+`hw` hardware inventory, shell screendump, ring-3 demo completion, user syscalls,
+timer preemption, syscall validation, RX and NX fault isolation, clean exits
+after sibling faults, process screendump, shell resume, and the #UD panic path
+with screendump.
 
 ## Artifacts (reproducible build)
 
@@ -33,9 +49,9 @@ values for every artifact:
 | Artifact | Size | SHA-256 |
 | --- | ---: | --- |
 | `build/BOOTX64.EFI` | 23,161 | `c22a159316d9ec887ed882d903d4e35b4a5dec3ebf059648154bb8be6d19e77e` |
-| `build/kernel.elf` | 76,656 | `25e6c9f0c4a2549ba004651a64dce632ac4b47857515527d835273cf1b20f440` |
-| `build/efiboot.img` | 4,194,304 | `e33489fb32e1b4c40f2c8554b6303b4b97a35928094fe9689187ceec68b7c651` |
-| `build/YeeYeeOS-0.2.0-devpreview-x86_64.iso` | 4,571,136 | `aa6dc2336c8dcae6b219af77caa6122be3af059bf1f76c39a977825f47e0a800` |
+| `build/kernel.elf` | 81,192 | `5ec18dd6d2c886ab4858868e59451f3012add394968c4ff48760f603d49ad1b8` |
+| `build/efiboot.img` | 4,194,304 | `3ee5de1b540e1315c7c93aeaa9a9414a7b339203ebc36211fef28e8ab8023327` |
+| `build/YeeYeeOS-0.2.0-devpreview-x86_64.iso` | 4,571,136 | `ee0966353895af62591ceff7e9f22b5b291b205b88883b8012b8112fbd1ddc6a` |
 | `build/user/demo.bin` | 1,341 | `782df4295c2f0059044d596365aecf1563bdd0f52b1bb2c9c202ac988df82cee` |
 | `build/yef` (tool 0.1.0) | 34,112 | `5eaf8fa31851eb5c1653dc5cbfaf60ba0d223021a2f0d28dba8482d237f7d11b` |
 
@@ -65,7 +81,16 @@ The build logs contain no compiler or linker warnings after adding
   no writable sections; embedded into the kernel as a flat binary object.
 - **Shell and UI**: `user` command, ring-3/syscall readiness log lines, version
   strings and titles updated to 0.2.0, sidebar ring-3 status line.
-- **Tests**: `tests/boot_test.py` now has 29 checks and exercises the demo.
+- **Post-0.2.0 hardware discovery increment (uncommitted):** `kernel/drivers/pci.c`
+  scans legacy PCI configuration space through ports `0xCF8`/`0xCFC` at boot and
+  stores up to 64 functions (bus, slot, function, vendor/device ID, class).
+  `kernel/core/hw.c` emits `YEEYEEOS_HW_*` / `YEEYEEOS_PCI` serial markers and
+  drives the new `hw` shell command, which prints CPU, RAM, framebuffer, RSDP,
+  and PCI inventory. In QEMU q35 the scan found 5 devices: host bridge, stdvga,
+  ISA bridge, SATA controller, and SMBus controller. This is read-only inventory
+  only: no BAR assignment, MMIO mapping, bus mastering, interrupts, or drivers.
+- **Tests**: `tests/boot_test.py` now has 31 checks and exercises the hardware
+  inventory plus the demo.
 - **Version bump** from 0.1.0 to 0.2.0 in kernel, bootloader, config, script,
   Makefile, and UI text. The YEF host tool and YEF spec version remain 0.1.0.
 
@@ -82,7 +107,8 @@ The build logs contain no compiler or linker warnings after adding
 | Preemptive scheduler | **Works (single CPU)** | Round-robin, 2-tick slice, 8 slots, PIT preempts ring-3 only. In the final run: 9 PID transitions across 10 step reports. No priorities, blocking queues, kernel preemption, kernel threads, or IPC. |
 | User fault isolation | **Works** | RX write: `vector=14 ... error=0x7`; NX stack: `vector=14 ... error=0x15`; each kills only the faulting PID. Other exceptions from ring 3 also kill the current process. |
 | Kernel fault handling | **Works** | UD2 in the shell triggers vector 6 panic and halts. IST1 double-fault delivery is untested. |
-| Shell | **Works** | `user`, `help`, `echo`, `status`, `mem` are in the automated test. `about`, `heap`, `cpu`, `fb`, `ticks`, `clear`, `reboot`, `halt`, `panic` exist but are not all automated. |
+| Shell | **Works** | `user`, `help`, `echo`, `status`, `mem`, `hw` are in the automated test. `about`, `heap`, `cpu`, `fb`, `ticks`, `clear`, `reboot`, `halt`, `panic` exist but are not all automated. |
+| Hardware discovery | **Works (inventory only)** | CPUID, RAM, framebuffer, ACPI RSDP pointer, and legacy PCI configuration mechanism #1 inventory (max 64 functions, QEMU q35: 5 found). No PCIe ECAM, BAR/MMIO assignment, MSI/MSI-X, ACPI AML, or device drivers. Only QEMU q35 has been tested. |
 | YEF tool (0.1.0) | **Works** | 17/17 host tests. Create/inspect/verify/extract. No signature verification; signed images are refused. No in-OS loader. |
 | Reproducible builds | **Works** | Two clean rebuilds matched. |
 | Desktop, YeeYeeFS, YEF loader, Defender, Bridge, Store, installer, recovery, networking | **Not started** | Do not expect these in 0.2.0. |
@@ -164,9 +190,11 @@ vector 6.
 - QEMU/OVMF with 256 MiB RAM and a single CPU is the only tested platform.
   Physical PCs, other firmware, 4K/5K displays, HiDPI, and non-Intel CPUs are
   untested. ACPI is used only to locate the RSDP; no AML interpreter.
-- No storage drivers, filesystem, network stack, USB, PCI enumeration, APIC,
-  or power management. `reboot` requests a platform reset through the
-  keyboard controller; shutdown is a CPU halt.
+- No storage drivers, filesystem, network stack, USB, APIC, or power
+  management. PCI support is a read-only legacy configuration-space inventory
+  (mechanism #1, up to 64 functions); there is no PCIe ECAM, BAR/MMIO mapping,
+  MSI/MSI-X, bus mastering, or device driver. `reboot` requests a platform reset
+  through port `0xCF9` on QEMU q35; shutdown is a CPU halt.
 - Boot chain is unsigned; no Secure Boot, TPM, measured boot, or update system.
 - YEF signatures remain unimplemented; the in-OS loader does not exist.
 
@@ -190,9 +218,9 @@ milestone can add storage, YeeYeeFS, and an in-OS YEF loader. See
 
 ## Publishing status
 
-Local git history has 0.1.0 in commit `5069b76`; 0.2.0 is committed on the
-working branch after the verification above. The public repository
-`TTvDaggerFN/YeeYeeOS` still has only a placeholder `README.md` on `main`.
-Publishing needs a GitHub token with **Contents: Read and write** saved as the
-project secret `GITHUB_TOKEN`; none is available in this workspace yet, so no
-push, tag, or release was made.
+The public repository [TTvDaggerFN/YeeYeeOS](https://github.com/TTvDaggerFN/YeeYeeOS)
+on `main` is the published home of YeeYeeOS and YeeYee AI. Local git history
+has 0.1.0 in commit `5069b76` and 0.2.0 in commit `5638370`. The post-0.2.0
+hardware-discovery increment, YeeYee AI 0.1.0, and updated documentation are
+included in the publishing update on `main`. No GitHub release or version tag
+was created.

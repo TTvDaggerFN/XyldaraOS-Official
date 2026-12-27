@@ -1,0 +1,21 @@
+YeeYee AI Proprietary Development License
+
+YEEYEE AI
+Developed by YeeYeeDevelopment
+Copyright © 2026 YeeYeeDevelopment. All rights reserved.
+
+SPDX-License-Identifier: LicenseRef-YeeYeeAI-Proprietary
+
+This repository contains proprietary source code and documentation for
+YeeYee AI ("YYAI"). No license is granted to copy, modify, distribute,
+sublicense, publish, or use this software, in whole or in part, except by
+separate written permission from the copyright owner.
+
+Third-party components and replaceable inference engines used with YeeYee AI
+remain under their own licenses. They are not part of YeeYee AI's original
+code and are not claimed as YeeYeeDevelopment ownership. See THIRD_PARTY.md.
+
+"YeeYee AI", "YYAI", "YeeYeeOS", "YeeYee AutoPilot", "YeeYee Driver Scout",
+and the YeeYee AI logo are project names and marks of the YeeYee project.
+
+YOUR SYSTEM. YOUR AI. YOUR RULES.

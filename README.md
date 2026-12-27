@@ -1,4 +1,23 @@
-# YeeYeeOS
+# YeeYee Development — YeeYeeOS and YeeYee AI
+
+This repository contains two proprietary products developed by YeeYeeDevelopment:
+
+- **YeeYee AI 0.1.0** — the core AI engine and a working local AI connection in
+  [`YeeYeeAI/`](YeeYeeAI/README.md): real llama.cpp inference with a pinned
+  Qwen2.5-0.5B model, CLI, read-only tools with permissions, advisory planning,
+  and an original local web interface. Verified with 77 unit tests, 7 live
+  local tests, and `yyai doctor` 9/9. Cloud AI, persistent memory, voice, file
+  and image intelligence, AutoPilot, and OS control are **not** in 0.1.0. See
+  the [implementation checklist](YeeYeeAI/docs/IMPLEMENTATION_CHECKLIST.md),
+  [test evidence](YeeYeeAI/docs/TEST_EVIDENCE.md), and
+  [roadmap](YeeYeeAI/docs/ROADMAP.md).
+- **YeeYeeOS 0.2.0 Developer Preview** — the original x86-64 UEFI operating
+  system below. A post-0.2.0 hardware-discovery increment adds read-only PCI
+  inventory and an `hw` shell command (31/31 QEMU checks).
+
+---
+
+## YeeYeeOS
 
 **Codename: Down South** · **Version 0.2.0 Developer Preview** · **Architecture: x86-64 UEFI**
 
@@ -52,6 +71,11 @@ otherwise:
   and timer preemption; one writes to its RX code page; one jumps to its NX
   stack. The automated test checks that both faults stay isolated and that the
   two healthy processes exit with status 0.
+- **Hardware-discovery increment** (`hw` command): read-only legacy PCI
+  configuration-space inventory (ports `0xCF8`/`0xCFC`, up to 64 functions)
+  plus CPU, RAM, framebuffer, and ACPI RSDP facts. Boot and `hw` emit
+  `YEEYEEOS_HW_*` / `YEEYEEOS_PCI` serial markers. QEMU q35 reports 5 PCI devices.
+  This is inventory only, not a driver framework.
 - **YEF host tool** (`yef/tools/yef.c`, tool version 0.1.0): creates, inspects,
   verifies, and extracts YeeYee Executable Format containers (`.yee`). The
   format and digest rules are in
@@ -59,7 +83,7 @@ otherwise:
   Signatures are specified but **not yet verified**; signed images are refused
   by `yef verify`. There is no in-OS YEF loader yet.
 - **Build and QA**: reproducible source build with Make, a FAT12 El Torito boot
-  image inside an ISO, 29 automated QEMU/OVMF checks, and 17 host YEF checks.
+  image inside an ISO, 31 automated QEMU/OVMF checks, and 17 host YEF checks.
 
 ## Not built yet
 
@@ -71,7 +95,8 @@ Do not expect these in 0.2.0:
 - `fork`/`exec`, ELF or YEF user program loading, dynamic linking, user heap
 - Floating-point/SSE context switching (the demo is compiled without SSE/MMX)
 - SMEP/SMAP, KASLR, stack canaries, demand paging, ASLR, swap
-- PCI, ACPI AML, APIC, SMP, mouse, USB, Ethernet, TCP/IP, Wi-Fi, audio, GPU acceleration
+- PCI/PCIe drivers, BAR/MMIO assignment, MSI/MSI-X, ACPI AML, APIC, SMP, mouse,
+  USB, Ethernet, TCP/IP, Wi-Fi, audio, GPU acceleration
 - YeeYee Defender, YeeYee Bridge, YeeYee Store, update system, Secure Boot
 - Physical PC hardware validation. Only QEMU + OVMF is verified.
 
@@ -131,7 +156,7 @@ kernel/memory/      VMM and user address spaces, physical allocator, kernel heap
 kernel/interrupts/  IDT and PIC dispatch
 kernel/scheduler/   Tasks, preemptive round-robin scheduler, context switch asm
 kernel/syscalls/    SYSCALL entry/exit and dispatcher
-kernel/drivers/     Serial, framebuffer, PIT, PS/2 keyboard
+kernel/drivers/     Serial, framebuffer, PIT, PS/2 keyboard, read-only PCI inventory
 user/               Ring-3 demo source and user linker script
 yef/specification/  YEF 1.0-draft binary format specification
 yef/tools/          YEF create / inspect / verify / extract host tool
@@ -153,11 +178,23 @@ PROJECT_STATUS.md   Evidence-based status, limitations, and next milestone
 - [Roadmap](documentation/ROADMAP.md)
 - [Licensing](documentation/LICENSING.md) and [third-party inventory](THIRD_PARTY.md)
 
+## Related product: YeeYee AI
+
+YeeYee AI 0.1.0 is a separate product in [YeeYeeAI/](YeeYeeAI/README.md). It
+runs as a local user-space process on the development host today; it is **not**
+yet a YeeYeeOS kernel service and has no OS control. Its default local cache is
+`YeeYeeAI/.cache/` (git-ignored) and its own license is
+[YeeYeeAI/LICENSE](YeeYeeAI/LICENSE). YeeYeeOS provides a read-only PCI/hardware
+inventory foundation (`hw` command and `YEEYEEOS_HW_*` serial markers) that a
+future AutoPilot integration can use.
+
 ## License and ownership
 
 Original YeeYeeOS code and documentation are proprietary. See [LICENSE](LICENSE)
-and [documentation/LICENSING.md](documentation/LICENSING.md). The bundled 8x8
-bitmap font is public domain and is listed in [THIRD_PARTY.md](THIRD_PARTY.md).
-YeeYeeOS does not include Linux, Windows NT, or XNU kernel code.
+and [documentation/LICENSING.md](documentation/LICENSING.md). YeeYee AI code has
+its own proprietary license at [YeeYeeAI/LICENSE](YeeYeeAI/LICENSE). The bundled
+8x8 bitmap font is public domain and is listed in
+[THIRD_PARTY.md](THIRD_PARTY.md), together with YeeYee AI's runtime/model
+notices. YeeYeeOS does not include Linux, Windows NT, or XNU kernel code.
 
 **YEEYEEOS — BUILT DIFFERENT. BUILT INDEPENDENT. BUILT TO LAST.**

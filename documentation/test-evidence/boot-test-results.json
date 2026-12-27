@@ -1,16 +1,16 @@
 {
   "iso": "/workspace/chats/8207515a5ea64b463d6ad46a/build/YeeYeeOS-0.2.0-devpreview-x86_64.iso",
-  "iso_sha256": "aa6dc2336c8dcae6b219af77caa6122be3af059bf1f76c39a977825f47e0a800",
+  "iso_sha256": "ee0966353895af62591ceff7e9f22b5b291b205b88883b8012b8112fbd1ddc6a",
   "emulator": "qemu-system-x86_64",
   "firmware": "/workspace/homes/8207515a5ea64b463d6ad46a/toolchain/root/usr/share/OVMF",
   "acceleration": "kvm",
-  "duration_seconds": 14.38,
+  "duration_seconds": 15.14,
   "failures": [],
   "checks": [
     {
       "name": "UEFI bootloader reaches splash",
       "ok": true,
-      "detail": "2.00s"
+      "detail": "2.38s"
     },
     {
       "name": "UEFI splash screendump captured",
@@ -68,9 +68,14 @@
       "detail": ""
     },
     {
+      "name": "Boot hardware inventory lists PCI devices",
+      "ok": true,
+      "detail": "5 PCI device(s), markers=True"
+    },
+    {
       "name": "Kernel console screendump captured",
       "ok": true,
-      "detail": "26517 bytes"
+      "detail": "27101 bytes"
     },
     {
       "name": "Keyboard input reaches shell: help",
@@ -93,9 +98,14 @@
       "detail": ""
     },
     {
+      "name": "Shell command: hw",
+      "ok": true,
+      "detail": "5 PCI device(s)"
+    },
+    {
       "name": "Shell session screendump captured",
       "ok": true,
-      "detail": "30262 bytes"
+      "detail": "31744 bytes"
     },
     {
       "name": "Ring-3 user demo completes",
@@ -135,7 +145,7 @@
     {
       "name": "Kernel process scheduler screendump captured",
       "ok": true,
-      "detail": "30827 bytes"
+      "detail": "31937 bytes"
     },
     {
       "name": "Shell resumes after user demo",
@@ -150,7 +160,7 @@
     {
       "name": "Kernel panic screendump captured",
       "ok": true,
-      "detail": "12860 bytes"
+      "detail": "12933 bytes"
     }
   ]
 }

@@ -14,6 +14,7 @@ static void cmd_help(void) {
     klog("  mem     - physical memory diagnostics");
     klog("  heap    - kernel heap diagnostics");
     klog("  cpu     - CPU vendor, brand and long mode");
+    klog("  hw      - hardware inventory (CPU, RAM, framebuffer, PCI)");
     klog("  fb      - framebuffer information");
     klog("  ticks   - timer ticks and approximated uptime");
     klog("  clear   - clear the kernel console log");
@@ -88,6 +89,11 @@ static void cmd_cpu(void) {
     klog("brand: %s", cpu_brand());
     klog("long mode: %s", cpu_has_long_mode() ? "yes" : "no");
     klog("SMP: not supported in 0.2.0 (single bootstrap CPU)");
+}
+
+static void cmd_hw(void) {
+    hw_print_report();
+    hw_emit_serial_inventory();
 }
 
 static void cmd_fb(void) {
@@ -167,6 +173,8 @@ static void execute_command(char *line) {
         cmd_heap();
     } else if (strcmp(cmd, "cpu") == 0) {
         cmd_cpu();
+    } else if (strcmp(cmd, "hw") == 0) {
+        cmd_hw();
     } else if (strcmp(cmd, "fb") == 0) {
         cmd_fb();
     } else if (strcmp(cmd, "ticks") == 0) {

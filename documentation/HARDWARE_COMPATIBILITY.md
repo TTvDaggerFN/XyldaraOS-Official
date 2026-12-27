@@ -10,7 +10,7 @@ untested component is **not** claimed compatible.
 | Item | Value | Status | Evidence |
 | --- | --- | --- | --- |
 | Machine model | QEMU `q35` (`qemu-system-x86_64` 8.2.2), `-m 256M -smp 1`, KVM on Intel Xeon E-2386G host | Verified | `documentation/test-evidence/boot-test-results.json` |
-| Firmware | OVMF 2024.02, `OVMF_CODE_4M.fd` + fresh `OVMF_VARS_4M.fd` | Verified | Boot test, 29/29 checks |
+| Firmware | OVMF 2024.02, `OVMF_CODE_4M.fd` + fresh `OVMF_VARS_4M.fd` | Verified | Boot test, 31/31 checks |
 | Boot media | El Torito CD-ROM containing 4 MiB FAT12 `efiboot.img` | Verified | OVMF loads `BOOTX64.EFI`, `boot.cfg`, `kernel.elf` |
 | CPU mode and features | x86-64 long mode; CPUID reports SYSCALL/SYSRET and NX; EFER.NXE and CR0.WP enabled | Verified | `syscall=yes nx=yes` in `serial-0.2.0.log` |
 | Display | QEMU stdvga, GOP 1280x800x32, linear framebuffer at `0x80000000`, format 1 (BGRX), pitch 5120 | Verified | Serial log + screendumps |
@@ -19,9 +19,10 @@ untested component is **not** claimed compatible.
 | Ring-3 user mode | 4 user processes at 512 GiB, RX image, RW/NX stack, guard page | Verified | User demo markers in `serial-0.2.0.log` |
 | Fault isolation | #PF error `0x7` (RX write) and `0x15` (NX stack) kill only the faulting PID | Verified | `YEEYEEOS_PROC_FAULT` lines; healthy PIDs 1 and 2 exit 0 |
 | TSS / IST | 64-bit TSS loaded, RSP0 per task, IST1 stack for vector 8, ring-3 I/O denied by I/O map base | Installed; IST1 not triggered | Boot log; no double-fault test |
-| Keyboard | PS/2 keyboard, IRQ1, scan code set 1 (QEMU `sendkey` input) | Verified | Shell received `help`, `mem`, `echo`, `status`, `user`, `echo scheduler alive`, `panic` |
+| Keyboard | PS/2 keyboard, IRQ1, scan code set 1 (QEMU `sendkey` input) | Verified | Shell received `help`, `mem`, `echo`, `status`, `hw`, `user`, `echo scheduler alive`, `panic` |
 | Serial | COM1, 115200 8N1 output | Verified | All test assertions and user `write` output read from COM1 log |
 | ACPI | RSDP table pointer located through UEFI configuration table (`0xfb7e014` in test) | Verified pointer only | Serial log; AML not parsed |
+| PCI inventory | Legacy configuration mechanism #1 (`0xCF8`/`0xCFC`), bus/slot/function scan; QEMU q35: 5 devices (host bridge `8086:29c0`, stdvga `1234:1111`, ISA bridge `8086:2918`, SATA `8086:2922`, SMBus `8086:2930`) | Verified read-only inventory | `YEEYEEOS_PCI` markers and `hw` command output in `serial-0.2.0.log`; no BAR/MMIO mapping or driver binding |
 | Exception path | Kernel `UD2` vector 6 panic; ring-3 page faults | Verified | Panic and user-fault tests in `boot_test.py` |
 
 ## 2. Untested or unimplemented hardware and platform features
@@ -39,7 +40,7 @@ untested component is **not** claimed compatible.
 | APIC / IOAPIC / x2APIC / MSI | Not implemented | Uses legacy 8259 PIC; single CPU only |
 | SMP / multiple CPUs | Not implemented | Scheduler is single-CPU; extra CPUs are not started |
 | ACPI AML, MADT, MCFG, DSDT, shutdown | Not implemented | Only RSDP pointer is saved |
-| PCI / PCIe enumeration | Not implemented | No PCI config-space access |
+| PCI / PCIe resource assignment and drivers | Not implemented | Read-only legacy config #1 inventory exists (table above); no PCIe ECAM, BAR/MMIO mapping, MSI/MSI-X, bus mastering, or device drivers |
 | SATA / AHCI | Not implemented | Boot uses firmware file protocols only |
 | NVMe | Not implemented | — |
 | USB (UHCI/EHCI/XHCI), USB keyboards/mice | Not implemented | Only legacy PS/2 |
@@ -72,5 +73,6 @@ untested component is **not** claimed compatible.
 
 This database will gain entries only when a specific machine, firmware, or
 device passes documented tests. Planned driver roadmap: UEFI framebuffer
-(done), keyboard (PS/2 done; USB planned), mouse, PCI enumeration, storage
-(SATA/NVMe), USB, Ethernet, graphics acceleration, audio, Wi-Fi.
+(done), keyboard (PS/2 done; USB planned), mouse, PCI inventory (read-only
+done; BAR/MMIO and drivers planned), storage (SATA/NVMe), USB, Ethernet,
+graphics acceleration, audio, Wi-Fi.

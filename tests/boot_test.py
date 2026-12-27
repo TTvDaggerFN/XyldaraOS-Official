@@ -262,6 +262,24 @@ def run_test(args: argparse.Namespace) -> int:
         check("TSS, syscall MSRs and scheduler initialise",
               "TSS/IST, syscall MSRs and scheduler ready (syscall=yes nx=yes)" in tx)
 
+        hw_blocks = re.findall(r"YEEYEEOS_HW_BEGIN\n(.*?)YEEYEEOS_HW_END devices=(\d+)", tx, re.S)
+        hw_body = hw_blocks[0][0] if hw_blocks else ""
+        hw_count = int(hw_blocks[0][1]) if hw_blocks else -1
+        hw_devices = re.findall(
+            r"YEEYEEOS_PCI bus=(\d+) slot=(\d+) func=(\d+) vendor=0x([0-9a-fA-F]{4}) "
+            r"device=0x([0-9a-fA-F]{4}) class=0x([0-9a-fA-F]{6})",
+            hw_body,
+        )
+        hw_has_host = any(bus == "0" and slot == "0" and cls.lower().startswith("06")
+                          for bus, slot, _, _, _, cls in hw_devices)
+        hw_has_display = any(cls.lower().startswith("03") for _, _, _, _, _, cls in hw_devices)
+        check("Boot hardware inventory lists PCI devices",
+              bool(hw_blocks) and hw_count == len(hw_devices) and hw_count >= 2
+              and "YEEYEEOS_HW cpu_vendor=" in hw_body and "YEEYEEOS_HW ram_mib=" in hw_body
+              and "YEEYEEOS_HW fb=1280x800" in hw_body and "YEEYEEOS_HW rsdp=" in hw_body
+              and hw_has_host and hw_has_display,
+              f"{len(hw_devices)} PCI device(s), markers={bool(hw_blocks)}")
+
         time.sleep(0.35)
         kernel_png = q.capture("kernel-console", shots)
         check("Kernel console screendump captured", kernel_png.is_file() and kernel_png.stat().st_size > 10000,
@@ -288,6 +306,18 @@ def run_test(args: argparse.Namespace) -> int:
         q.send_text("status")
         ok = q.wait_for("pmm_test=pass heap_test=pass interrupts=active", 5.0, start=serial_pos)
         check("Shell command: status", ok)
+
+        serial_pos = len(q.serial_text())
+        q.send_text("hw")
+        ok = q.wait_for(f"YEEYEEOS_HW_END devices={hw_count}\n", 8.0, start=serial_pos)
+        tx_hw = q.serial_text()[serial_pos:]
+        hw_pci_again = re.findall(r"YEEYEEOS_PCI bus=", tx_hw)
+        check("Shell command: hw",
+              ok and "yee> hw" in tx_hw and "HARDWARE INVENTORY" in tx_hw
+              and "CPU:" in tx_hw and "RAM:" in tx_hw and "FRAMEBUFFER:" in tx_hw
+              and "ACPI RSDP:" in tx_hw and "PCI DEVICES:" in tx_hw
+              and len(hw_pci_again) == hw_count,
+              f"{len(hw_pci_again)} PCI device(s)")
 
         time.sleep(0.25)
         shell_png = q.capture("kernel-shell", shots)

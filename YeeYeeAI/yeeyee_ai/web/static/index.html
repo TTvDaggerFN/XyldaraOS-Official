@@ -1,0 +1,208 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta name="description" content="YeeYee AI — local intelligence for YeeYeeOS. Developed by YeeYeeDevelopment.">
+  <title>YeeYee AI — YYAI</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/app.css">
+</head>
+<body>
+<div class="app">
+  <aside class="sidebar">
+    <div class="brand">
+      <svg class="brand-mark" viewBox="0 0 64 64" aria-hidden="true">
+        <defs>
+          <linearGradient id="brandGrad" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0" stop-color="#f0c75e"/>
+            <stop offset="0.55" stop-color="#d7262e"/>
+            <stop offset="1" stop-color="#6d0d13"/>
+          </linearGradient>
+        </defs>
+        <path d="M32 5 55 14v18c0 13-9.5 22.3-23 27C18.5 54.3 9 45 9 32V14Z" fill="url(#brandGrad)"/>
+        <path d="M32 10 50 17v14.8c0 10.4-7.2 18-18 22-10.8-4-18-11.6-18-22V17Z" fill="#101014"/>
+        <path d="M20 21h8l4 8 4-8h8L35 36v9h-6v-9Z" fill="#f0c75e"/>
+      </svg>
+      <div class="brand-copy">
+        <span class="brand-name">YEEYEE AI</span>
+        <span class="brand-sub">YYAI · 0.1.0</span>
+      </div>
+    </div>
+
+    <div class="core-wrap">
+      <div class="core" id="core" aria-hidden="true">
+        <span class="core-halo"></span>
+        <span class="core-ring ring-a"></span>
+        <span class="core-ring ring-b"></span>
+        <span class="core-ring ring-c"></span>
+        <span class="core-disc"><span class="core-letter">Y</span></span>
+      </div>
+      <div class="core-caption" id="coreCaption">LOCAL CORE · IDLE</div>
+    </div>
+
+    <nav class="nav" aria-label="Sections">
+      <button type="button" class="nav-btn is-active" data-view="chat">
+        <span class="nav-glyph" aria-hidden="true">◆</span>
+        <span class="nav-text"><strong>Chat</strong><small>Talk to your local AI</small></span>
+      </button>
+      <button type="button" class="nav-btn" data-view="models">
+        <span class="nav-glyph" aria-hidden="true">◈</span>
+        <span class="nav-text"><strong>Models</strong><small>Local model inventory</small></span>
+      </button>
+      <button type="button" class="nav-btn" data-view="diagnostics">
+        <span class="nav-glyph" aria-hidden="true">◎</span>
+        <span class="nav-text"><strong>Diagnostics</strong><small>Runtime and task records</small></span>
+      </button>
+    </nav>
+
+    <div class="sidebar-foot">
+      <div class="secure-pill"><span class="pulse-dot"></span> Local only · no cloud</div>
+      <p class="motto">YOUR SYSTEM.<br>YOUR AI.<br>YOUR RULES.</p>
+      <span class="credit">Developed by YeeYeeDevelopment<br>© 2026 YeeYeeDevelopment</span>
+    </div>
+  </aside>
+
+  <main class="main">
+    <header class="topbar">
+      <div class="topbar-title">
+        <span class="eyebrow" id="viewEyebrow">YEEYEE AI // YYAI</span>
+        <h1 id="viewTitle">Chat</h1>
+        <p id="viewSub">Working local conversation · version 0.1.0</p>
+      </div>
+      <div class="top-meta">
+        <span class="status-chip" id="providerChip">Connecting…</span>
+        <span class="status-chip subdued" id="modelChip">Model —</span>
+        <button type="button" id="newChatBtn" class="btn ghost">New chat</button>
+      </div>
+    </header>
+
+    <section class="view is-active" id="view-chat" aria-label="Chat">
+      <div class="chat-layout">
+        <div class="chat-panel">
+          <div class="messages" id="messages" aria-live="polite">
+            <div class="welcome" id="welcome">
+              <div class="welcome-kicker">LOCAL INTELLIGENCE · ONLINE</div>
+              <h2>Good to see you.<br><span>I'm YeeYee AI.</span></h2>
+              <p class="welcome-lead">A real local model runs on this computer. Ask questions, read live host facts, do math safely, or make a step-by-step plan. Nothing leaves this machine.</p>
+              <div class="welcome-tags">
+                <span>Local chat</span>
+                <span>Streaming replies</span>
+                <span>Read-only tools</span>
+                <span>Advisory plans</span>
+              </div>
+              <div class="suggestions" id="suggestions">
+                <button type="button" class="suggestion" data-prompt="What time is it in UTC?">
+                  <span class="suggestion-label">LIVE FACT</span>
+                  <span class="suggestion-text">What time is it in UTC?</span>
+                  <span class="suggestion-arrow" aria-hidden="true">›</span>
+                </button>
+                <button type="button" class="suggestion" data-prompt="Plan how to set up a new computer and check its hardware.">
+                  <span class="suggestion-label">PLANNING</span>
+                  <span class="suggestion-text">Plan a new computer setup</span>
+                  <span class="suggestion-arrow" aria-hidden="true">›</span>
+                </button>
+                <button type="button" class="suggestion" data-prompt="Explain what YeeYee AI can do in version 0.1.0, and what it cannot do yet.">
+                  <span class="suggestion-label">CAPABILITIES</span>
+                  <span class="suggestion-text">What can YeeYee AI do?</span>
+                  <span class="suggestion-arrow" aria-hidden="true">›</span>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div class="error-banner" id="errorBanner" hidden role="alert">
+            <span class="error-mark" aria-hidden="true">!</span>
+            <span id="errorText"></span>
+            <button type="button" class="error-close" id="errorClose" aria-label="Dismiss error">×</button>
+          </div>
+
+          <form class="composer" id="composer" autocomplete="off">
+            <label class="sr-only" for="promptInput">Message YeeYee AI</label>
+            <textarea id="promptInput" rows="2" maxlength="8000" placeholder="Ask YeeYee AI…  (try: What is 17 × 23? Use the calculate tool.)"></textarea>
+            <div class="composer-actions">
+              <button type="button" id="stopBtn" class="btn stop" hidden>■ Stop</button>
+              <button type="submit" id="sendBtn" class="btn primary">Send <span aria-hidden="true">›</span></button>
+            </div>
+          </form>
+          <p class="composer-note">Enter to send · Shift+Enter for a new line · Replies come from your local model</p>
+        </div>
+
+        <aside class="inspector" aria-label="Live details">
+          <div class="card">
+            <div class="card-head">
+              <h2>Live activity</h2>
+              <span class="mini-badge" id="taskState">Idle</span>
+            </div>
+            <ol class="activity" id="activity">
+              <li class="activity-empty">No activity yet. Send a message to see plans and tool calls.</li>
+            </ol>
+          </div>
+          <div class="card">
+            <div class="card-head"><h2>Active model</h2><span class="mini-badge gold">Local</span></div>
+            <div class="model-name" id="modelName">—</div>
+            <div class="model-provider" id="modelProvider">—</div>
+            <div class="context-info" id="contextInfo">Context budget: —</div>
+          </div>
+          <div class="card scope-card">
+            <h2>0.1.0 scope</h2>
+            <p>Local chat, streaming, read-only tools, and advisory plans. No cloud, memory, voice, files, image generation, or OS control yet.</p>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <section class="view" id="view-models" aria-label="Models">
+      <div class="page-grid">
+        <div class="card page-card">
+          <div class="card-head">
+            <h2>Active local model</h2>
+            <button type="button" class="btn ghost small" id="refreshModels">Refresh</button>
+          </div>
+          <div class="active-model-box" id="modelsActive">Loading…</div>
+          <p class="page-note" id="modelsNote"></p>
+        </div>
+        <div class="card page-card">
+          <div class="card-head"><h2>Models found on this computer</h2><span class="mini-badge" id="modelsCount">0</span></div>
+          <div class="model-list" id="modelsList"><p class="muted">Loading models…</p></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="view" id="view-diagnostics" aria-label="Diagnostics">
+      <div class="page-grid">
+        <div class="card page-card">
+          <div class="card-head">
+            <h2>Runtime</h2>
+            <button type="button" class="btn ghost small" id="refreshDiag">Refresh</button>
+          </div>
+          <dl class="diag-list" id="diagStatus"></dl>
+        </div>
+        <div class="card page-card">
+          <div class="card-head"><h2>Capabilities in 0.1.0</h2><span class="mini-badge">Preview</span></div>
+          <div class="cap-grid" id="diagCapabilities"></div>
+          <h3 class="subhead">Not built yet</h3>
+          <ul class="plain-list" id="diagNotYet"></ul>
+        </div>
+        <div class="card page-card">
+          <div class="card-head"><h2>Bundled tools</h2><span class="mini-badge gold">Read-only</span></div>
+          <div class="tool-list" id="diagTools"></div>
+        </div>
+        <div class="card page-card">
+          <div class="card-head"><h2>Recent tasks</h2><span class="mini-badge">In memory</span></div>
+          <div class="task-list" id="diagTasks"><p class="muted">No tasks yet.</p></div>
+        </div>
+      </div>
+    </section>
+
+    <footer class="statusbar">
+      <span class="status-left"><span class="pulse-dot" id="connectionDot"></span><span id="connectionText">Connecting to local backend…</span></span>
+      <span class="status-mid" id="sessionLabel">Session —</span>
+      <span class="status-right"><span id="clockLabel">—</span> · YeeYee AI 0.1.0</span>
+    </footer>
+  </main>
+</div>
+<script src="/app.js"></script>
+</body>
+</html>

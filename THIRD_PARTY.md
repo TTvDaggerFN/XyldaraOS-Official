@@ -17,6 +17,24 @@ is the only third-party source or data embedded in the YeeYeeOS build outputs at
 layer, and shared syscall header are original YeeYeeOS code, not third-party
 components. The font is not claimed as YeeYeeOS ownership.
 
+## YeeYee AI 0.1.0 (separate product in `YeeYeeAI/`)
+
+YeeYee AI has its own proprietary license at `YeeYeeAI/LICENSE`. It does not
+bundle third-party Python or JavaScript packages and does not store an inference
+engine or model in git. Its `scripts/setup-local-ai.sh` downloads two pinned
+third-party files into a local cache after SHA-256 verification:
+
+- **llama.cpp** prebuilt Ubuntu x64 runtime, build `b13729` — MIT License,
+  Copyright (c) 2023-2026 The ggml authors; SHA-256
+  `13beb4f4e63e957da0488131eaf19358097f2870ecb690e42eac845575c65d9e`.
+- **Qwen2.5-0.5B-Instruct-GGUF** file `qwen2.5-0.5b-instruct-q4_k_m.gguf` —
+  Apache License 2.0, Copyright 2024 Alibaba Cloud; SHA-256
+  `74a4da8c9fdbcd15bd1f6d01d621410d31c6fc00986f5eb687824e7b93d7a9db`.
+
+These components remain under their own licenses and are not YeeYeeDevelopment
+ownership. The full YeeYee AI inventory, upstream links, and handling notes are
+in [YeeYeeAI/THIRD_PARTY.md](YeeYeeAI/THIRD_PARTY.md).
+
 ## Host build and test tools (not distributed inside YeeYeeOS)
 
 These tools are used on the development host to build or test the image. They

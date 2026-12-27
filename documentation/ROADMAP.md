@@ -8,7 +8,7 @@ release is **0.2.0 Developer Preview** (2026-12-27). The previous release was
 | --- | --- | --- | --- |
 | 1. Bootable foundation | 0.1.0 | Repo, toolchain, UEFI loader, kernel entry, framebuffer, diagnostics, QEMU/OVMF image | **Done in QEMU/OVMF.** Secure Boot and physical hardware not done. |
 | 2. Kernel | 0.2.0–0.3.0 | Virtual memory hardening, interrupts/APIC, scheduler, threads, processes, syscalls, IPC | **Partial.** 0.2.0 adds TSS/IST1, per-process user page tables, ring-3 mode, 5 syscalls, preemptive single-CPU round-robin scheduling, user fault isolation, and resource reaping. No priorities, blocking queues, kernel threads, IPC, fork/exec, FPU save, SMEP/SMAP, APIC, or SMP. |
-| 3. Hardware | 0.3.x–0.4.x | PCI, ACPI, timers, storage, USB, Ethernet | Not started. |
+| 3. Hardware | 0.3.x–0.4.x | PCI, ACPI, timers, storage, USB, Ethernet | **Partial.** A post-0.2.0 increment adds read-only legacy PCI inventory and an `hw` shell command. No PCIe resource assignment, ACPI AML, storage, USB, or network drivers. |
 | 4. Graphics | 0.4.0 | Compositor, window manager, YeeYee Shell, Launcher, Explorer, Settings | Not started. Kernel console UI is only a diagnostic interface. |
 | 5. Native ecosystem | 0.4.0–0.5.0 | YEF spec, loader, SDK, packaging, YeeYee Store | Partial: YEF 1.0-draft spec + host tool 0.1.0 + 17 tests. No in-OS loader, SDK runtime, or store. |
 | 6. Security | 0.5.0 | YeeYee Defender, scanning, quarantine, behavior monitoring, permissions, secure updates | Not started. |
@@ -30,6 +30,10 @@ release is **0.2.0 Developer Preview** (2026-12-27). The previous release was
   process; healthy siblings exit 0; shell continues.
 - Embedded native user demo (1,341 bytes) and 29-check QEMU test; reproducible
   build; 0.2.0 documentation and screenshots.
+- **Post-0.2.0 hardware discovery increment:** read-only PCI configuration-space
+  inventory (`kernel/drivers/pci.c`), hardware report and serial markers
+  (`kernel/core/hw.c`), `hw` shell command, and 2 additional QEMU checks (now
+  31/31). Read-only inventory only; no device drivers or resource assignment.
 
 ## Immediate next milestone — 0.3.0 Application platform and hardening
 

@@ -22,7 +22,7 @@ the source and from what has been run under QEMU + OVMF. Anything marked
 OVMF firmware
   -> El Torito EFI boot image (FAT12) -> \EFI\BOOT\BOOTX64.EFI  (PE32+, 23,161 bytes)
      -> GOP mode 1280x800, splash, boot.cfg (kernel path, cmdline, delay 800 ms)
-     -> read \EFI\YEEYEE\kernel.elf (76,656 bytes), validate ELF64, load at 0x100000
+     -> read \EFI\YEEYEE\kernel.elf (81,192 bytes), validate ELF64, load at 0x100000
      -> capture UEFI memory map (122 entries x 48 bytes), RSDP 0xfb7e014
      -> ExitBootServices, disable firmware W^X as needed, jump to entry 0x100000
         in long mode with the SysV ABI: RDI = BootInfo *, RSI = magic
@@ -39,9 +39,11 @@ own storage and verifies the magic and version before using it.
 
 1. Serial and framebuffer console, kernel log ring buffer, boot banner.
 2. Private kernel page tables: 4 GiB identity map using 2 MiB pages; load CR3.
-3. CPUID feature detection, EFER.NXE, CR0.WP, framebuffer geometry checks.
+3. CPUID feature detection, EFER.NXE, CR0.WP, read-only legacy PCI inventory,
+   framebuffer geometry checks.
 4. GDT + TSS + IST1, IDT stubs and 256-entry IDT.
-5. PMM self-test, kernel heap (128 KiB) self-test.
+5. PMM self-test, boot serial hardware-inventory markers, kernel heap (128 KiB)
+   self-test.
 6. TSS/IST, syscall MSR, and scheduler initialisation.
 7. PIC remap, PIT at 100 Hz, PS/2 keyboard, enable interrupts.
 8. Shell task 0 becomes the running task.
@@ -283,11 +285,20 @@ no runtime arguments. All user output goes to COM1.
 - `framebuffer.c`: GOP linear framebuffer (1280x800, 32-bit format 1 tested),
   clipping, fills, and 8x8 glyph drawing.
 - `pit.c`: 8259 remap, PIT channel 0 at 100 Hz, tick counter.
+- `pci.c`: read-only PCI configuration mechanism #1 access through ports
+  `0xCF8`/`0xCFC`. Scans buses 0–255, slots 0–31, and functions 0–7 (all 8 only
+  when the multifunction bit is set), storing up to 64 entries with
+  bus/slot/function, vendor/device IDs, and class/subclass/prog-if. It does not
+  write configuration space, assign BARs, or map MMIO.
+- `hw.c`: builds the hardware inventory from CPUID, PMM, BootInfo, and PCI
+  data. Used at boot and by the shell `hw` command; emits `YEEYEEOS_HW_BEGIN`,
+  `YEEYEEOS_HW ...`, `YEEYEEOS_PCI ...`, and `YEEYEEOS_HW_END devices=N` serial
+  markers.
 - `keyboard.c`: PS/2 IRQ1 scancode set 1 translator with Shift/Caps, bounded
   line buffer, line callback to the shell.
 - `ui.c` / `shell.c`: fixed layout with boot status panel, console log panel,
   and input line. Commands: `help`, `about`, `status`, `mem`, `heap`, `cpu`,
-  `fb`, `ticks`, `clear`, `echo`, `reboot`, `halt`, `user`, `panic`.
+  `hw`, `fb`, `ticks`, `clear`, `echo`, `reboot`, `halt`, `user`, `panic`.
 
 The shell is kernel task 0 and runs in ring 0. It is a diagnostic console, not a
 user UI.
@@ -298,6 +309,7 @@ The following are not part of 0.2.0 and should not be inferred from this
 document: kernel threads beyond the shell, priorities, blocking wait queues
 other than the shell's user wait, IPC, `fork`/`exec`/`waitpid`, signals, FPU/SSE
 context save, ELF/YEF loading from disk, user heaps, demand paging, SMEP/SMAP,
-KASLR, APIC/SMP, ACPI AML, PCI, storage, filesystem, network, desktop, and all
-YeeYee applications. [PROJECT_STATUS.md](../PROJECT_STATUS.md) lists the tested
+KASLR, APIC/SMP, ACPI AML, PCIe resource assignment or device drivers, storage,
+filesystem, network, desktop, and all YeeYee applications. PCI configuration
+space is read for inventory only; do not infer PCI/PCIe driver support. [PROJECT_STATUS.md](../PROJECT_STATUS.md) lists the tested
 state and limits; [ROADMAP.md](ROADMAP.md) lists later work.

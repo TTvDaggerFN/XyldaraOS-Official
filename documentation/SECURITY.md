@@ -74,9 +74,9 @@ Firmware (OVMF)  ->  UEFI bootloader  ->  Kernel (ring 0)  ->  User processes (r
 - `-Wall -Wextra -Werror` for bootloader, kernel, user demo, and YEF tool.
 - Reproducible builds from a fixed `SOURCE_DATE_EPOCH`; two clean builds matched
   byte for byte (see [PROJECT_STATUS.md](../PROJECT_STATUS.md)).
-- The automated QEMU test checks 29 behaviours, including fault isolation and
-  the kernel panic path. It is a functional suite, not a fuzzer or a penetration
-  test.
+- The automated QEMU test checks 31 behaviours, including fault isolation,
+  hardware inventory markers, and the kernel panic path. It is a functional
+  suite, not a fuzzer or a penetration test.
 
 ## What is not verified
 

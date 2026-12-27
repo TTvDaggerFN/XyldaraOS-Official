@@ -49,6 +49,7 @@ KERNEL_C_SRCS := \
 	kernel/core/string.c \
 	kernel/core/ui.c \
 	kernel/core/shell.c \
+	kernel/core/hw.c \
 	kernel/memory/pmm.c \
 	kernel/memory/kheap.c \
 	kernel/memory/vmm.c \
@@ -58,7 +59,8 @@ KERNEL_C_SRCS := \
 	kernel/drivers/pit.c \
 	kernel/drivers/keyboard.c \
 	kernel/drivers/serial.c \
-	kernel/drivers/framebuffer.c
+	kernel/drivers/framebuffer.c \
+	kernel/drivers/pci.c
 KERNEL_S_SRCS := \
 	kernel/arch/x86_64/arch.S \
 	kernel/arch/x86_64/isr.S \

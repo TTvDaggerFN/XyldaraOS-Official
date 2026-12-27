@@ -65,6 +65,10 @@ void kernel_main(BootInfo *raw) {
     cpu_detect();
     kprintf("[KERNEL] CPU: %s / %s\n", cpu_vendor(), cpu_brand());
 
+    pci_init();
+    kprintf("[KERNEL] PCI: %d device(s) discovered%s\n", pci_device_count(),
+            pci_was_truncated() ? " (scan limit reached)" : "");
+
     if (fb_init(&g_bootinfo) != 0) {
         init_failure("Framebuffer initialisation failed");
     }
@@ -87,6 +91,7 @@ void kernel_main(BootInfo *raw) {
     pmm_test = pmm_self_test();
     if (pmm_test) g_bootinfo.boot_flags |= YEE_BF_PMM_TEST;
     kprintf("[KERNEL] PMM alloc/write/free self-test: %s\n", pmm_test ? "PASS" : "FAIL");
+    hw_emit_serial_inventory();
 
     kheap_init();
     heap_test = kheap_self_test();
@@ -124,6 +129,7 @@ void kernel_main(BootInfo *raw) {
     klog("[OK] Ring-3, syscalls and scheduler ready");
     klog("[%s] PIC + PIT 100 Hz timer", (g_bootinfo.boot_flags & YEE_BF_INTERRUPTS) ? "OK" : "FAIL");
     klog("[OK] PS/2 keyboard IRQ1 online");
+    klog("[OK] PCI inventory: %d device(s)", pci_device_count());
     klog("[%s] ACPI RSDP at 0x%llx", (g_bootinfo.boot_flags & YEE_BF_RSDP) ? "OK" : "--",
          (unsigned long long)g_bootinfo.rsdp_addr);
     if (g_bootinfo.cmdline[0] != '\0') {

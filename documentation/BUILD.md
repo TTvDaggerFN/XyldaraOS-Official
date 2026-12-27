@@ -60,7 +60,7 @@ make bootloader     # build/BOOTX64.EFI
 make kernel         # build/kernel.elf (builds the user demo first)
 make yef            # build/yef
 make image          # boot image and ISO
-make test           # QEMU + OVMF automated boot/shell/scheduler/panic test (29 checks)
+make test           # QEMU + OVMF automated boot/hardware/shell/scheduler/panic test (31 checks)
 make test-yef       # host YEF tests (17 checks)
 make test-all       # both test suites
 make run            # interactive QEMU window and COM1 in the terminal
@@ -124,7 +124,7 @@ compiler, hence mingw-w64.
 
 1. `truncate -s 4M build/efiboot.img`
 2. `mkfs.fat --invariant -F 12 -n YEEYEEEFI build/efiboot.img`
-3. Copy `EFI/BOOT/BOOTX64.EFI`, `EFI/YEEYEE/kernel.elf` (76,656 bytes), and
+3. Copy `EFI/BOOT/BOOTX64.EFI`, `EFI/YEEYEE/kernel.elf` (81,192 bytes), and
    `EFI/YEEYEE/boot.cfg` into the FAT image with `mmd`/`mcopy`.
 4. Put `efiboot.img` in the ISO root and create an El Torito UEFI boot record
    with `xorriso -as mkisofs ... -eltorito-platform efi -eltorito-boot
@@ -155,16 +155,18 @@ make test
 
 The test launches `qemu-system-x86_64` with a Unix monitor socket and a serial
 log file, waits for boot markers, takes `screendump` images, sends PS/2 keys
-through the monitor (`sendkey`), and checks serial output and PNG captures. For
-the 0.2.0 demo it sends `user`, waits for
+through the monitor (`sendkey`), and checks serial output and PNG captures. It
+first parses the boot `YEEYEEOS_HW_BEGIN` ... `YEEYEEOS_HW_END devices=N` block
+and its `YEEYEEOS_PCI` lines, then sends `hw` and checks the human-readable
+inventory and repeated markers. For the ring-3 demo it sends `user`, waits for
 `YEEYEEOS_PROC_DONE spawned=4 exited=2 faults=2`, parses the ten
 `YEEYEEOS_USER pid=... step=... tick=...` step lines, checks at least four PID
 transitions (timer preemption), checks the fault and rejection markers, sends
 `echo scheduler alive` to prove the shell resumes, then runs the `panic` test.
 
 On a host with `/dev/kvm` the test runs with `-accel kvm -cpu host`; otherwise it
-falls back to `-accel tcg -cpu qemu64`. The recorded 0.2.0 evidence (29/29
-checks in 14.38 s) used KVM. TCG was not timed for 0.2.0 and the NX fault test
+falls back to `-accel tcg -cpu qemu64`. The recorded evidence (31/31 checks in
+15.14 s) used KVM. TCG was not timed for 0.2.0 and the NX fault test
 needs a CPU model that reports NX.
 
 Artifacts are written to `build/test-artifacts/`: `serial.log`, `qemu.log`,
@@ -200,6 +202,8 @@ in `documentation/test-evidence/` and `documentation/screenshots/`.
   - `[PROC] spawned pid=...`
   - `YEEYEEOS_PROC_FAULT ...`, `YEEYEEOS_PROC_EXIT ...`, `YEEYEEOS_PROC_DONE ...`
   - `[SYSCALL] pid=... unknown syscall ...`
+  - `YEEYEEOS_HW_BEGIN`, `YEEYEEOS_HW ...`, `YEEYEEOS_PCI bus=... slot=... func=...
+    vendor=... device=... class=...`, `YEEYEEOS_HW_END devices=N`
 - QEMU monitor: the test run uses `build/test-artifacts/run/monitor.sock`
   (launch manually with `-monitor unix:...` if needed).
 - Add `-s -S` to a manual QEMU invocation to wait for a GDB stub; kernel symbols

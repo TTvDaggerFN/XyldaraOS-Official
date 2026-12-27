@@ -11,4 +11,5 @@
 *.sock
 __pycache__/
 *.pyc
+/YeeYeeAI/.cache/
 .DS_Store

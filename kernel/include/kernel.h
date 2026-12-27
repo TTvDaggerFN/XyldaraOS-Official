@@ -83,6 +83,29 @@ void serial_write(const char *s);
 int fb_init(BootInfo *bi);
 void *fb_get_screen(void);
 
+/* drivers/pci.c: read-only legacy PCI configuration-space inventory. */
+#define PCI_MAX_DEVICES 64
+#define PCI_NO_DEVICE   0xFFFFu
+typedef struct {
+    u8 bus;
+    u8 slot;
+    u8 function;
+    u16 vendor_id;
+    u16 device_id;
+    u8 class_code;
+    u8 subclass;
+    u8 prog_if;
+} PciDevice;
+void pci_init(void);
+int pci_device_count(void);
+int pci_was_truncated(void);
+const PciDevice *pci_device_at(int index);
+const char *pci_class_name(u8 class_code, u8 subclass);
+
+/* core/hw.c */
+void hw_emit_serial_inventory(void);
+void hw_print_report(void);
+
 extern BootInfo g_bootinfo;
 
 /* memory/vmm.c */

@@ -1,10 +1,12 @@
 /* SPDX-License-Identifier: LicenseRef-YeeYeeOS-Proprietary */
 /*
- * Ring-3 demo workload for YeeYeeOS 0.2.0.
+ * Ring-3 demo workload for YeeYeeOS 0.2.0 (CPU-state hardening increment).
  * It has no libc and no writable globals: the kernel maps this image RX and
- * gives it a separate RW/NX stack. PIDs 1 and 2 exercise timer preemption and
- * the write/yield/getpid syscalls. PID 3 writes to its read-only code page and
- * PID 4 jumps to its NX stack; both faults must kill only that process.
+ * gives it a separate RW/NX stack. PIDs 1 and 2 exercise timer preemption,
+ * the write/yield/getpid syscalls, and SSE register preservation across
+ * context switches. PID 3 writes to its read-only code page and PID 4 jumps
+ * to its NX stack; both faults must kill only that process. PID 5 blocks in
+ * read(0, ...) until keyboard input arrives and echoes the line.
  */
 #include <stdint.h>
 #include "yee_syscall.h"
@@ -51,6 +53,18 @@ static void write_msg(long pid, const char *suffix) {
     sys_call(YEE_SYS_WRITE, 1, (long)(uintptr_t)buf, (long)(p - buf));
 }
 
+static void write_read_ok(long pid, const char *line, long len) {
+    char buf[128];
+    char *p = buf;
+    long i;
+    p = append_text(p, "YEEYEEOS_USER pid=");
+    p = append_dec(p, pid);
+    p = append_text(p, " read=ok line=");
+    for (i = 0; i < len; i++) *p++ = line[i];
+    *p++ = '\n';
+    sys_call(YEE_SYS_WRITE, 1, (long)(uintptr_t)buf, (long)(p - buf));
+}
+
 static void write_step(long pid, long step) {
     char buf[112];
     char *p = buf;
@@ -63,6 +77,22 @@ static void write_step(long pid, long step) {
     p = append_dec(p, tick);
     *p++ = '\n';
     sys_call(YEE_SYS_WRITE, 1, (long)(uintptr_t)buf, (long)(p - buf));
+}
+
+static void sse_set(unsigned long a, unsigned long b) {
+    __asm__ volatile("movq %0, %%xmm0\n\tmovq %1, %%xmm1"
+                     :
+                     : "r"(a), "r"(b)
+                     : "memory");
+}
+
+static int sse_check(unsigned long a, unsigned long b) {
+    unsigned long x, y;
+    __asm__ volatile("movq %%xmm0, %0\n\tmovq %%xmm1, %1"
+                     : "=r"(x), "=r"(y)
+                     :
+                     : "memory");
+    return x == a && y == b;
 }
 
 static void busy_wait(unsigned long rounds) {
@@ -101,21 +131,47 @@ void _start(void) {
         fn = (void (*)(void))(uintptr_t)code;
         fn(); /* execute from NX stack: must fault */
         write_msg(pid, " nx-test-survived\n");
+    } else if (pid == 5) {
+        char line[32];
+        long n = 0;
+        write_msg(pid, " read-wait\n");
+        while (n < (long)sizeof(line) - 1) {
+            long got = sys_call(YEE_SYS_READ, 0, (long)(uintptr_t)&line[n], 1);
+            if (got <= 0) {
+                write_msg(pid, " read=error\n");
+                for (;;) sys_call(YEE_SYS_EXIT, 1, 0, 0);
+            }
+            if (line[n] == '\n' || line[n] == '\r') break;
+            n += got;
+        }
+        line[n] = '\0';
+        write_read_ok(pid, line, n);
+        sys_call(YEE_SYS_EXIT, 0, 0, 0);
     } else {
         long step;
+        unsigned long sse_a = (pid == 1) ? 0x1111222233334444UL : 0x5555666677778888UL;
+        unsigned long sse_b = (pid == 1) ? 0xAAAABBBBCCCCDDDDUL : 0xEEEEFFFF00001111UL;
+        int sse_ok = 1;
+
         if (pid == 1) {
             long badp = sys_call(YEE_SYS_WRITE, 1, 0x100000L, 8);
             long badn = sys_call(99, 0, 0, 0);
+            long badr = sys_call(YEE_SYS_READ, 0, 0x100000L, 4);
             if (badp < 0) write_msg(pid, " badptr=rejected\n");
             if (badn < 0) write_msg(pid, " badcall=rejected\n");
+            if (badr < 0) write_msg(pid, " badread=rejected\n");
         }
         for (step = 0; step < 5; step++) {
+            /* Hold distinct XMM values across timer preemption and yield. */
+            sse_set(sse_a, sse_b);
             busy_wait(4000000UL);
             if (pid == 2 && step == 2) {
                 sys_call(YEE_SYS_YIELD, 0, 0, 0);
             }
+            if (!sse_check(sse_a, sse_b)) sse_ok = 0;
             write_step(pid, step);
         }
+        write_msg(pid, sse_ok ? " sse=ok\n" : " sse=corrupt\n");
         write_msg(pid, " exit\n");
         sys_call(YEE_SYS_EXIT, 0, 0, 0);
     }

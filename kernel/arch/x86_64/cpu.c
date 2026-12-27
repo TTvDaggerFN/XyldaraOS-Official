@@ -9,6 +9,12 @@ static int g_long_mode;
 static int g_has_nx;
 static int g_has_syscall;
 static int g_nx_active;
+static int g_has_sse;
+static int g_fpu_active;
+static int g_has_smep;
+static int g_has_smap;
+static int g_smep_active;
+static int g_smap_active;
 
 static void cpuid(u32 leaf, u32 subleaf, u32 *a, u32 *b, u32 *c, u32 *d) {
     __asm__ volatile("cpuid"
@@ -25,9 +31,11 @@ static void trim_trailing(char *s) {
 
 void cpu_detect(void) {
     u32 a, b, c, d;
+    u32 max_basic;
     u32 max_ext;
 
     cpuid(0u, 0u, &a, &b, &c, &d);
+    max_basic = a;
     ((u32 *)g_vendor)[0] = b;
     ((u32 *)g_vendor)[1] = d;
     ((u32 *)g_vendor)[2] = c;
@@ -84,6 +92,56 @@ void cpu_detect(void) {
         write_cr0(read_cr0() | (1ULL << 16));
         g_nx_active = 1;
     }
+
+    /* CPU state and isolation features: FXSR/SSE for per-task FPU state,
+     * SMEP to block kernel execution of user pages, and SMAP to block
+     * supervisor data access to user pages unless stac/clac opens a window. */
+    g_has_sse = 0;
+    g_has_smep = 0;
+    g_has_smap = 0;
+    if (max_basic >= 1u) {
+        cpuid(1u, 0u, &a, &b, &c, &d);
+        g_has_sse = (int)((d >> 25) & 1u);
+        if ((d & ((1u << 24) | (1u << 25))) == ((1u << 24) | (1u << 25))) {
+            g_fpu_active = 1;
+        }
+    }
+    if (max_basic >= 7u) {
+        cpuid(7u, 0u, &a, &b, &c, &d);
+        g_has_smep = (int)((b >> 7) & 1u);
+        g_has_smap = (int)((b >> 20) & 1u);
+    }
+
+    {
+        u64 cr0 = read_cr0();
+        u64 cr4 = read_cr4();
+
+        /* Clear EM/TS and set MP so x87/SSE instructions and FXSAVE work. */
+        cr0 &= ~((1ULL << 2) | (1ULL << 3));
+        cr0 |= (1ULL << 1);
+        write_cr0(cr0);
+
+        if (g_fpu_active) {
+            cr4 |= (1ULL << 9) | (1ULL << 10); /* OSFXSR, OSXMMEXCPT */
+            write_cr4(cr4);
+            __asm__ volatile("fninit" ::: "memory");
+            {
+                u32 mxcsr = 0x1F80u;
+                __asm__ volatile("ldmxcsr %0" : : "m"(mxcsr));
+            }
+        } else {
+            g_has_sse = 0;
+        }
+        if (g_has_smep) {
+            cr4 |= (1ULL << 20); /* SMEP */
+            g_smep_active = 1;
+        }
+        if (g_has_smap) {
+            cr4 |= (1ULL << 21); /* SMAP */
+            g_smap_active = 1;
+        }
+        write_cr4(cr4);
+    }
 }
 
 const char *cpu_vendor(void) {
@@ -108,4 +166,28 @@ int cpu_has_syscall(void) {
 
 int cpu_nx_active(void) {
     return g_nx_active;
+}
+
+int cpu_has_sse(void) {
+    return g_has_sse;
+}
+
+int cpu_fpu_active(void) {
+    return g_fpu_active;
+}
+
+int cpu_has_smep(void) {
+    return g_has_smep;
+}
+
+int cpu_has_smap(void) {
+    return g_has_smap;
+}
+
+int cpu_smep_active(void) {
+    return g_smep_active;
+}
+
+int cpu_smap_active(void) {
+    return g_smap_active;
 }

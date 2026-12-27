@@ -14,12 +14,14 @@
 #define TASK_KSTACK_PAGES  4u
 #define TASK_SLICE_TICKS   2u
 #define TASK_NAME_MAX      16
+#define TASK_FPU_BYTES     512u
 
 enum {
     TASK_FREE = 0,
     TASK_READY,
     TASK_RUNNING,
     TASK_BLOCKED,
+    TASK_BLOCKED_CONSOLE,
     TASK_ZOMBIE
 };
 
@@ -43,6 +45,8 @@ typedef struct Task {
 } Task;
 
 static Task g_tasks[MAX_TASKS];
+/* One 16-byte-aligned FXSAVE area per task (x87, MMX and XMM0-15 state). */
+static u8 g_fpu_state[MAX_TASKS][TASK_FPU_BYTES] __attribute__((aligned(16)));
 static volatile int g_current;
 static volatile int g_sched_active;
 static volatile u32 g_need_resched;
@@ -51,6 +55,29 @@ static int g_next_pid;
 static u64 g_spawned_total;
 static u64 g_exited_total;
 static u64 g_fault_total;
+
+/* Build a clean FXSAVE64 image: default x87 control word, empty x87 stack,
+ * default MXCSR, zero XMM registers. FXRSTOR loads it on a task's first run. */
+static void fpu_init_state(u8 *area) {
+    u16 fcw = 0x037Fu;
+    u32 mxcsr = 0x1F80u;
+    u32 mxcsr_mask = 0xFFFFu;
+
+    memset(area, 0, TASK_FPU_BYTES);
+    memcpy(area + 0, &fcw, sizeof(fcw));
+    memcpy(area + 24, &mxcsr, sizeof(mxcsr));
+    memcpy(area + 28, &mxcsr_mask, sizeof(mxcsr_mask));
+}
+
+static void fpu_save(u8 *area) {
+    if (!cpu_fpu_active()) return;
+    __asm__ volatile("fxsave64 (%0)" : : "r"(area) : "memory");
+}
+
+static void fpu_restore(const u8 *area) {
+    if (!cpu_fpu_active()) return;
+    __asm__ volatile("fxrstor64 (%0)" : : "r"(area) : "memory");
+}
 
 static int find_next(int prev_i) {
     int k;
@@ -61,7 +88,7 @@ static int find_next(int prev_i) {
     return -1;
 }
 
-static int user_alive(void) {
+static int user_runnable(void) {
     int i;
     for (i = 1; i < MAX_TASKS; i++) {
         if (g_tasks[i].is_user &&
@@ -72,8 +99,20 @@ static int user_alive(void) {
     return 0;
 }
 
+static int user_exists(void) {
+    int i;
+    for (i = 1; i < MAX_TASKS; i++) {
+        if (g_tasks[i].is_user &&
+            (g_tasks[i].state == TASK_READY || g_tasks[i].state == TASK_RUNNING ||
+             g_tasks[i].state == TASK_BLOCKED_CONSOLE)) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
 static void maybe_wake_shell(int prev_i) {
-    if (prev_i != 0 && !user_alive() && g_tasks[0].state == TASK_BLOCKED) {
+    if (prev_i != 0 && !user_runnable() && g_tasks[0].state == TASK_BLOCKED) {
         g_tasks[0].state = TASK_READY;
     }
 }
@@ -89,6 +128,9 @@ static void switch_to(int prev_i, int next_i) {
 
     tss_set_rsp0(next->kstack_top);
     syscall_set_kstack_top(next->kstack_top);
+    /* Save the outgoing task's x87/SSE state and load the incoming state. */
+    fpu_save(g_fpu_state[prev_i]);
+    fpu_restore(g_fpu_state[next_i]);
     vmm_load_cr3(next->is_user ? next->cr3 : g_kernel_cr3);
     context_switch(&prev->rsp, next->rsp);
 }
@@ -131,6 +173,9 @@ void sched_init(void) {
     Task *shell;
 
     memset(g_tasks, 0, sizeof(g_tasks));
+    for (int i = 0; i < MAX_TASKS; i++) {
+        fpu_init_state(g_fpu_state[i]);
+    }
     g_kernel_cr3 = vmm_current_cr3();
     g_next_pid = 1;
     g_spawned_total = 0;
@@ -172,6 +217,8 @@ int sched_spawn_user(const char *name, const u8 *image, u64 image_size) {
     }
     if (slot < 0) return -1;
 
+    /* Never leak a previous task's FPU/SSE registers into a reused slot. */
+    fpu_init_state(g_fpu_state[slot]);
     memset(&task, 0, sizeof(task));
     image_pages = (image_size + YEE_PAGE_SIZE - 1ULL) >> 12;
 
@@ -280,25 +327,67 @@ void sched_timer_irq(Registers *regs) {
     }
 }
 
+/* Block the current user task until keyboard input is queued. Called from
+ * read(0, ...) with interrupts disabled; resumes in the same syscall after a
+ * keyboard IRQ marks the task READY. If no user task is runnable, switch back
+ * to the waiting shell task so sched_wait_users() can idle with hlt. */
+void sched_block_on_console(void) {
+    int prev_i = g_current;
+    Task *prev = &g_tasks[prev_i];
+    int next_i;
+    u64 flags = irq_save();
+
+    if (!prev->is_user || prev->state != TASK_RUNNING) {
+        irq_restore(flags);
+        return;
+    }
+    prev->state = TASK_BLOCKED_CONSOLE;
+    kprintf("YEEYEEOS_TASK_BLOCK pid=%d wait=console\n", prev->pid);
+    next_i = find_next(prev_i);
+    if (next_i < 0) {
+        if (g_tasks[0].state == TASK_BLOCKED) g_tasks[0].state = TASK_READY;
+        next_i = find_next(prev_i);
+    }
+    if (next_i < 0) panic("Blocked user has no runnable task");
+    switch_to(prev_i, next_i);
+    irq_restore(flags);
+}
+
+/* Called from keyboard_push() in IRQ context. Wake console readers; the
+ * scheduler picks them up at the next switch (or the idle shell loop). */
+void sched_console_input(void) {
+    int i;
+
+    if (!g_sched_active) return;
+    for (i = 1; i < MAX_TASKS; i++) {
+        if (g_tasks[i].is_user && g_tasks[i].state == TASK_BLOCKED_CONSOLE) {
+            g_tasks[i].state = TASK_READY;
+            kprintf("YEEYEEOS_TASK_WAKE pid=%d wait=console\n", g_tasks[i].pid);
+        }
+    }
+}
+
 void sched_wait_users(void) {
     for (;;) {
         u64 flags = irq_save();
         int next_i;
 
-        if (!user_alive()) {
+        if (!user_exists()) {
             if (g_tasks[0].state == TASK_BLOCKED) g_tasks[0].state = TASK_RUNNING;
             irq_restore(flags);
             return;
         }
-        g_tasks[0].state = TASK_BLOCKED;
         next_i = find_next(0);
         if (next_i < 0) {
+            /* Only console readers are blocked. Idle in the shell task until
+             * keyboard or timer IRQs make a user task runnable again. */
             g_tasks[0].state = TASK_RUNNING;
-            irq_restore(flags);
-            return;
+            __asm__ volatile("sti\n\thlt" ::: "memory");
+            continue;
         }
+        g_tasks[0].state = TASK_BLOCKED;
         switch_to(0, next_i);
-        /* Resumed when the last user process has exited or faulted. */
+        /* Resumed when no runnable user task remains. */
         irq_restore(flags);
     }
 }

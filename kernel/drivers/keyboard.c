@@ -40,6 +40,7 @@ static void keyboard_push(char c) {
     if (next == g_tail) return;
     g_queue[g_head] = c;
     g_head = next;
+    sched_console_input();
 }
 
 static void handle_scancode(u8 code) {
@@ -110,9 +111,14 @@ void keyboard_irq(void) {
 }
 
 int keyboard_getchar(void) {
+    u64 flags = irq_save();
     char c;
-    if (g_head == g_tail) return -1;
+    if (g_head == g_tail) {
+        irq_restore(flags);
+        return -1;
+    }
     c = g_queue[g_tail];
     g_tail = (g_tail + 1u) % KBD_QUEUE_SIZE;
+    irq_restore(flags);
     return (int)(unsigned char)c;
 }

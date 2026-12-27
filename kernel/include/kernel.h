@@ -171,12 +171,20 @@ int cpu_has_long_mode(void);
 int cpu_has_nx(void);
 int cpu_has_syscall(void);
 int cpu_nx_active(void);
+int cpu_has_sse(void);
+int cpu_fpu_active(void);
+int cpu_has_smep(void);
+int cpu_has_smap(void);
+int cpu_smep_active(void);
+int cpu_smap_active(void);
 
 /* scheduler/sched.c */
 void sched_init(void);
 int sched_spawn_user(const char *name, const u8 *image, u64 image_size);
 void sched_yield(void);
 void sched_timer_irq(Registers *regs);
+void sched_block_on_console(void);
+void sched_console_input(void);
 void sched_user_fault(Registers *regs) NORETURN;
 void sched_exit_current(int status) NORETURN;
 void sched_wait_users(void);
@@ -190,6 +198,10 @@ void sched_enter_first(void) NORETURN;
 void context_switch(u64 *old_rsp, u64 new_rsp);
 void task_start_asm(void);
 void user_enter(u64 rip, u64 rsp) NORETURN;
+
+/* arch/x86_64/uaccess.c: validated user copies with SMAP-safe stac/clac. */
+int copy_from_user(void *dst, u64 user_src, size_t len);
+int copy_to_user(u64 user_dst, const void *src, size_t len);
 
 /* syscalls/syscall.c */
 void syscall_init(void);

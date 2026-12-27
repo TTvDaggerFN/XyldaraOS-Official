@@ -7,7 +7,7 @@ release is **0.2.0 Developer Preview** (2026-12-27). The previous release was
 | Phase | Target version | Scope | Current status (0.2.0) |
 | --- | --- | --- | --- |
 | 1. Bootable foundation | 0.1.0 | Repo, toolchain, UEFI loader, kernel entry, framebuffer, diagnostics, QEMU/OVMF image | **Done in QEMU/OVMF.** Secure Boot and physical hardware not done. |
-| 2. Kernel | 0.2.0–0.3.0 | Virtual memory hardening, interrupts/APIC, scheduler, threads, processes, syscalls, IPC | **Partial.** 0.2.0 adds TSS/IST1, per-process user page tables, ring-3 mode, 5 syscalls, preemptive single-CPU round-robin scheduling, user fault isolation, and resource reaping. No priorities, blocking queues, kernel threads, IPC, fork/exec, FPU save, SMEP/SMAP, APIC, or SMP. |
+| 2. Kernel | 0.2.0–0.3.0 | Virtual memory hardening, interrupts/APIC, scheduler, threads, processes, syscalls, IPC | **Partial.** 0.2.0 adds TSS/IST1, per-process user page tables, ring-3 mode, 5 syscalls, preemptive single-CPU round-robin scheduling, user fault isolation, and resource reaping. The CPU-state hardening increment adds per-task FXSAVE/FXRSTOR (x87/SSE), SMEP/SMAP when supported, and checked user-copy helpers. The blocking console-input increment adds the sixth syscall (`read`), a `TASK_BLOCKED_CONSOLE` wait/wake path, and `copy_to_user` use (35/35 QEMU checks). Still no priorities, general wait queues or timeouts, kernel threads, IPC, fork/exec, XSAVE/AVX, kernel-stack guard pages, APIC, or SMP. |
 | 3. Hardware | 0.3.x–0.4.x | PCI, ACPI, timers, storage, USB, Ethernet | **Partial.** A post-0.2.0 increment adds read-only legacy PCI inventory and an `hw` shell command. No PCIe resource assignment, ACPI AML, storage, USB, or network drivers. |
 | 4. Graphics | 0.4.0 | Compositor, window manager, YeeYee Shell, Launcher, Explorer, Settings | Not started. Kernel console UI is only a diagnostic interface. |
 | 5. Native ecosystem | 0.4.0–0.5.0 | YEF spec, loader, SDK, packaging, YeeYee Store | Partial: YEF 1.0-draft spec + host tool 0.1.0 + 17 tests. No in-OS loader, SDK runtime, or store. |
@@ -28,31 +28,54 @@ release is **0.2.0 Developer Preview** (2026-12-27). The previous release was
   context switch assembly, zombie reaping, and free-page return.
 - Ring-3 fault isolation: RX write and NX stack faults kill only the faulting
   process; healthy siblings exit 0; shell continues.
-- Embedded native user demo (1,341 bytes) and 29-check QEMU test; reproducible
-  build; 0.2.0 documentation and screenshots.
+- Embedded native user demo (1,967 bytes after later increments; 1,341 bytes
+  at 0.2.0) and 29-check QEMU test at 0.2.0; reproducible build; 0.2.0
+  documentation and screenshots.
 - **Post-0.2.0 hardware discovery increment:** read-only PCI configuration-space
   inventory (`kernel/drivers/pci.c`), hardware report and serial markers
-  (`kernel/core/hw.c`), `hw` shell command, and 2 additional QEMU checks (now
-  31/31). Read-only inventory only; no device drivers or resource assignment.
+  (`kernel/core/hw.c`), `hw` shell command, and 2 additional QEMU checks (31/31
+  at that step). Read-only inventory only; no device drivers or resource
+  assignment.
+- **Post-0.2.0 CPU-state hardening increment:** CPUID leaf 1/7 feature checks;
+  CR0.EM/TS cleared and CR4.OSFXSR/OSXMMEXCPT enabled; SMEP/SMAP enabled when
+  supported; per-task 512-byte FXSAVE areas reset on spawn and saved/restored on
+  every switch (x87/SSE, XMM0–15); checked `copy_from_user`/`copy_to_user` with
+  `stac`/`clac`; ring-3 SSE preservation check (`sse=ok`); `YEEYEEOS_CPU_STATE`
+  marker; 2 additional QEMU checks (33/33 at that step). Not included: XSAVE/AVX,
+  kernel-stack guard pages, canaries, or KASLR.
+- **Post-0.2.0 blocking console-input increment:** `YEE_SYS_READ` (fd 0, max 64
+  bytes); `TASK_BLOCKED_CONSOLE` wait state and `sched_block_on_console()`;
+  keyboard IRQ wake via `sched_console_input()`; shell idle loop (`sti; hlt`)
+  when only blocked readers remain; `copy_to_user` use; demo PID 5 blocks in
+  `read`, echoes the typed line as `read=ok line=hi`, and exits 0; markers
+  `YEEYEEOS_TASK_BLOCK`, `YEEYEEOS_TASK_WAKE`, `read-wait`, `read=ok`; 2
+  additional QEMU checks (now 35/35). Not included: read timeouts, nonblocking
+  or line-edited input, multiple input queues, or general wait channels.
 
 ## Immediate next milestone — 0.3.0 Application platform and hardening
 
 The next milestone turns the demo-only process model into a platform that can
 run real user programs and survive untrusted input. Planned work, in order:
 
-1. **Scheduler depth:** priority scheduling with aging, blocking/wait queues,
-   an idle task, general kernel threads, and a documented locking/synchronisation
-   model. Decide whether to add kernel preemption now or after SMP.
-2. **Process lifecycle:** `fork`, `exec`, `waitpid`, exit-status delivery, file
-   descriptor table, user `read`/`write` with a console input path, per-process
-   user heap/`brk`.
+1. **Scheduler depth (partially done):** console `read` now blocks and wakes
+   from the keyboard IRQ, and the shell task idle-waits when only blocked
+   readers remain. Remaining: priority scheduling with aging, general
+   blocking/wait queues and timeouts, a dedicated idle task, general kernel
+   threads, and a documented locking/synchronisation model. Decide whether to
+   add kernel preemption now or after SMP.
+2. **Process lifecycle (partially done):** `read(0, ...)` and a console input
+   path exist; `write` goes to COM1. Remaining: `fork`, `exec`, `waitpid`,
+   exit-status delivery, a file descriptor table, richer console input (line
+   editing, timeouts, nonblocking mode), and per-process user heap/`brk`.
 3. **Program loading:** strict ELF64 loader for static user programs, then a
    user runtime/SDK sufficient to build programs outside the kernel tree.
    Keep the embedded demo as a smoke test.
-4. **CPU state and isolation:** FXSAVE/XSAVE (or XSAVE) context switching with
-   initialized FPU/SSE state; SMEP/SMAP when CPUID reports them; checked
-   `copy_from_user`/`copy_to_user`; guard pages for kernel stacks and IST;
-   kernel stack canaries; a plan for KASLR and a W^X kernel mapping.
+4. **CPU state and isolation (partially done):** FXSAVE/FXRSTOR for x87/SSE is
+   implemented with clean per-task initialization; SMEP/SMAP and checked
+   `copy_from_user`/`copy_to_user` are implemented and active on the KVM host
+   when CPUID reports them. Remaining: XSAVE/AVX state, guard pages for kernel
+   stacks and IST, kernel stack canaries, and a plan for KASLR and a W^X kernel
+   mapping.
 5. **IPC:** pipes and message queues (and a shared-memory primitive if needed
    by the shell/SDK), with blocking receive and clear ownership rules.
 6. **Platform:** ACPI MADT parsing, LAPIC timer and IOAPIC replacing the

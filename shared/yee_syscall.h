@@ -13,7 +13,8 @@
 #define YEE_SYS_YIELD  2
 #define YEE_SYS_GETPID 3
 #define YEE_SYS_TICKS  4
-#define YEE_SYSCALL_COUNT 5
+#define YEE_SYS_READ   5
+#define YEE_SYSCALL_COUNT 6
 
 /* User address space: one 2 MiB region at 512 GiB, away from the kernel's
  * low 4 GiB identity map. User mode cannot touch the low identity map because

@@ -22,7 +22,7 @@ the source and from what has been run under QEMU + OVMF. Anything marked
 OVMF firmware
   -> El Torito EFI boot image (FAT12) -> \EFI\BOOT\BOOTX64.EFI  (PE32+, 23,161 bytes)
      -> GOP mode 1280x800, splash, boot.cfg (kernel path, cmdline, delay 800 ms)
-     -> read \EFI\YEEYEE\kernel.elf (81,192 bytes), validate ELF64, load at 0x100000
+     -> read \EFI\YEEYEE\kernel.elf (86,640 bytes), validate ELF64, load at 0x100000
      -> capture UEFI memory map (122 entries x 48 bytes), RSDP 0xfb7e014
      -> ExitBootServices, disable firmware W^X as needed, jump to entry 0x100000
         in long mode with the SysV ABI: RDI = BootInfo *, RSI = magic
@@ -39,8 +39,9 @@ own storage and verifies the magic and version before using it.
 
 1. Serial and framebuffer console, kernel log ring buffer, boot banner.
 2. Private kernel page tables: 4 GiB identity map using 2 MiB pages; load CR3.
-3. CPUID feature detection, EFER.NXE, CR0.WP, read-only legacy PCI inventory,
-   framebuffer geometry checks.
+3. CPUID feature detection (NX, SYSCALL, FXSR/SSE, SMEP, SMAP), EFER.NXE,
+   CR0.WP, CR0.EM/TS clear and CR4.OSFXSR/OSXMMEXCPT/SMEP/SMAP enablement,
+   read-only legacy PCI inventory, framebuffer geometry checks.
 4. GDT + TSS + IST1, IDT stubs and 256-entry IDT.
 5. PMM self-test, boot serial hardware-inventory markers, kernel heap (128 KiB)
    self-test.
@@ -93,7 +94,27 @@ uniform `Registers` frame. Dispatch rules:
 - Kernel-mode exception: panic with vector, name, RIP, error code, CS, RFLAGS,
   and registers; print the report to serial and the framebuffer and halt.
 - IRQ0 (PIT IRQ, after PIC EOI): `sched_timer_irq(regs)`.
-- IRQ1 (PS/2 keyboard): feed the shell line editor.
+- IRQ1 (PS/2 keyboard): push bytes into the keyboard queue and wake console
+  readers via `sched_console_input()`.
+
+### CPU state and isolation (`cpu.c`, `uaccess.c`, `sched.c`)
+
+- CPUID leaf 1 detects FXSR/SSE; leaf 7 detects SMEP/SMAP. The kernel clears
+  CR0.EM/TS, sets CR0.MP, and enables CR4.OSFXSR and OSXMMEXCPT. It sets
+  CR4.SMEP and CR4.SMAP when CPUID reports them. The boot log emits
+  `YEEYEEOS_CPU_STATE fpu=fxsave sse=on smep=on smap=on` on the tested KVM
+  host; features stay off when the CPU does not report them.
+- Each task slot has a 512-byte, 16-byte-aligned FXSAVE area. Spawn resets it to
+  a clean x87/SSE image (FCW 0x037F, MXCSR 0x1F80, zero XMM registers), so a
+  reused slot cannot leak the previous process's registers. `switch_to()` saves
+  the outgoing task with `fxsave64` and loads the incoming task with `fxrstor64`
+  before switching CR3 and stacks. This is FXSAVE only; XSAVE/AVX state is not
+  saved.
+- `uaccess.c` provides `copy_from_user(dst, user_src, len)` and
+  `copy_to_user(user_dst, src, len)`. Both validate the range with
+  `vmm_user_range_ok()` (read or write) and use `stac`/`clac` around `memcpy`
+  only when SMAP is active. `sys_write` uses `copy_from_user`; `sys_read` uses
+  `copy_to_user`.
 
 ## Physical memory and virtual memory
 
@@ -101,7 +122,8 @@ uniform `Registers` frame. Dispatch rules:
 
 - `pmm.c`: bitmap allocator over the low 4 GiB described by the UEFI memory
   map. In the 256 MiB QEMU configuration it tracks 249 MiB (63,944 pages). Boot
-  reports 63,691 free pages; after kernel heap setup 63,659 remain.
+  reports 63,688 free pages; after kernel heap setup 63,656 remain, and that
+  count returns after the user demo is reaped.
 - `kheap.c`: single 128 KiB kernel heap for small kernel allocations, with its
   own self-test. It is reset to 0 bytes used after the test.
 
@@ -159,8 +181,10 @@ CPU, and the NX fault test requires that feature.
 
 `MAX_TASKS` is 8. Slot 0 is always the kernel shell task (PID 0). Slots 1–7 are
 user processes. A task record stores state (`FREE`, `READY`, `RUNNING`,
-`BLOCKED`, `ZOMBIE`), PID, name, kernel stack base/top, saved RSP, CR3/PML4,
-entry RIP, user RSP, exit status, fault metadata, and remaining slice.
+`BLOCKED`, `BLOCKED_CONSOLE`, `ZOMBIE`), PID, name, kernel stack base/top, saved RSP, CR3/PML4,
+entry RIP, user RSP, exit status, fault metadata, and remaining slice. A
+parallel array holds one 512-byte aligned FXSAVE area per task slot (x87, MMX,
+and XMM0–15 state).
 
 Limits: 7 live user processes, 64 KiB image, 16 KiB user stack, 4-page (16 KiB)
 kernel stack per process. PIDs and the `spawned`/`exited`/`faults` counters are
@@ -169,8 +193,9 @@ cumulative since boot.
 ### Spawn
 
 `sched_spawn_user(name, image, image_size)` validates the image size, finds a
-free slot, creates a user address space, maps image and stack pages, allocates
-and zeroes a 16 KiB kernel stack, and builds an initial context:
+free slot, resets the slot's FXSAVE area to the clean initial state, creates a
+user address space, maps image and stack pages, allocates and zeroes a 16 KiB
+kernel stack, and builds an initial context:
 
 ```text
 context_switch pops: r15 r14 r13 r12 rbx rbp, then ret -> task_start_asm
@@ -190,6 +215,8 @@ switching, `switch_to()` sets:
 
 - the target's state to `RUNNING` and resets its slice to 2 ticks,
 - TSS RSP0 and `g_syscall_kstack_top` to the target's kernel stack top,
+- saves the outgoing task's x87/SSE state with `fxsave64` and restores the
+  incoming task's area with `fxrstor64`,
 - CR3 to the kernel PML4 for task 0 or the user PML4 for a user task.
 
 The PIT IRQ fires at 100 Hz. After EOI, `sched_timer_irq(regs)` checks that the
@@ -201,30 +228,38 @@ kernel stack, so the task resumes correctly when scheduled again.
 
 **Kernel-mode code is not preempted.** Timer interrupts still occur in kernel
 mode, but they return without rescheduling. Scheduling happens at explicit
-points: `yield`/`exit` syscalls, a user fault, or the shell entering
-`sched_wait_users()`.
+points: `yield`/`exit` syscalls, a blocking console `read`, a user fault, or the
+shell entering `sched_wait_users()`.
 
 The shell runs `user` as follows:
 
-1. Spawn four processes from the same embedded image.
+1. Spawn five processes from the same embedded image.
 2. `sched_wait_users()` marks task 0 `BLOCKED` and switches to a runnable user
-   process. It is woken by `maybe_wake_shell()` when the last user process exits
-   or faults.
-3. `sched_reap_zombies()` frees all zombie address spaces and kernel stacks.
-4. The shell logs `YEEYEEOS_PROC_DONE` with cumulative counters and free pages.
+   process. It is woken by `maybe_wake_shell()` when no runnable user task
+   remains (all exited or faulted, or only console readers are blocked).
+3. If only console readers remain blocked, the shell task stays in
+   `sched_wait_users()` in an idle loop with interrupts enabled (`sti; hlt`).
+   A keyboard IRQ wakes a reader (`sched_console_input`), and the shell switches
+   to it.
+4. `sched_reap_zombies()` frees all zombie address spaces and kernel stacks.
+5. The shell logs `YEEYEEOS_PROC_DONE` with cumulative counters and free pages.
 
-If no user task is runnable, rescheduling falls back to task 0; if task 0 has
-no runnable task either, the kernel panics (`scheduler has no runnable task`).
+When a user task blocks in `read(0, ...)`, `sched_block_on_console()` switches
+to another ready user task, or wakes and switches to the waiting shell task if
+none is ready. Other reschedule paths fall back to task 0; if no runnable task
+exists, the kernel panics (`scheduler has no runnable task` or `Blocked user has
+no runnable task`).
 
 ### Fault and exit paths
 
 - `sched_exit_current(status)` is called by `YEE_SYS_EXIT` with interrupts
   disabled. It marks the task a zombie, records the status, logs
-  `YEEYEEOS_PROC_EXIT pid=... status=... ticks=...`, wakes the shell if no user
-  task remains alive, and switches away. A zombie is never resumed.
+  `YEEYEEOS_PROC_EXIT pid=... status=... ticks=...`, wakes the shell if no
+  runnable user task remains (even when a console reader is blocked), and
+  switches away. A zombie is never resumed.
 - `sched_user_fault(regs)` records vector, CR2, and error code, increments the
   fault counter, logs `YEEYEEOS_PROC_FAULT`, marks the task a faulted zombie,
-  wakes the shell when it was the last live user task, and switches away. It
+  wakes the shell when no runnable user task remains, and switches away. It
   does not return.
 - A user fault is isolated to that process. Kernel faults panic.
 
@@ -248,33 +283,44 @@ the call resumes correctly when the task is scheduled again. Interrupts stay
 disabled for the duration; `irq_save`/`irq_restore` inside scheduler functions
 preserve that state.
 
-Syscall numbers and semantics are in [SYSCALLS.md](SYSCALLS.md). Only five calls
+Syscall numbers and semantics are in [SYSCALLS.md](SYSCALLS.md). Six calls
 exist. `write` accepts fd 1 or 2, copies at most 256 bytes, validates the range
-with `vmm_user_range_ok`, copies to a kernel buffer, and writes to COM1.
+and copies to a kernel buffer with `copy_from_user` (which uses `stac`/`clac`
+when SMAP is active), and writes to COM1. `read` accepts fd 0, copies at most
+64 bytes from the keyboard queue through `copy_to_user` (range-checked again,
+`stac`/`clac` under SMAP), and blocks in `sched_block_on_console()` when the
+queue is empty. The syscall frame stays on the blocked task's kernel stack and
+is resumed after the keyboard IRQ wakes the task.
 
 ## Native user demo (`user/`)
 
 `user/demo.c` is a freestanding C program linked at `0x8000000000` by
 `user/linker.ld`. It has no writable `.data` or `.bss` (the linker script
-asserts their size is zero) and uses only integer registers. It is built with:
+asserts their size is zero). The compiler still builds it without SSE/MMX;
+inline assembly explicitly loads and checks XMM0/XMM1 to test FXSAVE state
+preservation. It is built with:
 
 ```text
 -ffreestanding -fno-builtin -fno-stack-protector -fno-pic -fno-pie
 -mno-red-zone -mno-mmx -mno-sse -mno-sse2 -mcmodel=large -O2
 ```
 
-The ELF is converted to a flat binary (`build/user/demo.bin`, 1,341 bytes), then
+The ELF is converted to a flat binary (`build/user/demo.bin`, 1,967 bytes), then
 to an ELF64 object with `objcopy -I binary`, exposing
 `yee_user_app_start/end/size`. The kernel links this object into `kernel.elf`
-and `shell.c` passes the symbol range to `sched_spawn_user()` four times.
+and `shell.c` passes the symbol range to `sched_spawn_user()` five times.
 
-The demo runs four roles determined by the PID counter (not by arguments):
+The demo runs five roles determined by the PID counter (not by arguments):
 
 - Two processes loop through steps 0–4, calling `getpid`, `ticks`, `write`, and
-  `yield`, then `exit(0)`. PID 1 first verifies that a bad user pointer and
-  syscall 99 are rejected (`badptr=rejected`, `badcall=rejected`).
+  `yield`, then `exit(0)`. They hold distinct XMM0/XMM1 values across timer
+  preemption and yield and log `sse=ok` (or `sse=corrupt`) before exiting. PID 1
+  first verifies that bad write/read destinations and syscall 99 are rejected
+  (`badptr=rejected`, `badread=rejected`, `badcall=rejected`).
 - One process writes to its own RX code page and expects a fault (error `0x7`).
 - One process calls into its NX stack and expects a fault (error `0x15`).
+- One process logs `read-wait`, blocks in one-byte `read(0, ...)` calls until it
+  receives a newline (or 31 bytes), logs `read=ok line=<text>`, and exits 0.
 
 Because the image is embedded, there is no ELF/YEF loader, no `fork`/`exec`, and
 no runtime arguments. All user output goes to COM1.
@@ -294,8 +340,10 @@ no runtime arguments. All user output goes to COM1.
   data. Used at boot and by the shell `hw` command; emits `YEEYEEOS_HW_BEGIN`,
   `YEEYEEOS_HW ...`, `YEEYEEOS_PCI ...`, and `YEEYEEOS_HW_END devices=N` serial
   markers.
-- `keyboard.c`: PS/2 IRQ1 scancode set 1 translator with Shift/Caps, bounded
-  line buffer, line callback to the shell.
+- `keyboard.c`: PS/2 IRQ1 scancode set 1 translator with Shift/Caps and a
+  bounded 128-byte queue. `keyboard_getchar` disables interrupts around dequeue.
+  `keyboard_push` calls `sched_console_input()` to wake blocked console readers;
+  the shell line editor and user `read(0, ...)` both consume this queue.
 - `ui.c` / `shell.c`: fixed layout with boot status panel, console log panel,
   and input line. Commands: `help`, `about`, `status`, `mem`, `heap`, `cpu`,
   `hw`, `fb`, `ticks`, `clear`, `echo`, `reboot`, `halt`, `user`, `panic`.
@@ -306,10 +354,12 @@ user UI.
 ## What is deliberately absent
 
 The following are not part of 0.2.0 and should not be inferred from this
-document: kernel threads beyond the shell, priorities, blocking wait queues
-other than the shell's user wait, IPC, `fork`/`exec`/`waitpid`, signals, FPU/SSE
-context save, ELF/YEF loading from disk, user heaps, demand paging, SMEP/SMAP,
-KASLR, APIC/SMP, ACPI AML, PCIe resource assignment or device drivers, storage,
-filesystem, network, desktop, and all YeeYee applications. PCI configuration
-space is read for inventory only; do not infer PCI/PCIe driver support. [PROJECT_STATUS.md](../PROJECT_STATUS.md) lists the tested
-state and limits; [ROADMAP.md](ROADMAP.md) lists later work.
+document: kernel threads beyond the shell, priorities, general blocking wait
+queues or read timeouts (only console `read` blocks), nonblocking I/O, IPC,
+`fork`/`exec`/`waitpid`, signals,
+XSAVE/AVX/AVX-512 state, ELF/YEF loading from disk, user heaps, demand paging,
+kernel-stack guard pages, KASLR, stack canaries, APIC/SMP, ACPI AML, PCIe
+resource assignment or device drivers, storage, filesystem, network, desktop,
+and all YeeYee applications. PCI configuration space is read for inventory
+only; do not infer PCI/PCIe driver support. [PROJECT_STATUS.md](../PROJECT_STATUS.md)
+lists the tested state and limits; [ROADMAP.md](ROADMAP.md) lists later work.

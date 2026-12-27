@@ -2,18 +2,27 @@
 
 This repository contains two proprietary products developed by YeeYeeDevelopment:
 
-- **YeeYee AI 0.1.0** — the core AI engine and a working local AI connection in
+- **YeeYee AI 0.2.0** — the core AI engine and a working local AI connection in
   [`YeeYeeAI/`](YeeYeeAI/README.md): real llama.cpp inference with a pinned
   Qwen2.5-0.5B model, CLI, read-only tools with permissions, advisory planning,
-  and an original local web interface. Verified with 77 unit tests, 7 live
-  local tests, and `yyai doctor` 9/9. Cloud AI, persistent memory, voice, file
-  and image intelligence, AutoPilot, and OS control are **not** in 0.1.0. See
-  the [implementation checklist](YeeYeeAI/docs/IMPLEMENTATION_CHECKLIST.md),
+  a deterministic capability-limit guard, an opt-in OpenAI-compatible cloud
+  provider with `local-only` / `auto` / `cloud-preferred` routing, and an
+  original black/gold/white local web interface. Verified with 90 unit tests,
+  7/7 live local tests, `yyai doctor` 10/10, and real-browser review. The cloud
+  adapter is stub-tested only (no live external cloud test); OS keychain
+  storage, consent dialog, complexity/cost routing, in-UI switching, persistent
+  memory, voice, files, image generation, AutoPilot, and OS control are **not**
+  in 0.2.0. See the
+  [implementation checklist](YeeYeeAI/docs/IMPLEMENTATION_CHECKLIST.md),
   [test evidence](YeeYeeAI/docs/TEST_EVIDENCE.md), and
   [roadmap](YeeYeeAI/docs/ROADMAP.md).
 - **YeeYeeOS 0.2.0 Developer Preview** — the original x86-64 UEFI operating
   system below. A post-0.2.0 hardware-discovery increment adds read-only PCI
-  inventory and an `hw` shell command (31/31 QEMU checks).
+  inventory and an `hw` shell command. A CPU-state hardening increment adds
+  per-task FXSAVE/FXRSTOR x87/SSE state, SMEP/SMAP, and checked user-copy
+  helpers. A blocking console-input increment adds the `read(0, ...)` system
+  call, scheduler wait/wake, and the first use of `copy_to_user` (35/35 QEMU
+  checks).
 
 ---
 
@@ -55,27 +64,50 @@ otherwise:
 - **CPU, TSS, and interrupts**: new GDT with ring-3 selectors, a 64-bit TSS with
   the RSP0 kernel stack and IST1 double-fault stack, 256-entry IDT, 8259 PIC,
   100 Hz PIT, `SYSCALL`/`SYSRET` MSRs, EFER.NXE, CR0.WP, and a panic screen.
+  When CPUID reports them, the kernel enables FXSR/SSE (CR0.EM/TS cleared,
+  CR4.OSFXSR/OSXMMEXCPT set), SMEP (CR4.SMEP), and SMAP (CR4.SMAP). The boot
+  log reports `YEEYEEOS_CPU_STATE fpu=fxsave sse=on smep=on smap=on` on the
+  tested host.
 - **Ring-3 processes and scheduler**: a single-CPU preemptive round-robin
   scheduler with a 2-tick (20 ms) time slice. The PIT IRQ preempts running user
   code; the shell is kernel task 0 and blocks while user processes run. Up to
   seven user processes can exist at once. A user fault kills only the current
   process and logs the cause; sibling processes keep running. Exited and faulted
   processes are reaped with their address spaces, stacks, and kernel stacks
-  returned to the physical allocator.
-- **System calls**: `exit`, `write`, `yield`, `getpid`, and `ticks` through the
-  x86-64 `syscall` instruction. Pointers are checked against the current
-  process page tables before `write` copies from user memory. See
-  [documentation/SYSCALLS.md](documentation/SYSCALLS.md).
-- **Ring-3 demo command** (`user` in the shell): starts four user processes from
-  an embedded 1.3 KiB native test program. Two processes exercise the syscalls
-  and timer preemption; one writes to its RX code page; one jumps to its NX
-  stack. The automated test checks that both faults stay isolated and that the
-  two healthy processes exit with status 0.
+  returned to the physical allocator. Each task has a 16-byte-aligned 512-byte
+  FXSAVE area for x87/SSE state; it is reset to a clean state on spawn and
+  saved/restored on every task switch.
+- **System calls**: `exit`, `write`, `read`, `yield`, `getpid`, and `ticks`
+  through the x86-64 `syscall` instruction. `write` validates the range against
+  the current process page tables, then copies with `copy_from_user()`. `read`
+  reads up to 64 bytes from the keyboard queue into a checked user buffer with
+  `copy_to_user()`; when the queue is empty it blocks until a keyboard IRQ wakes
+  the task. Both copy helpers open a short `stac`/`clac` window when SMAP is
+  active. See [documentation/SYSCALLS.md](documentation/SYSCALLS.md).
+- **Ring-3 demo command** (`user` in the shell): starts five user processes from
+  an embedded 1.9 KiB (1,967-byte) native test program. Two processes exercise
+  the syscalls and timer preemption, hold distinct XMM register values across
+  preemption and yield, and report `sse=ok`; one writes to its RX code page;
+  one jumps to its NX stack; one blocks in `read(0, ...)`, echoes the typed
+  line, and reports `read=ok`. The automated test types `hi` through the
+  emulated keyboard, checks that both faults stay isolated, that SSE state is
+  preserved, and that the three healthy processes exit with status 0.
 - **Hardware-discovery increment** (`hw` command): read-only legacy PCI
   configuration-space inventory (ports `0xCF8`/`0xCFC`, up to 64 functions)
   plus CPU, RAM, framebuffer, and ACPI RSDP facts. Boot and `hw` emit
   `YEEYEEOS_HW_*` / `YEEYEEOS_PCI` serial markers. QEMU q35 reports 5 PCI devices.
   This is inventory only, not a driver framework.
+- **CPU-state hardening increment**: CPUID leaf 1/7 checks; per-task FXSAVE/FXRSTOR
+  areas; CR4 OSFXSR/OSXMMEXCPT, SMEP, and SMAP enabled when supported; checked
+  `copy_from_user`/`copy_to_user` helpers with `stac`/`clac`; SSE preservation
+  check in the ring-3 demo; `YEEYEEOS_CPU_STATE` and `sse=ok` serial markers.
+  The kernel C code remains built with `-mno-sse -mno-mmx`.
+- **Blocking console-input increment**: `read(0, buf, len)` copies up to 64
+  keyboard bytes to user memory; `TASK_BLOCKED_CONSOLE` tasks wait until a
+  keyboard IRQ marks them ready. The waiting shell task idles with interrupts
+  enabled and `hlt` when only blocked readers remain. New markers:
+  `YEEYEEOS_TASK_BLOCK`, `YEEYEEOS_TASK_WAKE`, `read-wait`, and `read=ok`. No
+  read timeout, nonblocking mode, line editing, or general wait queue yet.
 - **YEF host tool** (`yef/tools/yef.c`, tool version 0.1.0): creates, inspects,
   verifies, and extracts YeeYee Executable Format containers (`.yee`). The
   format and digest rules are in
@@ -83,7 +115,7 @@ otherwise:
   Signatures are specified but **not yet verified**; signed images are refused
   by `yef verify`. There is no in-OS YEF loader yet.
 - **Build and QA**: reproducible source build with Make, a FAT12 El Torito boot
-  image inside an ISO, 31 automated QEMU/OVMF checks, and 17 host YEF checks.
+  image inside an ISO, 35 automated QEMU/OVMF checks, and 17 host YEF checks.
 
 ## Not built yet
 
@@ -91,10 +123,14 @@ Do not expect these in 0.2.0:
 
 - YeeYee Desktop, compositor, window manager, and `.yee` application loading
 - YeeYeeFS, block devices, SATA/NVMe/USB storage, partitions, installer, recovery
-- Priority scheduling, blocking/wait primitives, general kernel threads, IPC
+- Priority scheduling, general wait queues and timeouts (only console `read`
+  blocks), kernel threads, IPC
+- File descriptors, `open`/`close`, nonblocking or line-edited input
 - `fork`/`exec`, ELF or YEF user program loading, dynamic linking, user heap
-- Floating-point/SSE context switching (the demo is compiled without SSE/MMX)
-- SMEP/SMAP, KASLR, stack canaries, demand paging, ASLR, swap
+- AVX/AVX-512 or XSAVE state switching (FXSAVE covers x87/SSE XMM0-15 only)
+- Kernel stack guard pages, KASLR, stack canaries, demand paging, ASLR, swap
+- SMEP/SMAP on CPUs that do not report them in CPUID (the tested KVM host
+  enables both; the boot marker reports the actual state)
 - PCI/PCIe drivers, BAR/MMIO assignment, MSI/MSI-X, ACPI AML, APIC, SMP, mouse,
   USB, Ethernet, TCP/IP, Wi-Fi, audio, GPU acceleration
 - YeeYee Defender, YeeYee Bridge, YeeYee Store, update system, Secure Boot
@@ -150,12 +186,12 @@ See [documentation/BUILD.md](documentation/BUILD.md) for details and tool versio
 boot/uefi/          Original UEFI bootloader and its minimal UEFI ABI header
 boot/boot.cfg       Bootloader configuration
 shared/             BootInfo and syscall contracts, drawing helpers, formatter, font
-kernel/arch/x86_64/ Entry assembly, GDT/TSS, CPUID/NX, interrupt stubs
+kernel/arch/x86_64/ Entry assembly, GDT/TSS, CPUID/NX/FXSAVE/SMEP/SMAP, uaccess, interrupt stubs
 kernel/core/        Kernel main, log ring, panic, string runtime, UI, shell
 kernel/memory/      VMM and user address spaces, physical allocator, kernel heap
 kernel/interrupts/  IDT and PIC dispatch
-kernel/scheduler/   Tasks, preemptive round-robin scheduler, context switch asm
-kernel/syscalls/    SYSCALL entry/exit and dispatcher
+kernel/scheduler/   Tasks, preemptive round-robin scheduler, console wait/wake, context switch asm
+kernel/syscalls/    SYSCALL entry/exit and six-call dispatcher
 kernel/drivers/     Serial, framebuffer, PIT, PS/2 keyboard, read-only PCI inventory
 user/               Ring-3 demo source and user linker script
 yef/specification/  YEF 1.0-draft binary format specification
@@ -180,10 +216,12 @@ PROJECT_STATUS.md   Evidence-based status, limitations, and next milestone
 
 ## Related product: YeeYee AI
 
-YeeYee AI 0.1.0 is a separate product in [YeeYeeAI/](YeeYeeAI/README.md). It
+YeeYee AI 0.2.0 is a separate product in [YeeYeeAI/](YeeYeeAI/README.md). It
 runs as a local user-space process on the development host today; it is **not**
-yet a YeeYeeOS kernel service and has no OS control. Its default local cache is
-`YeeYeeAI/.cache/` (git-ignored) and its own license is
+yet a YeeYeeOS kernel service and has no OS control. Local inference stays the
+default; an OpenAI-compatible cloud provider is used only when explicitly
+enabled with an environment key (stub-tested, not live-tested). Its default
+local cache is `YeeYeeAI/.cache/` (git-ignored) and its own license is
 [YeeYeeAI/LICENSE](YeeYeeAI/LICENSE). YeeYeeOS provides a read-only PCI/hardware
 inventory foundation (`hw` command and `YEEYEEOS_HW_*` serial markers) that a
 future AutoPilot integration can use.

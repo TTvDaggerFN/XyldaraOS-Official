@@ -43,6 +43,7 @@ USER_DEMO_BIN := $(BUILD)/user/demo.bin
 KERNEL_C_SRCS := \
 	kernel/arch/x86_64/gdt.c \
 	kernel/arch/x86_64/cpu.c \
+	kernel/arch/x86_64/uaccess.c \
 	kernel/core/kmain.c \
 	kernel/core/log.c \
 	kernel/core/panic.c \

@@ -22,6 +22,7 @@ volatile u64 g_syscall_kstack_top;
 volatile u64 g_syscall_tmp_rsp;
 
 #define SYSCALL_WRITE_MAX 256u
+#define SYSCALL_READ_MAX 64u
 
 void syscall_set_kstack_top(u64 top) {
     g_syscall_kstack_top = top;
@@ -48,15 +49,44 @@ static long sys_write(long fd, u64 user_ptr, u64 len) {
     if (fd != 1 && fd != 2) return -1;
     if (len == 0u) return 0;
     if (len > (u64)SYSCALL_WRITE_MAX) return -1;
-    if (!vmm_user_range_ok(sched_current_pml4(), user_ptr, len, 0)) return -1;
 
-    /* The user page tables are active, so validated user addresses can be
-     * copied directly. No SMAP yet; see documentation/SECURITY.md. */
-    memcpy(buf, (const void *)(uintptr_t)user_ptr, (size_t)len);
+    /* Validate the whole range and copy it while SMAP-safe (stac/clac). */
+    if (copy_from_user(buf, user_ptr, (size_t)len) != 0) return -1;
     for (i = 0; i < len; i++) {
         serial_putc(buf[i]);
     }
     return (long)len;
+}
+
+/* read(0, buf, len): read console (keyboard) bytes into user memory. Blocks
+ * until at least one byte is queued, then returns up to len queued bytes. The
+ * destination range is checked before blocking and checked again inside
+ * copy_to_user(), which uses stac/clac when SMAP is active. */
+static long sys_read(long fd, u64 user_ptr, u64 len) {
+    char buf[SYSCALL_READ_MAX];
+    u64 n = 0;
+    int c;
+
+    if (fd != 0) return -1;
+    if (len == 0u) return 0;
+    if (len > (u64)SYSCALL_READ_MAX) return -1;
+    if (!vmm_user_range_ok(sched_current_pml4(), user_ptr, len, 1)) return -1;
+
+    for (;;) {
+        c = keyboard_getchar();
+        if (c >= 0) {
+            buf[n++] = (char)c;
+            break;
+        }
+        sched_block_on_console();
+    }
+    while (n < len) {
+        c = keyboard_getchar();
+        if (c < 0) break;
+        buf[n++] = (char)c;
+    }
+    if (copy_to_user(user_ptr, buf, (size_t)n) != 0) return -1;
+    return (long)n;
 }
 
 void syscall_dispatch(SyscallFrame *f) {
@@ -79,6 +109,9 @@ void syscall_dispatch(SyscallFrame *f) {
         break;
     case YEE_SYS_TICKS:
         result = (long)pit_ticks();
+        break;
+    case YEE_SYS_READ:
+        result = sys_read((long)f->rdi, f->rsi, f->rdx);
         break;
     default:
         kprintf("[SYSCALL] pid=%llu unknown syscall %llu\n",

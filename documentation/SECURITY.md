@@ -54,6 +54,45 @@ Firmware (OVMF)  ->  UEFI bootloader  ->  Kernel (ring 0)  ->  User processes (r
 - Task switches update TSS RSP0 and the syscall kernel-stack top for the next
   task. The slot-0 kernel stack is the boot kernel stack.
 
+**CPU state and isolation (post-0.2.0 increment)**
+
+- CPUID leaf 1 detects FXSR/SSE and leaf 7 detects SMEP/SMAP. The kernel clears
+  CR0.EM/TS, sets CR0.MP, and enables CR4.OSFXSR/OSXMMEXCPT. It sets CR4.SMEP and
+  CR4.SMAP when CPUID reports them; the boot marker
+  `YEEYEEOS_CPU_STATE fpu=fxsave sse=on smep=on smap=on` reports the active
+  state (verified on the KVM test host).
+- Each task slot owns a 512-byte, 16-byte-aligned FXSAVE area. Spawn resets it
+  to a clean x87/SSE image so reused slots cannot leak old registers;
+  `switch_to()` saves the outgoing task with `fxsave64` and restores the next
+  with `fxrstor64` on every switch. This covers x87/MMX and XMM0–15 only; AVX and
+  XSAVE state are not saved.
+- `copy_from_user()` and `copy_to_user()` reject null, wrapping, or out-of-region
+  ranges with `vmm_user_range_ok()` (read or write) and wrap `memcpy` in
+  `stac`/`clac` only when SMAP is active. `sys_write` uses `copy_from_user`;
+  `sys_read` uses `copy_to_user`.
+- The ring-3 demo holds distinct XMM0/XMM1 values across timer preemption and
+  yield and logs `sse=ok` for both healthy processes. Its repeated `write` calls
+  with SMAP active exercise the `stac`/`clac` path.
+
+**Blocking console input (post-0.2.0 increment)**
+
+- `sys_read` accepts only fd 0, rejects lengths above 64 bytes, and checks that
+  the whole destination range is present, user-accessible, and writable before
+  it blocks. `copy_to_user` validates the range again before copying and uses
+  `stac`/`clac` when SMAP is active. Invalid destinations return `-1` without
+  blocking (`badread=rejected` in the demo).
+- A user task with no queued keyboard input enters `TASK_BLOCKED_CONSOLE` and
+  logs `YEEYEEOS_TASK_BLOCK pid=... wait=console`. Only `sched_console_input()`
+  (called from `keyboard_push` in IRQ context) marks such tasks `READY`, and only
+  user tasks in that state can be woken this way. Each wake logs
+  `YEEYEEOS_TASK_WAKE pid=... wait=console`.
+- The keyboard queue is a fixed 128-byte ring; a full queue drops new bytes.
+  `keyboard_getchar` disables interrupts around dequeue. `read` returns at most
+  the requested count and never writes past the validated user range.
+- While only blocked console readers remain among user tasks, the shell task
+  idles in `sched_wait_users()` with interrupts enabled (`sti; hlt`), so the
+  keyboard IRQ can wake the reader; the pulse is bounded to one task switch.
+
 **User-pointer and argument validation**
 
 - `sys_write` accepts only fd 1 or 2, rejects lengths above 256 bytes, and
@@ -62,28 +101,33 @@ Firmware (OVMF)  ->  UEFI bootloader  ->  Kernel (ring 0)  ->  User processes (r
   region, not wrap, and be present, user-accessible, and non-huge at every
   paging level in the current process's PML4. It rejects any page without the
   `USER` bit. With `write = 1` it also requires writable pages.
-- The validated bytes are copied into a 256-byte kernel buffer before being sent
-  to COM1. The kernel never writes to a user pointer.
-- The demo probes this: a bad user pointer and syscall 99 both return `-1`
-  (`badptr=rejected`, `badcall=rejected`), an RX code write faults with error
-  `0x7`, and an NX stack jump faults with error `0x15`; the sibling processes
-  still exit with status 0 and the shell continues.
+- `sys_write` copies into a 256-byte kernel buffer through `copy_from_user`,
+  which re-validates the range and uses `stac`/`clac` when SMAP is active, before
+  sending to COM1. `sys_read` copies keyboard bytes into the validated user
+  destination through `copy_to_user`, which re-validates and uses `stac`/`clac`.
+- The demo probes this: bad write and read destinations plus syscall 99 return
+  `-1` (`badptr=rejected`, `badcall=rejected`, `badread=rejected`), an RX code
+  write faults with error `0x7`, and an NX stack jump faults with error `0x15`;
+  the healthy PIDs 1, 2, and 5 still exit with status 0 and the shell continues.
 
 **Build and test controls**
 
 - `-Wall -Wextra -Werror` for bootloader, kernel, user demo, and YEF tool.
 - Reproducible builds from a fixed `SOURCE_DATE_EPOCH`; two clean builds matched
   byte for byte (see [PROJECT_STATUS.md](../PROJECT_STATUS.md)).
-- The automated QEMU test checks 31 behaviours, including fault isolation,
-  hardware inventory markers, and the kernel panic path. It is a functional
-  suite, not a fuzzer or a penetration test.
+- The automated QEMU test checks 35 behaviours, including CPU-state hardening,
+  SSE preservation, blocking console `read` wake-up and `copy_to_user` delivery,
+  fault isolation, hardware inventory markers, and the kernel panic path. It is
+  a functional suite, not a fuzzer or a penetration test.
 
 ## What is not verified
 
 - No fuzzing of syscall arguments, page-table edge cases, or the bootloader's
   ELF/Config parsing.
 - No privilege-escalation testing beyond the deliberate RX/NX/bad-pointer/unknown
-  syscall probes.
+  syscall probes. Only one console reader, one short typed line, and an empty
+  keyboard queue path are tested; multiple readers, a full queue, and a reader
+  that never receives input are not tested.
 - The double-fault IST1 path is installed but not triggered in the test suite.
 - No testing on physical hardware, with untrusted YEF files, or with user
   programs other than the embedded demo.
@@ -93,16 +137,20 @@ Firmware (OVMF)  ->  UEFI bootloader  ->  Kernel (ring 0)  ->  User processes (r
 
 **High-priority gaps for any untrusted user code**
 
-- **No SMEP or SMAP.** The kernel runs with the user PML4 loaded and does not
-  block supervisor execution of user pages or supervisor access to user pages.
-  `sys_write` is safe only because it validates and bounds the range and copies
-  into a kernel buffer. Any future kernel bug that dereferences a user pointer
-  without validation, or jumps to a user address, is directly exploitable.
-  SMEP/SMAP (and a `stac`/`clac` copy helper) are required before running
-  arbitrary programs.
-- **No FPU/SSE/AVX context switching.** The kernel and the demo avoid SSE/MMX
-  and no floating-point state is saved on switch. Correctness aside, if SSE were
-  used, register contents could leak between processes across preemption.
+- **SMEP/SMAP depend on CPU features.** Both are enabled when CPUID reports
+  them (verified on the KVM test host; the boot marker reports the actual
+  state). A CPU without them runs without those protections. SMAP safety now
+  depends on future kernel code using `copy_from_user`/`copy_to_user` instead of
+  dereferencing user pointers directly; that rule is not mechanically enforced.
+- **FXSAVE covers x87/SSE, not XSAVE/AVX.** Each task has a 512-byte FXSAVE area
+  reset on spawn and saved/restored on switch, and the demo checks XMM0/XMM1.
+  AVX/AVX-512 state is not saved and must not be enabled for user code yet.
+  `copy_to_user` is exercised by `read`, and `copy_from_user` by `write`.
+- **Console `read` can wait forever and has no reader ownership.** There is no
+  timeout, signal interruption, nonblocking mode, or per-task input queue. If no
+  key arrives, the reader stays blocked and the shell remains in its idle wait
+  loop; multiple readers would compete for the same keyboard queue. Only the
+  single-reader, short-line path is tested.
 - **Kernel stacks have no guard page.** Each user task gets 16 KiB of kernel
   stack from the PMM, mapped in the shared identity map; an overflow silently
   corrupts neighboring physical pages. The double-fault stack (IST1, 4 KiB) is
@@ -140,17 +188,20 @@ Firmware (OVMF)  ->  UEFI bootloader  ->  Kernel (ring 0)  ->  User processes (r
 - The demo image is linked into the kernel and built without writable data. It
   is not an independent, disk-loaded binary, so the test demonstrates the
   paging and fault paths but not a complete untrusted-program lifecycle.
-- User `write` output goes to COM1; there is no terminal input path for user
-  processes, no filesystem, and no network, so there is no I/O attack surface
-  beyond the five syscalls yet.
+- User `write` output goes to COM1 and user `read` takes bytes from the PS/2
+  keyboard queue. There is no filesystem, network, or other device path, so the
+  six syscalls are the whole kernel/user interface.
 
 ## Hardening roadmap
 
 Before running arbitrary user programs or loading YEF images from disk:
 
-1. Enable SMEP/SMAP when CPUID reports them, add a checked `copy_from_user`
-   helper with `stac`/`clac`, and validate the CR4 feature bits at boot.
-2. Add FXSAVE/XSAVE areas per task and initialize the FPU/SSE state.
+1. **Done in the CPU-state hardening increment:** enable SMEP/SMAP when CPUID
+   reports them, add checked `copy_from_user`/`copy_to_user` helpers with
+   `stac`/`clac`, and report the CR4 state at boot. Still needed: a coding rule
+   or static check so new code cannot bypass the helpers.
+2. **Partial:** per-task FXSAVE areas and clean FPU/SSE initialization are
+   implemented. XSAVE/AVX/AVX-512 state management remains.
 3. Add guard pages for kernel stacks and the IST stack.
 4. Implement a unit-tested ELF64 loader with strict bounds checks, then the YEF
    loader with real signature verification and a trusted-key store.

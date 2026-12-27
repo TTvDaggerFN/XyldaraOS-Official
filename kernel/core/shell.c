@@ -88,6 +88,9 @@ static void cmd_cpu(void) {
     klog("vendor: %s", cpu_vendor());
     klog("brand: %s", cpu_brand());
     klog("long mode: %s", cpu_has_long_mode() ? "yes" : "no");
+    klog("FXSAVE/SSE state: %s", cpu_fpu_active() ? "active" : "inactive");
+    klog("SMEP: %s", cpu_smep_active() ? "active" : (cpu_has_smep() ? "supported, off" : "not supported"));
+    klog("SMAP: %s", cpu_smap_active() ? "active" : (cpu_has_smap() ? "supported, off" : "not supported"));
     klog("SMP: not supported in 0.2.0 (single bootstrap CPU)");
 }
 
@@ -120,19 +123,20 @@ extern u8 yee_user_app_end[];
 
 static void cmd_user(void) {
     u64 image_size = (u64)(uintptr_t)yee_user_app_end - (u64)(uintptr_t)yee_user_app_start;
-    int p1, p2, p3, p4;
+    int p1, p2, p3, p4, p5;
 
     p1 = sched_spawn_user("user-a", yee_user_app_start, image_size);
     p2 = sched_spawn_user("user-b", yee_user_app_start, image_size);
     p3 = sched_spawn_user("user-fault", yee_user_app_start, image_size);
     p4 = sched_spawn_user("user-nx", yee_user_app_start, image_size);
-    if (p1 < 0 || p2 < 0 || p3 < 0 || p4 < 0) {
-        klog("USER DEMO: spawn failed (%d,%d,%d,%d)", p1, p2, p3, p4);
+    p5 = sched_spawn_user("user-read", yee_user_app_start, image_size);
+    if (p1 < 0 || p2 < 0 || p3 < 0 || p4 < 0 || p5 < 0) {
+        klog("USER DEMO: spawn failed (%d,%d,%d,%d,%d)", p1, p2, p3, p4, p5);
         return;
     }
-    kprintf("YEEYEEOS_PROC_DEMO_START image=%llu bytes pids=%d,%d,%d,%d\n",
-            (unsigned long long)image_size, p1, p2, p3, p4);
-    klog("USER DEMO: 4 ring-3 processes running");
+    kprintf("YEEYEEOS_PROC_DEMO_START image=%llu bytes pids=%d,%d,%d,%d,%d\n",
+            (unsigned long long)image_size, p1, p2, p3, p4, p5);
+    klog("USER DEMO: 5 ring-3 processes running");
     sched_wait_users();
     sched_reap_zombies();
     klog("USER DEMO: done spawned=%llu exited=%llu faults=%llu",

@@ -190,12 +190,13 @@ class QemuSession:
         ppm.unlink()
         return png
 
-    def send_text(self, text: str) -> None:
+    def send_text(self, text: str, enter: bool = True) -> None:
         keymap = {" ": "spc", "-": "minus", ".": "dot", "/": "slash", "=": "equal"}
         for ch in text:
             key = keymap.get(ch, ch)
             self.monitor(f"sendkey {key} 12", settle=0.045)
-        self.monitor("sendkey ret 12", settle=0.06)
+        if enter:
+            self.monitor("sendkey ret 12", settle=0.06)
 
 
 def run_test(args: argparse.Namespace) -> int:
@@ -261,6 +262,10 @@ def run_test(args: argparse.Namespace) -> int:
         check("Bootloader log shows config load", "config loaded: kernel=EFI\\YEEYEE\\kernel.elf" in tx)
         check("TSS, syscall MSRs and scheduler initialise",
               "TSS/IST, syscall MSRs and scheduler ready (syscall=yes nx=yes)" in tx)
+        cpu_state = re.search(r"YEEYEEOS_CPU_STATE fpu=fxsave sse=on smep=on smap=on", tx)
+        check("CPU state hardening: FXSAVE, SMEP and SMAP active",
+              bool(cpu_state),
+              cpu_state.group(0) if cpu_state else "expected fpu=fxsave sse=on smep=on smap=on")
 
         hw_blocks = re.findall(r"YEEYEEOS_HW_BEGIN\n(.*?)YEEYEEOS_HW_END devices=(\d+)", tx, re.S)
         hw_body = hw_blocks[0][0] if hw_blocks else ""
@@ -327,9 +332,13 @@ def run_test(args: argparse.Namespace) -> int:
         # Ring-3 process, syscall, scheduler and fault-isolation demo.
         serial_pos = len(q.serial_text())
         q.send_text("user")
-        ok = q.wait_for("YEEYEEOS_PROC_DONE spawned=4 exited=2 faults=2", 25.0, start=serial_pos)
+        waiting = q.wait_for("YEEYEEOS_USER pid=5 read-wait", 15.0, start=serial_pos)
+        if waiting:
+            q.send_text("hi")
+        ok = q.wait_for("YEEYEEOS_PROC_DONE spawned=5 exited=3 faults=2", 25.0, start=serial_pos)
         tx_user = q.serial_text()[serial_pos:]
-        check("Ring-3 user demo completes", ok and "YEEYEEOS_PROC_DONE spawned=4 exited=2 faults=2" in tx_user)
+        check("Ring-3 user demo completes", ok and "YEEYEEOS_PROC_DONE spawned=5 exited=3 faults=2" in tx_user,
+              "5 spawned, 3 exited, 2 faults" if ok else "timeout")
 
         step_lines = [(int(a), int(b), int(c)) for a, b, c in
                       re.findall(r"YEEYEEOS_USER pid=(\d+) step=(\d+) tick=(\d+)", tx_user)]
@@ -346,7 +355,21 @@ def run_test(args: argparse.Namespace) -> int:
               f"{transitions} pid transitions across {len(seq)} steps")
         check("Syscall pointer and number validation",
               "YEEYEEOS_USER pid=1 badptr=rejected" in tx_user
-              and "YEEYEEOS_USER pid=1 badcall=rejected" in tx_user)
+              and "YEEYEEOS_USER pid=1 badcall=rejected" in tx_user
+              and "YEEYEEOS_USER pid=1 badread=rejected" in tx_user,
+              "write bad pointer, unknown call, read bad pointer rejected")
+        block_at = tx_user.find("YEEYEEOS_TASK_BLOCK pid=5 wait=console")
+        wake_at = tx_user.find("YEEYEEOS_TASK_WAKE pid=5 wait=console")
+        read_ok_at = tx_user.find("YEEYEEOS_USER pid=5 read=ok line=hi")
+        check("Blocking console read waits for keyboard input",
+              waiting and "YEEYEEOS_USER pid=5 read-wait" in tx_user
+              and block_at >= 0 and wake_at > block_at,
+              f"block_at={block_at} wake_at={wake_at}")
+        check("Keyboard IRQ wakes read and copy_to_user delivers bytes",
+              read_ok_at > wake_at >= 0
+              and "YEEYEEOS_PROC_EXIT pid=5 status=0" in tx_user
+              and "read=error" not in tx_user,
+              f"read_ok_at={read_ok_at}")
         check("User write to RX code page faults only that process",
               "YEEYEEOS_USER pid=3 fault-test" in tx_user
               and bool(re.search(r"YEEYEEOS_PROC_FAULT pid=3 vector=14 [^\n]*error=0x7\b", tx_user))
@@ -358,7 +381,13 @@ def run_test(args: argparse.Namespace) -> int:
         check("Healthy user processes exit cleanly after sibling faults",
               "YEEYEEOS_PROC_EXIT pid=1 status=0" in tx_user
               and "YEEYEEOS_PROC_EXIT pid=2 status=0" in tx_user
+              and "YEEYEEOS_PROC_EXIT pid=5 status=0" in tx_user
               and "YEEYEEOS_KERNEL_PANIC" not in tx_user)
+        check("FXSAVE/FXRSTOR preserves SSE state across preemption",
+              "YEEYEEOS_USER pid=1 sse=ok" in tx_user
+              and "YEEYEEOS_USER pid=2 sse=ok" in tx_user
+              and "sse=corrupt" not in tx_user,
+              "both healthy processes kept distinct XMM values")
 
         time.sleep(0.25)
         proc_png = q.capture("kernel-processes", shots)

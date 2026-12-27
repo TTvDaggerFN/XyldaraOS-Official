@@ -17,12 +17,15 @@ is the only third-party source or data embedded in the YeeYeeOS build outputs at
 layer, and shared syscall header are original YeeYeeOS code, not third-party
 components. The font is not claimed as YeeYeeOS ownership.
 
-## YeeYee AI 0.1.0 (separate product in `YeeYeeAI/`)
+## YeeYee AI 0.2.0 (separate product in `YeeYeeAI/`)
 
 YeeYee AI has its own proprietary license at `YeeYeeAI/LICENSE`. It does not
 bundle third-party Python or JavaScript packages and does not store an inference
-engine or model in git. Its `scripts/setup-local-ai.sh` downloads two pinned
-third-party files into a local cache after SHA-256 verification:
+engine or model in git. Its optional OpenAI-compatible cloud provider is a
+stdlib HTTP client for an external service chosen by the operator; no cloud SDK
+is bundled, no cloud key is stored, and no external provider was live-tested.
+Its `scripts/setup-local-ai.sh` downloads two pinned third-party files into a
+local cache after SHA-256 verification:
 
 - **llama.cpp** prebuilt Ubuntu x64 runtime, build `b13729` — MIT License,
   Copyright (c) 2023-2026 The ggml authors; SHA-256
@@ -32,8 +35,10 @@ third-party files into a local cache after SHA-256 verification:
   `74a4da8c9fdbcd15bd1f6d01d621410d31c6fc00986f5eb687824e7b93d7a9db`.
 
 These components remain under their own licenses and are not YeeYeeDevelopment
-ownership. The full YeeYee AI inventory, upstream links, and handling notes are
-in [YeeYeeAI/THIRD_PARTY.md](YeeYeeAI/THIRD_PARTY.md).
+ownership. The UI's circular gold/white Y emblem is original project artwork
+(an interim mark, not the supplied design-request picture). The full YeeYee AI
+inventory, upstream links, and handling notes are in
+[YeeYeeAI/THIRD_PARTY.md](YeeYeeAI/THIRD_PARTY.md).
 
 ## Host build and test tools (not distributed inside YeeYeeOS)
 

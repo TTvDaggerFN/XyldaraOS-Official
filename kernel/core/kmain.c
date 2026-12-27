@@ -64,6 +64,15 @@ void kernel_main(BootInfo *raw) {
 
     cpu_detect();
     kprintf("[KERNEL] CPU: %s / %s\n", cpu_vendor(), cpu_brand());
+    kprintf("YEEYEEOS_CPU_STATE fpu=%s sse=%s smep=%s smap=%s\n",
+            cpu_fpu_active() ? "fxsave" : "none",
+            (cpu_fpu_active() && cpu_has_sse()) ? "on" : "off",
+            cpu_smep_active() ? "on" : "off",
+            cpu_smap_active() ? "on" : "off");
+    kprintf("[KERNEL] CPU isolation: FXSAVE=%s SMEP=%s SMAP=%s\n",
+            cpu_fpu_active() ? "on" : "off",
+            cpu_smep_active() ? "on" : "off",
+            cpu_smap_active() ? "on" : "off");
 
     pci_init();
     kprintf("[KERNEL] PCI: %d device(s) discovered%s\n", pci_device_count(),

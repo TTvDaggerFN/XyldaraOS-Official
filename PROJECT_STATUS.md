@@ -218,9 +218,13 @@ milestone can add storage, YeeYeeFS, and an in-OS YEF loader. See
 
 ## Publishing status
 
-The public repository [TTvDaggerFN/YeeYeeOS](https://github.com/TTvDaggerFN/YeeYeeOS)
-on `main` is the published home of YeeYeeOS and YeeYee AI. Local git history
-has 0.1.0 in commit `5069b76` and 0.2.0 in commit `5638370`. The post-0.2.0
-hardware-discovery increment, YeeYee AI 0.1.0, and updated documentation are
-included in the publishing update on `main`. No GitHub release or version tag
-was created.
+Local git history has YeeYeeOS 0.1.0 in commit `5069b76` and 0.2.0 in commit
+`5638370`. The post-0.2.0 hardware-discovery increment, YeeYee AI 0.1.0, and
+updated documentation are committed locally on `main`, which merges the
+earlier GitHub placeholder history. The public repository
+[TTvDaggerFN/YeeYeeOS](https://github.com/TTvDaggerFN/YeeYeeOS) still has only
+its placeholder README on `main`: push attempts failed with HTTP 403 because
+the saved project secret `GITHUB_TOKEN` can read the repository as
+TTvDaggerFN but lacks write permission. Publishing needs a GitHub token with
+**Contents: Read and write** (fine-grained) or **repo** scope (classic), saved
+as the project secret `GITHUB_TOKEN`. No push, tag, or release was made yet.

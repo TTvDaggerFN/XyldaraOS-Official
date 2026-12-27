@@ -12,9 +12,9 @@ release is 0.2.0 and is not changed by this OS milestone.
 
 | Area | Result | Evidence |
 | --- | --- | --- |
-| `make test` (QEMU + OVMF + KVM, 1280x800) | **PASS — 48/48 checks in 15.13 s** | [boot-test-results.json](documentation/test-evidence/boot-test-results.json) |
-| Ring-3 demo serial log | Confirmed in final run | [serial-0.3.0.log](documentation/test-evidence/serial-0.3.0.log) |
-| Build reproducibility | **PASS — two clean builds and the tested image have identical SHA-256 hashes** | `/tmp/yyos-030-hashes1.txt`, `/tmp/yyos-030-hashes2.txt`, `/tmp/yyos-030-hashes-final.txt` during the run; hashes below |
+| `make test` (QEMU + OVMF + KVM, 1280x800) | **PASS — 48/48 boot checks in 15.13 s; 10/10 hardening checks in 35.7 s** | [boot-test-results.json](documentation/test-evidence/boot-test-results.json), [hardening-test-results.json](documentation/test-evidence/hardening-test-results.json) |
+| Serial logs | Confirmed in final run; workspace artifacts ignored by `*.log` | `documentation/test-evidence/serial-0.3.0.log`, `documentation/test-evidence/hardening-serial-0.3.0.log` |
+| Build reproducibility | **PASS — two clean builds and the tested image have identical SHA-256 hashes** | Clean build 1, clean build 2, and tested ISO compared on 2026-12-27; hashes below |
 | Host YEF tool tests | **PASS — 17/17** (from the previous step; YEF tool unchanged) | `tests/yef_test.py` |
 | QEMU/OVMF with KVM | Verified | Boot test, shell, scheduler, fork/exec, IPC, faults, panic |
 | QEMU TCG (no KVM) | **Not tested for 0.3.0** | 0.3.0 evidence uses KVM |
@@ -24,19 +24,27 @@ The boot test covers: UEFI splash and screendump, BOOT_OK version 0.3.0,
 BootInfo/PMM/heap/PIT/CPU-state checks, ELF64 malformed-header self-test,
 scheduler priority-aging self-test, IPC init, stack canary active, hardware
 inventory, idle/kworker threads, keyboard/shell commands (`help`, `mem`, `echo`,
-`status`, `hw`, `sched`), the ring-3 demo (10 steps, 9 PID transitions, SSE/AVX
+`status`, `hw`, `sched`), the ring-3 demo (10 steps, 8 PID transitions, SSE/AVX
 preservation), pointer/number/descriptor rejection, blocking console read,
 fork/exec of a static ELF64 child, pipe and message-queue IPC, waitpid with exit
 status 7, `brk` growth and guard rejection, `setprio`, `sleep`, RX/NX fault
 isolation, shell resume after the demo, and the UD2 panic path.
 
+The hardening suite (`tests/hardening_test.py`) boots one status session and
+seven fault-injection sessions. It checks the boot hardening self-test, the
+`hardening` status output, and panics for: writes to the shell stack guard, IST1
+guard, and allocated user kernel-stack guard (#PF error `0x2`, CR2 = guard);
+writes to RX text and R/NX rodata (error `0x3`); execution of RW/NX kernel data
+(error `0x11`); and a real local-buffer overflow caught by `__stack_chk_fail`
+(`kernel stack canary corrupted`). Evidence: 10/10 checks in 35.7 s.
+
 ## Build artifacts and hashes (tested release)
 
 | Artifact | Bytes | SHA-256 |
 | --- | ---: | --- |
-| `build/kernel.elf` | 104,352 | `06cf17017c16ed07777e6a33a2c549fa657b04b36502a4ae20a90a734d44fd80` |
-| `build/efiboot.img` | 4,194,304 | `33a12c7c2b1b168829ad03826d3303d8da9cc6fccafd7f8658e540670b47843f` |
-| `build/YeeYeeOS-0.3.0-devpreview-x86_64.iso` | 4,571,136 | `5f604a8412cd1b3a258302a772e00dc2cf4e66c2bf43b3b34f83f8883c286dbf` |
+| `build/kernel.elf` | 117,792 | `1d01793a795f883826fe18412ccfee9d4f90ff948ac2cd69f835582243531505` |
+| `build/efiboot.img` | 4,194,304 | `5fe9cf37598c4339b89c83b229b1667973ed0f6b23a87a1e8510b84ec69baf37` |
+| `build/YeeYeeOS-0.3.0-devpreview-x86_64.iso` | 4,571,136 | `e3a33d3f3918411a6f3b731260e2c7834ae2c535ff6d0d3a11907e54c2c05ca0` |
 | `build/user/demo.bin` | 3,864 | `cf621e9fcb8537f9759c63e4da6a546bfd07ed1abbe73efe3f83a2ffcb265b66` |
 | `build/user/child.elf` | 5,104 | `4d5c87ae926bb2872d3892fe18159312bdb0ef6a3c9003f7df72e232e3fa471e` |
 | `build/BOOTX64.EFI` | 23,161 | `8c887489d077667a64896c6b16d5a0dd2a07e4f7f35937d464f48bb85e0ac80f` |
@@ -45,9 +53,10 @@ isolation, shell resume after the demo, and the UD2 panic path.
 ## What is implemented and verified in 0.3.0
 
 - **Boot and kernel foundation (from 0.1.0/0.2.0):** UEFI loader, versioned
-  BootInfo, private 4 GiB identity page tables, PMM, 128 KiB kernel heap, GDT/TSS
-  with IST1, IDT, 8259 PIC, 100 Hz PIT, PS/2 keyboard, COM1 serial, framebuffer,
-  panic screen, read-only PCI inventory and `hw`.
+  BootInfo, private 4 GiB identity page tables (now split into 4 KiB pages with
+  W^X), PMM, 128 KiB kernel heap, GDT/TSS with guarded IST1, IDT, 8259 PIC,
+  100 Hz PIT, PS/2 keyboard, COM1 serial, framebuffer, panic screen, read-only
+  PCI inventory and `hw`.
 - **CPU state and isolation:** CPUID-gated FXSR/SSE, XSAVE/AVX, SMEP and SMAP.
   The tested host reports `YEEYEEOS_CPU_STATE fpu=xsave sse=on smep=on smap=on
   avx=on`. CR4.OSXSAVE and XCR0 = x87|SSE|AVX are enabled (AVX-512 stays off).
@@ -57,8 +66,23 @@ isolation, shell resume after the demo, and the UD2 panic path.
 - **Stack protection:** the kernel is built with `-fstack-protector-strong` and
   `-mstack-protector-guard=global`. `arch.S` seeds `__stack_chk_guard` from
   RDTSC before the first C frame; `__stack_chk_fail` panics with
-  `kernel stack canary corrupted`. Boot logs the active marker. Runtime
-  corruption detection was not fault-injected in the test suite.
+  `kernel stack canary corrupted`. A fault-injection probe overflows a real
+  16-byte local buffer; `YEEYEEOS_STACK_GUARD_FAIL` and the canary panic are
+  verified in a fresh QEMU boot.
+- **Kernel memory hardening:** the shared identity map is split into 4 KiB
+  pages for the whole 4 GiB (2,048 page-table pages, 8 MiB). `.text` is RX,
+  `.rodata` is read-only NX, and `.data`/`.bss` plus all other supervisor RAM is
+  RW/NX; CR0.WP is always set and EFER.NXE is active on the tested host.
+  Unmapped 4 KiB guard pages sit below the shell stack (64 KiB), idle and
+  kworker stacks (16 KiB each), IST1 stack (4 KiB), and each dynamically
+  allocated 16 KiB user kernel stack (one extra page; guard PTE restored before
+  PMM free). Boot logs `YEEYEEOS_HARDENING_SELFTEST result=PASS`. Shell commands
+  `hardening` (status) and `fault <stack|ist|kstack|text|rodata|nx|canary>`
+  (QA) are present. Fault cases in the final run: shell guard CR2 `0x170000`,
+  IST1 guard `0x119000`, allocated kstack guard `0xa9a000` (error `0x2`);
+  text `0x100000` and rodata `0x112000` (error `0x3`); NX data `0x12b290`
+  (error `0x11`); canary overflow → `YEEYEEOS_STACK_GUARD_FAIL` + software
+  panic. The allocated kstack guard address is dynamic and varies by boot.
 - **Scheduler:** single-CPU preemptive priority scheduler with aging (2-tick
   slice, max 12 task slots: shell, idle, kworker, and 9 user slots). Ready user
   tasks age up to +5 priority after 20 ticks; idle is priority 0.
@@ -105,27 +129,31 @@ isolation, shell resume after the demo, and the UD2 panic path.
   - PID 6: `brk` growth + guard rejection, `setprio` 8/0, 5-tick sleep.
   - Child PID 7: static ELF64 program; logs `exec=ok`, writes `hello-pipe` to
     fd 4, sends `hello-msg` on key 1, exits status 7.
-- **Observed final-run values:** PMM tracked 63,944 pages (249 MiB); boot free
-  63,663 pages; 281 pages used at PMM report, 313 including the 128 KiB heap;
-  after demo and shell reap 63,631 pages free (313 used). 10 step reports, 9 PID
-  transitions, step ticks 593–820. 7 spawned, 5 exited, 2 faults.
+- **Observed final-run values:** PMM tracked 63,944 pages (249 MiB); 63,655
+  pages free at PMM report (289 used, including 8 more kernel-image pages).
+  The W^X split allocates 2,048 page-table pages and the 128 KiB heap uses 32
+  pages; after demo and shell reap 61,575 pages are free (2,369 used). 10 step
+  reports, 8 PID transitions, step ticks 599–825. 7 spawned, 5 exited, 2
+  faults. Hardening suite: 10/10 checks; `hardening` reports text=RX,
+  rodata=R-NX, data=RW-NX, nx=active, and all guards unmapped.
 - **Documentation and evidence:** this file, README, ARCHITECTURE, BUILD,
   SYSCALLS, SECURITY, HARDWARE_COMPATIBILITY, ROADMAP, fresh
-  `documentation/test-evidence/boot-test-results.json` and
-  `serial-0.3.0.log`, and five fresh screendumps.
+  `documentation/test-evidence/boot-test-results.json`,
+  `hardening-test-results.json`, local serial logs, and five fresh screendumps.
 
 ## Not built or not verified in 0.3.0 (honest gaps)
 
-The 0.3.0 roadmap also listed platform and advanced hardening items. These are
-**not** implemented or not verified, so 0.3.0 is not a complete closure of every
-roadmap bullet:
+The 0.3.0 roadmap also listed platform and other advanced items. Kernel stack
+and IST guard pages, kernel W^X, and the guard/W^X/canary fault-injection tests
+are now implemented and verified. The items below are **not** implemented or
+not verified, so 0.3.0 is not a complete closure of every roadmap bullet:
 
-- **Kernel stack and IST guard pages:** not implemented. User stacks have a
-  guard page, and `brk` stops before the stack guard, but kernel stacks and the
-  IST stack are still contiguous mapped memory.
-- **KASLR / ASLR / kernel W^X:** not implemented. The kernel is linked at
-  `0x100000` and identity-mapped with 2 MiB pages; no kernel text/rodata/data
-  permission split or randomization.
+- **KASLR / ASLR, huge-page identity mappings, demand paging, swap:** not
+  implemented. The kernel is linked at fixed `0x100000`; the 4 GiB identity map
+  uses 4 KiB pages after hardening (2,048 page-table pages, 8 MiB).
+- **W^X without CPU NX:** CR0.WP always blocks writes to RX text and read-only
+  rodata, but on a CPU without NX support the NX bit cannot make data pages
+  non-executable. The tested KVM host has NX active.
 - **APIC / IOAPIC / LAPIC timer / ACPI MADT / SMP:** not implemented. The kernel
   still uses the 8259 PIC and PIT on the single bootstrap CPU. Only the ACPI RSDP
   pointer is saved; no MADT/MCFG/AML parsing.
@@ -142,10 +170,12 @@ roadmap bullet:
 - **`exec` breadth:** only embedded program id 1 is supported; no path-based
   filesystem, arguments/environment, dynamic linking, or YEF loader in OS.
 - **Fork copy semantics:** full eager copy of user pages, no copy-on-write.
-- **Fuzzing:** only deterministic malformed-ELF header checks and negative
-  syscall tests; no continuous fuzzer.
-- **Framebuffer cache attributes:** framebuffer remains in the 2 MiB identity
-  mapping without special PAT/cache setup.
+- **Fuzzing / fault-injection breadth:** deterministic malformed-ELF header
+  checks, negative syscall tests, and the hardening guard/W^X/canary fault
+  tests exist; there is no continuous fuzzer, and allocation rollback paths are
+  not fault-injected.
+- **Framebuffer cache attributes:** framebuffer remains in the supervisor RW/NX
+  4 KiB identity mapping without special PAT/cache setup.
 - **Hardware:** QEMU + OVMF with KVM only. TCG, AMD CPUs, other firmware, and
   physical PCs are unverified. Secure Boot/signing is not implemented.
 - **Product layers:** YeeYee Desktop, YeeYeeFS, in-OS YEF loader, Defender,
@@ -155,17 +185,19 @@ roadmap bullet:
 ## Reproducible build
 
 `make clean && make image yef` was run twice on 2026-12-27 with
-`SOURCE_DATE_EPOCH=1767225600`; both builds produced identical hashes for
-`kernel.elf`, `efiboot.img`, the ISO, `demo.bin`, `child.elf`, `BOOTX64.EFI`,
-and `yef`. The tested ISO was built by a clean build and matches those hashes.
+`SOURCE_DATE_EPOCH=1767225600` after the hardening changes. Both clean builds
+and the tested ISO produced identical hashes for `kernel.elf`, `efiboot.img`,
+the ISO, `demo.bin`, `child.elf`, `BOOTX64.EFI`, and `yef`.
 
 ## Version and publishing status
 
 - YeeYeeOS version is **0.3.0** in `Makefile`, `kernel.h`, bootloader, boot
   configuration, UI header/footer, shell `about`, and docs.
 - YeeYee AI remains **0.2.0** in `YeeYeeAI/`.
-- This 0.3.0 work is committed locally on branch
-  `freebuff/8207515a5ea64b463d6ad46a`; nothing is pushed by this step.
+- The 0.3.0 release is commit `584540d` on branch
+  `freebuff/8207515a5ea64b463d6ad46a`. The kernel-hardening update follows it on
+  the same branch and is published on `main` of the public repository
+  [TTvDaggerFN/YeeYeeOS](https://github.com/TTvDaggerFN/YeeYeeOS).
 - Prior local commits: `c794a26` (XSAVE/AVX), `c9ee068` (CPU-state hardening +
   blocking read), `c3cb8e2` (YeeYee AI 0.2.0), `04dae96` (hardware discovery),
   `5638370` (OS 0.2.0), `5069b76` (OS 0.1.0).

@@ -176,6 +176,13 @@ break unchanged. `YEE_USER_HEAP_START = YEE_USER_BASE + 64 KiB`,
 | --- | --- |
 | `YEEYEEOS_CPU_STATE fpu=xsave sse=on smep=on smap=on avx=on` | Active CPU state at boot (FXSAVE fallback prints `fpu=fxsave ... avx=off`) |
 | `[KERNEL] Stack canary: active (global guard, stack-protector-strong)` | Compiler stack protection and guard initialized |
+| `[KERNEL] Kernel W^X active: text=RX rodata=R-NX data=RW-NX; shell + IST stack guards unmapped` | Kernel image permission split and shell/IST guard pages applied |
+| `YEEYEEOS_HARDENING_SELFTEST result=PASS` | Boot W^X and kernel-stack guard self-test passed |
+| `YEEYEEOS_HARDENING wx text=RX rodata=R-NX data=RW-NX nx=active` / `YEEYEEOS_HARDENING stack_guards shell=unmapped ist=unmapped idle_kworker_user=unmapped` | `hardening` shell command status; ends with `YEEYEEOS_HARDENING_DONE result=PASS` |
+| `YEEYEEOS_FAULT_INJECT case=<case> addr=0x<a>` | QA `fault` command injected the named guard, W^X, or NX probe |
+| `YEEYEEOS_FAULT_INJECT_RESULT case=<case> survived=1` | Fault probe did not fault (failure for QA fault cases) |
+| `YEEYEEOS_KERNEL_PANIC vector=14 name=PAGE FAULT ... error=0x<e>` + `...DETAIL CR2 0x<a>  ERROR 0x<e>` | Injected guard/RX/R-NX/NX fault panicked at expected CR2/error (`0x2` guard, `0x3` read-only, `0x11` NX) |
+| `YEEYEEOS_STACK_GUARD_FAIL` + `YEEYEEOS_KERNEL_PANIC vector=software name=kernel stack canary corrupted` | Injected local-buffer overflow caught by `__stack_chk_fail` |
 | `[KERNEL] ELF64 loader self-test: PASS` | Malformed ELF header checks passed |
 | `[KERNEL] Scheduler priority aging self-test: PASS` | Priority/aging pure-function checks passed |
 | `[KERNEL] IPC ready: pipes and message queues; kworker + idle tasks` | IPC pools and kernel tasks initialized |

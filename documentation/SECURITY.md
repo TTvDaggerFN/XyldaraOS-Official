@@ -16,9 +16,17 @@ YeeYeeOS is secure against a determined attacker.
 
 ## Controls implemented
 
-- **Address-space isolation:** each user task has private PML4 at 512 GiB, with
-  user RX image/heap mappings and RW/NX stack. Low 4 GiB kernel identity entries
-  are supervisor-only. EFER.NXE and CR0.WP are enabled when CPUID allows.
+- **Address-space isolation and kernel W^X:** each user task has a private PML4
+  at 512 GiB, with RX image mappings, RW/NX stack, and guard page. The low 4 GiB
+  kernel identity map is supervisor-only and split into 4 KiB pages: `.text` is
+  RX, `.rodata` is read-only NX, and `.data`/`.bss` plus all other supervisor
+  RAM is RW/NX. CR0.WP is always enabled; EFER.NXE is enabled when CPUID reports
+  NX. No writable-executable supervisor alias remains on the tested host.
+- **Kernel stack guards:** the shell (64 KiB), idle/kworker (16 KiB each), IST1
+  (4 KiB), and per-user kernel stacks (16 KiB) each have a 4 KiB unmapped guard
+  page below them. Guard faults log a page fault panic; dynamic guard PTEs are
+  restored to RW/NX identity mappings before PMM reuse. `hardening` reports the
+  state.
 - **Checked user copies:** `vmm_user_range_ok` walks every touched page and
   requires present+user leaf entries (plus writable for write checks), rejects
   wrapping/out-of-region ranges and huge pages. `copy_from_user`/`copy_to_user`
@@ -35,7 +43,8 @@ YeeYeeOS is secure against a determined attacker.
   `-mstack-protector-guard=global`. `arch.S` seeds `__stack_chk_guard` with RDTSC
   mixed with a constant before the first C frame. `__stack_chk_fail` logs
   `YEEYEEOS_STACK_GUARD_FAIL` and panics. The canary runtime file is compiled
-  without stack-protector instrumentation.
+  without stack-protector instrumentation. A fault-injection probe overflows a
+  local 16-byte buffer and confirms `__stack_chk_fail` panics.
 - **Process lifecycle:** `fork` clones pages, fds (with pipe refcounts),
   priority, heap bounds, and FPU state; failure paths free allocations. `exec`
   validates ELF64 strictly before switching CR3 and frees the old address space
@@ -58,13 +67,19 @@ YeeYeeOS is secure against a determined attacker.
   indexes modulo capacity, reference counts, and `close`/exit cleanup. Blocking
   loops re-check EOF/closed state after wake.
 - **Scheduler/resources:** fixed 12 slots (3 kernel + 9 user); spawn checks image
-  size and caps; idle/kworker use static stacks. Interrupts are disabled during
+  size and caps; idle/kworker use static guarded stacks and user tasks use
+  allocated guarded kernel stacks. Interrupts are disabled during
   scheduler and syscall critical sections (single CPU). User faults kill only the
   faulting task; RX write and NX execution are tested.
-- **QA coverage:** 48 QEMU checks, including malformed ELF header self-test,
-  priority-aging self-test, negative pointer/call/fd checks, out-of-range `brk`
-  rejection, fault isolation, and panic path. See
-  [test-evidence/boot-test-results.json](test-evidence/boot-test-results.json).
+- **QA coverage:** 48 QEMU boot checks plus 10 QEMU hardening checks. The boot
+  suite covers malformed ELF headers, priority aging, negative pointer/call/fd
+  checks, `brk` rejection, user fault isolation, and the UD2 panic path. The
+  hardening suite checks `hardening` status and injects faults on the shell
+  stack guard, IST1 guard, allocated user kernel-stack guard, RX text write,
+  R/NX rodata write, RW/NX data execute, and a real stack-canary overflow. See
+  [test-evidence/boot-test-results.json](test-evidence/boot-test-results.json)
+  and
+  [test-evidence/hardening-test-results.json](test-evidence/hardening-test-results.json).
 
 ## What is not verified or not implemented
 
@@ -74,14 +89,18 @@ YeeYeeOS is secure against a determined attacker.
   the boot self-test; full PT_LOAD corruption, overlap, and mapping-failure paths
   are exercised only by code review and one valid child image. No adversarial
   ELF corpus was fuzzed.
-- **Stack canary runtime corruption was not fault-injected.** The marker proves
-  instrumentation/guard setup; no test deliberately overflows a kernel stack.
+- **Rollback paths and broad memory corruption are not fuzzed.** One real local
+  buffer overflow checks the canary failure path; spawn/fork/brk allocation
+  rollback and every possible stack-overflow pattern are not exhaustively
+  fault-injected.
+- **Guard coverage is one page per stack and layout is fixed.** A stack overflow
+  larger than one 4 KiB guard page can skip the guard; KASLR is not implemented,
+  so stack and kernel addresses are fixed.
 - **FXSAVE fallback was not exercised** because the KVM host supports XSAVE/AVX.
-- **Kernel stack and IST guard pages are not implemented.** Kernel stacks are
-  4 contiguous pages; IST1 is a static 4 KiB BSS stack. A kernel stack overflow
-  is not caught by an unmapped guard page (the stack canary may catch some).
-- **KASLR/ASLR, kernel W^X, and AVX-512 state are not implemented.** Kernel text
-  and data share the 2 MiB RWX identity mapping.
+- **KASLR/ASLR and AVX-512 state are not implemented.** The kernel remains at a
+  fixed layout (`0x100000`). W^X NX enforcement requires CPU NX support; on a CPU
+  without NX, text/rodata write protection still applies, but data pages cannot
+  be made non-executable.
 - **APIC/IOAPIC/SMP are not implemented.** Single CPU, legacy PIC/PIT, no
   spinlocks; not safe for multiple CPUs.
 - **IPC and lifecycle limits:** no shared memory, no signals, no timeouts, no
@@ -103,12 +122,14 @@ YeeYeeOS is secure against a determined attacker.
 
 ## Hardening roadmap
 
-1. **Done on tested KVM host:** SMEP, SMAP, NX/W^X user mappings, checked copies,
-   XSAVE/AVX state switching, disabled AVX-512, compiler stack canary, strict
-   ELF64 header checks, negative syscall tests, fault isolation, reaping.
-2. **Next:** fault-injection tests for canary and rollback paths; malformed ELF
-   corpus/fuzzer; kernel stack/IST guard pages by splitting identity mappings;
-   kernel text/rodata/data permission split (W^X); KASLR study/PIC work.
+1. **Done on tested KVM host:** SMEP, SMAP, NX/W^X user mappings and kernel W^X
+   (RX text, read-only NX rodata, RW/NX data), checked copies, XSAVE/AVX state
+   switching, disabled AVX-512, compiler stack canary, strict ELF64 header
+   checks, negative syscall tests, fault isolation, reaping, kernel stack and
+   IST guard pages, and fault-injection tests for guard writes, W^X violations,
+   and a real stack-canary overflow.
+2. **Next:** fault-injection tests for allocation rollback paths; malformed ELF
+   corpus/fuzzer; KASLR study/PIC work; huge-page identity-map optimization.
 3. **Platform:** ACPI MADT, LAPIC timer/IOAPIC, spinlocks, per-CPU state, SMP
    bring-up; then evaluate kernel preemption.
 4. **IPC/lifecycle:** COW fork, signals, timeouts, shared memory with explicit

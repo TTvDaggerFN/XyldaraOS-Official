@@ -144,6 +144,11 @@ int vmm_map_page(u64 *pml4, u64 va, u64 pa, u64 flags);
 int vmm_unmap_page(u64 *pml4, u64 va);
 u64 vmm_clone_user_address_space(u64 *src);
 int vmm_user_range_ok(u64 *pml4, u64 va, u64 len, int write);
+int vmm_harden_kernel_image(void);
+int vmm_guard_page(u64 va);
+int vmm_unguard_page(u64 va);
+u64 vmm_identity_flags(u64 va);
+int vmm_identity_mapped(u64 va);
 
 /* memory/elf.c */
 int elf64_load_user_image(const u8 *data, u64 size, u64 **pml4_out, u64 *entry_out);
@@ -184,6 +189,7 @@ int kheap_self_test(void);
 /* arch/x86_64/gdt.c */
 void gdt_init(void);
 void tss_set_rsp0(u64 rsp);
+u64 gdt_ist_guard_va(void);
 
 /* interrupts/idt.c */
 void idt_init(void);
@@ -222,6 +228,12 @@ long ipc_pipe_read(u8 pipe_id, u8 *buf, u64 len);
 long ipc_msg_send(long key, const u8 *buf, u64 len);
 long ipc_msg_recv(long key, u8 *buf, u64 len);
 
+/* core/hardening.c: kernel W^X, stack guards, and fault-injection probes. */
+void hardening_init(void);
+int hardening_self_test(void);
+void hardening_print(void);
+void hardening_fault(const char *name);
+
 /* scheduler/sched.c */
 void sched_init(void);
 int sched_spawn_user(const char *name, const u8 *image, u64 image_size);
@@ -243,6 +255,8 @@ int sched_fd_get_current(int fd, FdSlot *out);
 int sched_fd_take_current(int fd, FdSlot *out);
 void sched_fd_clear_current(int fd);
 int sched_priority_self_test(void);
+int sched_kstack_guards_self_test(void);
+void sched_fault_inject_kstack_guard(void);
 u64 sched_kworker_loops(void);
 void sched_print_tasks(void);
 void sched_user_fault(Registers *regs) NORETURN;
@@ -273,6 +287,8 @@ extern void syscall_ret_frame(void);
 void gdt_load(void *gdtr);
 void idt_load(void *idtr);
 extern void isr_stub_table(void);
+extern u8 kernel_stack_guard[];
+extern u8 kernel_stack_bottom[];
 extern u8 kernel_stack_top[];
 
 #endif /* YEE_KERNEL_H */

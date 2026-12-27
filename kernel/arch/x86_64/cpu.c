@@ -89,11 +89,11 @@ void cpu_detect(void) {
         g_has_nx = (int)((d >> 20) & 1u);
     }
 
-    /* Enable NX in EFER before any user page table uses the NX bit. Also set
-     * CR0.WP so supervisor writes respect read-only page permissions. */
+    /* Enable NX in EFER before any page table uses the NX bit. CR0.WP is
+     * always set so supervisor writes obey read-only pages for kernel W^X. */
+    write_cr0(read_cr0() | (1ULL << 16));
     if (g_has_nx) {
         write_msr(YEE_MSR_EFER, read_msr(YEE_MSR_EFER) | (1ULL << 11));
-        write_cr0(read_cr0() | (1ULL << 16));
         g_nx_active = 1;
     }
 

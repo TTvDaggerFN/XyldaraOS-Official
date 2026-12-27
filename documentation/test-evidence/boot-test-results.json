@@ -1,6 +1,6 @@
 {
   "iso": "/workspace/chats/8207515a5ea64b463d6ad46a/build/YeeYeeOS-0.3.0-devpreview-x86_64.iso",
-  "iso_sha256": "5f604a8412cd1b3a258302a772e00dc2cf4e66c2bf43b3b34f83f8883c286dbf",
+  "iso_sha256": "e3a33d3f3918411a6f3b731260e2c7834ae2c535ff6d0d3a11907e54c2c05ca0",
   "emulator": "qemu-system-x86_64",
   "firmware": "/workspace/homes/8207515a5ea64b463d6ad46a/toolchain/root/usr/share/OVMF",
   "acceleration": "kvm",
@@ -10,7 +10,7 @@
     {
       "name": "UEFI bootloader reaches splash",
       "ok": true,
-      "detail": "1.89s"
+      "detail": "1.87s"
     },
     {
       "name": "UEFI splash screendump captured",
@@ -100,7 +100,7 @@
     {
       "name": "Kernel console screendump captured",
       "ok": true,
-      "detail": "27676 bytes"
+      "detail": "28541 bytes"
     },
     {
       "name": "Kernel idle task and kworker kernel thread run",
@@ -140,7 +140,7 @@
     {
       "name": "Shell session screendump captured",
       "ok": true,
-      "detail": "32112 bytes"
+      "detail": "32134 bytes"
     },
     {
       "name": "Ring-3 user demo completes",
@@ -155,7 +155,7 @@
     {
       "name": "PIT timer preempts ring-3 processes (interleaved steps)",
       "ok": true,
-      "detail": "9 pid transitions across 10 steps"
+      "detail": "8 pid transitions across 10 steps"
     },
     {
       "name": "Syscall pointer, number, and descriptor validation",
@@ -195,7 +195,7 @@
     {
       "name": "Blocking console read waits for keyboard input",
       "ok": true,
-      "detail": "block_at=1124 wake_at=1519"
+      "detail": "block_at=1124 wake_at=1546"
     },
     {
       "name": "Keyboard IRQ wakes read and copy_to_user delivers bytes",
@@ -230,7 +230,7 @@
     {
       "name": "Kernel process scheduler screendump captured",
       "ok": true,
-      "detail": "32930 bytes"
+      "detail": "32942 bytes"
     },
     {
       "name": "Shell resumes after user demo",
@@ -245,7 +245,7 @@
     {
       "name": "Kernel panic screendump captured",
       "ok": true,
-      "detail": "12965 bytes"
+      "detail": "12916 bytes"
     }
   ]
 }

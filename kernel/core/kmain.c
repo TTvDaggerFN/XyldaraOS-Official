@@ -105,6 +105,8 @@ void kernel_main(BootInfo *raw) {
     kprintf("[KERNEL] PMM alloc/write/free self-test: %s\n", pmm_test ? "PASS" : "FAIL");
     hw_emit_serial_inventory();
 
+    hardening_init();
+
     kheap_init();
     heap_test = kheap_self_test();
     if (heap_test) g_bootinfo.boot_flags |= YEE_BF_HEAP_TEST;
@@ -113,6 +115,13 @@ void kernel_main(BootInfo *raw) {
 
     ipc_init();
     sched_init();
+    {
+        int hard_ok = hardening_self_test();
+        kprintf("[KERNEL] Hardening self-test (W^X + stack guards): %s\n",
+                hard_ok ? "PASS" : "FAIL");
+        kprintf("YEEYEEOS_HARDENING_SELFTEST result=%s\n", hard_ok ? "PASS" : "FAIL");
+        if (!hard_ok) init_failure("Kernel hardening self-test failed");
+    }
     kprintf("[KERNEL] TSS/IST, syscall MSRs and scheduler ready (syscall=%s nx=%s)\n",
             cpu_has_syscall() ? "yes" : "no", cpu_nx_active() ? "yes" : "no");
     kprintf("[KERNEL] Stack canary: active (global guard, stack-protector-strong)\n");
@@ -149,6 +158,7 @@ void kernel_main(BootInfo *raw) {
          (unsigned)(kheap_capacity() >> 10));
     klog("[OK] Ring-3, syscalls and scheduler ready");
     klog("[OK] Kernel stack canary active");
+    klog("[OK] Kernel W^X and stack guard pages active");
     klog("[%s] PIC + PIT 100 Hz timer", (g_bootinfo.boot_flags & YEE_BF_INTERRUPTS) ? "OK" : "FAIL");
     klog("[OK] PS/2 keyboard IRQ1 online");
     klog("[OK] PCI inventory: %d device(s)", pci_device_count());

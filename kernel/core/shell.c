@@ -23,6 +23,8 @@ static void cmd_help(void) {
     klog("  halt    - stop the CPU");
     klog("  user    - run ring-3 scheduler demo");
     klog("  sched   - show scheduler tasks and priorities");
+    klog("  hardening - show kernel W^X and stack guard status");
+    klog("  fault   - inject a kernel fault (QA: fault <stack|ist|kstack|text|rodata|nx|canary>)");
     klog("  panic   - trigger UD2 diagnostic (QA only)");
 }
 
@@ -168,6 +170,8 @@ static void execute_command(char *line) {
     /* Trim trailing spaces. */
     p = cmd + strlen(cmd);
     while (p > cmd && (p[-1] == ' ' || p[-1] == '\t')) *--p = '\0';
+    p = arg + strlen(arg);
+    while (p > arg && (p[-1] == ' ' || p[-1] == '\t')) *--p = '\0';
 
     if (strcmp(cmd, "help") == 0) {
         cmd_help();
@@ -212,6 +216,10 @@ static void execute_command(char *line) {
         cmd_user();
     } else if (strcmp(cmd, "sched") == 0) {
         sched_print_tasks();
+    } else if (strcmp(cmd, "hardening") == 0) {
+        hardening_print();
+    } else if (strcmp(cmd, "fault") == 0) {
+        hardening_fault(arg);
     } else if (strcmp(cmd, "panic") == 0) {
         klog("QA diagnostic: executing UD2 (exception #6) now.");
         __asm__ volatile("ud2");

@@ -17,6 +17,7 @@
 #define SLOT_KWORKER       2
 #define USER_SLOT_FIRST    3
 #define TASK_KSTACK_PAGES  4u
+#define TASK_KSTACK_REGION_PAGES (TASK_KSTACK_PAGES + 1u)
 #define TASK_SLICE_TICKS   2u
 #define TASK_NAME_MAX      16
 #define TASK_FPU_BYTES     4096u
@@ -80,8 +81,13 @@ static Task g_tasks[MAX_TASKS];
 /* One 64-byte-aligned XSAVE area per task (x87, SSE, and YMM state when AVX
  * is active; the first 512 bytes also form a valid FXSAVE fallback area). */
 static u8 g_fpu_state[MAX_TASKS][TASK_FPU_BYTES] __attribute__((aligned(TASK_FPU_ALIGN)));
-static u8 g_idle_stack[16384] __attribute__((aligned(16)));
-static u8 g_kworker_stack[16384] __attribute__((aligned(16)));
+/* Static kernel stacks: page 0 of each region is an unmapped guard page; the
+ * remaining four pages form the stack. User kernel stacks use the same layout
+ * from pmm_alloc_pages() and restore the identity PTE before freeing. */
+static u8 g_idle_stack_region[TASK_KSTACK_REGION_PAGES * YEE_PAGE_SIZE]
+    __attribute__((aligned(4096)));
+static u8 g_kworker_stack_region[TASK_KSTACK_REGION_PAGES * YEE_PAGE_SIZE]
+    __attribute__((aligned(4096)));
 static volatile int g_current;
 static volatile int g_sched_active;
 static volatile u32 g_need_resched;
@@ -247,6 +253,29 @@ static u64 setup_kernel_context(u64 top, void (*entry)(void)) {
     return (u64)(uintptr_t)sp;
 }
 
+/* Allocate one guard page plus TASK_KSTACK_PAGES stack pages. The returned
+ * stack base is the page above the guard page. */
+static int alloc_kstack_region(u64 *base_out, u64 *top_out) {
+    u64 region = pmm_alloc_pages(TASK_KSTACK_REGION_PAGES);
+    if (region == 0u) return -1;
+    memset((void *)(uintptr_t)region, 0, TASK_KSTACK_REGION_PAGES * YEE_PAGE_SIZE);
+    if (vmm_guard_page(region) != 0) {
+        pmm_free_pages(region, TASK_KSTACK_REGION_PAGES);
+        return -1;
+    }
+    *base_out = region + YEE_PAGE_SIZE;
+    *top_out = region + TASK_KSTACK_REGION_PAGES * YEE_PAGE_SIZE;
+    return 0;
+}
+
+static void free_kstack_region(u64 stack_base) {
+    u64 guard;
+    if (stack_base == 0u) return;
+    guard = stack_base - YEE_PAGE_SIZE;
+    (void)vmm_unguard_page(guard);
+    pmm_free_pages(guard, TASK_KSTACK_REGION_PAGES);
+}
+
 static void idle_entry(void) {
     for (;;) {
         cli();
@@ -277,7 +306,7 @@ static void close_all_fds(Task *t) {
 static void reap_slot(int i) {
     Task *t = &g_tasks[i];
     if (t->pml4 != (u64 *)0) vmm_destroy_user_address_space(t->pml4);
-    if (t->kstack_base != 0u) pmm_free_pages(t->kstack_base, TASK_KSTACK_PAGES);
+    free_kstack_region(t->kstack_base);
     memset(t, 0, sizeof(*t));
     t->state = TASK_FREE;
 }
@@ -296,7 +325,12 @@ static void wake_sleepers(void) {
 
 void sched_init(void) {
     Task *shell, *idle, *kworker;
+    u64 idle_region = (u64)(uintptr_t)&g_idle_stack_region[0];
+    u64 kworker_region = (u64)(uintptr_t)&g_kworker_stack_region[0];
 
+    if (vmm_guard_page(idle_region) != 0 || vmm_guard_page(kworker_region) != 0) {
+        panic("kernel stack guard setup failed");
+    }
     memset(g_tasks, 0, sizeof(g_tasks));
     for (int i = 0; i < MAX_TASKS; i++) {
         fpu_init_state(g_fpu_state[i]);
@@ -324,8 +358,8 @@ void sched_init(void) {
     idle->kind = KIND_IDLE;
     idle->priority = PRIO_IDLE;
     strncpy(idle->name, "idle", TASK_NAME_MAX - 1u);
-    idle->kstack_base = (u64)(uintptr_t)&g_idle_stack[0];
-    idle->kstack_top = idle->kstack_base + sizeof(g_idle_stack);
+    idle->kstack_base = idle_region + YEE_PAGE_SIZE;
+    idle->kstack_top = idle_region + TASK_KSTACK_REGION_PAGES * YEE_PAGE_SIZE;
     idle->rsp = setup_kernel_context(idle->kstack_top, idle_entry);
     idle->cr3 = g_kernel_cr3;
     idle->state = TASK_READY;
@@ -334,8 +368,8 @@ void sched_init(void) {
     kworker->kind = KIND_KWORKER;
     kworker->priority = PRIO_KWORKER;
     strncpy(kworker->name, "kworker", TASK_NAME_MAX - 1u);
-    kworker->kstack_base = (u64)(uintptr_t)&g_kworker_stack[0];
-    kworker->kstack_top = kworker->kstack_base + sizeof(g_kworker_stack);
+    kworker->kstack_base = kworker_region + YEE_PAGE_SIZE;
+    kworker->kstack_top = kworker_region + TASK_KSTACK_REGION_PAGES * YEE_PAGE_SIZE;
     kworker->rsp = setup_kernel_context(kworker->kstack_top, kworker_entry);
     kworker->cr3 = g_kernel_cr3;
     kworker->state = TASK_READY;
@@ -407,10 +441,7 @@ int sched_spawn_user(const char *name, const u8 *image, u64 image_size) {
         }
     }
 
-    task.kstack_base = pmm_alloc_pages(TASK_KSTACK_PAGES);
-    if (task.kstack_base == 0u) goto fail;
-    memset((void *)(uintptr_t)task.kstack_base, 0, TASK_KSTACK_PAGES * YEE_PAGE_SIZE);
-    task.kstack_top = task.kstack_base + TASK_KSTACK_PAGES * YEE_PAGE_SIZE;
+    if (alloc_kstack_region(&task.kstack_base, &task.kstack_top) != 0) goto fail;
 
     /* First context_switch on this task returns into task_start_asm. */
     sp = (u64 *)(uintptr_t)task.kstack_top;
@@ -452,7 +483,7 @@ int sched_spawn_user(const char *name, const u8 *image, u64 image_size) {
 
 fail:
     if (pml4 != (u64 *)0) vmm_destroy_user_address_space(pml4);
-    if (task.kstack_base != 0u) pmm_free_pages(task.kstack_base, TASK_KSTACK_PAGES);
+    free_kstack_region(task.kstack_base);
     return -1;
 }
 
@@ -701,6 +732,43 @@ int sched_priority_self_test(void) {
     return 1;
 }
 
+/* Verify static idle/kworker guards and the dynamic user-kstack allocator:
+ * guard unmapped while in use, stack mapped, and guard mapping restored on free. */
+int sched_kstack_guards_self_test(void) {
+    u64 base = 0, top = 0, guard;
+    u64 idle_region = (u64)(uintptr_t)&g_idle_stack_region[0];
+    u64 kworker_region = (u64)(uintptr_t)&g_kworker_stack_region[0];
+    int ok = 1;
+
+    if (vmm_identity_mapped(idle_region) || vmm_identity_mapped(kworker_region)) ok = 0;
+    if (!vmm_identity_mapped(idle_region + YEE_PAGE_SIZE) ||
+        !vmm_identity_mapped(kworker_region + YEE_PAGE_SIZE)) {
+        ok = 0;
+    }
+    if (alloc_kstack_region(&base, &top) != 0) return 0;
+    guard = base - YEE_PAGE_SIZE;
+    if (vmm_identity_mapped(guard)) ok = 0;
+    if (!vmm_identity_mapped(base) || !vmm_identity_mapped(top - 1ULL)) ok = 0;
+    free_kstack_region(base);
+    if (!vmm_identity_mapped(guard)) ok = 0;
+    return ok;
+}
+
+/* Fault injection: allocate a guarded kernel stack (the same path as user
+ * tasks) and write its guard page. A correct kernel panics with #PF CR2 = guard. */
+void sched_fault_inject_kstack_guard(void) {
+    u64 base = 0, top = 0, guard;
+    if (alloc_kstack_region(&base, &top) != 0) {
+        panic("fault injection kernel stack allocation failed");
+    }
+    guard = base - YEE_PAGE_SIZE;
+    kprintf("YEEYEEOS_FAULT_INJECT case=kstack_guard addr=0x%llx\n",
+            (unsigned long long)guard);
+    *(volatile u8 *)(uintptr_t)guard = 0x5A;
+    kprintf("YEEYEEOS_FAULT_INJECT_RESULT case=kstack_guard survived=1\n");
+    free_kstack_region(base);
+}
+
 u64 sched_kworker_loops(void) {
     return g_kworker_loops;
 }
@@ -745,7 +813,7 @@ long sched_fork_current(const SyscallFrame *frame) {
     Task *parent = &g_tasks[parent_i];
     Task nt;
     int slot = -1, i;
-    u64 cr3, kstack;
+    u64 cr3, kstack_base = 0, kstack_top = 0;
     SyscallFrame *cf;
     u64 *sp;
     u64 flags;
@@ -771,13 +839,11 @@ long sched_fork_current(const SyscallFrame *frame) {
         irq_restore(flags);
         return -1;
     }
-    kstack = pmm_alloc_pages(TASK_KSTACK_PAGES);
-    if (kstack == 0u) {
+    if (alloc_kstack_region(&kstack_base, &kstack_top) != 0) {
         vmm_destroy_user_address_space((u64 *)(uintptr_t)cr3);
         irq_restore(flags);
         return -1;
     }
-    memset((void *)(uintptr_t)kstack, 0, TASK_KSTACK_PAGES * YEE_PAGE_SIZE);
 
     memset(&nt, 0, sizeof(nt));
     nt.state = TASK_READY;
@@ -787,8 +853,8 @@ long sched_fork_current(const SyscallFrame *frame) {
     nt.parent_pid = parent->pid;
     nt.priority = parent->priority;
     strncpy(nt.name, parent->name, TASK_NAME_MAX - 1u);
-    nt.kstack_base = kstack;
-    nt.kstack_top = kstack + TASK_KSTACK_PAGES * YEE_PAGE_SIZE;
+    nt.kstack_base = kstack_base;
+    nt.kstack_top = kstack_top;
     nt.cr3 = cr3;
     nt.pml4 = (u64 *)(uintptr_t)cr3;
     nt.entry = parent->entry;

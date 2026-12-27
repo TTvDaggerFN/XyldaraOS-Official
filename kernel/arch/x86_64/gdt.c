@@ -31,7 +31,9 @@ typedef struct PACKED {
 
 static u64 g_gdt[7] __attribute__((aligned(16)));
 static Tss g_tss __attribute__((aligned(16)));
-static u8 g_ist1[4096] __attribute__((aligned(16)));
+/* Page-aligned IST1 region: first 4 KiB is an unmapped guard page, second
+ * 4 KiB is the double-fault IST stack. */
+static u8 g_ist1_region[8192] __attribute__((aligned(4096)));
 
 static void tss_set_descriptor(int index, u64 base, u32 limit) {
     u64 low = 0;
@@ -50,7 +52,7 @@ void gdt_init(void) {
     u16 selector = 0x28u;
 
     memset(&g_tss, 0, sizeof(g_tss));
-    g_tss.ist[0] = (u64)(uintptr_t)&g_ist1[0] + sizeof(g_ist1);
+    g_tss.ist[0] = (u64)(uintptr_t)&g_ist1_region[0] + sizeof(g_ist1_region);
     g_tss.iomap_base = (u16)sizeof(g_tss);
 
     g_gdt[0] = 0x0000000000000000ULL; /* null */
@@ -68,4 +70,8 @@ void gdt_init(void) {
 
 void tss_set_rsp0(u64 rsp) {
     g_tss.rsp0 = rsp;
+}
+
+u64 gdt_ist_guard_va(void) {
+    return (u64)(uintptr_t)&g_ist1_region[0];
 }

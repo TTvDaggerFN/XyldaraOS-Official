@@ -67,7 +67,10 @@ idt_load:
 .size idt_load, .-idt_load
 
 .section .bss
-.align 16
+.align 4096
+.global kernel_stack_guard
+kernel_stack_guard:
+    .skip 4096
 .global kernel_stack_bottom
 kernel_stack_bottom:
     .skip 65536

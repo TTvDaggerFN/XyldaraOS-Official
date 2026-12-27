@@ -21,8 +21,11 @@ This repository contains two proprietary products developed by YeeYeeDevelopment
   kworker kernel tasks, timer sleep and wait states, `fork`/`exec`/`waitpid`,
   a strict ELF64 loader for static programs, per-task file descriptors, pipes,
   message queues, `brk`, 16 system calls, and a compiler stack canary, building
-  on XSAVE/AVX, SMEP/SMAP, PCI/ACPI inventory, and blocking console input. The
-  automated QEMU test passes **48/48 checks**; platform/SMP and some hardening
+  on XSAVE/AVX, SMEP/SMAP, PCI/ACPI inventory, and blocking console input.
+  Kernel hardening adds unmapped guard pages for every kernel stack and the IST
+  stack, kernel W^X (RX text, read-only NX rodata, RW/NX data), and fault-injection
+  tests for guards, W^X, and the canary. The automated QEMU tests pass
+  **48/48 boot checks and 10/10 hardening checks**; platform/SMP and other
   items remain open (see [PROJECT_STATUS.md](PROJECT_STATUS.md)).
 
 ---
@@ -57,14 +60,19 @@ otherwise:
 - **Original kernel** (`kernel/`): C17 + x86-64 assembly, linked at `0x100000`.
   It copies the boot handoff, builds its own 4-level page tables, and runs
   independently of the firmware page tables.
-- **Memory management**: UEFI-map-backed physical page bitmap allocator for the
-  low 4 GiB, a 128 KiB kernel heap with self-tests, and per-process page tables.
-  Each user process gets a private 2 MiB user region at 512 GiB: code is mapped
-  read-only and executable (RX), the stack is mapped writable and
-  non-executable (RW/NX) with an unmapped guard page below it, and the low 4 GiB
-  kernel identity map is supervisor-only.
+- **Memory management and kernel hardening**: UEFI-map-backed physical page
+  bitmap allocator for the low 4 GiB, a 128 KiB kernel heap with self-tests,
+  and per-process page tables. Each user process gets a private 2 MiB user
+  region at 512 GiB: code is mapped read-only and executable (RX), the stack is
+  mapped writable and non-executable (RW/NX) with an unmapped guard page below
+  it. The low 4 GiB kernel identity map is supervisor-only and split into 4 KiB
+  pages with W^X: `.text` is RX, `.rodata` is read-only NX, and `.data`/`.bss`
+  plus all other supervisor RAM is RW/NX. Every kernel stack (shell, idle,
+  kworker, per-user task stacks) and the IST1 double-fault stack has a 4 KiB
+  unmapped guard page. Dynamic guard mappings are restored before the physical
+  page returns to the PMM.
 - **CPU, TSS, and interrupts**: new GDT with ring-3 selectors, a 64-bit TSS with
-  the RSP0 kernel stack and IST1 double-fault stack, 256-entry IDT, 8259 PIC,
+  the RSP0 kernel stack and guarded IST1 double-fault stack, 256-entry IDT, 8259 PIC,
   100 Hz PIT, `SYSCALL`/`SYSRET` MSRs, EFER.NXE, CR0.WP, and a panic screen.
   When CPUID reports them, the kernel enables FXSR/SSE (CR0.EM/TS cleared,
   CR4.OSFXSR/OSXMMEXCPT set), XSAVE/AVX (CR4.OSXSAVE, XCR0 = x87|SSE|AVX), SMEP
@@ -103,12 +111,19 @@ otherwise:
   both, reaps it with `waitpid`, then exercises SSE/AVX steps. PID 5 blocks in
   console `read`, echoes `hi`, PID 6 checks `brk`, `setprio`, and `sleep`, and
   PIDs 3/4 trigger isolated RX-write and NX-stack faults. Result: 7 spawned,
-  5 exited, 2 faults, 63,631 free pages after reaping. The automated test drives
-  the keyboard and checks all markers.
+  5 exited, 2 faults, 61,575 free pages after reaping (the 4 GiB W^X split uses
+  2,048 page-table pages). The automated test drives the keyboard and checks
+  all markers.
 - **Stack canary**: the kernel is compiled with `-fstack-protector-strong` and
   a global guard seeded from RDTSC in `arch.S` before the first C frame;
-  `__stack_chk_fail` panics with `kernel stack canary corrupted`. Runtime
-  corruption detection was not fault-injected.
+  `__stack_chk_fail` panics with `kernel stack canary corrupted`. A
+  fault-injection probe overflows a real 16-byte local buffer, triggers
+  `YEEYEEOS_STACK_GUARD_FAIL`, and verifies the panic.
+- **Hardening QA commands**: `hardening` reports W^X leaf permissions and guard
+  state; `fault <stack|ist|kstack|text|rodata|nx|canary>` injects one fault for
+  each test run. The separate `tests/hardening_test.py` boots eight fresh QEMU
+  sessions and checks 10 results, including #PF CR2/error codes (`0x2` guard
+  write, `0x3` read-only write, `0x11` NX execute) and the canary panic.
 - **Hardware-discovery increment** (`hw` command): read-only legacy PCI
   configuration-space inventory (ports `0xCF8`/`0xCFC`, up to 64 functions)
   plus CPU, RAM, framebuffer, and ACPI RSDP facts. Boot and `hw` emit
@@ -135,7 +150,8 @@ otherwise:
   Signatures are specified but **not yet verified**; signed images are refused
   by `yef verify`. There is no in-OS YEF loader yet.
 - **Build and QA**: reproducible source build with Make, a FAT12 El Torito boot
-  image inside an ISO, 48 automated QEMU/OVMF checks, and 17 host YEF checks.
+  image inside an ISO, 48 automated QEMU/OVMF boot checks, 10 QEMU/OVMF
+  hardening fault-injection checks, and 17 host YEF checks.
 
 ## Not built yet
 
@@ -143,7 +159,7 @@ Do not expect these in 0.3.0:
 
 - YeeYee Desktop, compositor, window manager, and `.yee` application loading
 - YeeYeeFS, block devices, SATA/NVMe/USB storage, partitions, installer, recovery
-- Kernel stack or IST guard pages, KASLR/ASLR, kernel W^X, demand paging, swap
+- KASLR/ASLR, demand paging, swap, kernel preemption, huge-page identity mappings
 - APIC/IOAPIC/LAPIC timer, ACPI MADT/AML, SMP, spinlocks, multi-CPU safety
 - AVX-512, XSAVE compaction, or other XCR0 states (x87/SSE/AVX YMM0-15 only)
 - General kernel-thread creation API (only built-in idle and kworker tasks)
@@ -198,7 +214,8 @@ Outputs:
 - `build/user/demo.elf`, `build/user/demo.bin` — ring-3 demo ELF and flat binary
 - `build/user/child.elf` — static ELF64 child program loaded by `exec(1)`
 - `build/yef` — host YEF packager/validator tool
-- `build/test-artifacts/` — serial log, QEMU log, screenshots, JSON results
+- `build/test-artifacts/` — boot suite serial/QEMU logs, screenshots, JSON results
+- `build/hardening-artifacts/` — per-case hardening serial logs and JSON results
 
 See [documentation/BUILD.md](documentation/BUILD.md) for details and tool versions.
 
@@ -209,7 +226,7 @@ boot/uefi/          Original UEFI bootloader and its minimal UEFI ABI header
 boot/boot.cfg       Bootloader configuration
 shared/             BootInfo and syscall contracts, drawing helpers, formatter, font
 kernel/arch/x86_64/ Entry assembly, GDT/TSS, CPUID/XSAVE/AVX/FXSAVE/SMEP/SMAP, stack canary seed, uaccess, interrupt stubs
-kernel/core/        Kernel main, log ring, panic, canary, string runtime, UI, shell
+kernel/core/        Kernel main, log ring, panic, canary, hardening, string runtime, UI, shell
 kernel/memory/      VMM, user address spaces, ELF64 loader, physical allocator, kernel heap
 kernel/ipc/         Pipes and keyed message queues
 kernel/interrupts/  IDT and PIC dispatch
@@ -219,7 +236,7 @@ kernel/drivers/     Serial, framebuffer, PIT, PS/2 keyboard, read-only PCI inven
 user/               Ring-3 demo, static ELF64 child, linker script, minimal SDK header
 yef/specification/  YEF 1.0-draft binary format specification
 yef/tools/          YEF create / inspect / verify / extract host tool
-tests/              Automated QEMU+OVMF boot/process test and YEF format tests
+tests/              Automated QEMU+OVMF boot/process tests, hardening fault-injection tests, and YEF format tests
 scripts/            QEMU launcher and toolchain check
 documentation/      Architecture, build, syscalls, security, licensing, hardware
 PROJECT_STATUS.md   Evidence-based status, limitations, and next milestone

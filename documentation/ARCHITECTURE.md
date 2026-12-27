@@ -22,7 +22,7 @@ the source and from what has been run under QEMU + OVMF. Anything marked
 OVMF firmware
   -> El Torito EFI boot image (FAT12) -> \EFI\BOOT\BOOTX64.EFI  (PE32+, 23,161 bytes)
      -> GOP mode 1280x800, splash, boot.cfg (kernel path, cmdline, delay 800 ms)
-     -> read \EFI\YEEYEE\kernel.elf (104,352 bytes), validate ELF64, load at 0x100000
+     -> read \EFI\YEEYEE\kernel.elf (117,792 bytes), validate ELF64, load at 0x100000
      -> capture UEFI memory map (122 entries x 48 bytes), RSDP 0xfb7e014
      -> ExitBootServices, disable firmware W^X as needed, jump to entry 0x100000
         in long mode with the SysV ABI: RDI = BootInfo *, RSI = magic
@@ -38,16 +38,19 @@ own storage and verifies the magic and version before using it.
 `kmain.c` brings the system up in this order:
 
 1. Serial and framebuffer console, kernel log ring buffer, boot banner.
-2. Private kernel page tables: 4 GiB identity map using 2 MiB pages; load CR3.
+2. Private kernel page tables: 4 GiB identity map initially using 2 MiB pages;
+   load CR3.
 3. CPUID feature detection (NX, SYSCALL, FXSR/SSE, SMEP, SMAP), EFER.NXE,
    CR0.WP, CR0.EM/TS clear and CR4.OSFXSR/OSXMMEXCPT/SMEP/SMAP enablement,
    read-only legacy PCI inventory, framebuffer geometry checks.
-4. GDT + TSS + IST1, IDT stubs and 256-entry IDT.
-5. PMM self-test, boot serial hardware-inventory markers, kernel heap (128 KiB)
-   self-test.
-6. TSS/IST, syscall MSR, and scheduler initialisation.
-7. PIC remap, PIT at 100 Hz, PS/2 keyboard, enable interrupts.
-8. Shell task 0 becomes the running task.
+4. GDT + TSS + guarded IST1, IDT stubs and 256-entry IDT.
+5. PMM init/self-test, boot serial hardware-inventory markers.
+6. Kernel hardening: split the identity map to 4 KiB pages with W^X, clear the
+   shell and IST1 guard pages.
+7. Kernel heap (128 KiB) self-test; IPC and scheduler init (clear idle/kworker
+   guard pages); hardening self-test.
+8. PIC remap, PIT at 100 Hz, PS/2 keyboard, enable interrupts.
+9. Shell task 0 becomes the running task.
 
 There is no dynamic kernel module loader. Every kernel component is linked into
 `kernel.elf`.
@@ -126,27 +129,38 @@ uniform `Registers` frame. Dispatch rules:
 
 - `pmm.c`: bitmap allocator over the low 4 GiB described by the UEFI memory
   map. In the 256 MiB QEMU configuration it tracks 249 MiB (63,944 pages). Boot
-  reports 63,663 free pages (281 pages used at PMM report, 313 including the
-128 KiB heap); after the demo and reap, 63,631 remain, and that
-  count returns after the user demo is reaped.
+  reports 63,655 free pages at PMM report (289 used). The W^X split allocates
+  2,048 page-table pages (8 MiB) and the 128 KiB heap uses 32 pages; after the
+  demo and reap, 61,575 pages remain free (2,369 used).
 - `kheap.c`: single 128 KiB kernel heap for small kernel allocations, with its
   own self-test. It is reset to 0 bytes used after the test.
 
 ### Kernel address space
 
-The kernel builds a private 4-level page table hierarchy with 2 MiB pages that
-identity-maps the low 4 GiB. This is what CR3 holds while kernel code runs and
-for task 0 (the shell). Kernel mappings are present, supervisor-only, writable,
-and executable (no NX). CR0.WP is enabled so supervisor writes respect the
-read-only bit.
+The kernel builds a private 4-level page table hierarchy that identity-maps the
+low 4 GiB. Early boot uses 2 MiB pages; after PMM initialisation,
+`vmm_harden_kernel_image()` splits all 2,048 regions into 4 KiB page tables
+(2,048 page-table pages, 8 MiB). The final supervisor-only map is W^X:
+`.text` is RX, `.rodata` is read-only NX, and `.data`/`.bss` plus every other
+supervisor page (free RAM, page tables, framebuffer, kernel stacks) is RW/NX.
+Only kernel text pages are executable. CR0.WP is always set; EFER.NXE is set
+when CPUID reports NX (active on the tested host).
+
+The shared identity map also holds the guard PTEs: one unmapped 4 KiB page
+below the shell stack, idle stack, kworker stack, IST1 stack, and every
+dynamically allocated user kernel stack. `vmm_guard_page()` clears the identity
+PTE (splitting a 2 MiB leaf first when needed) and `vmm_unguard_page()` restores
+RW/NX before a dynamic stack region returns to the PMM. `vmm_identity_flags()`
+and `vmm_identity_mapped()` expose leaf state for the hardening self-test and
+shell status command.
 
 ### User address space (`kernel/memory/vmm.c`)
 
 ```text
 Virtual address                         Contents
 --------------------------------------  -----------------------------------------------
-0x0000000000000000 - 0x00000000FFFFFFFF Supervisor-only 4 GiB kernel identity map
-                                          (shares the kernel's low PML4[0] layout)
+0x0000000000000000 - 0x00000000FFFFFFFF Supervisor-only 4 GiB kernel identity map,
+                                          4 KiB W^X pages (shares low PML4[0])
 0x0000008000000000 - 0x000000800000FFFF User image, max 64 KiB, 4 KiB pages, RX
 0x00000080001FC000 - 0x00000080001FFFFF User stack, 4 pages (16 KiB), RW + NX
 0x0000008000000000 - 0x00000080001FBFFF Unmapped except image pages (includes guard page)
@@ -184,24 +198,25 @@ CPU, and the NX fault test requires that feature.
 
 ### Task table
 
-`MAX_TASKS` is 8. Slot 0 is always the kernel shell task (PID 0). Slots 1–7 are
-user processes. A task record stores state (`FREE`, `READY`, `RUNNING`,
-`BLOCKED`, `BLOCKED_CONSOLE`, `ZOMBIE`), PID, name, kernel stack base/top, saved RSP, CR3/PML4,
-entry RIP, user RSP, exit status, fault metadata, and remaining slice. A
-parallel array holds one 4096-byte, 64-byte-aligned XSAVE area per task slot
-(x87, SSE, and AVX YMM state when active; the first 512 bytes are also a valid
-FXSAVE image).
+`MAX_TASKS` is 12. Slot 0 is the kernel shell, slots 1 and 2 are the idle and
+kworker kernel tasks, and slots 3–11 are user processes. A task record stores
+state (`FREE`, `READY`, `RUNNING`, `BLOCKED*`, `SLEEPING`, `ZOMBIE`), PID,
+name, kernel stack base/top, saved RSP, CR3/PML4, entry RIP, user RSP, exit
+status, fault metadata, and remaining slice. A parallel array holds one
+4096-byte, 64-byte-aligned XSAVE area per task slot (x87, SSE, and AVX YMM state
+when active; the first 512 bytes are also a valid FXSAVE image).
 
-Limits: 7 live user processes, 64 KiB image, 16 KiB user stack, 4-page (16 KiB)
-kernel stack per process. PIDs and the `spawned`/`exited`/`faults` counters are
-cumulative since boot.
+Limits: 9 live user processes, 64 KiB image, 16 KiB user stack, and a 4-page
+(16 KiB) kernel stack plus a 4 KiB guard page per process. PIDs and the
+`spawned`/`exited`/`faults` counters are cumulative since boot.
 
 ### Spawn
 
 `sched_spawn_user(name, image, image_size)` validates the image size, finds a
 free slot, resets the slot's XSAVE/FXSAVE area to the clean initial state, creates a
-user address space, maps image and stack pages, allocates and zeroes a 16 KiB
-kernel stack, and builds an initial context:
+user address space, maps image and stack pages, allocates a 5-page kernel-stack
+region (one unmapped guard page plus a zeroed 16 KiB stack), and builds an
+initial context:
 
 ```text
 context_switch pops: r15 r14 r13 r12 rbx rbp, then ret -> task_start_asm
@@ -210,8 +225,9 @@ user_enter: iretq to CS=0x23, SS=0x1B, RFLAGS=0x202, RIP=entry, RSP=user_rsp
 ```
 
 Resources are freed and the slot is reset in `sched_reap_zombies()` after the
-shell regains control; on any spawn failure the partially built address space
-and kernel stack are released.
+shell regains control; `free_kstack_region()` restores the guard page identity
+mapping before returning the five pages to the PMM. On any spawn failure the
+partially built address space and kernel stack are released.
 
 ### Context switch and preemption
 
@@ -361,7 +377,8 @@ loader. All user output goes to COM1.
   the shell line editor and user `read(0, ...)` both consume this queue.
 - `ui.c` / `shell.c`: fixed layout with boot status panel, console log panel,
   and input line. Commands: `help`, `about`, `status`, `mem`, `heap`, `cpu`,
-  `hw`, `fb`, `ticks`, `clear`, `echo`, `reboot`, `halt`, `user`, `panic`.
+  `hw`, `fb`, `ticks`, `clear`, `echo`, `reboot`, `halt`, `user`, `sched`,
+  `hardening`, `fault`, `panic`.
 
 The shell is kernel task 0 and runs in ring 0. It is a diagnostic console, not a
 user UI.
@@ -392,17 +409,25 @@ congruence, no overlap, entry in executable segment, zero-filled BSS, fresh
 RW/NX stack with guard). Header malformed self-test runs at boot.
 - **Stack canary (`kernel/core/canary.c`, `arch.S`):** kernel built with
 `-fstack-protector-strong -mstack-protector-guard=global`; guard seeded from
-RDTSC before the first C frame; `__stack_chk_fail` panics.
+RDTSC before the first C frame; `__stack_chk_fail` panics. `fault canary`
+overflows a real 16-byte local buffer to exercise the failure path.
+- **Kernel memory hardening (`kernel/memory/vmm.c`, `kernel/core/hardening.c`):**
+4 KiB identity-map split with W^X permissions, guard pages below every kernel
+stack and IST1, restoration of dynamic guard mappings before PMM reuse, and
+`hardening`/`fault` QA commands. `tests/hardening_test.py` checks 10 results in
+fresh QEMU boots: boot self-test, `hardening` status, guard writes, read-only
+writes, NX execution, and canary overflow.
 - **Syscalls:** 16 calls (0..15), see [SYSCALLS.md](SYSCALLS.md).
 
 ## What is deliberately absent
 
 The following are not part of 0.3.0 and should not be inferred from this
-document: APIC/IOAPIC/LAPIC timer/ACPI MADT/SMP, kernel-stack and IST guard
-pages, KASLR/ASLR, kernel W^X, AVX-512 or other XCR0 state, XSAVE compaction,
-shared memory, signals, timeouts, nonblocking/line-edited console input, fd
-duplication, path-based `exec`/argv/env, dynamic linking, in-OS YEF loading,
-copy-on-write fork, continuous fuzzing, framebuffer cache attributes, physical
+document: APIC/IOAPIC/LAPIC timer/ACPI MADT/SMP, KASLR/ASLR, AVX-512 or other
+XCR0 state, XSAVE compaction, huge-page identity mappings, shared memory,
+signals, timeouts, nonblocking/line-edited console input, fd duplication,
+path-based `exec`/argv/env, dynamic linking, in-OS YEF loading, copy-on-write
+fork, continuous fuzzing, allocation-rollback fault injection, framebuffer
+cache attributes, physical
 hardware validation, PCIe resource assignment or device drivers, storage,
 filesystem, network, desktop, and all YeeYee applications. PCI configuration
 space is read for inventory only. [PROJECT_STATUS.md](../PROJECT_STATUS.md) lists

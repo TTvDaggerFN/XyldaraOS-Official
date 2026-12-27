@@ -42,7 +42,7 @@ toolchain path via standard environment variables (`OVMF_DIR`, `OVMF_CODE`,
 
 ```text
 build/BOOTX64.EFI                              UEFI PE32+ bootloader
-build/kernel.elf                               ELF64 kernel at 0x100000 (104,352 bytes; demo and child embedded)
+build/kernel.elf                               ELF64 kernel at 0x100000 (117,792 bytes; demo and child embedded)
 build/efiboot.img                              4 MiB FAT12 El Torito boot image
 build/YeeYeeOS-0.3.0-devpreview-x86_64.iso     UEFI bootable ISO
 build/user/demo.o                              Ring-3 demo, relocatable ELF64 object
@@ -62,9 +62,10 @@ make bootloader     # build/BOOTX64.EFI
 make kernel         # build/kernel.elf (builds the user demo first)
 make yef            # build/yef
 make image          # boot image and ISO
-make test           # QEMU + OVMF automated boot/shell/scheduler/lifecycle/ELF/IPC/panic test (48 checks)
+make test           # QEMU + OVMF boot/process checks (48) and hardening fault-injection checks (10)
+make test-hardening # QEMU + OVMF hardening fault-injection checks only (10)
 make test-yef       # host YEF tests (17 checks)
-make test-all       # both test suites
+make test-all       # make test + make test-yef
 make run            # interactive QEMU window and COM1 in the terminal
 make clean          # remove build/ and iso_root/
 ```
@@ -91,8 +92,8 @@ ld -T kernel/linker.ld -nostdlib -z max-page-size=0x1000 -z noexecstack
   -o build/kernel.elf <objects>
 ```
 
-Kernel objects include the scheduler, IPC, ELF loader, and syscall sources plus
-`kernel/scheduler/switch.S`, `kernel/syscalls/syscall_entry.S`, the embedded
+Kernel objects include the scheduler, IPC, ELF loader, hardening, and syscall
+sources plus `kernel/scheduler/switch.S`, `kernel/syscalls/syscall_entry.S`, the embedded
 demo blob `build/obj/user_demo_blob.o`, and the embedded child ELF
 `build/obj/user_child_elf_blob.o`. `kernel/core/canary.c` is compiled separately
 with `-fno-stack-protector`; `arch.S` seeds `__stack_chk_guard` from RDTSC before
@@ -134,7 +135,7 @@ compiler, hence mingw-w64.
 
 1. `truncate -s 4M build/efiboot.img`
 2. `mkfs.fat --invariant -F 12 -n YEEYEEEFI build/efiboot.img`
-3. Copy `EFI/BOOT/BOOTX64.EFI`, `EFI/YEEYEE/kernel.elf` (104,352 bytes), and
+3. Copy `EFI/BOOT/BOOTX64.EFI`, `EFI/YEEYEE/kernel.elf` (117,792 bytes), and
    `EFI/YEEYEE/boot.cfg` into the FAT image with `mmd`/`mcopy`.
 4. Put `efiboot.img` in the ISO root and create an El Torito UEFI boot record
    with `xorriso -as mkisofs ... -eltorito-platform efi -eltorito-boot
@@ -182,20 +183,32 @@ PIDs 1, 2, 5, and 6, sends `echo scheduler alive` to prove the shell resumes,
 then runs the `panic` test. The `sched` shell command checks kworker loop count
 and task/priority listing.
 
-On a host with `/dev/kvm` the test runs with `-accel kvm -cpu host`; otherwise it
-falls back to `-accel tcg -cpu qemu64`. The recorded evidence (48/48 checks in
-15.13 s) used KVM with a host CPU that reports SSE/FXSR, XSAVE/AVX, SMEP, SMAP,
-SYSCALL, and NX. TCG was not timed for 0.3.0; the NX fault test and the
-CPU-state hardening check require a CPU model that reports those features (the
-hardening check expects `fpu=xsave sse=on smep=on smap=on avx=on` and the
-demo's `avx=ok` markers; on a CPU without XSAVE/AVX the kernel falls back to
-FXSAVE and the demo logs `avx=skip`).
+`make test` then runs `tests/hardening_test.py`, which boots eight fresh QEMU
+sessions with the same ISO: one `hardening` status session and seven single-shot
+fault-injection sessions (`fault stack`, `ist`, `kstack`, `text`, `rodata`,
+`nx`, `canary`). It checks the guard CR2/error (`0x2`), RX/R-NX write error
+(`0x3`), NX execute error (`0x11`), or canary software panic, and checks that
+each probe did not survive. The recorded result is 10/10 hardening checks in
+35.7 s, in addition to 48/48 boot checks.
 
-Artifacts are written to `build/test-artifacts/`: `serial.log`, `qemu.log`,
-`test-results.json`, and `screenshots/{boot-splash,kernel-console,kernel-shell,
-kernel-processes,kernel-panic}.png`. Copies of the reviewed 0.3.0 evidence are
-in `documentation/test-evidence/` (`boot-test-results.json`,
-`serial-0.3.0.log`) and `documentation/screenshots/`.
+On a host with `/dev/kvm` the test runs with `-accel kvm -cpu host`; otherwise it
+falls back to `-accel tcg -cpu qemu64`. The recorded evidence (48/48 boot checks
+in 15.13 s and 10/10 hardening checks in 35.7 s) used KVM with a host CPU that
+reports SSE/FXSR, XSAVE/AVX, SMEP, SMAP, SYSCALL, and NX. TCG was not timed for
+0.3.0; the NX fault tests, the W^X guard checks, and the CPU-state hardening
+check require a CPU model that reports those features (the CPU-state check
+expects `fpu=xsave sse=on smep=on smap=on avx=on` and the demo's `avx=ok`
+markers; on a CPU without XSAVE/AVX the kernel falls back to FXSAVE and the demo
+logs `avx=skip`).
+
+Boot-suite artifacts are written to `build/test-artifacts/`: `serial.log`,
+`qemu.log`, `test-results.json`, and `screenshots/{boot-splash,kernel-console,
+kernel-shell,kernel-processes,kernel-panic}.png`. Hardening artifacts are
+written to `build/hardening-artifacts/`: per-session subdirectories with
+`serial.log`, `qemu.log`, and `test-results.json`. Copies of the reviewed 0.3.0
+evidence are in `documentation/test-evidence/` (`boot-test-results.json`,
+`hardening-test-results.json`, plus local `*.log` serial files ignored by Git)
+and `documentation/screenshots/`.
 
 ## Reproducibility
 
@@ -224,6 +237,8 @@ in `documentation/test-evidence/` (`boot-test-results.json`,
   from `make run`. Useful 0.3.0 markers:
   - `[KERNEL] TSS/IST, syscall MSRs and scheduler ready (syscall=yes nx=yes)`
   - `[KERNEL] Stack canary: active (global guard, stack-protector-strong)`
+  - `[KERNEL] Kernel W^X active: text=RX rodata=R-NX data=RW-NX; shell + IST stack guards unmapped`
+  - `[KERNEL] Hardening self-test (W^X + stack guards): PASS` / `YEEYEEOS_HARDENING_SELFTEST result=PASS`
   - `[KERNEL] ELF64 loader self-test: PASS` and `[KERNEL] Scheduler priority aging self-test: PASS`
   - `[KERNEL] IPC ready: pipes and message queues; kworker + idle tasks`
   - `YEEYEEOS_KTHREAD name=kworker ready`

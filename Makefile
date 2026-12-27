@@ -48,6 +48,7 @@ KERNEL_C_SRCS := \
 	kernel/arch/x86_64/uaccess.c \
 	kernel/core/kmain.c \
 	kernel/core/canary.c \
+	kernel/core/hardening.c \
 	kernel/core/log.c \
 	kernel/core/panic.c \
 	kernel/core/string.c \
@@ -77,7 +78,7 @@ KERNEL_OBJS := $(patsubst %.c,$(BUILD)/obj/%.o,$(KERNEL_C_SRCS)) \
 	$(BUILD)/obj/user_demo_blob.o \
 	$(BUILD)/obj/user_child_elf_blob.o
 
-.PHONY: all image kernel bootloader yef run test test-yef test-all clean check-tools
+.PHONY: all image kernel bootloader yef run test test-hardening test-yef test-all clean check-tools
 
 all: image
 
@@ -175,6 +176,10 @@ run: image
 
 test: image
 	python3 tests/boot_test.py --iso "$(ISO)"
+	python3 tests/hardening_test.py --iso "$(ISO)"
+
+test-hardening: image
+	python3 tests/hardening_test.py --iso "$(ISO)"
 
 test-yef: yef
 	python3 tests/yef_test.py

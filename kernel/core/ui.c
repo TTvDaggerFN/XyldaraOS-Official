@@ -90,7 +90,7 @@ static void draw_background_and_frame(void) {
 
     yee_emblem(s, 30, 28, 16, YEE_C_CHARCOAL);
     yee_text(s, 56, 20, "YEEYEEOS", YEE_C_WHITE, 2);
-    yee_text_right(s, l->w - 24, 20, "DOWN SOUTH // 0.2.0 DEVELOPER PREVIEW", YEE_C_MUTED, 2);
+    yee_text_right(s, l->w - 24, 20, "DOWN SOUTH // 0.3.0 DEVELOPER PREVIEW", YEE_C_MUTED, 2);
 
     /* Left status panel. */
     yee_fill_rect(s, l->left_x, l->left_y, l->left_w, l->left_h, YEE_C_PANEL);
@@ -110,7 +110,7 @@ static void draw_background_and_frame(void) {
     /* Bottom bar. */
     y = l->h - 40;
     yee_fill_rect(s, 0, y, l->w, 1, YEE_C_LINE);
-    yee_text(s, l->margin, y + 14, "YEEYEEOS 0.2.0 // DOWN SOUTH // X86-64", YEE_C_DIM, 1);
+    yee_text(s, l->margin, y + 14, "YEEYEEOS 0.3.0 // DOWN SOUTH // X86-64", YEE_C_DIM, 1);
     yee_text_right(s, l->w - l->margin, y + 14,
                    "BUILT DIFFERENT. BUILT INDEPENDENT. BUILT TO LAST.", YEE_C_DIM, 1);
 }
@@ -404,7 +404,7 @@ void ui_panic_screen(const char *title, const char *detail,
     yee_emblem(s, cx, h * 18 / 100, h / 13, YEE_C_RED_D);
     yee_text_center(s, cx, h * 28 / 100, title, YEE_C_RED, 5);
     yee_text_center(s, cx, h * 28 / 100 + 56, detail, YEE_C_GOLD, 3);
-    yee_text_center(s, cx, h * 28 / 100 + 98, "YEEYEEOS 0.2.0 // KERNEL STOPPED SAFELY", YEE_C_MUTED, 2);
+    yee_text_center(s, cx, h * 28 / 100 + 98, "YEEYEEOS 0.3.0 // KERNEL STOPPED SAFELY", YEE_C_MUTED, 2);
 
     y = h * 54 / 100;
     {

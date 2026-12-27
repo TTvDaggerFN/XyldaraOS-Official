@@ -1,133 +1,110 @@
 # YeeYeeOS Development Roadmap
 
 Version numbers reflect actual progress, not planned features. The current
-release is **0.2.0 Developer Preview** (2026-12-27). The previous release was
-0.1.0 Developer Preview (bootable foundation).
+release is **0.3.0 Developer Preview** (2026-12-27). Previous releases were
+0.2.0 (ring-3, syscalls, scheduler) and 0.1.0 (bootable foundation).
 
-| Phase | Target version | Scope | Current status (0.2.0) |
+| Phase | Target version | Scope | Current status (0.3.0) |
 | --- | --- | --- | --- |
 | 1. Bootable foundation | 0.1.0 | Repo, toolchain, UEFI loader, kernel entry, framebuffer, diagnostics, QEMU/OVMF image | **Done in QEMU/OVMF.** Secure Boot and physical hardware not done. |
-| 2. Kernel | 0.2.0–0.3.0 | Virtual memory hardening, interrupts/APIC, scheduler, threads, processes, syscalls, IPC | **Partial.** 0.2.0 adds TSS/IST1, per-process user page tables, ring-3 mode, 5 syscalls, preemptive single-CPU round-robin scheduling, user fault isolation, and resource reaping. The CPU-state hardening increment adds per-task FXSAVE/FXRSTOR (x87/SSE), SMEP/SMAP when supported, and checked user-copy helpers. The blocking console-input increment adds the sixth syscall (`read`), a `TASK_BLOCKED_CONSOLE` wait/wake path, and `copy_to_user` use. The XSAVE/AVX increment adds per-task XSAVE/XRSTOR (x87/SSE/YMM), XCR0 setup, and YMM preservation checks (36/36 QEMU checks). Still no priorities, general wait queues or timeouts, kernel threads, IPC, fork/exec, AVX-512 state, kernel-stack guard pages, APIC, or SMP. |
-| 3. Hardware | 0.3.x–0.4.x | PCI, ACPI, timers, storage, USB, Ethernet | **Partial.** A post-0.2.0 increment adds read-only legacy PCI inventory and an `hw` shell command. No PCIe resource assignment, ACPI AML, storage, USB, or network drivers. |
+| 2. Kernel | 0.2.0–0.3.0 | Virtual memory hardening, interrupts/APIC, scheduler, threads, processes, syscalls, IPC | **Substantially implemented; partial.** 0.3.0 adds priority scheduling with aging, idle + kworker threads, sleep/wait states, `fork`/`exec`/`waitpid`, strict ELF64 loader, per-task fds, pipes, message queues, `brk`, 16 syscalls, and a compiler stack canary (48/48 QEMU checks). **Still missing:** kernel-stack/IST guard pages, APIC/IOAPIC/LAPIC timer, ACPI MADT, SMP, KASLR/ASLR, kernel W^X, AVX-512 state, general kernel-thread API, signals, timeouts, shared memory. |
+| 3. Hardware | 0.3.x–0.4.x | PCI, ACPI, timers, storage, USB, Ethernet | **Partial.** Read-only legacy PCI inventory + `hw`; 8259 PIC/PIT only. No PCIe resource assignment, ACPI AML/MADT, storage, USB, or network drivers. |
 | 4. Graphics | 0.4.0 | Compositor, window manager, YeeYee Shell, Launcher, Explorer, Settings | Not started. Kernel console UI is only a diagnostic interface. |
-| 5. Native ecosystem | 0.4.0–0.5.0 | YEF spec, loader, SDK, packaging, YeeYee Store | Partial: YEF 1.0-draft spec + host tool 0.1.0 + 17 tests. No in-OS loader, SDK runtime, or store. |
+| 5. Native ecosystem | 0.4.0–0.5.0 | YEF spec, loader, SDK, packaging, YeeYee Store | Partial: YEF 1.0-draft spec + host tool 0.1.0 + 17 tests, minimal `user/sdk/yee_user.h` and static ELF64 `exec`. No in-OS YEF loader, full SDK, or store. |
 | 6. Security | 0.5.0 | YeeYee Defender, scanning, quarantine, behavior monitoring, permissions, secure updates | Not started. |
-| 7. Compatibility | 0.6.0 / 0.7.0 | Linux ABI/runtime; Wine-based Windows layer; unified Bridge UI | Not started. |
+| 7. Compatibility | 0.6.0 / 0.7.0 | Linux ABI/runtime; Wine-based Windows layer; unified Bridge UI | Not started. ELF loading alone is not Linux compatibility. |
 | 8. Installation/release | 0.8.0–1.0.0 | Installer, recovery, updates, hardware validation, docs, stable release | Not started. No installer, recovery environment, or update system. |
 
-## Completed in 0.2.0 (2026-12-27)
+## Implemented in 0.3.0 (verified 48/48 in QEMU/OVMF KVM)
 
-- TSS with RSP0 per task and an IST1 stack for double fault; ring-3 code/data
-  selectors; I/O map denying ring-3 port access.
-- Per-process PML4 at 512 GiB, RX image pages, RW/NX stack with guard page, W^X
-  user mappings, CR0.WP and EFER.NXE.
-- `SYSCALL`/`SYSRET` entry/exit, `exit`, `write`, `yield`, `getpid`, `ticks`,
-  pointer and syscall-number validation.
-- Single-CPU preemptive round-robin scheduler (2-tick slice, 8 slots, kernel
-  shell task 0 + up to 7 user processes), PIT preemption of ring-3 code,
-  context switch assembly, zombie reaping, and free-page return.
-- Ring-3 fault isolation: RX write and NX stack faults kill only the faulting
-  process; healthy siblings exit 0; shell continues.
-- Embedded native user demo (2,353 bytes after later increments; 1,341 bytes
-  at 0.2.0) and 29-check QEMU test at 0.2.0; reproducible build; 0.2.0
-  documentation and screenshots.
-- **Post-0.2.0 hardware discovery increment:** read-only PCI configuration-space
-  inventory (`kernel/drivers/pci.c`), hardware report and serial markers
-  (`kernel/core/hw.c`), `hw` shell command, and 2 additional QEMU checks (31/31
-  at that step). Read-only inventory only; no device drivers or resource
-  assignment.
-- **Post-0.2.0 CPU-state hardening increment:** CPUID leaf 1/7 feature checks;
-  CR0.EM/TS cleared and CR4.OSFXSR/OSXMMEXCPT enabled; SMEP/SMAP enabled when
-  supported; per-task 512-byte FXSAVE areas reset on spawn and saved/restored on
-  every switch (x87/SSE, XMM0–15); checked `copy_from_user`/`copy_to_user` with
-  `stac`/`clac`; ring-3 SSE preservation check (`sse=ok`); `YEEYEEOS_CPU_STATE`
-  marker; 2 additional QEMU checks (33/33 at that step). Not included: XSAVE/AVX,
-  kernel-stack guard pages, canaries, or KASLR.
-- **Post-0.2.0 blocking console-input increment:** `YEE_SYS_READ` (fd 0, max 64
-  bytes); `TASK_BLOCKED_CONSOLE` wait state and `sched_block_on_console()`;
-  keyboard IRQ wake via `sched_console_input()`; shell idle loop (`sti; hlt`)
-  when only blocked readers remain; `copy_to_user` use; demo PID 5 blocks in
-  `read`, echoes the typed line as `read=ok line=hi`, and exits 0; markers
-  `YEEYEEOS_TASK_BLOCK`, `YEEYEEOS_TASK_WAKE`, `read-wait`, `read=ok`; 2
-  additional QEMU checks (35/35 at that step). Not included: read timeouts,
-  nonblocking or line-edited input, multiple input queues, or general wait
-  channels.
-- **Post-0.2.0 XSAVE/AVX increment (uncommitted):** CPUID leaf 1/0xD detection;
-  CR4.OSXSAVE and XCR0 = x87|SSE|AVX (AVX-512 left disabled); 4096-byte,
-  64-byte-aligned per-task XSAVE areas with `xsave64`/`xrstor64` mask 0x7 and
-  clean XSTATE_BV = 0x7; FXSAVE/FXRSTOR fallback; YMM2 preservation check
-  (`avx=ok`) alongside XMM0/XMM1 (`sse=ok`); updated
-  `YEEYEEOS_CPU_STATE ... avx=on` marker; 1 additional QEMU check (now 36/36).
-  Not included: AVX-512, XSAVE compaction, or a runtime test of the FXSAVE
-  fallback path.
+- **Scheduler depth:** priority scheduler with aging (+1 effective priority per
+  4 waiting ticks, capped at +5) over 12 slots (shell, idle, kworker, 9 user).
+  `setprio` (1..9), sleep with PIT-tick wake, console/IPC/child-wait/sleep wait
+  states, dedicated idle task, built-in kworker kernel thread, and a `sched`
+  shell command. Kernel tasks are not preempted; single-CPU interrupt-disable
+  critical sections are the locking model.
+- **Process lifecycle:** `fork` clones address space, heap pages, fds, priority,
+  and live FPU state; child returns 0 through the copied syscall frame. `exec(1)`
+  replaces the image with the embedded static ELF64 child and keeps fds.
+  `waitpid` blocks, copies 32-bit status, and reaps the zombie. `exit` and faults
+  close descriptors. `brk` grows/shrinks a per-process RW/NX heap with guard
+  rejection. 16-entry per-task fd table (console 0/1/2).
+- **ELF64 loader:** strict header/phdr validation, x86-64 ET_EXEC only, five
+  PT_LOAD page limits, page congruence, no overlap, entry in executable segment,
+  RW/RX mapping, zeroed BSS, 16 KiB RW/NX stack with guard, 64 KiB image window.
+  Malformed-header self-test at boot.
+- **IPC:** 8 pipes (256-byte buffers, blocking read/write, EOF, fd refcounts,
+  `close`), 8 keyed message queues (4 x 64-byte messages each, blocking send and
+  receive), `TASK_BLOCKED_IPC` wake on state change.
+- **CPU state and isolation:** x87/SSE/AVX XSAVE/XRSTOR (FXSAVE fallback),
+  SMEP/SMAP, checked user copies, RX/NX user mappings, compiler stack canary
+  (`-fstack-protector-strong`, global guard seeded by RDTSC before the first C
+  frame, `__stack_chk_fail` panics).
+- **User demo:** 6 initial processes; PID 1 forks/execs PID 7, exchanges pipe
+  and message data, reaps status 7; PID 5 blocks on console read; PID 6 tests
+  `brk`, priority, sleep; PIDs 3/4 fault alone. 7 spawned, 5 exited, 2 faults.
+- **QA:** 48 QEMU checks in 15.13 s; reproducible clean build; evidence files
+  under `documentation/test-evidence/` and `documentation/screenshots/`.
+- **Not included in 0.3.0:** platform/SMP items in the original 0.3.0 plan
+  (ACPI MADT, LAPIC timer/IOAPIC, SMP), kernel stack/IST guard pages,
+  KASLR/ASLR, kernel W^X, AVX-512, shared memory, signals/timeouts, real fuzzing,
+  framebuffer cache attributes, physical hardware validation. See
+  [PROJECT_STATUS.md](../PROJECT_STATUS.md) for the full gap list.
 
-## Immediate next milestone — 0.3.0 Application platform and hardening
+## History
 
-The next milestone turns the demo-only process model into a platform that can
-run real user programs and survive untrusted input. Planned work, in order:
+- **0.1.0:** bootable UEFI kernel foundation, PMM/heap, framebuffer, diagnostics,
+  build and QEMU/OVMF test.
+- **0.2.0:** TSS/IST, per-process user page tables, ring-3 mode, 5 syscalls,
+  round-robin scheduler, fault isolation, zombie reaping, 29 checks.
+- **Post-0.2.0 increments:** read-only PCI inventory; FXSAVE/SMEP/SMAP and
+  checked copies; blocking console `read`; XSAVE/AVX state switching (36 checks).
+- **0.3.0:** scheduler/process/ELF/IPC/heap/syscall-platform work and stack
+  canary described above.
 
-1. **Scheduler depth (partially done):** console `read` now blocks and wakes
-   from the keyboard IRQ, and the shell task idle-waits when only blocked
-   readers remain. Remaining: priority scheduling with aging, general
-   blocking/wait queues and timeouts, a dedicated idle task, general kernel
-   threads, and a documented locking/synchronisation model. Decide whether to
-   add kernel preemption now or after SMP.
-2. **Process lifecycle (partially done):** `read(0, ...)` and a console input
-   path exist; `write` goes to COM1. Remaining: `fork`, `exec`, `waitpid`,
-   exit-status delivery, a file descriptor table, richer console input (line
-   editing, timeouts, nonblocking mode), and per-process user heap/`brk`.
-3. **Program loading:** strict ELF64 loader for static user programs, then a
-   user runtime/SDK sufficient to build programs outside the kernel tree.
-   Keep the embedded demo as a smoke test.
-4. **CPU state and isolation (mostly done):** FXSAVE/FXRSTOR for x87/SSE and
-   XSAVE/XRSTOR for x87/SSE/AVX are implemented with clean per-task
-   initialization and FXSAVE fallback; SMEP/SMAP and checked
-   `copy_from_user`/`copy_to_user` are implemented and active on the KVM host
-   when CPUID reports them. Remaining: AVX-512 and other XCR0 state, guard pages
-   for kernel stacks and IST, kernel stack canaries, and a plan for KASLR and a
-   W^X kernel mapping.
-5. **IPC:** pipes and message queues (and a shared-memory primitive if needed
-   by the shell/SDK), with blocking receive and clear ownership rules.
-6. **Platform:** ACPI MADT parsing, LAPIC timer and IOAPIC replacing the
-   8259/PIT path when present, then initial SMP bring-up. Keep the PIC/PIT
-   fallback where needed.
-7. **Hardening and hardware:** negative tests/fuzzing for syscalls and loaders;
-   map framebuffer cache attributes; attempt physical hardware boot on at least
-   one UEFI PC and document the result in the hardware database.
+## Next milestone — close the 0.3.x gaps and move to 0.4.0
+
+1. **Kernel memory hardening:** split the identity map as needed and add
+   unmapped guard pages below user kernel stacks and the IST stack; split kernel
+   text/rodata/data permissions (W^X); evaluate KASLR or document why it waits
+   for position-independent kernel work; fault-inject canary and guard tests.
+2. **Platform and SMP:** parse ACPI MADT, switch to LAPIC timer and IOAPIC with
+   PIC/PIT fallback, add spinlocks/per-CPU state, start application processors,
+   then consider kernel preemption.
+3. **Process and IPC depth:** COW fork, `exec` from filesystem/memory with
+   arguments, shared memory, signals, read timeouts, nonblocking console input,
+   fd duplication, general kernel-thread creation API.
+4. **Hardening and hardware:** continuous syscall/ELF fuzzing, framebuffer cache
+   attributes, QEMU TCG test run, physical UEFI PC boot report in
+   [HARDWARE_COMPATIBILITY.md](HARDWARE_COMPATIBILITY.md).
+5. **0.4.0 Graphics:** real compositor and window manager using the YeeYee visual
+   identity, pixel backbuffer with damage tracking, keyboard/mouse abstraction,
+   multi-window shell.
 
 ## Later phase gates
 
-- **0.4.0 Graphics:** a real compositor and window manager using the YeeYee
-  visual identity, pixel backbuffer with damage tracking, keyboard/mouse input
-  abstraction, multi-window shell. No imitation of existing desktops.
 - **0.4.0–0.5.0 Native ecosystem:** kernel YEF loader with strict validation,
-  developer-mode trust switch, ring-3 native apps (`Explorer.yee`,
-  `Terminal.yee`, etc.), SDK headers and build templates, package signing with
-  a vetted Ed25519 implementation, Store metadata verification.
+  developer-mode trust switch, ring-3 native apps, SDK headers/templates,
+  package signing with a vetted Ed25519 implementation, Store metadata checks.
 - **0.5.0 Security:** YeeYee Defender services, harmless test-file detection
   framework, quarantine with explicit restore, behavior observation, permission
-  prompts, audit log, signed update manifests. Claims must remain bounded; no
-  guaranteed protection claims.
-- **0.6.0 Linux ABI:** ELF64 loader and Linux syscall translation layer, runtime
-  dependency handling, `.deb`/`.rpm`/AppImage package adapters where feasible.
-  ELF loading alone is not compatibility.
-- **0.7.0 Windows layer:** Bridge application launcher and Windows runtime
-  management, with Wine-based components where legally and technically suitable;
-  application-specific compatibility profiles, no universal compatibility claim.
-- **0.8.0 Installer/recovery:** UEFI bootable installer image, disk selection
-  with explicit destructive-action approval, YeeYeeFS creation, boot entry
-  installation, user creation, recovery environment, rollback-capable updates.
-- **0.9.0 Stabilization:** hardware compatibility testing, fuzzing, performance
-  and power work, documentation and SBOM completion.
-- **1.0.0:** stable public release only after the above is implemented, tested,
-  and documented.
+  prompts, audit log, signed update manifests. Claims must remain bounded.
+- **0.6.0 Linux ABI:** Linux syscall translation, runtime dependencies, package
+  adapters where feasible. ELF loading alone is not compatibility.
+- **0.7.0 Windows layer:** Bridge launcher and runtime management with
+  Wine-based components where suitable; no universal compatibility claim.
+- **0.8.0 Installer/recovery:** bootable installer, destructive-action approval,
+  YeeYeeFS creation, boot entry install, user creation, recovery, rollback
+  updates.
+- **0.9.0 Stabilization:** hardware compatibility, fuzzing, performance/power,
+  documentation and SBOM completion.
+- **1.0.0:** stable release only after the above is implemented, tested, and
+  documented.
 
-## Feature tracks that run in parallel when interfaces are stable
+## Parallel tracks when interfaces are stable
 
-- YeeYeeFS research/prototype and host-side format tooling (before making it
-  the default filesystem).
-- YeeYee Desktop visual language and UI toolkit design once compositor
-  interfaces exist.
-- Documentation, threat modeling, and hardware database maintenance.
+- YeeYeeFS research and host-side format tooling.
+- YeeYee Desktop visual language and UI toolkit design.
+- Threat modeling, documentation, hardware database maintenance.
 - YEF specification evolution and SDK tooling (host tool remains 0.1.0 until
-  signatures and the loader contract are designed).
+  signatures and loader contract are designed).

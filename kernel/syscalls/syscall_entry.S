@@ -1,8 +1,10 @@
 /* SPDX-License-Identifier: LicenseRef-YeeYeeOS-Proprietary */
-/* SYSCALL entry and SYSRET exit for YeeYeeOS 0.2.0.
+/* SYSCALL entry and SYSRET exit for YeeYeeOS 0.3.0.
  * STAR gives kernel CS=0x08/SS=0x10 and user CS=0x23/SS=0x1B.
  * FMASK clears IF, DF, TF and AC on entry. Interrupts stay off during the
- * handler; a handler may switch tasks (yield/exit) and resume here later. */
+ * handler; a handler may switch tasks (yield/exit/sleep/block) and resume
+ * here later. syscall_ret_frame is also the entry point for fork() children
+ * and exec() returns, with RSP pointing at a SyscallFrame. */
 .code64
 .section .text
 
@@ -11,7 +13,7 @@
 syscall_entry:
     movq %rsp, g_syscall_tmp_rsp(%rip)
     movq g_syscall_kstack_top(%rip), %rsp
-    /* Frame layout matches SyscallFrame in kernel/syscalls/syscall.c. */
+    /* Frame layout matches SyscallFrame in kernel/include/kernel.h. */
     pushq g_syscall_tmp_rsp(%rip) /* user RSP */
     pushq %r11                    /* user RFLAGS (SYSRET restores R11) */
     pushq %rcx                    /* user RIP (SYSRET restores RCX) */
@@ -32,6 +34,9 @@ syscall_entry:
     movq %rsp, %rdi
     call syscall_dispatch
     /* syscall_dispatch writes the result into frame->rax. */
+.global syscall_ret_frame
+.type syscall_ret_frame, @function
+syscall_ret_frame:
     popq %r15
     popq %r14
     popq %r13
@@ -50,5 +55,6 @@ syscall_entry:
     popq %rsp                     /* user RSP */
     sysretq
 .size syscall_entry, .-syscall_entry
+.size syscall_ret_frame, .-syscall_ret_frame
 
 .section .note.GNU-stack,"",@progbits

@@ -67,6 +67,80 @@ static int alloc_table(u64 *entry) {
     return 0;
 }
 
+int vmm_unmap_page(u64 *pml4, u64 va) {
+    u64 i4 = (va >> 39) & 0x1FFULL;
+    u64 i3 = (va >> 30) & 0x1FFULL;
+    u64 i2 = (va >> 21) & 0x1FFULL;
+    u64 i1 = (va >> 12) & 0x1FFULL;
+    u64 *pdpt, *pd, *pt;
+    u64 e;
+
+    if ((va & 0xFFFULL) != 0u || i4 == 0u) return -1;
+    e = pml4[i4];
+    if ((e & (YEE_PTE_PRESENT | YEE_PTE_USER)) != (YEE_PTE_PRESENT | YEE_PTE_USER)) return -1;
+    pdpt = table_from_entry(e);
+    e = pdpt[i3];
+    if ((e & (YEE_PTE_PRESENT | YEE_PTE_USER)) != (YEE_PTE_PRESENT | YEE_PTE_USER)) return -1;
+    pd = table_from_entry(e);
+    e = pd[i2];
+    if ((e & (YEE_PTE_PRESENT | YEE_PTE_USER)) != (YEE_PTE_PRESENT | YEE_PTE_USER)) return -1;
+    pt = table_from_entry(e);
+    e = pt[i1];
+    if ((e & (YEE_PTE_PRESENT | YEE_PTE_USER)) != (YEE_PTE_PRESENT | YEE_PTE_USER)) return -1;
+    pt[i1] = 0u;
+    invlpg(va);
+    pmm_free_page(e & PTE_ADDR_MASK);
+    return 0;
+}
+
+u64 vmm_clone_user_address_space(u64 *src) {
+    u64 *dst;
+    u64 i4, i3, i2, i1;
+
+    if (src == (u64 *)0) return 0u;
+    dst = vmm_create_user_address_space();
+    if (dst == (u64 *)0) return 0u;
+    for (i4 = 1; i4 < 512ULL; i4++) {
+        u64 e4 = src[i4];
+        u64 *pdpt;
+        if ((e4 & (YEE_PTE_PRESENT | YEE_PTE_USER)) != (YEE_PTE_PRESENT | YEE_PTE_USER)) continue;
+        pdpt = table_from_entry(e4);
+        for (i3 = 0; i3 < 512ULL; i3++) {
+            u64 e3 = pdpt[i3];
+            u64 *pd;
+            if ((e3 & (YEE_PTE_PRESENT | YEE_PTE_USER)) != (YEE_PTE_PRESENT | YEE_PTE_USER)) continue;
+            if ((e3 & YEE_PTE_PS) != 0u) continue;
+            pd = table_from_entry(e3);
+            for (i2 = 0; i2 < 512ULL; i2++) {
+                u64 e2 = pd[i2];
+                u64 *pt;
+                if ((e2 & (YEE_PTE_PRESENT | YEE_PTE_USER)) != (YEE_PTE_PRESENT | YEE_PTE_USER)) continue;
+                if ((e2 & YEE_PTE_PS) != 0u) continue;
+                pt = table_from_entry(e2);
+                for (i1 = 0; i1 < 512ULL; i1++) {
+                    u64 leaf = pt[i1];
+                    u64 pa, copy;
+                    u64 va = (i4 << 39) | (i3 << 30) | (i2 << 21) | (i1 << 12);
+                    if ((leaf & (YEE_PTE_PRESENT | YEE_PTE_USER)) != (YEE_PTE_PRESENT | YEE_PTE_USER)) continue;
+                    pa = leaf & PTE_ADDR_MASK;
+                    copy = pmm_alloc_page();
+                    if (copy == 0u) goto fail;
+                    memcpy((void *)(uintptr_t)copy, (const void *)(uintptr_t)pa, YEE_PAGE_SIZE);
+                    if (vmm_map_page(dst, va, copy, leaf & ~PTE_ADDR_MASK) != 0) {
+                        pmm_free_page(copy);
+                        goto fail;
+                    }
+                }
+            }
+        }
+    }
+    return (u64)(uintptr_t)dst;
+
+fail:
+    vmm_destroy_user_address_space(dst);
+    return 0u;
+}
+
 int vmm_map_page(u64 *pml4, u64 va, u64 pa, u64 flags) {
     u64 i4 = (va >> 39) & 0x1FFULL;
     u64 i3 = (va >> 30) & 0x1FFULL;

@@ -251,7 +251,7 @@ def run_test(args: argparse.Namespace) -> int:
         tx = q.serial_text()
         check("Kernel hands off and reports BOOT_OK", ok)
         m = re.search(r"YEEYEEOS_BOOT_OK version=([0-9.]+) codename=(\S+) arch=x86-64 mode=(\d+x\d+)", tx)
-        check("BOOT_OK reports version 0.2.0 and 1280x800", bool(m and m.group(1) == "0.2.0" and m.group(3) == "1280x800"),
+        check("BOOT_OK reports version 0.3.0 and 1280x800", bool(m and m.group(1) == "0.3.0" and m.group(3) == "1280x800"),
               m.group(0) if m else "no match")
         check("BootInfo copied from UEFI loader", "[KERNEL] BootInfo copied" in tx)
         check("Private page tables active", "Private 4 GiB identity page tables active" in tx)
@@ -262,6 +262,14 @@ def run_test(args: argparse.Namespace) -> int:
         check("Bootloader log shows config load", "config loaded: kernel=EFI\\YEEYEE\\kernel.elf" in tx)
         check("TSS, syscall MSRs and scheduler initialise",
               "TSS/IST, syscall MSRs and scheduler ready (syscall=yes nx=yes)" in tx)
+        check("Kernel ELF64 loader rejects malformed headers",
+              "[KERNEL] ELF64 loader self-test: PASS" in tx)
+        check("Scheduler priority aging self-test passes",
+              "[KERNEL] Scheduler priority aging self-test: PASS" in tx)
+        check("IPC subsystem initialises (pipes and message queues)",
+              "[KERNEL] IPC ready: pipes and message queues; kworker + idle tasks" in tx)
+        check("Kernel stack canary is active",
+              "[KERNEL] Stack canary: active (global guard, stack-protector-strong)" in tx)
         cpu_state = re.search(r"YEEYEEOS_CPU_STATE fpu=xsave sse=on smep=on smap=on avx=on", tx)
         check("CPU state hardening: XSAVE, AVX, SMEP and SMAP active",
               bool(cpu_state),
@@ -289,6 +297,8 @@ def run_test(args: argparse.Namespace) -> int:
         kernel_png = q.capture("kernel-console", shots)
         check("Kernel console screendump captured", kernel_png.is_file() and kernel_png.stat().st_size > 10000,
               f"{kernel_png.stat().st_size} bytes")
+        kworker_ok = q.wait_for("YEEYEEOS_KTHREAD name=kworker ready", 5.0)
+        check("Kernel idle task and kworker kernel thread run", kworker_ok)
 
         # Interactive PS/2 keyboard and shell command tests.
         serial_pos = len(q.serial_text())
@@ -324,6 +334,16 @@ def run_test(args: argparse.Namespace) -> int:
               and len(hw_pci_again) == hw_count,
               f"{len(hw_pci_again)} PCI device(s)")
 
+        serial_pos = len(q.serial_text())
+        q.send_text("sched")
+        ok = q.wait_for("kworker: prio=2 loops=", 5.0, start=serial_pos)
+        tx_sched = q.serial_text()[serial_pos:]
+        loops_m = re.search(r"kworker: prio=2 loops=(\d+) state=", tx_sched)
+        check("Shell command: sched shows priority scheduler and kworker loops",
+              ok and "SCHEDULER (single CPU, priority + aging)" in tx_sched
+              and "idle: prio=0" in tx_sched and bool(loops_m) and int(loops_m.group(1)) >= 1,
+              f"kworker loops={loops_m.group(1) if loops_m else 'missing'}")
+
         time.sleep(0.25)
         shell_png = q.capture("kernel-shell", shots)
         check("Shell session screendump captured", shell_png.is_file() and shell_png.stat().st_size > 10000,
@@ -335,10 +355,10 @@ def run_test(args: argparse.Namespace) -> int:
         waiting = q.wait_for("YEEYEEOS_USER pid=5 read-wait", 15.0, start=serial_pos)
         if waiting:
             q.send_text("hi")
-        ok = q.wait_for("YEEYEEOS_PROC_DONE spawned=5 exited=3 faults=2", 25.0, start=serial_pos)
+        ok = q.wait_for("YEEYEEOS_PROC_DONE spawned=7 exited=5 faults=2", 25.0, start=serial_pos)
         tx_user = q.serial_text()[serial_pos:]
-        check("Ring-3 user demo completes", ok and "YEEYEEOS_PROC_DONE spawned=5 exited=3 faults=2" in tx_user,
-              "5 spawned, 3 exited, 2 faults" if ok else "timeout")
+        check("Ring-3 user demo completes", ok and "YEEYEEOS_PROC_DONE spawned=7 exited=5 faults=2" in tx_user,
+              "7 spawned, 5 exited, 2 faults" if ok else "timeout")
 
         step_lines = [(int(a), int(b), int(c)) for a, b, c in
                       re.findall(r"YEEYEEOS_USER pid=(\d+) step=(\d+) tick=(\d+)", tx_user)]
@@ -353,11 +373,41 @@ def run_test(args: argparse.Namespace) -> int:
         transitions = sum(1 for a, b in zip(seq, seq[1:]) if a != b)
         check("PIT timer preempts ring-3 processes (interleaved steps)", transitions >= 4,
               f"{transitions} pid transitions across {len(seq)} steps")
-        check("Syscall pointer and number validation",
+        check("Syscall pointer, number, and descriptor validation",
               "YEEYEEOS_USER pid=1 badptr=rejected" in tx_user
               and "YEEYEEOS_USER pid=1 badcall=rejected" in tx_user
-              and "YEEYEEOS_USER pid=1 badread=rejected" in tx_user,
-              "write bad pointer, unknown call, read bad pointer rejected")
+              and "YEEYEEOS_USER pid=1 badread=rejected" in tx_user
+              and "YEEYEEOS_USER pid=1 badfd=rejected" in tx_user,
+              "bad pointer, unknown call, bad read pointer, and bad fd rejected")
+        check("fork creates a child and exec loads the static ELF64 program",
+              "YEEYEEOS_PROC_FORK parent=1 pid=7" in tx_user
+              and bool(re.search(r"YEEYEEOS_PROC_EXEC pid=7 entry=0x8000000000", tx_user))
+              and "YEEYEEOS_USER pid=7 exec=ok" in tx_user
+              and "exec=fail" not in tx_user,
+              "parent=1, child pid=7, ELF entry 0x8000000000")
+        check("Pipe blocks the reader and carries data from the child",
+              "YEEYEEOS_TASK_BLOCK pid=1 wait=pipe-read" in tx_user
+              and "YEEYEEOS_USER pid=1 pipe=ok" in tx_user
+              and "pipe=fail" not in tx_user,
+              "blocking pipe-read wake path and hello-pipe payload")
+        check("Message queue carries data between processes",
+              "YEEYEEOS_USER pid=1 msg=ok" in tx_user and "msg=fail" not in tx_user,
+              "key=1 queue delivered hello-msg")
+        check("waitpid reaps the child and delivers exit status 7",
+              "YEEYEEOS_USER pid=1 waitpid=ok status=7" in tx_user
+              and "YEEYEEOS_PROC_EXIT pid=7 status=7" in tx_user
+              and "waitpid=fail" not in tx_user,
+              "child exit status delivered to parent")
+        check("brk grows the per-process heap and rejects guard overflow",
+              "YEEYEEOS_USER pid=6 brk=ok" in tx_user
+              and "YEEYEEOS_USER pid=6 brkguard=rejected" in tx_user
+              and "brk=fail" not in tx_user,
+              "writable heap page plus out-of-range brk rejected")
+        check("setprio and sleep syscalls work in ring 3",
+              "YEEYEEOS_USER pid=6 prio=ok" in tx_user
+              and "YEEYEEOS_USER pid=6 sleep=ok" in tx_user
+              and "prio=fail" not in tx_user and "sleep=fail" not in tx_user,
+              "priority 8 accepted, priority 0 rejected, 5-tick sleep observed")
         block_at = tx_user.find("YEEYEEOS_TASK_BLOCK pid=5 wait=console")
         wake_at = tx_user.find("YEEYEEOS_TASK_WAKE pid=5 wait=console")
         read_ok_at = tx_user.find("YEEYEEOS_USER pid=5 read=ok line=hi")
@@ -382,6 +432,7 @@ def run_test(args: argparse.Namespace) -> int:
               "YEEYEEOS_PROC_EXIT pid=1 status=0" in tx_user
               and "YEEYEEOS_PROC_EXIT pid=2 status=0" in tx_user
               and "YEEYEEOS_PROC_EXIT pid=5 status=0" in tx_user
+              and "YEEYEEOS_PROC_EXIT pid=6 status=0" in tx_user
               and "YEEYEEOS_KERNEL_PANIC" not in tx_user)
         check("XSAVE/XRSTOR preserves SSE state across preemption",
               "YEEYEEOS_USER pid=1 sse=ok" in tx_user
@@ -440,7 +491,7 @@ def run_test(args: argparse.Namespace) -> int:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--iso", default=str(ROOT / "build/YeeYeeOS-0.2.0-devpreview-x86_64.iso"))
+    parser.add_argument("--iso", default=str(ROOT / "build/YeeYeeOS-0.3.0-devpreview-x86_64.iso"))
     parser.add_argument("--artifacts", default=str(ROOT / "build/test-artifacts"))
     parser.add_argument("--keep", action="store_true", help="keep existing artifacts directory")
     return run_test(parser.parse_args())

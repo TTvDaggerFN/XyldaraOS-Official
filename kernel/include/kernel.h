@@ -8,7 +8,7 @@
 #include "../../shared/bootinfo.h"
 #include "../../shared/yee_syscall.h"
 
-#define YEE_VERSION_STRING "0.2.0"
+#define YEE_VERSION_STRING "0.3.0"
 #define YEE_CODENAME       "Down South"
 #define YEE_PAGE_SIZE      4096ULL
 
@@ -40,6 +40,30 @@ typedef struct {
     u64 error_code;
     u64 rip, cs, rflags, rsp, ss;
 } Registers;
+
+/* SYSCALL frame built by kernel/syscalls/syscall_entry.S. */
+typedef struct {
+    u64 r15, r14, r13, r12, rbp, rbx;
+    u64 rax;                 /* syscall number in, return value out */
+    u64 r8, r9;
+    u64 rdi, rsi, rdx, r10;  /* arguments */
+    u64 rcx, r11;            /* user RIP and RFLAGS for SYSRET */
+    u64 user_rsp;
+} SyscallFrame;
+
+/* Per-task file descriptor slot. */
+#define YEE_FD_MAX 16
+enum {
+    FD_NONE = 0,
+    FD_CONSOLE_IN,
+    FD_CONSOLE_OUT,
+    FD_PIPE_READ,
+    FD_PIPE_WRITE
+};
+typedef struct {
+    u8 type;
+    u8 pipe_id;
+} FdSlot;
 
 /* core/string.c */
 void *memset(void *dst, int value, size_t n);
@@ -117,7 +141,13 @@ void vmm_load_cr3(u64 cr3);
 u64 *vmm_create_user_address_space(void);
 void vmm_destroy_user_address_space(u64 *pml4);
 int vmm_map_page(u64 *pml4, u64 va, u64 pa, u64 flags);
+int vmm_unmap_page(u64 *pml4, u64 va);
+u64 vmm_clone_user_address_space(u64 *src);
 int vmm_user_range_ok(u64 *pml4, u64 va, u64 len, int write);
+
+/* memory/elf.c */
+int elf64_load_user_image(const u8 *data, u64 size, u64 **pml4_out, u64 *entry_out);
+int elf64_self_test(void);
 
 /* drivers/pit.c */
 void pit_init(void);
@@ -182,6 +212,16 @@ int cpu_xsave_active(void);
 int cpu_has_avx(void);
 int cpu_avx_active(void);
 
+/* ipc/ipc.c */
+void ipc_init(void);
+long ipc_pipe_current(void);
+void ipc_fd_ref(u8 type, u8 pipe_id);
+void ipc_fd_release(u8 type, u8 pipe_id);
+long ipc_pipe_write(u8 pipe_id, const u8 *buf, u64 len);
+long ipc_pipe_read(u8 pipe_id, u8 *buf, u64 len);
+long ipc_msg_send(long key, const u8 *buf, u64 len);
+long ipc_msg_recv(long key, u8 *buf, u64 len);
+
 /* scheduler/sched.c */
 void sched_init(void);
 int sched_spawn_user(const char *name, const u8 *image, u64 image_size);
@@ -189,6 +229,22 @@ void sched_yield(void);
 void sched_timer_irq(Registers *regs);
 void sched_block_on_console(void);
 void sched_console_input(void);
+void sched_block_ipc(const char *wait);
+void sched_ipc_wake_all(void);
+void sched_shell_idle(void);
+void sched_sleep_ticks(u64 ticks);
+long sched_setprio_current(int prio);
+long sched_fork_current(const SyscallFrame *frame);
+long sched_waitpid_current(long pid, int *status_out);
+long sched_exec_current(const u8 *elf, u64 size, u64 *entry_out, u64 *rsp_out);
+u64 sched_brk_current(u64 addr);
+int sched_fd_install_current(u8 type, u8 pipe_id);
+int sched_fd_get_current(int fd, FdSlot *out);
+int sched_fd_take_current(int fd, FdSlot *out);
+void sched_fd_clear_current(int fd);
+int sched_priority_self_test(void);
+u64 sched_kworker_loops(void);
+void sched_print_tasks(void);
 void sched_user_fault(Registers *regs) NORETURN;
 void sched_exit_current(int status) NORETURN;
 void sched_wait_users(void);
@@ -211,6 +267,7 @@ int copy_to_user(u64 user_dst, const void *src, size_t len);
 void syscall_init(void);
 void syscall_set_kstack_top(u64 top);
 extern void syscall_entry(void);
+extern void syscall_ret_frame(void);
 
 /* arch assembly entry points */
 void gdt_load(void *gdtr);

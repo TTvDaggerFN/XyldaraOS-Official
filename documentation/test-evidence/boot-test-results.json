@@ -1,16 +1,16 @@
 {
-  "iso": "/workspace/chats/8207515a5ea64b463d6ad46a/build/YeeYeeOS-0.2.0-devpreview-x86_64.iso",
-  "iso_sha256": "ea3fa6cbf04d93c74ef5b59836e6fe5c065cbb0b41b586f05a83d811972af7ab",
+  "iso": "/workspace/chats/8207515a5ea64b463d6ad46a/build/YeeYeeOS-0.3.0-devpreview-x86_64.iso",
+  "iso_sha256": "5f604a8412cd1b3a258302a772e00dc2cf4e66c2bf43b3b34f83f8883c286dbf",
   "emulator": "qemu-system-x86_64",
   "firmware": "/workspace/homes/8207515a5ea64b463d6ad46a/toolchain/root/usr/share/OVMF",
   "acceleration": "kvm",
-  "duration_seconds": 14.72,
+  "duration_seconds": 15.13,
   "failures": [],
   "checks": [
     {
       "name": "UEFI bootloader reaches splash",
       "ok": true,
-      "detail": "2.04s"
+      "detail": "1.89s"
     },
     {
       "name": "UEFI splash screendump captured",
@@ -23,9 +23,9 @@
       "detail": ""
     },
     {
-      "name": "BOOT_OK reports version 0.2.0 and 1280x800",
+      "name": "BOOT_OK reports version 0.3.0 and 1280x800",
       "ok": true,
-      "detail": "YEEYEEOS_BOOT_OK version=0.2.0 codename=Down_South arch=x86-64 mode=1280x800"
+      "detail": "YEEYEEOS_BOOT_OK version=0.3.0 codename=Down_South arch=x86-64 mode=1280x800"
     },
     {
       "name": "BootInfo copied from UEFI loader",
@@ -68,6 +68,26 @@
       "detail": ""
     },
     {
+      "name": "Kernel ELF64 loader rejects malformed headers",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Scheduler priority aging self-test passes",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "IPC subsystem initialises (pipes and message queues)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Kernel stack canary is active",
+      "ok": true,
+      "detail": ""
+    },
+    {
       "name": "CPU state hardening: XSAVE, AVX, SMEP and SMAP active",
       "ok": true,
       "detail": "YEEYEEOS_CPU_STATE fpu=xsave sse=on smep=on smap=on avx=on"
@@ -80,7 +100,12 @@
     {
       "name": "Kernel console screendump captured",
       "ok": true,
-      "detail": "27098 bytes"
+      "detail": "27676 bytes"
+    },
+    {
+      "name": "Kernel idle task and kworker kernel thread run",
+      "ok": true,
+      "detail": ""
     },
     {
       "name": "Keyboard input reaches shell: help",
@@ -108,14 +133,19 @@
       "detail": "5 PCI device(s)"
     },
     {
+      "name": "Shell command: sched shows priority scheduler and kworker loops",
+      "ok": true,
+      "detail": "kworker loops=11"
+    },
+    {
       "name": "Shell session screendump captured",
       "ok": true,
-      "detail": "31741 bytes"
+      "detail": "32112 bytes"
     },
     {
       "name": "Ring-3 user demo completes",
       "ok": true,
-      "detail": "5 spawned, 3 exited, 2 faults"
+      "detail": "7 spawned, 5 exited, 2 faults"
     },
     {
       "name": "User write/getpid/ticks/exit syscalls work",
@@ -128,19 +158,49 @@
       "detail": "9 pid transitions across 10 steps"
     },
     {
-      "name": "Syscall pointer and number validation",
+      "name": "Syscall pointer, number, and descriptor validation",
       "ok": true,
-      "detail": "write bad pointer, unknown call, read bad pointer rejected"
+      "detail": "bad pointer, unknown call, bad read pointer, and bad fd rejected"
+    },
+    {
+      "name": "fork creates a child and exec loads the static ELF64 program",
+      "ok": true,
+      "detail": "parent=1, child pid=7, ELF entry 0x8000000000"
+    },
+    {
+      "name": "Pipe blocks the reader and carries data from the child",
+      "ok": true,
+      "detail": "blocking pipe-read wake path and hello-pipe payload"
+    },
+    {
+      "name": "Message queue carries data between processes",
+      "ok": true,
+      "detail": "key=1 queue delivered hello-msg"
+    },
+    {
+      "name": "waitpid reaps the child and delivers exit status 7",
+      "ok": true,
+      "detail": "child exit status delivered to parent"
+    },
+    {
+      "name": "brk grows the per-process heap and rejects guard overflow",
+      "ok": true,
+      "detail": "writable heap page plus out-of-range brk rejected"
+    },
+    {
+      "name": "setprio and sleep syscalls work in ring 3",
+      "ok": true,
+      "detail": "priority 8 accepted, priority 0 rejected, 5-tick sleep observed"
     },
     {
       "name": "Blocking console read waits for keyboard input",
       "ok": true,
-      "detail": "block_at=1023 wake_at=1062"
+      "detail": "block_at=1124 wake_at=1519"
     },
     {
       "name": "Keyboard IRQ wakes read and copy_to_user delivers bytes",
       "ok": true,
-      "detail": "read_ok_at=1254"
+      "detail": "read_ok_at=1902"
     },
     {
       "name": "User write to RX code page faults only that process",
@@ -170,7 +230,7 @@
     {
       "name": "Kernel process scheduler screendump captured",
       "ok": true,
-      "detail": "31906 bytes"
+      "detail": "32930 bytes"
     },
     {
       "name": "Shell resumes after user demo",
@@ -185,7 +245,7 @@
     {
       "name": "Kernel panic screendump captured",
       "ok": true,
-      "detail": "12868 bytes"
+      "detail": "12965 bytes"
     }
   ]
 }

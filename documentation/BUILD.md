@@ -1,8 +1,8 @@
-# YeeYeeOS Build Guide (0.2.0 Developer Preview)
+# YeeYeeOS Build Guide (0.3.0 Developer Preview)
 
 ## Tested host toolchain
 
-The 0.2.0 build and tests were verified on Ubuntu 24.04.5 LTS (x86-64) with:
+The 0.3.0 build and tests were verified on Ubuntu 24.04.5 LTS (x86-64) with:
 
 | Component | Version / package |
 | --- | --- |
@@ -42,13 +42,15 @@ toolchain path via standard environment variables (`OVMF_DIR`, `OVMF_CODE`,
 
 ```text
 build/BOOTX64.EFI                              UEFI PE32+ bootloader
-build/kernel.elf                               ELF64 kernel at 0x100000 (with user demo embedded)
+build/kernel.elf                               ELF64 kernel at 0x100000 (104,352 bytes; demo and child embedded)
 build/efiboot.img                              4 MiB FAT12 El Torito boot image
-build/YeeYeeOS-0.2.0-devpreview-x86_64.iso     UEFI bootable ISO
+build/YeeYeeOS-0.3.0-devpreview-x86_64.iso     UEFI bootable ISO
 build/user/demo.o                              Ring-3 demo, relocatable ELF64 object
 build/user/demo.elf                            Ring-3 demo linked at 0x8000000000
-build/user/demo.bin                            Flat binary embedded in the kernel (2,353 bytes)
+build/user/demo.bin                            Flat binary embedded in the kernel (3,864 bytes)
+build/user/child.elf                           Static ELF64 child loaded by exec(1) (5,104 bytes)
 build/obj/user_demo_blob.o                     Binary blob object with yee_user_app_* symbols
+build/obj/user_child_elf_blob.o                ELF64 blob object with yee_child_elf_* symbols
 build/yef                                      YEF host packager/validator (tool 0.1.0)
 ```
 
@@ -60,7 +62,7 @@ make bootloader     # build/BOOTX64.EFI
 make kernel         # build/kernel.elf (builds the user demo first)
 make yef            # build/yef
 make image          # boot image and ISO
-make test           # QEMU + OVMF automated boot/hardware/shell/scheduler/read/panic test (36 checks)
+make test           # QEMU + OVMF automated boot/shell/scheduler/lifecycle/ELF/IPC/panic test (48 checks)
 make test-yef       # host YEF tests (17 checks)
 make test-all       # both test suites
 make run            # interactive QEMU window and COM1 in the terminal
@@ -81,18 +83,23 @@ x86_64-w64-mingw32-gcc-posix -std=c17 -ffreestanding -fno-stack-protector
 Kernel (`kernel/`, `shared/`):
 
 ```text
-gcc -std=c17 -ffreestanding -fno-stack-protector -fno-pic -fno-pie -fno-builtin
+gcc -std=c17 -ffreestanding -fstack-protector-strong
+  -mstack-protector-guard=global -fno-pic -fno-pie -fno-builtin
   -mno-red-zone -mno-mmx -mno-sse -mno-sse2 -mcmodel=small -O2 -Wall -Wextra -Werror
   -Ikernel/include -c <source> -o <object>
 ld -T kernel/linker.ld -nostdlib -z max-page-size=0x1000 -z noexecstack
   -o build/kernel.elf <objects>
 ```
 
-Kernel objects include the new scheduler and syscall sources plus
-`kernel/scheduler/switch.S`, `kernel/syscalls/syscall_entry.S`, and the embedded
-user blob `build/obj/user_demo_blob.o`.
+Kernel objects include the scheduler, IPC, ELF loader, and syscall sources plus
+`kernel/scheduler/switch.S`, `kernel/syscalls/syscall_entry.S`, the embedded
+demo blob `build/obj/user_demo_blob.o`, and the embedded child ELF
+`build/obj/user_child_elf_blob.o`. `kernel/core/canary.c` is compiled separately
+with `-fno-stack-protector`; `arch.S` seeds `__stack_chk_guard` from RDTSC before
+calling `kernel_main`, so every protected C frame uses the same guard value.
 
-Ring-3 demo (`user/demo.c`, linked by `user/linker.ld`):
+Ring-3 demo (`user/demo.c`) and child (`user/child.c`), linked by `user/linker.ld`
+with `-Ishared -Iuser/sdk`:
 
 ```text
 gcc -std=c17 -ffreestanding -fno-builtin -fno-stack-protector -fno-pic -fno-pie
@@ -111,9 +118,12 @@ objcopy -I binary -O elf64-x86-64 -B i386:x86-64
 
 `-mcmodel=large` is required because the demo is linked at 512 GiB
 (`0x8000000000`), outside the range of the small code model. `user/linker.ld`
-asserts that `.data` and `.bss` are empty: the kernel maps the image read-only,
-so the demo keeps all state on its stack or in registers. SSE/MMX are disabled
-because 0.2.0 does not yet save floating-point state across context switches.
+asserts that `.data` and `.bss` are empty: the kernel maps the flat demo image
+read-only, so the demo keeps all state on its stack or in registers. User C
+code is still compiled `-mno-sse -mno-mmx`; the demo's SSE/AVX preservation
+checks use inline assembly for XMM0/XMM1 and YMM2, whose state the kernel now
+saves with XSAVE/XRSTOR (FXSAVE fallback). `user/child.elf` is embedded
+byte-for-byte with `objcopy -I binary` and loaded by `exec(1)`.
 
 The repo still uses the host x86-64 GCC in freestanding mode. Because the build
 host and target are both x86-64 and no hosted runtime is linked, a separate
@@ -124,7 +134,7 @@ compiler, hence mingw-w64.
 
 1. `truncate -s 4M build/efiboot.img`
 2. `mkfs.fat --invariant -F 12 -n YEEYEEEFI build/efiboot.img`
-3. Copy `EFI/BOOT/BOOTX64.EFI`, `EFI/YEEYEE/kernel.elf` (87,320 bytes), and
+3. Copy `EFI/BOOT/BOOTX64.EFI`, `EFI/YEEYEE/kernel.elf` (104,352 bytes), and
    `EFI/YEEYEE/boot.cfg` into the FAT image with `mmd`/`mcopy`.
 4. Put `efiboot.img` in the ISO root and create an El Torito UEFI boot record
    with `xorriso -as mkisofs ... -eltorito-platform efi -eltorito-boot
@@ -139,7 +149,7 @@ demo is not a file on the FAT image; it is linked inside `kernel.elf`.
 ```bash
 make run
 # or, explicitly:
-./scripts/run-qemu.sh build/YeeYeeOS-0.2.0-devpreview-x86_64.iso
+./scripts/run-qemu.sh build/YeeYeeOS-0.3.0-devpreview-x86_64.iso
 ```
 
 The script selects KVM when `/dev/kvm` is readable and writable, otherwise QEMU
@@ -160,18 +170,22 @@ first parses the boot `YEEYEEOS_HW_BEGIN` ... `YEEYEEOS_HW_END devices=N` block
 and its `YEEYEEOS_PCI` lines, then sends `hw` and checks the human-readable
 inventory and repeated markers. For the ring-3 demo it sends `user`, waits for
 `YEEYEEOS_USER pid=5 read-wait`, types `hi` plus Enter through `sendkey`, then
-waits for `YEEYEEOS_PROC_DONE spawned=5 exited=3 faults=2`. It parses the ten
+waits for `YEEYEEOS_PROC_DONE spawned=7 exited=5 faults=2`. It parses the ten
 `YEEYEEOS_USER pid=... step=... tick=...` step lines, checks at least four PID
-transitions (timer preemption), checks the fault, rejection (`badread`), and
-`sse=ok`/`avx=ok` markers plus the CPU-state hardening marker. It also checks
-the `TASK_BLOCK`/`TASK_WAKE` wait sequence, `read=ok line=hi`, exit status 0 for
-PIDs 1, 2, and 5, sends `echo scheduler alive` to prove the shell resumes, then
-runs the `panic` test.
+transitions (timer preemption), checks fault, rejection (`badptr`, `badcall`,
+`badread`, `badfd`), and `sse=ok`/`avx=ok` markers plus the CPU-state hardening
+marker, stack canary, ELF loader self-test, scheduler aging self-test, IPC init,
+and kworker thread marker. It checks fork/exec of child PID 7, pipe + message
+queue + waitpid status 7, `brk`/guard rejection, `prio`/`sleep`, the
+`TASK_BLOCK`/`TASK_WAKE` console sequence, `read=ok line=hi`, exit status 0 for
+PIDs 1, 2, 5, and 6, sends `echo scheduler alive` to prove the shell resumes,
+then runs the `panic` test. The `sched` shell command checks kworker loop count
+and task/priority listing.
 
 On a host with `/dev/kvm` the test runs with `-accel kvm -cpu host`; otherwise it
-falls back to `-accel tcg -cpu qemu64`. The recorded evidence (36/36 checks in
-14.72 s) used KVM with a host CPU that reports SSE/FXSR, XSAVE/AVX, SMEP, SMAP,
-SYSCALL, and NX. TCG was not timed for 0.2.0; the NX fault test and the
+falls back to `-accel tcg -cpu qemu64`. The recorded evidence (48/48 checks in
+15.13 s) used KVM with a host CPU that reports SSE/FXSR, XSAVE/AVX, SMEP, SMAP,
+SYSCALL, and NX. TCG was not timed for 0.3.0; the NX fault test and the
 CPU-state hardening check require a CPU model that reports those features (the
 hardening check expects `fpu=xsave sse=on smep=on smap=on avx=on` and the
 demo's `avx=ok` markers; on a CPU without XSAVE/AVX the kernel falls back to
@@ -179,8 +193,9 @@ FXSAVE and the demo logs `avx=skip`).
 
 Artifacts are written to `build/test-artifacts/`: `serial.log`, `qemu.log`,
 `test-results.json`, and `screenshots/{boot-splash,kernel-console,kernel-shell,
-kernel-processes,kernel-panic}.png`. Copies of the reviewed 0.2.0 evidence are
-in `documentation/test-evidence/` and `documentation/screenshots/`.
+kernel-processes,kernel-panic}.png`. Copies of the reviewed 0.3.0 evidence are
+in `documentation/test-evidence/` (`boot-test-results.json`,
+`serial-0.3.0.log`) and `documentation/screenshots/`.
 
 ## Reproducibility
 
@@ -189,15 +204,16 @@ in `documentation/test-evidence/` and `documentation/screenshots/`.
   environment to select another fixed epoch.
 - The bootloader link uses `-Wl,--no-insert-timestamp` (PE TimeDateStamp 0).
   Kernel and bootloader sources contain no `__DATE__`/`__TIME__` macros.
-- The user demo link uses `--build-id=none`; its flat binary is embedded with
-  `objcopy -I binary`. The blob object's symbol names are fixed.
+- The user demo and child ELF links use `--build-id=none`; the demo flat
+  binary and child ELF are embedded with `objcopy -I binary`. The blob object
+  symbol names are fixed.
 - `mkfs.fat --invariant` fixes the FAT volume ID and time fields; `mcopy`/`mmd`
   use `SOURCE_DATE_EPOCH`; `xorriso` receives `--modification-date` and
   `--set_all_file_dates` derived from the same epoch.
-- Two clean `make clean && make all` builds on 2026-12-27 produced identical
-  SHA-256 digests for `BOOTX64.EFI`, `kernel.elf`, `efiboot.img`, the ISO, and
-  `user/demo.bin`. The exact digests of the tested build are recorded in
-  `PROJECT_STATUS.md`.
+- Two clean `make clean && make image yef` builds on 2026-12-27 produced
+  identical SHA-256 digests for `BOOTX64.EFI`, `kernel.elf`, `efiboot.img`, the
+  ISO, `user/demo.bin`, `user/child.elf`, and `yef`. The tested ISO was built
+  cleanly and matches those digests; exact values are in `PROJECT_STATUS.md`.
 - YEF containers are deterministic: the default build timestamp is `0`, and
   `SOURCE_DATE_EPOCH` sets a fixed timestamp. `tests/yef_test.py` verifies that
   two identical invocations produce byte-identical `.yee` files.
@@ -205,13 +221,19 @@ in `documentation/test-evidence/` and `documentation/screenshots/`.
 ## Debugging
 
 - Serial log: `build/test-artifacts/serial.log` after a test run, or COM1 output
-  from `make run`. Useful 0.2.0 markers:
+  from `make run`. Useful 0.3.0 markers:
   - `[KERNEL] TSS/IST, syscall MSRs and scheduler ready (syscall=yes nx=yes)`
+  - `[KERNEL] Stack canary: active (global guard, stack-protector-strong)`
+  - `[KERNEL] ELF64 loader self-test: PASS` and `[KERNEL] Scheduler priority aging self-test: PASS`
+  - `[KERNEL] IPC ready: pipes and message queues; kworker + idle tasks`
+  - `YEEYEEOS_KTHREAD name=kworker ready`
   - `YEEYEEOS_CPU_STATE fpu=xsave sse=on smep=on smap=on avx=on`
-  - `[PROC] spawned pid=...`
-  - `YEEYEEOS_USER pid=... sse=ok` and `YEEYEEOS_USER pid=... avx=ok`
+  - `[PROC] spawned pid=...`, `YEEYEEOS_PROC_FORK`, `YEEYEEOS_PROC_EXEC`
+  - `YEEYEEOS_USER pid=1 fork=ok`, `pipe=ok`, `msg=ok`, `waitpid=ok status=7`
+  - `YEEYEEOS_USER pid=7 exec=ok`, `pid=6 brk=ok brkguard=rejected prio=ok sleep=ok`
   - `YEEYEEOS_USER pid=5 read-wait`, `YEEYEEOS_TASK_BLOCK pid=5 wait=console`,
     `YEEYEEOS_TASK_WAKE pid=5 wait=console`, `YEEYEEOS_USER pid=5 read=ok line=hi`
+  - `YEEYEEOS_USER pid=... sse=ok` and `YEEYEEOS_USER pid=... avx=ok`
   - `YEEYEEOS_PROC_FAULT ...`, `YEEYEEOS_PROC_EXIT ...`, `YEEYEEOS_PROC_DONE ...`
   - `[SYSCALL] pid=... unknown syscall ...`
   - `YEEYEEOS_HW_BEGIN`, `YEEYEEOS_HW ...`, `YEEYEEOS_PCI bus=... slot=... func=...
@@ -244,6 +266,5 @@ in `documentation/test-evidence/` and `documentation/screenshots/`.
   with interrupts disabled. The harness sends SIGTERM and then SIGKILL if needed;
   a shutdown delay on a busy host does not mean a test failure. Check the
   `PASS`/`FAIL` lines and `test-results.json`.
-- **`user` run twice in one boot**: the demo counters are cumulative. The second
-  run prints `spawned=10 exited=6 faults=4` and uses PIDs 6–10; use a fresh boot
-  for the exact automated-test markers.
+- **`user` run twice in one boot**: the demo counters are cumulative and PIDs
+  keep increasing. Use a fresh boot for the exact automated-test markers.

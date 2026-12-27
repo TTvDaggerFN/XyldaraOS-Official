@@ -1,28 +1,23 @@
 /* SPDX-License-Identifier: LicenseRef-YeeYeeOS-Proprietary */
 /*
- * YeeYeeOS system call dispatcher (0.2.0).
- * SyscallFrame is built by kernel/syscalls/syscall_entry.S.
- * Interrupts are disabled on entry. Handlers must validate everything that
- * comes from user mode before touching it.
+ * YeeYeeOS system call dispatcher (0.3.0).
+ * SyscallFrame is built by kernel/syscalls/syscall_entry.S and declared in
+ * kernel.h. Interrupts are disabled on entry. Handlers validate every user
+ * pointer and length before touching user memory or blocking.
  */
 #include "kernel.h"
 #include "io.h"
-
-typedef struct {
-    u64 r15, r14, r13, r12, rbp, rbx;
-    u64 rax;                 /* syscall number in, return value out */
-    u64 r8, r9;
-    u64 rdi, rsi, rdx, r10;  /* arguments */
-    u64 rcx, r11;            /* user RIP and RFLAGS for SYSRET */
-    u64 user_rsp;
-} SyscallFrame;
 
 /* Referenced by syscall_entry.S. */
 volatile u64 g_syscall_kstack_top;
 volatile u64 g_syscall_tmp_rsp;
 
-#define SYSCALL_WRITE_MAX 256u
-#define SYSCALL_READ_MAX 64u
+#define SYSCALL_IO_MAX 256u
+#define SYSCALL_MSG_MAX 64u
+#define SYSCALL_SLEEP_MAX 60000ULL
+
+extern u8 yee_child_elf_start[];
+extern u8 yee_child_elf_end[];
 
 void syscall_set_kstack_top(u64 top) {
     g_syscall_kstack_top = top;
@@ -42,40 +37,58 @@ void syscall_init(void) {
     write_msr(YEE_MSR_FMASK, 0x0000000000040700ULL);
 }
 
-static long sys_write(long fd, u64 user_ptr, u64 len) {
-    char buf[SYSCALL_WRITE_MAX];
-    u64 i;
-
-    if (fd != 1 && fd != 2) return -1;
-    if (len == 0u) return 0;
-    if (len > (u64)SYSCALL_WRITE_MAX) return -1;
-
-    /* Validate the whole range and copy it while SMAP-safe (stac/clac). */
-    if (copy_from_user(buf, user_ptr, (size_t)len) != 0) return -1;
-    for (i = 0; i < len; i++) {
-        serial_putc(buf[i]);
+static void close_fd_local(int fd) {
+    FdSlot slot;
+    if (sched_fd_take_current(fd, &slot) != 0) return;
+    if (slot.type == FD_PIPE_READ || slot.type == FD_PIPE_WRITE) {
+        ipc_fd_release(slot.type, slot.pipe_id);
     }
-    return (long)len;
 }
 
-/* read(0, buf, len): read console (keyboard) bytes into user memory. Blocks
- * until at least one byte is queued, then returns up to len queued bytes. The
- * destination range is checked before blocking and checked again inside
- * copy_to_user(), which uses stac/clac when SMAP is active. */
+static long sys_write(long fd, u64 user_ptr, u64 len) {
+    u8 buf[SYSCALL_IO_MAX];
+    FdSlot slot;
+    u64 i;
+
+    if (len > (u64)SYSCALL_IO_MAX) return -1;
+    if (sched_fd_get_current((int)fd, &slot) != 0) return -1;
+    if (len == 0u) return 0;
+    if (slot.type != FD_CONSOLE_OUT && slot.type != FD_PIPE_WRITE) return -1;
+    if (copy_from_user(buf, user_ptr, (size_t)len) != 0) return -1;
+    if (slot.type == FD_CONSOLE_OUT) {
+        for (i = 0; i < len; i++) serial_putc((char)buf[i]);
+        return (long)len;
+    }
+    return ipc_pipe_write(slot.pipe_id, buf, len);
+}
+
+/* read(fd, buf, len): console input or pipe read. Console blocks until at
+ * least one byte is queued, then returns up to len queued bytes. Pipes return
+ * as soon as data is available (or 0 after the last writer closes). */
 static long sys_read(long fd, u64 user_ptr, u64 len) {
-    char buf[SYSCALL_READ_MAX];
+    u8 buf[SYSCALL_IO_MAX];
+    FdSlot slot;
     u64 n = 0;
+    long got;
     int c;
 
-    if (fd != 0) return -1;
     if (len == 0u) return 0;
-    if (len > (u64)SYSCALL_READ_MAX) return -1;
+    if (len > (u64)SYSCALL_IO_MAX) return -1;
+    if (sched_fd_get_current((int)fd, &slot) != 0) return -1;
+    if (slot.type != FD_CONSOLE_IN && slot.type != FD_PIPE_READ) return -1;
     if (!vmm_user_range_ok(sched_current_pml4(), user_ptr, len, 1)) return -1;
+
+    if (slot.type == FD_PIPE_READ) {
+        got = ipc_pipe_read(slot.pipe_id, buf, len);
+        if (got <= 0) return got;
+        if (copy_to_user(user_ptr, buf, (size_t)got) != 0) return -1;
+        return got;
+    }
 
     for (;;) {
         c = keyboard_getchar();
         if (c >= 0) {
-            buf[n++] = (char)c;
+            buf[n++] = (u8)c;
             break;
         }
         sched_block_on_console();
@@ -83,10 +96,85 @@ static long sys_read(long fd, u64 user_ptr, u64 len) {
     while (n < len) {
         c = keyboard_getchar();
         if (c < 0) break;
-        buf[n++] = (char)c;
+        buf[n++] = (u8)c;
     }
     if (copy_to_user(user_ptr, buf, (size_t)n) != 0) return -1;
     return (long)n;
+}
+
+static long sys_pipe(u64 user_ptr) {
+    int fds[2];
+    long packed;
+
+    if (!vmm_user_range_ok(sched_current_pml4(), user_ptr, sizeof(fds), 1)) return -1;
+    packed = ipc_pipe_current();
+    if (packed < 0) return -1;
+    fds[0] = (int)((u64)packed >> 32);
+    fds[1] = (int)((u64)packed & 0xFFFFFFFFu);
+    if (copy_to_user(user_ptr, fds, sizeof(fds)) != 0) {
+        close_fd_local(fds[0]);
+        close_fd_local(fds[1]);
+        return -1;
+    }
+    return 0;
+}
+
+static long sys_close(long fd) {
+    FdSlot slot;
+    if (fd < 3 || fd >= YEE_FD_MAX) return -1;
+    if (sched_fd_take_current((int)fd, &slot) != 0) return -1;
+    if (slot.type == FD_PIPE_READ || slot.type == FD_PIPE_WRITE) {
+        ipc_fd_release(slot.type, slot.pipe_id);
+    }
+    return 0;
+}
+
+static long sys_exec(SyscallFrame *f, long program_id) {
+    u64 entry = 0, rsp = 0, size;
+    const u8 *elf;
+    long r;
+
+    if (program_id != 1) return -1;
+    elf = yee_child_elf_start;
+    size = (u64)(uintptr_t)yee_child_elf_end - (u64)(uintptr_t)yee_child_elf_start;
+    r = sched_exec_current(elf, size, &entry, &rsp);
+    if (r < 0) return -1;
+    f->rcx = entry;
+    f->user_rsp = rsp;
+    return 0;
+}
+
+static long sys_waitpid(long pid, u64 status_ptr, long options) {
+    int status = 0;
+    long r;
+
+    if (options != 0) return -1;
+    if (status_ptr != 0u &&
+        !vmm_user_range_ok(sched_current_pml4(), status_ptr, sizeof(status), 1)) {
+        return -1;
+    }
+    r = sched_waitpid_current(pid, &status);
+    if (r < 0) return -1;
+    if (status_ptr != 0u && copy_to_user(status_ptr, &status, sizeof(status)) != 0) return -1;
+    return r;
+}
+
+static long sys_msg_send(long key, u64 user_ptr, u64 len) {
+    u8 buf[SYSCALL_MSG_MAX];
+    if (len == 0u || len > (u64)SYSCALL_MSG_MAX) return -1;
+    if (copy_from_user(buf, user_ptr, (size_t)len) != 0) return -1;
+    return ipc_msg_send(key, buf, len);
+}
+
+static long sys_msg_recv(long key, u64 user_ptr, u64 len) {
+    u8 buf[SYSCALL_MSG_MAX];
+    long r;
+    if (len == 0u || len > (u64)SYSCALL_MSG_MAX) return -1;
+    if (!vmm_user_range_ok(sched_current_pml4(), user_ptr, len, 1)) return -1;
+    r = ipc_msg_recv(key, buf, len);
+    if (r <= 0) return r;
+    if (copy_to_user(user_ptr, buf, (size_t)r) != 0) return -1;
+    return r;
 }
 
 void syscall_dispatch(SyscallFrame *f) {
@@ -112,6 +200,42 @@ void syscall_dispatch(SyscallFrame *f) {
         break;
     case YEE_SYS_READ:
         result = sys_read((long)f->rdi, f->rsi, f->rdx);
+        break;
+    case YEE_SYS_SETPRIO:
+        result = sched_setprio_current((int)f->rdi);
+        break;
+    case YEE_SYS_SLEEP:
+        if (f->rdi > SYSCALL_SLEEP_MAX) {
+            result = -1;
+        } else {
+            if (f->rdi == 0u) sched_yield();
+            else sched_sleep_ticks(f->rdi);
+            result = 0;
+        }
+        break;
+    case YEE_SYS_FORK:
+        result = sched_fork_current(f);
+        break;
+    case YEE_SYS_EXEC:
+        result = sys_exec(f, (long)f->rdi);
+        break;
+    case YEE_SYS_WAITPID:
+        result = sys_waitpid((long)f->rdi, f->rsi, (long)f->rdx);
+        break;
+    case YEE_SYS_BRK:
+        result = (long)sched_brk_current(f->rdi);
+        break;
+    case YEE_SYS_PIPE:
+        result = sys_pipe(f->rdi);
+        break;
+    case YEE_SYS_CLOSE:
+        result = sys_close((long)f->rdi);
+        break;
+    case YEE_SYS_MSG_SEND:
+        result = sys_msg_send((long)f->rdi, f->rsi, f->rdx);
+        break;
+    case YEE_SYS_MSG_RECV:
+        result = sys_msg_recv((long)f->rdi, f->rsi, f->rdx);
         break;
     default:
         kprintf("[SYSCALL] pid=%llu unknown syscall %llu\n",

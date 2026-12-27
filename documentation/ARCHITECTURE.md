@@ -1,6 +1,6 @@
-# YeeYeeOS Architecture (0.2.0 Developer Preview)
+# YeeYeeOS Architecture (0.3.0 Developer Preview)
 
-This document describes how YeeYeeOS 0.2.0 is put together. It is written from
+This document describes how YeeYeeOS 0.3.0 is put together. It is written from
 the source and from what has been run under QEMU + OVMF. Anything marked
 "planned" is not implemented.
 
@@ -22,7 +22,7 @@ the source and from what has been run under QEMU + OVMF. Anything marked
 OVMF firmware
   -> El Torito EFI boot image (FAT12) -> \EFI\BOOT\BOOTX64.EFI  (PE32+, 23,161 bytes)
      -> GOP mode 1280x800, splash, boot.cfg (kernel path, cmdline, delay 800 ms)
-     -> read \EFI\YEEYEE\kernel.elf (87,320 bytes), validate ELF64, load at 0x100000
+     -> read \EFI\YEEYEE\kernel.elf (104,352 bytes), validate ELF64, load at 0x100000
      -> capture UEFI memory map (122 entries x 48 bytes), RSDP 0xfb7e014
      -> ExitBootServices, disable firmware W^X as needed, jump to entry 0x100000
         in long mode with the SysV ABI: RDI = BootInfo *, RSI = magic
@@ -126,7 +126,8 @@ uniform `Registers` frame. Dispatch rules:
 
 - `pmm.c`: bitmap allocator over the low 4 GiB described by the UEFI memory
   map. In the 256 MiB QEMU configuration it tracks 249 MiB (63,944 pages). Boot
-  reports 63,681 free pages; after kernel heap setup 63,649 remain, and that
+  reports 63,663 free pages (281 pages used at PMM report, 313 including the
+128 KiB heap); after the demo and reap, 63,631 remain, and that
   count returns after the user demo is reaped.
 - `kheap.c`: single 128 KiB kernel heap for small kernel allocations, with its
   own self-test. It is reset to 0 bytes used after the test.
@@ -239,7 +240,7 @@ shell entering `sched_wait_users()`.
 
 The shell runs `user` as follows:
 
-1. Spawn five processes from the same embedded image.
+1. Spawn six processes from the same embedded image (PIDs 1..6).
 2. `sched_wait_users()` marks task 0 `BLOCKED` and switches to a runnable user
    process. It is woken by `maybe_wake_shell()` when no runnable user task
    remains (all exited or faulted, or only console readers are blocked).
@@ -289,14 +290,15 @@ the call resumes correctly when the task is scheduled again. Interrupts stay
 disabled for the duration; `irq_save`/`irq_restore` inside scheduler functions
 preserve that state.
 
-Syscall numbers and semantics are in [SYSCALLS.md](SYSCALLS.md). Six calls
-exist. `write` accepts fd 1 or 2, copies at most 256 bytes, validates the range
-and copies to a kernel buffer with `copy_from_user` (which uses `stac`/`clac`
-when SMAP is active), and writes to COM1. `read` accepts fd 0, copies at most
-64 bytes from the keyboard queue through `copy_to_user` (range-checked again,
-`stac`/`clac` under SMAP), and blocks in `sched_block_on_console()` when the
-queue is empty. The syscall frame stays on the blocked task's kernel stack and
-is resumed after the keyboard IRQ wakes the task.
+Syscall numbers and semantics are in [SYSCALLS.md](SYSCALLS.md). Sixteen calls
+(0..15) exist: `exit`, `write`, `read`, `yield`, `getpid`, `ticks`, `setprio`,
+`sleep`, `fork`, `exec`, `waitpid`, `brk`, `pipe`, `close`, `msg_send`, and
+`msg_recv`. `fork` builds a child kernel context that returns through
+`syscall_ret_frame` with a copied frame (RAX=0); `exec` swaps CR3 and returns
+through the same frame with the ELF entry and fresh stack; blocking calls leave
+the frame on the task kernel stack and resume after wake. `write`/`read` dispatch
+through the 16-entry fd table to console or pipe objects, cap I/O at 256 bytes,
+and copy through the checked `copy_from_user`/`copy_to_user` helpers.
 
 ## Native user demo (`user/`)
 
@@ -312,12 +314,14 @@ that the kernel enabled x87/SSE/AVX state. It is built with:
 -mno-red-zone -mno-mmx -mno-sse -mno-sse2 -mcmodel=large -O2
 ```
 
-The ELF is converted to a flat binary (`build/user/demo.bin`, 2,353 bytes), then
+The ELF is converted to a flat binary (`build/user/demo.bin`, 3,864 bytes), then
 to an ELF64 object with `objcopy -I binary`, exposing
 `yee_user_app_start/end/size`. The kernel links this object into `kernel.elf`
-and `shell.c` passes the symbol range to `sched_spawn_user()` five times.
+and `shell.c` passes the symbol range to `sched_spawn_user()` six times. A
+second static ELF64 image (`user/child.c` -> `build/user/child.elf`, 5,104 bytes)
+is embedded for `exec(1)`.
 
-The demo runs five roles determined by the PID counter (not by arguments):
+The demo runs six roles determined by the PID counter (not by arguments):
 
 - Two processes loop through steps 0–4, calling `getpid`, `ticks`, `write`, and
   `yield`, then `exit(0)`. They hold distinct XMM0/XMM1 values across timer
@@ -330,8 +334,11 @@ The demo runs five roles determined by the PID counter (not by arguments):
 - One process logs `read-wait`, blocks in one-byte `read(0, ...)` calls until it
   receives a newline (or 31 bytes), logs `read=ok line=<text>`, and exits 0.
 
-Because the image is embedded, there is no ELF/YEF loader, no `fork`/`exec`, and
-no runtime arguments. All user output goes to COM1.
+The initial demo image is a flat binary; `exec(1)` loads the embedded child
+through the strict ELF64 loader (`kernel/memory/elf.c`) into a fresh address
+space. `fork` eagerly clones present user pages, fds, heap bounds, priority, and
+live FPU state. There is no path-based loader, argv/env, dynamic linking, or YEF
+loader. All user output goes to COM1.
 
 ## Console, shell, and drivers
 
@@ -359,16 +366,44 @@ no runtime arguments. All user output goes to COM1.
 The shell is kernel task 0 and runs in ring 0. It is a diagnostic console, not a
 user UI.
 
+## 0.3.0 additions
+
+- **Scheduler (`kernel/scheduler/sched.c`):** 12 fixed slots (shell 0, idle 1,
+kworker 2, user 3..11). Effective priority = base + min(waiting ticks/4, 5),
+idle always 0; ties round-robin; 2-tick slice; user wait states for console,
+IPC, child wait, and sleep. Idle runs `sti; hlt`; kworker sleeps on PIT ticks.
+Kernel tasks are not preempted. The shell blocks in `TASK_BLOCKED_CONSOLE` while
+waiting for input (when no user task exists) so idle/kworker can run. `sched`
+lists tasks, priorities, states, and kworker loops.
+- **Process lifecycle:** `fork` clones pages via `vmm_clone_user_address_space`,
+copies the SyscallFrame with RAX=0 to the child kernel stack, and returns via
+`syscall_ret_frame`; `exec(1)` uses `elf64_load_user_image`, swaps CR3, destroys
+the old PML4, and returns through the syscall frame with the new RIP/RSP;
+`waitpid` blocks in `TASK_BLOCKED_WAIT`, copies the status, and reaps; `brk`
+maps/unmaps zeroed RW/NX heap pages up to the stack guard page.
+- **Descriptors and IPC (`kernel/ipc/ipc.c`):** 16-entry fd table per task with
+console 0/1/2; 8 pipes of 256 bytes with reader/writer counts; 8 message queues
+(keys 1..8, 4 x 64-byte messages). Blocking IPC enters `TASK_BLOCKED_IPC`;
+`close` releases pipe descriptors; `fork` increments pipe refs; `exec` keeps fds;
+`exit`/faults close them all. `sched_ipc_wake_all()` wakes IPC waiters.
+- **ELF64 loader (`kernel/memory/elf.c`):** strict static ET_EXEC x86-64 loader
+(64-byte header, 56-byte phdrs, <=8 phdrs, <=16 pages, <=64 KiB window, offset
+congruence, no overlap, entry in executable segment, zero-filled BSS, fresh
+RW/NX stack with guard). Header malformed self-test runs at boot.
+- **Stack canary (`kernel/core/canary.c`, `arch.S`):** kernel built with
+`-fstack-protector-strong -mstack-protector-guard=global`; guard seeded from
+RDTSC before the first C frame; `__stack_chk_fail` panics.
+- **Syscalls:** 16 calls (0..15), see [SYSCALLS.md](SYSCALLS.md).
+
 ## What is deliberately absent
 
-The following are not part of 0.2.0 and should not be inferred from this
-document: kernel threads beyond the shell, priorities, general blocking wait
-queues or read timeouts (only console `read` blocks), nonblocking I/O, IPC,
-`fork`/`exec`/`waitpid`, signals,
-AVX-512 or other non-x87/SSE/AVX XCR0 state, XSAVE compaction, ELF/YEF loading
-from disk, user heaps, demand paging,
-kernel-stack guard pages, KASLR, stack canaries, APIC/SMP, ACPI AML, PCIe
-resource assignment or device drivers, storage, filesystem, network, desktop,
-and all YeeYee applications. PCI configuration space is read for inventory
-only; do not infer PCI/PCIe driver support. [PROJECT_STATUS.md](../PROJECT_STATUS.md)
-lists the tested state and limits; [ROADMAP.md](ROADMAP.md) lists later work.
+The following are not part of 0.3.0 and should not be inferred from this
+document: APIC/IOAPIC/LAPIC timer/ACPI MADT/SMP, kernel-stack and IST guard
+pages, KASLR/ASLR, kernel W^X, AVX-512 or other XCR0 state, XSAVE compaction,
+shared memory, signals, timeouts, nonblocking/line-edited console input, fd
+duplication, path-based `exec`/argv/env, dynamic linking, in-OS YEF loading,
+copy-on-write fork, continuous fuzzing, framebuffer cache attributes, physical
+hardware validation, PCIe resource assignment or device drivers, storage,
+filesystem, network, desktop, and all YeeYee applications. PCI configuration
+space is read for inventory only. [PROJECT_STATUS.md](../PROJECT_STATUS.md) lists
+the tested state and limits; [ROADMAP.md](ROADMAP.md) lists later work.

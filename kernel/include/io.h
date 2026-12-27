@@ -94,6 +94,10 @@ static inline void write_cr3(uint64_t value) {
     __asm__ volatile("mov %0, %%cr3" : : "r"(value) : "memory");
 }
 
+static inline void invlpg(uint64_t va) {
+    __asm__ volatile("invlpg (%0)" : : "r"(va) : "memory");
+}
+
 static inline uint64_t read_rflags(void) {
     uint64_t value;
     __asm__ volatile("pushfq; popq %0" : "=r"(value));

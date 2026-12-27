@@ -16,25 +16,26 @@ This repository contains two proprietary products developed by YeeYeeDevelopment
   [implementation checklist](YeeYeeAI/docs/IMPLEMENTATION_CHECKLIST.md),
   [test evidence](YeeYeeAI/docs/TEST_EVIDENCE.md), and
   [roadmap](YeeYeeAI/docs/ROADMAP.md).
-- **YeeYeeOS 0.2.0 Developer Preview** — the original x86-64 UEFI operating
-  system below. A post-0.2.0 hardware-discovery increment adds read-only PCI
-  inventory and an `hw` shell command. A CPU-state hardening increment adds
-  per-task x87/SSE/AVX state (XSAVE when available, FXSAVE fallback), SMEP/SMAP,
-  and checked user-copy helpers. A blocking console-input increment adds the
-  `read(0, ...)` system call, scheduler wait/wake, and the first use of
-  `copy_to_user`. An XSAVE/AVX increment adds YMM state switching (36/36 QEMU
-  checks).
+- **YeeYeeOS 0.3.0 Developer Preview** — the original x86-64 UEFI operating
+  system below. Version 0.3.0 adds priority scheduling with aging, idle and
+  kworker kernel tasks, timer sleep and wait states, `fork`/`exec`/`waitpid`,
+  a strict ELF64 loader for static programs, per-task file descriptors, pipes,
+  message queues, `brk`, 16 system calls, and a compiler stack canary, building
+  on XSAVE/AVX, SMEP/SMAP, PCI/ACPI inventory, and blocking console input. The
+  automated QEMU test passes **48/48 checks**; platform/SMP and some hardening
+  items remain open (see [PROJECT_STATUS.md](PROJECT_STATUS.md)).
 
 ---
 
 ## YeeYeeOS
 
-**Codename: Down South** · **Version 0.2.0 Developer Preview** · **Architecture: x86-64 UEFI**
+**Codename: Down South** · **Version 0.3.0 Developer Preview** · **Architecture: x86-64 UEFI**
 
 YeeYeeOS is an original, proprietary operating system project. It is not a Linux
 distribution, a Windows theme, a web simulator, or a modified existing system.
-The 0.2.0 Developer Preview adds ring-3 user mode, system calls, and a preemptive
-round-robin scheduler on top of the 0.1.0 bootable UEFI kernel foundation.
+The 0.3.0 Developer Preview adds priority scheduling, kernel threads, process
+lifecycle calls (`fork`/`exec`/`waitpid`), ELF64 loading, pipes/messages, `brk`,
+and stack canaries on top of the 0.2.0 ring-3 foundation.
 
 The project is still early. It does **not** yet contain YeeYee Desktop, YeeYeeFS,
 a YEF application loader, YeeYee Defender, YeeYee Bridge, YeeYee Store, an
@@ -43,7 +44,7 @@ tested state and known limits.
 
 ![YeeYeeOS ring-3 scheduler demo](documentation/screenshots/kernel-processes.png)
 
-## What works in 0.2.0
+## What works in 0.3.0
 
 All items below are implemented and tested in QEMU with OVMF unless marked
 otherwise:
@@ -70,32 +71,44 @@ otherwise:
   (CR4.SMEP), and SMAP (CR4.SMAP). The boot log reports
   `YEEYEEOS_CPU_STATE fpu=xsave sse=on smep=on smap=on avx=on` on the tested
   host; CPUs without XSAVE/AVX fall back to FXSAVE.
-- **Ring-3 processes and scheduler**: a single-CPU preemptive round-robin
-  scheduler with a 2-tick (20 ms) time slice. The PIT IRQ preempts running user
-  code; the shell is kernel task 0 and blocks while user processes run. Up to
-  seven user processes can exist at once. A user fault kills only the current
-  process and logs the cause; sibling processes keep running. Exited and faulted
-  processes are reaped with their address spaces, stacks, and kernel stacks
-  returned to the physical allocator. Each task has a 64-byte-aligned 4096-byte
-  state area; it is reset to a clean state on spawn and saved/restored with
-  XSAVE/XRSTOR (x87, SSE, YMM0-15) when AVX is active, or FXSAVE/FXRSTOR
-  otherwise.
-- **System calls**: `exit`, `write`, `read`, `yield`, `getpid`, and `ticks`
-  through the x86-64 `syscall` instruction. `write` validates the range against
-  the current process page tables, then copies with `copy_from_user()`. `read`
-  reads up to 64 bytes from the keyboard queue into a checked user buffer with
-  `copy_to_user()`; when the queue is empty it blocks until a keyboard IRQ wakes
-  the task. Both copy helpers open a short `stac`/`clac` window when SMAP is
-  active. See [documentation/SYSCALLS.md](documentation/SYSCALLS.md).
-- **Ring-3 demo command** (`user` in the shell): starts five user processes from
-  an embedded 2.3 KiB (2,353-byte) native test program. Two processes exercise
-  the syscalls and timer preemption, hold distinct XMM0/XMM1 and YMM2 values
-  across preemption and yield, and report `sse=ok` and `avx=ok` (`avx=skip` if
-  AVX is not active); one writes to its RX code page;
-  one jumps to its NX stack; one blocks in `read(0, ...)`, echoes the typed
-  line, and reports `read=ok`. The automated test types `hi` through the
-  emulated keyboard, checks that both faults stay isolated, that SSE state is
-  preserved, and that the three healthy processes exit with status 0.
+- **Scheduler**: single-CPU preemptive priority scheduler with aging (+1 per 4
+  waiting ticks, cap +5; 2-tick slice; 12 slots: shell, idle, kworker, 9 user).
+  Built-in idle and kworker kernel threads; the kworker sleeps on PIT ticks and
+  logs `YEEYEEOS_KTHREAD name=kworker ready`. Separate wait states for console,
+  IPC, child wait, and sleep. The `sched` shell command lists tasks, priorities,
+  states, and kworker loops. Kernel tasks are not preempted; critical sections
+  disable interrupts on the single CPU. Each task has a 64-byte-aligned
+  4096-byte XSAVE area reset on spawn and switched with XSAVE/XRSTOR (FXSAVE
+  fallback).
+- **Process lifecycle and ELF64 loading**: `fork` clones user pages (including
+  heap), descriptors, priority, and FPU state; `exec(1)` loads the embedded
+  static ELF64 child through a strict loader (header/phdr bounds, RX/RW mapping,
+  entry check, zero-filled BSS, fresh RW/NX stack with guard); `waitpid` blocks,
+  copies the 32-bit exit status, and reaps the child. `exit`/faults close
+  descriptors and leave zombies. `brk` grows/shrinks a per-process RW/NX heap
+  bounded by the stack guard page. See [documentation/SYSCALLS.md](documentation/SYSCALLS.md).
+- **System calls (16, numbers 0..15)**: `exit`, `write`, `read`, `yield`,
+  `getpid`, `ticks`, `setprio`, `sleep`, `fork`, `exec`, `waitpid`, `brk`,
+  `pipe`, `close`, `msg_send`, `msg_recv`. Pointers, lengths, descriptors, keys,
+  and ELF headers are validated; copies use `copy_from_user`/`copy_to_user`
+  with `stac`/`clac` under SMAP. A user helper is in `user/sdk/yee_user.h`.
+- **IPC**: 8 pipes (256-byte buffers, blocking read/write, EOF, fd refcounts,
+  pipe-only `close`) and 8 keyed message queues (keys 1..8, 4 messages of up to
+  64 bytes each, blocking send/receive). Per-task 16-entry fd table with
+  console 0/1/2 preinstalled; `fork` inherits fds and `exec` keeps them.
+- **Ring-3 demo command** (`user` in the shell): starts six processes from an
+  embedded 3.8 KiB (3,864-byte) flat demo image. PID 1 forks PID 7, which execs
+  the embedded static ELF64 child (5,104 bytes), passes `hello-pipe` through a
+  pipe and `hello-msg` through queue key 1, and exits 7; the parent verifies
+  both, reaps it with `waitpid`, then exercises SSE/AVX steps. PID 5 blocks in
+  console `read`, echoes `hi`, PID 6 checks `brk`, `setprio`, and `sleep`, and
+  PIDs 3/4 trigger isolated RX-write and NX-stack faults. Result: 7 spawned,
+  5 exited, 2 faults, 63,631 free pages after reaping. The automated test drives
+  the keyboard and checks all markers.
+- **Stack canary**: the kernel is compiled with `-fstack-protector-strong` and
+  a global guard seeded from RDTSC in `arch.S` before the first C frame;
+  `__stack_chk_fail` panics with `kernel stack canary corrupted`. Runtime
+  corruption detection was not fault-injected.
 - **Hardware-discovery increment** (`hw` command): read-only legacy PCI
   configuration-space inventory (ports `0xCF8`/`0xCFC`, up to 64 functions)
   plus CPU, RAM, framebuffer, and ACPI RSDP facts. Boot and `hw` emit
@@ -108,12 +121,13 @@ otherwise:
   SSE and AVX preservation checks in the ring-3 demo; `YEEYEEOS_CPU_STATE`,
   `sse=ok`, and `avx=ok` serial markers. The kernel C code remains built with
   `-mno-sse -mno-mmx`. AVX-512 is not enabled.
-- **Blocking console-input increment**: `read(0, buf, len)` copies up to 64
-  keyboard bytes to user memory; `TASK_BLOCKED_CONSOLE` tasks wait until a
-  keyboard IRQ marks them ready. The waiting shell task idles with interrupts
-  enabled and `hlt` when only blocked readers remain. New markers:
-  `YEEYEEOS_TASK_BLOCK`, `YEEYEEOS_TASK_WAKE`, `read-wait`, and `read=ok`. No
-  read timeout, nonblocking mode, line editing, or general wait queue yet.
+- **Blocking console input**: `read(0, buf, len)` blocks in
+  `TASK_BLOCKED_CONSOLE` until a keyboard IRQ marks the reader ready and copies
+  up to 256 queued bytes with `copy_to_user`; the shell task blocks with
+  `TASK_BLOCKED_CONSOLE` while waiting for input when no user task needs the CPU
+  (the idle task runs `sti; hlt`). Markers include `YEEYEEOS_TASK_BLOCK`,
+  `YEEYEEOS_TASK_WAKE`, `read-wait`, and `read=ok`. No read timeout,
+  nonblocking mode, line editing, or signal interruption.
 - **YEF host tool** (`yef/tools/yef.c`, tool version 0.1.0): creates, inspects,
   verifies, and extracts YeeYee Executable Format containers (`.yee`). The
   format and digest rules are in
@@ -121,27 +135,27 @@ otherwise:
   Signatures are specified but **not yet verified**; signed images are refused
   by `yef verify`. There is no in-OS YEF loader yet.
 - **Build and QA**: reproducible source build with Make, a FAT12 El Torito boot
-  image inside an ISO, 36 automated QEMU/OVMF checks, and 17 host YEF checks.
+  image inside an ISO, 48 automated QEMU/OVMF checks, and 17 host YEF checks.
 
 ## Not built yet
 
-Do not expect these in 0.2.0:
+Do not expect these in 0.3.0:
 
 - YeeYee Desktop, compositor, window manager, and `.yee` application loading
 - YeeYeeFS, block devices, SATA/NVMe/USB storage, partitions, installer, recovery
-- Priority scheduling, general wait queues and timeouts (only console `read`
-  blocks), kernel threads, IPC
-- File descriptors, `open`/`close`, nonblocking or line-edited input
-- `fork`/`exec`, ELF or YEF user program loading, dynamic linking, user heap
-- AVX-512 and other XCR0 state components (XSAVE covers x87, SSE, and AVX
-  YMM0-15 only; AVX-512 and XSAVE compaction are not enabled)
-- Kernel stack guard pages, KASLR, stack canaries, demand paging, ASLR, swap
-- SMEP/SMAP on CPUs that do not report them in CPUID (the tested KVM host
-  enables both; the boot marker reports the actual state)
-- PCI/PCIe drivers, BAR/MMIO assignment, MSI/MSI-X, ACPI AML, APIC, SMP, mouse,
-  USB, Ethernet, TCP/IP, Wi-Fi, audio, GPU acceleration
-- YeeYee Defender, YeeYee Bridge, YeeYee Store, update system, Secure Boot
-- Physical PC hardware validation. Only QEMU + OVMF is verified.
+- Kernel stack or IST guard pages, KASLR/ASLR, kernel W^X, demand paging, swap
+- APIC/IOAPIC/LAPIC timer, ACPI MADT/AML, SMP, spinlocks, multi-CPU safety
+- AVX-512, XSAVE compaction, or other XCR0 states (x87/SSE/AVX YMM0-15 only)
+- General kernel-thread creation API (only built-in idle and kworker tasks)
+- Timeouts, signals, nonblocking or line-edited input, shared memory, fd
+  duplication, `open`/file-backed descriptors (close is pipe-only)
+- Copy-on-write `fork`, path/argv-based `exec`, dynamic linking, in-OS YEF
+  loader, or user programs with writable data/BSS
+- Continuous syscall/ELF fuzzing, framebuffer cache-attribute setup, QEMU TCG
+  0.3.0 verification, physical PC validation, Secure Boot
+- PCI/PCIe drivers, BAR/MMIO assignment, MSI/MSI-X, mouse, USB, Ethernet,
+  TCP/IP, Wi-Fi, audio, GPU acceleration
+- YeeYee Defender, YeeYee Bridge, YeeYee Store, update system
 
 The kernel console is **not** YeeYee Desktop. It is a diagnostic interface.
 
@@ -151,7 +165,7 @@ The kernel console is **not** YeeYee Desktop. It is a diagnostic interface.
 | --- | --- |
 | ![UEFI boot screen](documentation/screenshots/boot-splash.png) | ![Kernel console](documentation/screenshots/kernel-console.png) |
 
-| Interactive shell | Ring-3 scheduler demo |
+| Interactive shell (`hw`, `sched`) | Ring-3 lifecycle/scheduler demo |
 | --- | --- |
 | ![Interactive shell](documentation/screenshots/kernel-shell.png) | ![Ring-3 scheduler demo](documentation/screenshots/kernel-processes.png) |
 
@@ -177,11 +191,12 @@ make run        # interactive QEMU window with serial output in the terminal
 
 Outputs:
 
-- `build/YeeYeeOS-0.2.0-devpreview-x86_64.iso` — UEFI bootable ISO
+- `build/YeeYeeOS-0.3.0-devpreview-x86_64.iso` — UEFI bootable ISO
 - `build/efiboot.img` — FAT12 El Torito boot image (bootloader + kernel + config)
-- `build/kernel.elf` — kernel ELF64 image (with the user demo embedded)
+- `build/kernel.elf` — kernel ELF64 image (with demo flat image and child ELF embedded)
 - `build/BOOTX64.EFI` — UEFI bootloader
 - `build/user/demo.elf`, `build/user/demo.bin` — ring-3 demo ELF and flat binary
+- `build/user/child.elf` — static ELF64 child program loaded by `exec(1)`
 - `build/yef` — host YEF packager/validator tool
 - `build/test-artifacts/` — serial log, QEMU log, screenshots, JSON results
 
@@ -193,14 +208,15 @@ See [documentation/BUILD.md](documentation/BUILD.md) for details and tool versio
 boot/uefi/          Original UEFI bootloader and its minimal UEFI ABI header
 boot/boot.cfg       Bootloader configuration
 shared/             BootInfo and syscall contracts, drawing helpers, formatter, font
-kernel/arch/x86_64/ Entry assembly, GDT/TSS, CPUID/XSAVE/AVX/FXSAVE/SMEP/SMAP, uaccess, interrupt stubs
-kernel/core/        Kernel main, log ring, panic, string runtime, UI, shell
-kernel/memory/      VMM and user address spaces, physical allocator, kernel heap
+kernel/arch/x86_64/ Entry assembly, GDT/TSS, CPUID/XSAVE/AVX/FXSAVE/SMEP/SMAP, stack canary seed, uaccess, interrupt stubs
+kernel/core/        Kernel main, log ring, panic, canary, string runtime, UI, shell
+kernel/memory/      VMM, user address spaces, ELF64 loader, physical allocator, kernel heap
+kernel/ipc/         Pipes and keyed message queues
 kernel/interrupts/  IDT and PIC dispatch
-kernel/scheduler/   Tasks, preemptive round-robin scheduler, console wait/wake, context switch asm
-kernel/syscalls/    SYSCALL entry/exit and six-call dispatcher
+kernel/scheduler/   Tasks, priority+aging scheduler, idle/kworker, wait states, fork/exec/wait/brk, context switch asm
+kernel/syscalls/    SYSCALL entry/exit and 16-call dispatcher
 kernel/drivers/     Serial, framebuffer, PIT, PS/2 keyboard, read-only PCI inventory
-user/               Ring-3 demo source and user linker script
+user/               Ring-3 demo, static ELF64 child, linker script, minimal SDK header
 yef/specification/  YEF 1.0-draft binary format specification
 yef/tools/          YEF create / inspect / verify / extract host tool
 tests/              Automated QEMU+OVMF boot/process test and YEF format tests

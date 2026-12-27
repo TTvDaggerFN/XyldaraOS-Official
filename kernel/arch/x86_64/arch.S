@@ -17,6 +17,18 @@ _start:
     xorl %eax, %eax
     rep stosb
 
+    /* Initialize the global stack canary before the first C frame exists. */
+    rdtsc
+    shlq $32, %rdx
+    orq %rax, %rdx
+    movabsq $0x9E3779B97F4A7C15, %rax
+    xorq %rax, %rdx
+    testb $0xFF, %dl
+    jne .Lcanary_ok
+    orb $0x5A, %dl
+.Lcanary_ok:
+    movq %rdx, __stack_chk_guard(%rip)
+
     movq %r12, %rdi
     call kernel_main
 

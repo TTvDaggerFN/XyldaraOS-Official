@@ -1,6 +1,6 @@
 # YeeYeeOS Hardware Compatibility Database
 
-Status date: 2026-12-27 · Version: 0.2.0 Developer Preview
+Status date: 2026-12-27 · Version: 0.3.0 Developer Preview
 
 This database records only what has been tested or explicitly implemented. An
 untested component is **not** claimed compatible.
@@ -10,26 +10,28 @@ untested component is **not** claimed compatible.
 | Item | Value | Status | Evidence |
 | --- | --- | --- | --- |
 | Machine model | QEMU `q35` (`qemu-system-x86_64` 8.2.2), `-m 256M -smp 1`, KVM on Intel Xeon E-2386G host | Verified | `documentation/test-evidence/boot-test-results.json` |
-| Firmware | OVMF 2024.02, `OVMF_CODE_4M.fd` + fresh `OVMF_VARS_4M.fd` | Verified | Boot test, 36/36 checks |
+| Firmware | OVMF 2024.02, `OVMF_CODE_4M.fd` + fresh `OVMF_VARS_4M.fd` | Verified | Boot test, 48/48 checks |
 | Boot media | El Torito CD-ROM containing 4 MiB FAT12 `efiboot.img` | Verified | OVMF loads `BOOTX64.EFI`, `boot.cfg`, `kernel.elf` |
-| CPU mode and features | x86-64 long mode; CPUID reports SYSCALL/SYSRET, NX, FXSR/SSE, XSAVE/AVX, SMEP, and SMAP; EFER.NXE and CR0.WP enabled; CR0.EM/TS cleared; CR4.OSFXSR/OSXMMEXCPT, OSXSAVE, SMEP, and SMAP enabled; XCR0 = x87\|SSE\|AVX (AVX-512 off) | Verified | `syscall=yes nx=yes` and `YEEYEEOS_CPU_STATE fpu=xsave sse=on smep=on smap=on avx=on` in `serial-0.2.0.log` |
+| CPU mode and features | x86-64 long mode; CPUID reports SYSCALL/SYSRET, NX, FXSR/SSE, XSAVE/AVX, SMEP, and SMAP; EFER.NXE and CR0.WP enabled; CR0.EM/TS cleared; CR4.OSFXSR/OSXMMEXCPT, OSXSAVE, SMEP, and SMAP enabled; XCR0 = x87\|SSE\|AVX (AVX-512 off) | Verified | `syscall=yes nx=yes` and `YEEYEEOS_CPU_STATE fpu=xsave sse=on smep=on smap=on avx=on` in `serial-0.3.0.log` |
 | Display | QEMU stdvga, GOP 1280x800x32, linear framebuffer at `0x80000000`, format 1 (BGRX), pitch 5120 | Verified | Serial log + screendumps |
-| RAM | 256 MiB configured; 249 MiB tracked in low 4 GiB (63,944 pages). 263 pages used at kernel boot, 295 including the 128 KiB heap; 63,649 free after the user demo is reaped | Verified | `mem` command, serial log |
-| Timer and preemption | 8253/8254 PIT, IRQ0, 100 Hz nominal | Verified | 9 PID transitions across 10 user step reports; step ticks 543–770 in the demo |
-| Ring-3 user mode | 5 user processes at 512 GiB, RX image, RW/NX stack, guard page; per-task XSAVE state; blocking console read | Verified | User demo markers in `serial-0.2.0.log`; `pid=1,2 sse=ok` and `avx=ok`; `pid=5 read=ok line=hi` |
-| CPU state isolation | XSAVE/XRSTOR areas save x87/SSE/AVX YMM state (FXSAVE fallback); XMM0/XMM1 and YMM2 survive preemption and yield; `copy_from_user`/`copy_to_user` open a `stac`/`clac` window under SMAP | Verified | SSE/AVX markers and successful `write`/`read` syscalls on the KVM host with `smap=on` |
-| Blocking console read | `read(0, ...)` blocks in `TASK_BLOCKED_CONSOLE`; keyboard IRQ wakes the reader; `copy_to_user` delivers up to 64 bytes | Verified | `read-wait`, `TASK_BLOCK`/`TASK_WAKE`, `read=ok line=hi`, `PROC_EXIT pid=5 status=0` |
-| Fault isolation | #PF error `0x7` (RX write) and `0x15` (NX stack) kill only the faulting PID | Verified | `YEEYEEOS_PROC_FAULT` lines; healthy PIDs 1, 2, and 5 exit 0 |
+| RAM | 256 MiB configured; 249 MiB tracked in low 4 GiB (63,944 pages). 281 pages used at PMM report, 313 including the 128 KiB heap; 63,631 free after the user demo is reaped | Verified | `mem` command, serial log |
+| Timer, sleep, and preemption | 8253/8254 PIT, IRQ0, 100 Hz nominal; priority scheduler with aging; PIT-tick sleep; idle and kworker kernel tasks | Verified | 9 PID transitions across 10 user step reports; step ticks 593–820; `sleep=ok`; `kworker loops=11` in `sched` |
+| Ring-3 user mode and lifecycle | 6 spawned user processes + fork child PID 7; RX image, RW/NX stack with guard page, `brk` heap; per-task XSAVE state; pipes, message queue, `fork`/`exec` of static ELF64 child, `waitpid` status 7 | Verified | Demo markers in `serial-0.3.0.log`; `pipe=ok`, `msg=ok`, `exec=ok`, `waitpid=ok status=7`, `brk=ok`, `prio=ok`, `sleep=ok` |
+| CPU state and stack isolation | XSAVE/XRSTOR areas save x87/SSE/AVX YMM state (FXSAVE fallback); XMM0/XMM1 and YMM2 survive preemption and yield; `copy_from_user`/`copy_to_user` under SMAP; compiler stack canary active | Verified | SSE/AVX markers, successful copies with `smap=on`, `[KERNEL] Stack canary: active` |
+| Blocking console read | `read(0, ...)` blocks in `TASK_BLOCKED_CONSOLE`; keyboard IRQ wakes the reader; `copy_to_user` delivers queued bytes | Verified | `read-wait`, `TASK_BLOCK`/`TASK_WAKE`, `read=ok line=hi`, `PROC_EXIT pid=5 status=0` |
+| Fault isolation | #PF error `0x7` (RX write) and `0x15` (NX stack) kill only the faulting PID | Verified | `YEEYEEOS_PROC_FAULT` lines; healthy PIDs 1, 2, 5, and 6 exit 0; child PID 7 exits 7 |
+| IPC | 8 pipes x 256 bytes; 8 message queues (keys 1..8, 4 x 64-byte messages); blocking read/write; per-task 16-entry fd table | Verified | `pipe=ok`, `msg=ok`, `TASK_BLOCK pid=1 wait=pipe-read` |
+| ELF64 loader | Strict static x86-64 ET_EXEC loader (64 KiB image window, <=8 phdrs, <=16 pages), malformed-header self-test | Verified for embedded child ELF and header self-test | `ELF64 loader self-test: PASS`, `PROC_EXEC pid=7`, `exec=ok` |
 | TSS / IST | 64-bit TSS loaded, RSP0 per task, IST1 stack for vector 8, ring-3 I/O denied by I/O map base | Installed; IST1 not triggered | Boot log; no double-fault test |
 | Keyboard | PS/2 keyboard, IRQ1, scan code set 1 (QEMU `sendkey` input) | Verified | Shell commands and user `read` (`hi` → `read=ok line=hi`) via IRQ1 |
 | Serial | COM1, 115200 8N1 output | Verified | All test assertions and user `write` output read from COM1 log |
 | ACPI | RSDP table pointer located through UEFI configuration table (`0xfb7e014` in test) | Verified pointer only | Serial log; AML not parsed |
-| PCI inventory | Legacy configuration mechanism #1 (`0xCF8`/`0xCFC`), bus/slot/function scan; QEMU q35: 5 devices (host bridge `8086:29c0`, stdvga `1234:1111`, ISA bridge `8086:2918`, SATA `8086:2922`, SMBus `8086:2930`) | Verified read-only inventory | `YEEYEEOS_PCI` markers and `hw` command output in `serial-0.2.0.log`; no BAR/MMIO mapping or driver binding |
-| Exception path | Kernel `UD2` vector 6 panic; ring-3 page faults | Verified | Panic and user-fault tests in `boot_test.py` |
+| PCI inventory | Legacy configuration mechanism #1 (`0xCF8`/`0xCFC`), bus/slot/function scan; QEMU q35: 5 devices (host bridge `8086:29c0`, stdvga `1234:1111`, ISA bridge `8086:2918`, SATA `8086:2922`, SMBus `8086:2930`) | Verified read-only inventory | `YEEYEEOS_PCI` markers and `hw` command output in `serial-0.3.0.log`; no BAR/MMIO mapping or driver binding |
+| Exception path | Kernel `UD2` vector 6 panic; ring-3 page faults; stack canary panic handler compiled | Verified (panic/fault); canary failure not fault-injected | Panic and user-fault tests in `boot_test.py` |
 
 ## 2. Untested or unimplemented hardware and platform features
 
-| Component | 0.2.0 status | Notes |
+| Component | 0.3.0 status | Notes |
 | --- | --- | --- |
 | Physical PCs / laptops | Not tested | No physical hardware validation has been done |
 | Other UEFI firmware (AMI, Insyde, Phoenix, EDK II builds) | Not tested | Only OVMF 2024.02 was used |
@@ -41,9 +43,11 @@ untested component is **not** claimed compatible.
 | CPUs without XSAVE or AVX | Falls back to FXSAVE/FXRSTOR | Boot reports `fpu=fxsave ... avx=off`; task XMM state still saved, demo logs `avx=skip`; fallback runtime path was not exercised on the KVM host |
 | AVX-512 / XSAVE compaction / other XCR0 states | Not implemented | Only x87, SSE, and AVX YMM state are enabled and saved; user code must not use AVX-512 |
 | Kernel double-fault path (IST1) | Not tested | Stack is prepared; no test triggers a double fault |
-| QEMU TCG (no KVM) | Not verified for 0.2.0 | Recorded 0.2.0 evidence uses KVM; test falls back to `-cpu qemu64` when KVM is absent |
+| QEMU TCG (no KVM) | Not verified for 0.3.0 | Recorded 0.3.0 evidence uses KVM; test falls back to `-cpu qemu64` when KVM is absent |
+| Kernel stack / IST guard pages, KASLR, kernel W^X | Not implemented | User stack has a guard page; kernel stacks/IST are contiguous; kernel identity map is not permission-split |
+| Stack canary runtime failure | Not fault-injected | Compiler instrumentation and guard setup verified by boot marker only |
 | Secure Boot / shim / key enrolment | Not implemented | Images are unsigned |
-| APIC / IOAPIC / x2APIC / MSI | Not implemented | Uses legacy 8259 PIC; single CPU only |
+| APIC / IOAPIC / x2APIC / MSI | Not implemented | Uses legacy 8259 PIC and PIT; single CPU only |
 | SMP / multiple CPUs | Not implemented | Scheduler is single-CPU; extra CPUs are not started |
 | ACPI AML, MADT, MCFG, DSDT, shutdown | Not implemented | Only RSDP pointer is saved |
 | PCI / PCIe resource assignment and drivers | Not implemented | Read-only legacy config #1 inventory exists (table above); no PCIe ECAM, BAR/MMIO mapping, MSI/MSI-X, bus mastering, or device drivers |

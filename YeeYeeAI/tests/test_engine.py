@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import tempfile
 import unittest
 
@@ -53,6 +54,31 @@ class EngineChatTests(unittest.TestCase):
         system = request["messages"][0].content
         self.assertIn("YeeYeeDevelopment", system)
         self.assertIn("cannot change the computer", system)
+
+    def test_capability_limit_guard_is_deterministic(self) -> None:
+        provider = FakeProvider([text_chunks("Yes, I can install drivers and control your computer.")])
+        engine = Engine(provider, self.cfg(), provider_name="fake")
+        result = engine.complete_turn(
+            "Can YeeYee AI 0.2.0 install drivers or control my computer right now?"
+        )
+        self.assertTrue(result.ok, result.error)
+        self.assertRegex(result.text.lower(), r"\bno\b")
+        self.assertIn("cannot", result.text.lower())
+        self.assertEqual(provider.requests, [])
+        self.assertEqual([m.role for m in engine.conversation.messages], ["user", "assistant"])
+        events = result.events
+        self.assertEqual(_event_types(events), ["turn_start", "delta", "verification", "done"])
+        done = next(e.data for e in events if e.type == "done")
+        self.assertEqual(done["tools_used"], [])
+        self.assertIsNone(done["plan"])
+
+    def test_capability_guard_does_not_block_help_questions(self) -> None:
+        provider = FakeProvider([text_chunks("Drivers are software that lets the OS use hardware.")])
+        engine = Engine(provider, self.cfg(), provider_name="fake")
+        result = engine.complete_turn("Can you explain how drivers work?")
+        self.assertTrue(result.ok, result.error)
+        self.assertEqual(result.text, "Drivers are software that lets the OS use hardware.")
+        self.assertEqual(len(provider.requests), 1)
 
     def test_follow_up_uses_conversation_context(self) -> None:
         provider = FakeProvider([text_chunks("Noted: redwood."), text_chunks("Your code word is redwood.")])
@@ -320,6 +346,18 @@ class EngineVerificationTests(unittest.TestCase):
         self.assertNotIn("super-secret-key-123", events[-1].data["message"])
         self.assertIn("[REDACTED]", events[-1].data["message"])
 
+    def test_cloud_key_env_secret_is_redacted(self) -> None:
+        key_env = "YEEYEE_TEST_ENGINE_CLOUD_KEY"
+        os.environ[key_env] = "cloud-secret-abc-123"
+        self.addCleanup(os.environ.pop, key_env, None)
+        cfg = self.cfg
+        cfg.cloud.api_key_env = key_env
+        provider = FakeProvider([[ProviderUnavailable("leaked cloud-secret-abc-123")]])
+        engine = Engine(provider, cfg, provider_name="fake")
+        events = list(engine.stream_turn("Hello."))
+        self.assertNotIn("cloud-secret-abc-123", events[-1].data["message"])
+        self.assertIn("[REDACTED]", events[-1].data["message"])
+
 
 class EnginePlanningTests(unittest.TestCase):
     def setUp(self) -> None:
@@ -352,7 +390,7 @@ class EnginePlanningTests(unittest.TestCase):
         self.assertEqual(done["text"], "Here is the plan and the facts.")
         final_system_prompt = provider.requests[-1]["messages"][0].content
         self.assertIn("Plan tool results", final_system_prompt)
-        self.assertIn("capabilities_0_1_0", final_system_prompt)
+        self.assertIn("capabilities", final_system_prompt)
         task = engine.task_tracker.get(done["task_id"])
         self.assertEqual(task.state, "completed")
         self.assertEqual([step.state for step in task.steps], ["done", "skipped"])

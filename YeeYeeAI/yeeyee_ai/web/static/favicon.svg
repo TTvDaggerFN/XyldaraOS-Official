@@ -1,13 +1,14 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
   <defs>
     <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#f0c75e"/>
-      <stop offset="0.5" stop-color="#d7262e"/>
-      <stop offset="1" stop-color="#7d0f16"/>
+      <stop offset="0" stop-color="#fff4c9"/>
+      <stop offset="0.4" stop-color="#f3d77c"/>
+      <stop offset="0.75" stop-color="#d4af37"/>
+      <stop offset="1" stop-color="#8f7425"/>
     </linearGradient>
   </defs>
-  <rect width="64" height="64" rx="14" fill="#0a0a0c"/>
-  <path d="M32 5 55 14v18c0 13-9.5 22.3-23 27C18.5 54.3 9 45 9 32V14Z" fill="url(#g)"/>
-  <path d="M32 9.5 50.5 16.7V31.8c0 10.6-7.4 18.4-18.5 22.6-11.1-4.2-18.5-12-18.5-22.6V16.7Z" fill="#101014"/>
-  <path d="M20 21h8l4 8 4-8h8L35 36v9h-6v-9Z" fill="#f0c75e"/>
+  <rect width="64" height="64" rx="14" fill="#050505"/>
+  <circle cx="32" cy="32" r="26" fill="#0b0b0b" stroke="url(#g)" stroke-width="3"/>
+  <circle cx="32" cy="32" r="21" fill="none" stroke="#ffffff" stroke-opacity="0.35" stroke-width="1"/>
+  <path d="M15 17h10l7 11 7-11h10L36 35v12h-8V35Z" fill="url(#g)"/>
 </svg>

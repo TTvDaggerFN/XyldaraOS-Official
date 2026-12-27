@@ -1,9 +1,11 @@
-# YeeYee AI 0.1.0 Security Model and Gaps
+# YeeYee AI 0.2.0 Security Model and Gaps
 
-YeeYee AI 0.1.0 is a single-user local assistant. It has no cloud provider, no
-persistent memory, no file or network tools, and no ability to change the
-computer. This document lists the controls that exist, what the tests actually
-exercise, and the risks that remain. It is not a security certification.
+YeeYee AI 0.2.0 is a single-user assistant with a local AI core and an **opt-in**
+OpenAI-compatible cloud provider. Cloud is disabled by default; `local-only`
+never contacts it. There is no persistent memory, no file or network tool, and
+no ability to change the computer. This document lists the controls that exist,
+what the tests actually exercise, and the risks that remain. It is not a
+security certification.
 
 ## Assets and trust boundaries
 
@@ -15,10 +17,42 @@ exercise, and the risks that remain. It is not a security certification.
 - **Local runtime/model:** `llama-server` and the GGUF are downloaded third-party
   native/data artifacts. They run as the same OS user as YeeYee AI and are not
   sandboxed by this code. Run the assistant as an unprivileged user.
+- **Optional external cloud provider:** when the operator enables cloud and
+  exports the API key, conversation/context and the system prompt are sent over
+  HTTP(S) to the configured OpenAI-compatible endpoint, and its responses are
+  untrusted model output like local replies. The operator chooses and trusts
+  that provider.
 - **Network boundary:** the web UI is a localhost service with no login. It must
   not be exposed to an untrusted network.
 
-## Controls present in 0.1.0
+## Controls present in 0.2.0
+
+
+
+### Cloud opt-in and data boundary
+
+- `cloud.enabled` defaults to false and `mode` defaults to `local-only`. In
+  `local-only`, the router never probes or contacts the cloud provider. Switching
+  mode or enabling cloud requires editing configuration or environment and
+  restarting; the web UI has no toggle and does not accept a cloud key.
+- Cloud requires an enabled flag, a configured model, and a key present in the
+  environment variable named by `cloud.api_key_env` (default
+  `YEEYEE_AI_CLOUD_API_KEY`). Without a key the provider reports unavailable.
+- For `cloud-preferred`, startup validation fails unless cloud is enabled, has a
+  model, has a key, and the base URL contains no embedded credentials.
+  `--provider cloud` is rejected in `local-only` mode (and requires a cloud model).
+- All requests send only the active context assembled by the engine (system
+  prompt plus bounded conversation/tool messages), not the full session log or
+  local files. No files or local tools are sent except tool results included in
+  the current conversation (the four bundled tools return only host facts/time/
+  counts/math).
+- The cloud client uses the configured URL; HTTPS is strongly recommended for
+  remote endpoints. Plain HTTP is accepted for compatible local proxies/stubs,
+  so the operator must verify the endpoint scheme and network path (there is no
+  certificate pinning or custom CA UI).
+- Cloud errors are sanitized; response bodies are truncated; the key is read
+  from the environment at call time and never included in configuration output
+  or logs.
 
 ### Local-only networking and web hardening
 
@@ -92,11 +126,16 @@ exercise, and the risks that remain. It is not a security certification.
 - YeeYee AI stores no API keys or credentials in files. The optional local
   llama.cpp bearer token is read from the environment variable named by
   `llama_cpp.api_key_env` (`YEEYEE_AI_LOCAL_API_KEY` by default); Ollama has no
-  key in 0.1.0. No cloud credentials are used yet.
+  key in 0.2.0. The cloud provider reads its key from the environment variable
+  named by `cloud.api_key_env` (default `YEEYEE_AI_CLOUD_API_KEY`); no key is
+  stored in JSON config.
 - `/api/status`, `/api/models`, `/api/session`, task records, and model listing
-  do not include secret values or environment contents.
+  do not include secret values or environment contents. `/api/status` exposes
+  only cloud metadata (`enabled`, `configured`, `key_configured`, `active`,
+  `base_url`, `model`, timeouts/retry limits).
 - Error messages and failed task records are redacted for values of the
-  configured local key and `YEEYEE_AI_API_KEY` (values of 6+ characters).
+  configured local key, the configured cloud key, and `YEEYEE_AI_API_KEY`
+  (values of 6+ characters).
 - Streaming chunks containing a configured secret are rejected with a
   `VerificationError`; final replies containing a secret fail verification.
 - Provider error bodies are truncated; raw stack traces are not shown to the
@@ -127,14 +166,17 @@ exercise, and the risks that remain. It is not a security certification.
 - Maximum 4 tool-enabled rounds plus one final no-tools round; each tool's
   output hard-capped at 6,000 characters.
 - `calculate` and `count_text` have explicit input and result bounds.
-- Provider requests have configurable timeouts (default 120 s) and at most one
-  retry for transient failures.
+- Provider requests have configurable timeouts (default 120 s). Local
+  providers retry at most once for transient failures; the cloud provider
+  retries up to `cloud.max_retries` (default 2, bounded 0–5) on HTTP 429/5xx and
+  transient transport errors, with `Retry-After` capped at 5 s, and does not
+  retry HTTP 400/401/403.
 - Streaming can be cancelled from the CLI (`Ctrl+C`), web Stop button, or
   client disconnect; cancellation is cooperative between chunks/tool steps.
 
 ## What tests exercise
 
-The 77 unit tests and 7 live local tests include:
+The 90 unit tests and 7 live local tests include:
 
 - static asset and security-header checks, 404/405 handling, wrong content type,
   malformed JSON, oversized body, empty/oversized message, bad origin, explicit
@@ -143,15 +185,27 @@ The 77 unit tests and 7 live local tests include:
 - missing/failed/denied approval, deny-list precedence, destructive-tool
   approval, argument schema errors, unknown tools, unsafe `calculate` inputs,
   safe error reporting;
-- configured-secret redaction in errors, empty-response retry, empty-twice
-  failure, provider error events, tool-loop limit, tool cancellation;
+- configured-secret redaction in errors (including the cloud key),
+  empty-response retry, empty-twice failure, provider error events, tool-loop
+  limit, tool cancellation;
+- cloud provider against a local stub server: health/models, streaming and
+  usage, tool-call reassembly, HTTP 429 retry, HTTP 401 no-retry, missing key,
+  base-URL credential rejection, and sanitized errors; router modes (`local-only`
+  never probes cloud, `auto` local-first/cloud fallback, `cloud-preferred`
+  cloud-first/local fallback, explicit provider rejection); `/api/status` cloud
+  metadata without secrets; CSS palette checks;
+- deterministic capability-limit guard (no provider call; honest fixed reply;
+  normal explanatory questions not blocked);
 - live local inference, streaming, follow-up context, `get_current_time`,
-  `calculate`, model planning, and a capability-limit honesty check.
+  `calculate`, model planning, and a capability-limit honesty check. During
+  0.2.0 verification, an earlier honesty check passed spuriously because `no`
+  matched inside `now`; it now uses whole-word patterns and the deterministic
+  guard answers the test question. See [TEST_EVIDENCE.md](TEST_EVIDENCE.md).
 
 See [TEST_EVIDENCE.md](TEST_EVIDENCE.md) for exact results. These are functional
 tests, not a penetration test, fuzzing campaign, or coverage audit.
 
-## Known gaps and risks in 0.1.0
+## Known gaps and risks in 0.2.0
 
 1. **No authentication or TLS.** The web UI and API trust anyone who can reach
    the bound port. Keep `127.0.0.1`. Binding `0.0.0.0` exposes chat, session
@@ -163,19 +217,24 @@ tests, not a penetration test, fuzzing campaign, or coverage audit.
    Run as an unprivileged user and keep the cache directory private.
 3. **Hallucinated actions are possible.** The system prompt forbids claiming an
    action without a tool result, but the 0.5B model can ignore that. In the
-   recorded live planning test, the model claimed it had read system
-   information even though no plan tool executed. `verify_response()` does not
-   detect false claims about tool use. Treat replies as untrusted and check the
-   task/tool pane.
+   recorded 0.2.0 live planning test, the final reply described calling
+   nonexistent functions (`install_software`, `connect_to_computer`,
+   `set_up_software`); none exist or ran. The deterministic capability guard
+   covers direct English questions about installing drivers/software, computer
+   control, file changes, commands, and restart, but not arbitrary phrasings or
+   claims of future tool use. `verify_response()` does not detect false claims
+   about tool use. Treat replies as untrusted and check the task/tool pane.
 4. **Prompt injection is mitigated, not solved.** A future file/document tool
    or remote content source will need content labelling, per-source policy, and
    stricter separation before it can be considered safe.
 5. **No persistent audit log.** Permission events and task events live in
    memory and vanish at shutdown; there is no tamper-evident log, OS event log,
    or export. `PermissionManager.events` is not exposed in the web UI.
-6. **No encrypted credential store.** No cloud keys exist in 0.1.0. Future cloud
-   providers need OS-keychain/secret-service integration, not plain JSON or
-   environment-only storage for end users.
+6. **No encrypted credential store or consent dialog.** Cloud keys exist only
+   in the process environment; there is no OS keychain/secret-service, key
+   rotation UI, or explicit per-request consent prompt. Setting `cloud.enabled`
+   and exporting the key is the authorization boundary. Environment variables
+   can be exposed to same-user processes or crash dumps.
 7. **No sandboxed code execution or file editing.** Those features are absent,
    so their required isolation does not exist yet. They must not be added
    without a real sandbox and explicit approvals.
@@ -186,14 +245,22 @@ tests, not a penetration test, fuzzing campaign, or coverage audit.
    through a proxy that sets `Host`/`Origin` truthfully. Do not put an
    untrusted rewriting proxy in front of it. The origin check is not an
    authorisation boundary.
-10. **No independent security review, fuzzing, static analysis, or coverage
+10. **Cloud routing is coarse and not live-tested.** `auto` falls back to cloud
+    whenever local providers are unhealthy; there is no complexity, cost,
+    document-privacy, or internet scoring, no per-session consent dialog, no
+    spend cap, and no live test against a real external provider. Cloud
+    responses are trusted only as untrusted model output, like local replies.
+11. **No independent security review, fuzzing, static analysis, or coverage
     measurement** has been performed. The test suite covers specific behaviours
-    only.
+    only. The supplied logo image was not present as a workspace file in this
+    build; the UI uses an original gold/white circular Y emblem.
 
 ## Reporting and follow-up
 
 For a future production milestone, the security work should add authenticated
 local IPC, per-tool OS capability enforcement, a persistent redacted audit
 trail, keychain-backed secrets, sandboxed code/file tools with explicit user
-approval, and negative/fuzz tests for every parser and tool. Until then, use
-0.1.0 as a local developer preview with read-only tools only.
+approval, an explicit cloud-consent/data-boundary flow, and negative/fuzz
+ tests for every parser and tool. Until then, use 0.2.0 as a local developer
+preview with read-only tools; enable cloud only when you trust the endpoint and
+understand that active conversation context will be sent to it.

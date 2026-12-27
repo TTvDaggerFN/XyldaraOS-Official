@@ -26,7 +26,7 @@ from .orchestration.task import TaskTracker
 from .prompts import build_system_prompt
 from .providers.base import Provider, ToolCallAccumulator
 from .providers.router import ModelRouter, build_default_router
-from .reasoning.nlu import classify_intent
+from .reasoning.nlu import capability_limit_reply, classify_intent
 from .reasoning.verifier import verify_response
 from .tools.builtin import make_default_registry
 from .tools.registry import PermissionManager, ToolRegistry
@@ -86,7 +86,11 @@ class Engine:
         return datetime.now().astimezone().strftime("%Y-%m-%d %H:%M %Z")
 
     def _secrets(self) -> list[str]:
-        names = [self.config.llama_cpp.api_key_env, "YEEYEE_AI_API_KEY"]
+        names = [
+            self.config.llama_cpp.api_key_env,
+            self.config.cloud.api_key_env,
+            "YEEYEE_AI_API_KEY",
+        ]
         values: list[str] = []
         for name in names:
             if name and os.environ.get(name):
@@ -105,6 +109,10 @@ class Engine:
     def _model_label(self) -> str:
         if self.last_model_used:
             return self.last_model_used
+        if self.provider_name == "cloud":
+            provider_model = getattr(self.provider, "model", None)
+            if provider_model:
+                return str(provider_model)
         model_path = self.config.model_path()
         if model_path is not None:
             return model_path.name
@@ -217,6 +225,38 @@ class Engine:
                 },
             )
             self.conversation.add_user(text)
+
+            # Honest capability guard: never let a small model promise computer
+            # control or driver installation that the product does not have.
+            guarded = capability_limit_reply(text)
+            if guarded is not None:
+                yield EngineEvent("delta", {"text": guarded})
+                guard_check = verify_response(guarded, forbidden_secrets=self._secrets())
+                if not guard_check.ok:
+                    raise VerificationError(
+                        "response failed verification: " + "; ".join(guard_check.issues)
+                    )
+                final_text = guard_check.text
+                self.conversation.add_assistant(final_text)
+                self.task_tracker.complete(task.id, _truncate(final_text, 800))
+                yield EngineEvent("verification", {"ok": True, "issues": []})
+                yield EngineEvent(
+                    "done",
+                    {
+                        "task_id": task.id,
+                        "session_id": self.conversation.session_id,
+                        "text": final_text,
+                        "model": self._model_label(),
+                        "provider": self.provider_name,
+                        "usage": Usage().to_dict(),
+                        "intent": intent.to_dict(),
+                        "plan": None,
+                        "tools_used": [],
+                        "context": {},
+                        "duration_ms": round((time.perf_counter() - started) * 1000.0, 1),
+                    },
+                )
+                return
 
             plan: TaskPlan | None = None
             plan_context = ""
@@ -460,7 +500,7 @@ def create_engine(
     approval_callback: Callable[[dict[str, Any]], bool] | None = None,
     router: ModelRouter | None = None,
 ) -> Engine:
-    """Select a healthy local provider and build the default engine."""
+    """Select a healthy provider for the configured mode and build the engine."""
     router = router or build_default_router(config)
     decision = router.select(preferred=config.provider, mode=config.mode)
     return Engine(

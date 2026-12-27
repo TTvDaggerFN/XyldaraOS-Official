@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "yeeyee-ai"
-version = "0.1.0"
-description = "YeeYee AI (YYAI) core engine and local AI connection for YeeYeeOS"
+version = "0.2.0"
+description = "YeeYee AI (YYAI) core engine, local AI, and opt-in cloud routing for YeeYeeOS"
 requires-python = ">=3.10"
 license = { text = "LicenseRef-YeeYeeAI-Proprietary" }
 authors = [{ name = "YeeYeeDevelopment" }]

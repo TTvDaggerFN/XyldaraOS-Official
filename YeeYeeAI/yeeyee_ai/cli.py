@@ -299,12 +299,22 @@ def cmd_doctor(config: AppConfig) -> int:
     passed += 1
     print(f"[{style.green('PASS')}] Configuration — provider={config.provider}, mode={config.mode}, cache={config.cache_dir}")
     passed += 1
+    if config.cloud.enabled:
+        cloud_key_ok = bool(config.cloud.api_key_env and os.environ.get(config.cloud.api_key_env))
+        check(
+            "Cloud authorization",
+            cloud_key_ok,
+            f"enabled — endpoint={config.cloud.base_url}, model={config.cloud.model}, "
+            f"key env {config.cloud.api_key_env} {'is set' if cloud_key_ok else 'is NOT set'}",
+        )
+    else:
+        check("Cloud authorization", True, "cloud disabled (local-only privacy default)")
 
     router = build_default_router(config)
     llama_provider = router.providers.get("llama.cpp")
     manager = getattr(llama_provider, "manager", None)
 
-    if config.provider in ("auto", "llama.cpp"):
+    if config.provider in ("auto", "llama.cpp") and config.mode != "cloud-preferred":
         runtime_ok = config.runtime_path.is_file() and os.access(config.runtime_path, os.X_OK)
         version_text = manager.runtime_version() if (runtime_ok and manager is not None) else None
         check(
@@ -344,13 +354,14 @@ def cmd_doctor(config: AppConfig) -> int:
             )
             elapsed = (time.perf_counter() - started) * 1000.0
             verified = verify_response(reply.text)
+            live_label = "Live cloud inference" if decision.name == "cloud" else "Live local inference"
             check(
-                "Live local inference",
+                live_label,
                 verified.ok,
-                f"{elapsed:.0f} ms, model={reply.model}, reply={verified.text[:60]!r}",
+                f"{decision.name} — {elapsed:.0f} ms, model={reply.model}, reply={verified.text[:60]!r}",
             )
         except YeeYeeAIError as exc:
-            check("Live local inference", False, str(exc))
+            check("Live inference", False, str(exc))
 
     static_dir = Path(__file__).resolve().parent / "web" / "static"
     check("Local web interface assets", (static_dir / "index.html").is_file(), str(static_dir))
@@ -370,8 +381,9 @@ def cmd_models(config: AppConfig) -> int:
     models = find_local_models(config, provider)
     active_model = config.model_path()
     active_path = str(active_model) if active_model else None
+    active_cloud_model = decision.provider.model if (decision is not None and decision.name == "cloud") else None
     print(f"Active provider: {decision.name if decision else '(none ready)'}")
-    print(f"Active model: {active_path or '(not set)'}")
+    print(f"Active model: {(active_cloud_model + ' (cloud)') if active_cloud_model else (active_path or '(not set)')}")
     print(f"Models directory: {config.llama_cpp.models_dir}")
     if not models:
         print("No local models found. Run YeeYeeAI/scripts/setup-local-ai.sh.")
@@ -380,7 +392,9 @@ def cmd_models(config: AppConfig) -> int:
     print(f"{'':2} {'NAME':44} {'SIZE':>8}  {'QUANT':10} {'SOURCE':12} PATH")
     for item in models:
         is_active = bool(item.path and active_path and str(Path(item.path)) == active_path)
-        if not is_active and decision is not None and item.source == decision.name:
+        if not is_active and active_cloud_model:
+            is_active = item.source == "cloud" and item.id == active_cloud_model
+        elif not is_active and decision is not None and item.source == decision.name:
             is_active = True
         size = f"{item.size_bytes / (1024 * 1024):.0f} MiB" if item.size_bytes else "-"
         print(
@@ -404,11 +418,15 @@ def cmd_web(args: argparse.Namespace, config: AppConfig) -> int:
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="yyai",
-        description="YeeYee AI 0.1.0 — local AI core for YeeYeeOS. Developed by YeeYeeDevelopment.",
+        description="YeeYee AI 0.2.0 — local and opt-in cloud AI core for YeeYeeOS. Developed by YeeYeeDevelopment.",
     )
     parser.add_argument("--config", help="Path to a YeeYee AI JSON config file")
-    parser.add_argument("--provider", choices=("auto", "llama.cpp", "ollama"), help="Inference provider")
-    parser.add_argument("--mode", choices=("local-only", "auto"), help="Routing mode (cloud is not in 0.1.0)")
+    parser.add_argument("--provider", choices=("auto", "llama.cpp", "ollama", "cloud"), help="Inference provider")
+    parser.add_argument(
+        "--mode",
+        choices=("local-only", "auto", "cloud-preferred"),
+        help="Routing mode (cloud-preferred needs cloud.enabled=true)",
+    )
     parser.add_argument("--model", help="Path to a local GGUF model")
     parser.add_argument("--base-url", help="Override the llama.cpp server URL")
     parser.add_argument("--no-managed-server", action="store_true", help="Never start llama-server automatically")

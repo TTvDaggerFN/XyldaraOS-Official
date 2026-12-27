@@ -107,6 +107,10 @@ class WebState:
                     "requires_approval": bool(tool.requires_approval or tool.destructive),
                 }
             )
+        cloud_key_configured = bool(
+            self.config.cloud.api_key_env and os.environ.get(self.config.cloud.api_key_env)
+        )
+        cloud_ready = bool(self.config.cloud.enabled and self.config.cloud.model and cloud_key_configured)
         engine_status.update(
             {
                 "developer": "YeeYeeDevelopment",
@@ -114,7 +118,7 @@ class WebState:
                 "tagline": TAGLINE,
                 "mode": self.config.mode,
                 "provider_preference": self.config.provider,
-                "local_only": True,
+                "local_only": self.config.mode == "local-only",
                 "streaming": True,
                 "planner_enabled": self.config.generation.planner_enabled,
                 "tools_detail": tools,
@@ -124,7 +128,7 @@ class WebState:
                     "read_only_tools": True,
                     "advisory_planner": True,
                     "web_interface": True,
-                    "cloud": False,
+                    "cloud": cloud_ready,
                     "persistent_memory": False,
                     "voice": False,
                     "files": False,
@@ -132,14 +136,23 @@ class WebState:
                     "autopilot": False,
                     "os_control": False,
                 },
-                "not_in_0_1_0": [
-                    "Cloud AI routing",
-                    "Persistent memory",
+                "cloud": {
+                    "enabled": self.config.cloud.enabled,
+                    "configured": cloud_ready,
+                    "key_configured": cloud_key_configured,
+                    "active": self.engine.provider_name == "cloud",
+                    "base_url": self.config.cloud.base_url,
+                    "model": self.config.cloud.model,
+                },
+                "not_built_yet": [
+                    "Persistent memory and personalization",
                     "Voice input or speech output",
                     "File and document analysis",
                     "Image generation",
                     "YeeYee AutoPilot and Driver Scout",
                     "Operating-system control",
+                    "OS keychain credential storage",
+                    "Task-complexity and cost-based routing",
                 ],
                 "context_budget": self.config.generation.context_chars,
                 "runtime": {
@@ -176,8 +189,9 @@ class WebState:
             "provider": self.engine.provider_name,
             "switching_supported": False,
             "note": (
-                "YeeYee AI 0.1.0 serves one active local model. Change the model with "
-                "YEEYEE_AI_MODEL or the config file; in-UI switching arrives in 0.2.0."
+                "YeeYee AI 0.2.0 shows the active route and local GGUF inventory. "
+                "Change local models with YEEYEE_AI_MODEL or the config file; "
+                "in-UI model switching is not built yet."
             ),
             "models": [item.to_dict() for item in discovered],
         }
@@ -403,7 +417,10 @@ def run_web(config: AppConfig) -> int:
     display_host = "127.0.0.1" if host in ("0.0.0.0", "::") else host
     print(banner())
     print(f"Web interface: http://{display_host}:{port}", flush=True)
-    print(f"Provider: {engine.provider_name} · Model: {engine._model_label()}", flush=True)
+    print(
+        f"Provider: {engine.provider_name} · Model: {engine._model_label()} · Mode: {config.mode}",
+        flush=True,
+    )
     print("Press Ctrl+C to stop.", flush=True)
     try:
         server.serve_forever(poll_interval=0.2)

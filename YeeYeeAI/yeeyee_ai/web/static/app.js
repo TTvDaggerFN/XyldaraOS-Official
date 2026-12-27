@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: LicenseRef-YeeYeeAI-Proprietary */
-/* YeeYee AI (YYAI) 0.1.0 local web client. No external libraries, no inline HTML from model output. */
+/* YeeYee AI (YYAI) 0.2.0 local web client. No external libraries, no inline HTML from model output. */
 (() => {
   "use strict";
 
@@ -18,9 +18,9 @@
   };
 
   const VIEW_META = {
-    chat: { title: "Chat", sub: "Working local conversation · version 0.1.0" },
-    models: { title: "Models", sub: "Local model inventory · one active GGUF in 0.1.0" },
-    diagnostics: { title: "Diagnostics", sub: "Local runtime, tools, and task records" },
+    chat: { title: "Chat", sub: "Local and authorized cloud conversation · version 0.2.0" },
+    models: { title: "Models", sub: "Active route, local GGUF inventory, and provider models" },
+    diagnostics: { title: "Diagnostics", sub: "Runtime, routing, tools, and task records" },
   };
 
   const CAPABILITY_LABELS = {
@@ -29,7 +29,7 @@
     read_only_tools: "Read-only tools",
     advisory_planner: "Advisory planner",
     web_interface: "Local web interface",
-    cloud: "Cloud AI routing",
+    cloud: "Authorized cloud AI",
     persistent_memory: "Persistent memory",
     voice: "Voice input / speech",
     files: "File intelligence",
@@ -50,6 +50,28 @@
     const text = String(model || "");
     const parts = text.split(/[\\/]/);
     return parts[parts.length - 1] || text || "—";
+  }
+
+  function providerKind(name) {
+    return name === "cloud" ? "cloud" : "local";
+  }
+
+  function modeLabel(mode) {
+    if (mode === "cloud-preferred") return "cloud-preferred · cloud first, local fallback";
+    if (mode === "auto") return "auto · local first, authorized cloud fallback";
+    return "local-only · cloud disabled";
+  }
+
+  function privacyLabel(s) {
+    const mode = s.mode || "local-only";
+    const configured = Boolean(s.cloud && s.cloud.configured);
+    if (mode === "cloud-preferred") {
+      return configured ? "Cloud preferred · authorized" : "Cloud preferred · not configured";
+    }
+    if (mode === "auto") {
+      return configured ? "Local first · cloud fallback" : "Local first · cloud off";
+    }
+    return "Local only · no cloud";
   }
 
   function shortJson(value) {
@@ -332,7 +354,8 @@
         updateSessionLabel();
         $("taskState").textContent = "Running · " + (d.task_id || "");
         $("modelName").textContent = shortModel(d.model);
-        $("modelProvider").textContent = (d.provider || "local") + " · local";
+        $("modelProvider").textContent = (d.provider || "local") + " · " + providerKind(d.provider);
+        $("routeBadge").textContent = providerKind(d.provider) === "cloud" ? "Cloud" : "Local";
         addActivity(
           "Task " + (d.task_id || "") + " started",
           (d.provider || "local") + " · " + ((d.intent && d.intent.intent) || "chat") + " · " + Math.round(((d.intent && d.intent.confidence) || 0) * 100) + "% intent",
@@ -349,7 +372,7 @@
         );
         break;
       case "tool_call":
-        setCore("LOCAL CORE · USING TOOL", true);
+        setCore("YEEYEE CORE · USING TOOL", true);
         addActivity(
           "Calling " + (d.tool || "tool"),
           (d.phase === "plan" ? "Plan step " + d.step + " · " : "") + shortJson(d.arguments),
@@ -362,7 +385,7 @@
           d.ok ? (d.permission || "auto") + " permission · " + Math.round(d.duration_ms || 0) + " ms" : (d.error || "tool failed"),
           d.ok ? "ok" : "fail"
         );
-        setCore("LOCAL CORE · THINKING", true);
+        setCore("YEEYEE CORE · THINKING", true);
         break;
       case "delta":
         ctx.text += d.text || "";
@@ -401,11 +424,12 @@
     }
     if (d.model) {
       $("modelName").textContent = shortModel(d.model);
-      $("modelProvider").textContent = (d.provider || "local") + " · local";
+      $("modelProvider").textContent = (d.provider || "local") + " · " + providerKind(d.provider);
       $("modelChip").textContent = shortModel(d.model);
+      $("routeBadge").textContent = providerKind(d.provider) === "cloud" ? "Cloud" : "Local";
     }
     state.messages.push({ role: "assistant", content: ctx.text });
-    setCore("LOCAL CORE · READY", false);
+    setCore("YEEYEE CORE · READY", false);
     scrollMessages();
   }
 
@@ -424,7 +448,7 @@
         renderMarkdown(ctx.body, "I could not complete that request.");
       }
     }
-    setCore("LOCAL CORE · READY", false);
+    setCore("YEEYEE CORE · READY", false);
   }
 
   async function sendMessage(text) {
@@ -438,7 +462,7 @@
     ctx.text = "";
     resetActivity();
     setStreaming(true);
-    setCore("LOCAL CORE · THINKING", true);
+    setCore("YEEYEE CORE · THINKING", true);
     $("taskState").textContent = "Starting…";
     let completed = false;
     try {
@@ -496,9 +520,9 @@
       ctx.root.classList.remove("streaming");
       setStreaming(false);
       if (!completed && $("taskState").textContent === "Failed") {
-        setCore("LOCAL CORE · READY", false);
+        setCore("YEEYEE CORE · READY", false);
       } else if (!state.streaming) {
-        setCore("LOCAL CORE · " + ($("taskState").textContent.startsWith("Cancelled") ? "IDLE" : "READY"), false);
+        setCore("YEEYEE CORE · " + ($("taskState").textContent.startsWith("Cancelled") ? "IDLE" : "READY"), false);
       }
       $("promptInput").focus();
       setTimeout(refreshStatusQuiet, 500);
@@ -540,7 +564,15 @@
     addDiagRow(diag, "Version", s.version);
     addDiagRow(diag, "Provider", s.provider);
     addDiagRow(diag, "Model", shortModel(s.model));
-    addDiagRow(diag, "Mode", s.mode + " · local only");
+    addDiagRow(diag, "Mode", modeLabel(s.mode));
+    const cloud = s.cloud || {};
+    addDiagRow(
+      diag,
+      "Cloud route",
+      cloud.enabled ? (cloud.configured ? "enabled and configured" : "enabled; key or model missing") : "disabled"
+    );
+    addDiagRow(diag, "Cloud endpoint", cloud.enabled ? (cloud.base_url || "—") : "—");
+    addDiagRow(diag, "Cloud model", cloud.enabled ? (cloud.model || "—") : "—");
     addDiagRow(diag, "Streaming", s.streaming ? "enabled" : "disabled");
     addDiagRow(diag, "Planner", s.planner_enabled ? "enabled (advisory)" : "disabled");
     addDiagRow(diag, "Context budget", s.context_budget + " characters");
@@ -556,13 +588,13 @@
       const on = Boolean(capabilities[key]);
       const item = el("div", "cap-item " + (on ? "cap-on" : "cap-off"));
       item.append(el("span", "", CAPABILITY_LABELS[key]));
-      item.append(el("span", "cap-state", on ? "Ready" : "Later"));
+      item.append(el("span", "cap-state", on ? "Ready" : (key === "cloud" ? "Off" : "Later")));
       caps.append(item);
     });
 
     const notYet = $("diagNotYet");
     notYet.replaceChildren();
-    (s.not_in_0_1_0 || []).forEach((item) => notYet.append(el("li", "", item)));
+    (s.not_built_yet || s.not_in_0_1_0 || []).forEach((item) => notYet.append(el("li", "", item)));
 
     const tools = $("diagTools");
     tools.replaceChildren();
@@ -603,11 +635,15 @@
     $("providerChip").textContent = (s.provider || "local") + " · online";
     $("providerChip").classList.remove("offline");
     $("providerChip").classList.add("online");
+    $("modeChip").textContent = "mode · " + (s.mode || "local-only");
     $("modelChip").textContent = shortModel(s.model);
     $("modelName").textContent = shortModel(s.model);
     $("modelProvider").textContent = (s.provider || "local") + " · " + (s.mode || "local-only");
+    $("routeBadge").textContent = providerKind(s.provider) === "cloud" ? "Cloud" : "Local";
+    $("privacyText").textContent = privacyLabel(s);
     $("contextInfo").textContent = "Context budget: " + (s.context_budget || "—") + " chars";
-    $("connectionText").textContent = "Local backend ready · " + (s.provider || "local");
+    $("connectionText").textContent =
+      "Backend ready · " + (s.provider || "local") + " · " + (s.mode || "local-only");
     $("connectionDot").classList.remove("offline");
     $("modelName").classList.remove("muted");
     if (!state.streaming) {
@@ -626,11 +662,11 @@
       $("providerChip").textContent = "Backend offline";
       $("providerChip").classList.add("offline");
       $("providerChip").classList.remove("online");
-      $("connectionText").textContent = "Cannot reach local backend";
+      $("connectionText").textContent = "Cannot reach the YeeYee AI backend";
       $("connectionDot").classList.add("offline");
       $("modelName").textContent = "—";
-      setCore("LOCAL CORE · OFFLINE", false);
-      showError("Cannot reach the local YeeYee AI backend. Start it with: ./yyai web (" + error.message + ")");
+      setCore("YEEYEE CORE · OFFLINE", false);
+      showError("Cannot reach the YeeYee AI backend. Start it with: ./yyai web (" + error.message + ")");
       return false;
     }
   }
@@ -677,7 +713,7 @@
       resetActivity();
       $("taskState").textContent = "Idle";
       $("contextInfo").textContent = "Context budget: " + (state.status ? state.status.context_budget : "—") + " chars";
-      setCore("LOCAL CORE · READY", false);
+      setCore("YEEYEE CORE · READY", false);
       updateSessionLabel();
       scrollMessages();
       $("promptInput").focus();
@@ -796,7 +832,7 @@
     setInterval(updateClock, 15000);
     await loadStatus();
     await loadSession();
-    setCore("LOCAL CORE · READY", false);
+    setCore("YEEYEE CORE · READY", false);
     if (state.status) $("promptInput").focus();
   }
 

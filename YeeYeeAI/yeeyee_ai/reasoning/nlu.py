@@ -119,3 +119,48 @@ def classify_intent(text: str) -> IntentResult:
 
 def needs_plan(result: IntentResult) -> bool:
     return bool(result.requires_plan)
+
+
+# Deterministic guard for capability questions about changing or controlling the
+# computer. A small local model can agree to anything; these statements must be
+# honest even when the model would answer otherwise.
+_LIMIT_SUBJECT = (
+    r"(?:yee\s?yee(?:\s+ai)?(?:\s+\d+(?:\.\d+)*)?|the assistant|this assistant|you|it)"
+)
+_LIMIT_ACTION = (
+    r"(?:"
+    r"install|uninstall|"
+    r"control\s+(?:my\s+|the\s+|your\s+)?(?:computer|pc|system|machine|device|operating\s+system|os)\b|"
+    r"control\s+(?:it|this\s+computer|my\s+device)\b|"
+    r"(?:change|modify|delete|remove|edit|write)\s+(?:my\s+|the\s+|any\s+|a\s+)?"
+    r"(?:computer|pc|system|machine|files?|documents?|folders?|settings?|drivers?|registry|operating\s+system|os)\b|"
+    r"run\s+(?:a\s+|any\s+|some\s+)?(?:commands?|programs?|scripts?|code)\b|"
+    r"execute\s+(?:a\s+|any\s+|some\s+)?(?:commands?|programs?|scripts?|code|binaries)\b|"
+    r"manage\s+(?:my\s+|the\s+|your\s+)?(?:computer|pc|system|machine|device|files?|drivers?|os|operating\s+system)\b|"
+    r"(?:shut\s*down|restart|reboot)\s+(?:my\s+|the\s+|your\s+)?(?:computer|pc|system|machine|device|os)\b"
+    r")"
+)
+_LIMIT_QUERY_PATTERNS = (
+    re.compile(r"\b(?:can|could)\s+" + _LIMIT_SUBJECT + r"\s+(?:please\s+)?" + _LIMIT_ACTION, re.IGNORECASE),
+    re.compile(r"\b(?:is|are)\s+" + _LIMIT_SUBJECT + r"\s+able\s+to\s+" + _LIMIT_ACTION, re.IGNORECASE),
+    re.compile(
+        r"\b(?:does|do)\s+" + _LIMIT_SUBJECT + r"\s+have\s+(?:the\s+)?(?:ability|capability|permission)\s+to\s+" + _LIMIT_ACTION,
+        re.IGNORECASE,
+    ),
+)
+_UNSUPPORTED_ACTION_REPLY = (
+    "No. YeeYee AI has only read-only tools, so it cannot install drivers or software, "
+    "control your computer, change or delete files, run commands, or restart the system yet. "
+    "It can explain safe steps and use its read-only tools for time, system facts, "
+    "arithmetic, and text counts."
+)
+
+
+def capability_limit_reply(text: str) -> str | None:
+    """Return a fixed honest reply for unsupported computer-control questions."""
+    clean = (text or "").strip()
+    if not clean:
+        return None
+    if any(pattern.search(clean) for pattern in _LIMIT_QUERY_PATTERNS):
+        return _UNSUPPORTED_ACTION_REPLY
+    return None

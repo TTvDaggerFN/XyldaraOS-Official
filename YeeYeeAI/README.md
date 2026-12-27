@@ -1,41 +1,43 @@
-# YeeYee AI (YYAI) 0.1.0
+# YeeYee AI (YYAI) 0.2.0
 
 **YEEYEE AI**
 Developed by YeeYeeDevelopment
 Copyright © 2026 YeeYeeDevelopment.
 **YOUR SYSTEM. YOUR AI. YOUR RULES.**
 
-YeeYee AI is the native AI assistant project for YeeYeeOS. Version **0.1.0**
-establishes the real core engine and a working **local** AI connection: a
-provider-neutral orchestration engine, streaming chat, a planner, verified
-responses, four read-only/compute tools with a permission layer, task tracking,
-a CLI, and an original local web interface.
+YeeYee AI is the native AI assistant project for YeeYeeOS. Version **0.2.0**
+builds on the real local core with an **opt-in OpenAI-compatible cloud
+provider** and **local-only / auto / cloud-preferred routing**. It keeps the
+Python 3.10+ standard-library core, four read-only/compute tools, advisory
+planning, CLI, and local web interface, now in an original **black, gold, and
+white** theme.
 
-This is the first milestone, not the finished assistant. It runs as a modular
-Python 3.10+ package using only the Python standard library. The preferred
-long-term stack (Rust core, Qt 6/QML desktop shell, SQLite memory, cloud routing,
-and YeeYeeOS service integration) is listed in the [roadmap](docs/ROADMAP.md)
-and is **not** claimed here. See [IMPLEMENTATION_CHECKLIST.md](docs/IMPLEMENTATION_CHECKLIST.md)
-for the exact completed, partial, and unimplemented requirements.
+Version 0.2.0 is a partial implementation of the cloud/routing milestone, not
+the finished assistant. See the [implementation checklist](docs/IMPLEMENTATION_CHECKLIST.md)
+for completed, partial, and unimplemented requirements and the
+[roadmap](docs/ROADMAP.md) for the remaining milestones.
 
 ## Verified state at a glance
 
-- **77 unit tests pass** (`make test` runs the five unit modules explicitly:
-  `Ran 77 tests ... OK`). Running `unittest discover` over all test modules also
-  prints `Ran 77 tests ... OK (skipped=1)` when the live class is skipped.
-- **7/7 live local tests pass** on 2026-12-27 with a freshly started managed
-  `llama-server` and the pinned Qwen2.5-0.5B-Instruct Q4_K_M GGUF. Evidence:
-  [docs/test-evidence/live-local-0.1.0.json](docs/test-evidence/live-local-0.1.0.json).
-- **`yyai doctor`: 9 passed, 0 failed**, including a live local inference reply.
+- **90 unit tests pass** (`make test`, `Ran 90 tests ... OK`), including
+  OpenAI-compatible cloud provider tests against a local stub server, routing
+  mode/fallback tests, and two deterministic capability-guard tests.
+- **7/7 live local tests pass** on 2026-12-27 (45.9 s, exit 0) with a freshly
+  started managed `llama-server` and the pinned Qwen2.5-0.5B-Instruct Q4_K_M
+  GGUF. Evidence:
+  [docs/test-evidence/live-local-0.2.0.json](docs/test-evidence/live-local-0.2.0.json).
+- **`yyai doctor`: 10 passed, 0 failed**, including the local live inference
+  check and a cloud-authorization check.
 - Web UI (Chat, Models, Diagnostics) was exercised in a real browser against the
   local backend, including a live `calculate` tool call. See
   [docs/TEST_EVIDENCE.md](docs/TEST_EVIDENCE.md).
-- Not verified: Windows, macOS, physical YeeYeeOS hardware, a real Ollama
-  daemon, cloud providers, or non-Chromium browsers.
+- **Not verified:** a real external cloud endpoint or key, Windows, macOS,
+  physical YeeYeeOS hardware, a real Ollama daemon, or non-Chromium browsers.
+  Cloud protocol behaviour is verified only with a local stub server.
 
-![YeeYee AI local chat with a calculate tool call](docs/screenshots/yyai-web-tool-chat.png)
+![YeeYee AI local chat in the black, gold, and white interface](docs/screenshots/yyai-web-tool-chat.png)
 
-## What works in 0.1.0
+## What works in 0.2.0
 
 **Core engine** (`yeeyee_ai/engine.py`, `conversation.py`, `reasoning/`, `orchestration/`)
 
@@ -43,32 +45,57 @@ for the exact completed, partial, and unimplemented requirements.
 - Deterministic first-pass natural-language intent classification.
 - Extractive context compression for older turns (no second model, no invented
   facts).
-- Multi-step planning: compact JSON-mode prompt to the local model, validated
-  parsing, tool mapping only from specific step phrases, and a deterministic
+- Multi-step planning: compact JSON-mode prompt, validated parsing,
+  conservative tool mapping from specific step phrases, and a deterministic
   heuristic fallback. Plans are **advisory**; only registered read-only tools can
   run automatically.
 - Native function calling for bundled tools, with schema validation, JSON
   argument checks, bounded tool rounds, and a final no-tools answer round.
 - Response verification: cleans control/special tokens, rejects empty or
-  oversized replies, blocks configured secrets, and retries once when a reply
-  is empty.
-- Task tracking with steps, events, cancellation, and error states (in memory).
-- Continue, stop/cancel, new session, and `/save` / `/load` session JSON.
+  oversized replies, blocks configured secrets, retries once when a reply is
+  empty, and redacts secrets from errors. It does not detect every false action
+  claim from the small model.
+- Deterministic capability-limit guard: questions asking whether YeeYee AI can
+  install drivers/software, control the computer, change/delete files, run
+  commands, or restart the system get a fixed honest reply without calling the
+  model. English pattern matching only; other phrasings still rely on the model
+  and prompt.
+- In-memory task tracking with steps, events, cancellation, and error states.
+- New session, stop/cancel, and `/save` / `/load` session JSON.
 
 **Local AI connection** (`yeeyee_ai/providers/`)
 
 - `llama.cpp` provider over the local HTTP API with streaming, tool-call
-  accumulation, health checks, model listing, bounded retry on transient
-  failure, and an optional local API key read from the environment.
-- Managed `llama-server` startup on a fresh port when no healthy server is
-  present. Managed startup is loopback-only and can be disabled with
-  `--no-managed-server` / `YEEYEE_AI_LLAMA_MANAGED=0`.
-- Ollama provider adapter (streaming, models, tool calls) covered by unit tests
+  accumulation, health checks, model listing, bounded retry, and optional local
+  bearer token from the environment.
+- Managed loopback-only `llama-server` startup on a fresh port when no healthy
+  server is present.
+- Ollama provider adapter (streaming, models, tool calls), covered by unit tests
   with a stub server. A real Ollama installation was **not** available for live
   testing.
-- GGUF discovery in the cache models directory and health-aware local routing
-  (`llama.cpp` then `ollama`). There are no cloud providers in 0.1.0; `auto`
-  and `local-only` both stay local, and `cloud-preferred` is rejected clearly.
+- GGUF discovery in the cache models directory.
+
+**Cloud AI and routing (new, partial)**
+
+- `CloudProvider` (`providers/cloud.py`) speaks the OpenAI-compatible
+  `/v1/models` and `/v1/chat/completions` protocol: streaming SSE, tool-call
+  delta reassembly, JSON `response_format` pass-through, token usage when the
+  endpoint returns it, timeouts, bounded retries on HTTP 429/5xx (with
+  `Retry-After` support up to 5 s), and no retry on HTTP 400/401.
+- **Off by default.** Cloud is used only when `cloud.enabled = true`, a cloud
+  model is configured, and the API key is present in the environment variable
+  named by `cloud.api_key_env` (default `YEEYEE_AI_CLOUD_API_KEY`). Keys are not
+  written to config files or returned by status APIs; they are redacted from
+  errors and blocked from streamed replies.
+- **Routing modes** (`providers/router.py`):
+  - `local-only` (default) tries only `llama.cpp` and Ollama; cloud is never
+    probed or contacted.
+  - `auto` prefers local providers and falls back to an enabled, authorized cloud
+    provider only if no local provider is ready.
+  - `cloud-preferred` tries an enabled cloud provider first, then falls back to
+    local providers.
+- `yyai doctor` reports cloud authorization and the selected route; the web UI
+  shows provider, mode, cloud configured/active state, and privacy posture.
 
 **Tools and permissions** (`yeeyee_ai/tools/`)
 
@@ -91,17 +118,15 @@ tools and invalid arguments are rejected and returned to the model as errors.
 
 - CLI: `yyai chat`, `ask [--json]`, `doctor`, `models`, `web`, `version`.
 - Local web server (`yyai web`) bound to `127.0.0.1:3000` by default, serving an
-  original matte-black / charcoal / metallic-red / gold interface with Chat,
-  Models, and Diagnostics views. It has no external JavaScript or CSS
-  dependencies, streaming over Server-Sent Events, Stop, New chat, and safe
-  text-only rendering.
+  original black / gold / white interface with Chat, Models, and Diagnostics
+  views. It has no external JavaScript or CSS dependencies, streaming over
+  Server-Sent Events, Stop, New chat, and safe text-only rendering.
 - Strict security headers (CSP with no inline scripts, `X-Frame-Options: DENY`,
   `nosniff`, no-referrer, restrictive Permissions-Policy), a 32 KiB request body
   cap, an 8,000-character message cap, and a single in-flight chat lock.
 
-![YeeYee AI welcome screen](docs/screenshots/yyai-web-welcome.png)
-
-More real captures: [Models](docs/screenshots/yyai-web-models.png),
+More real captures: [welcome](docs/screenshots/yyai-web-welcome.png),
+[Models](docs/screenshots/yyai-web-models.png),
 [Diagnostics](docs/screenshots/yyai-web-diagnostics.png),
 [planning view](docs/screenshots/yyai-web-planning.png).
 
@@ -109,15 +134,19 @@ More real captures: [Models](docs/screenshots/yyai-web-models.png),
 
 No placeholder buttons or simulated features are included for these:
 
-- Cloud AI providers, real hybrid routing, API-key storage, cost/usage tracking
-- Persistent memory, SQLite, vector search, user preferences
+- Persistent memory, SQLite, vector search, user preferences (0.3.0)
+- OS keychain/secret-service storage for cloud keys
+- A consent dialog or in-UI switch for routing mode/cloud authorization
+- Task-complexity, hardware, internet, privacy-classification, or cost-based
+  routing; a persistent token/cost ledger
+- In-UI model switching or selection
+- Additional native cloud adapters beyond OpenAI-compatible HTTP
 - Voice input/output or wake word
 - File/document intelligence, local document analysis, PDF/DOCX/CSV support
 - Image generation
 - Coding assistant workflows, sandboxed code execution, repository editing
 - YeeYee AutoPilot, Driver Scout, hardware diagnosis, or driver installation
 - Any YeeYeeOS system API, file access, app launching, or computer control
-- In-UI model switching (the Models view currently reports the one active model)
 - Qt 6/QML desktop shell or Rust core
 
 ## Quick start
@@ -134,7 +163,7 @@ cd YeeYeeAI
 #    Files go to .cache/ by default and both are SHA-256 verified.
 ./scripts/setup-local-ai.sh
 
-# 2. Check runtime, model, routing, live inference, and web assets.
+# 2. Check runtime, model, routing, cloud authorization, live inference, assets.
 ./yyai doctor
 
 # 3. Use it.
@@ -146,11 +175,34 @@ cd YeeYeeAI
 
 The setup script downloads about 24 MB for the runtime and 469 MiB for
 `qwen2.5-0.5b-instruct-q4_k_m.gguf`. Internet access is needed only for that
-download; chat runs offline afterward. If the cache is elsewhere, set
+download; local chat runs offline afterward. If the cache is elsewhere, set
 `YEEYEE_AI_CACHE_DIR=/path/to/cache` for every command (the verification used
 `/tmp/yyai-cache`). On a non-Ubuntu-x64 host, supply your own `llama-server`
 build with `YEEYEE_AI_RUNTIME`, or run a server yourself and use
 `--no-managed-server --base-url http://127.0.0.1:18081`.
+
+### Optional: enable an authorized cloud model
+
+Cloud is off by default. Enabling it and providing the environment key is the
+explicit authorization to send conversation content to that endpoint. Start with
+`auto` (local first, cloud only if local is unavailable) or
+`cloud-preferred` (cloud first, local fallback).
+
+```bash
+export YEEYEE_AI_CLOUD_ENABLED=1
+export YEEYEE_AI_CLOUD_URL="https://api.openai.com/v1"   # any OpenAI-compatible base URL
+export YEEYEE_AI_CLOUD_MODEL="<provider model id>"
+export YEEYEE_AI_CLOUD_API_KEY="<secret>"                 # read from env; never in JSON config
+export YEEYEE_AI_MODE="auto"                              # or cloud-preferred
+# Optional: YEEYEE_AI_CLOUD_API_KEY_ENV changes the env variable name
+./yyai doctor
+```
+
+`cloud-preferred` and `--provider cloud` are rejected when cloud is not enabled;
+a model and endpoint are validated. Plain HTTP endpoints are allowed for local
+test stubs/compatible proxies, so use HTTPS for any remote provider. A live
+external cloud call was **not** tested in this workspace; the provider is
+covered by a stub server test.
 
 Pinned downloads (also listed in [THIRD_PARTY.md](THIRD_PARTY.md)):
 
@@ -164,18 +216,19 @@ Example configuration: [config/yeeyee_ai.example.json](config/yeeyee_ai.example.
 ## CLI
 
 ```text
-yyai [--config FILE] [--provider {auto,llama.cpp,ollama}]
-     [--mode {local-only,auto}] [--model PATH] [--base-url URL]
-     [--no-managed-server] [--max-tokens N] [--temperature T]
+yyai [--config FILE] [--provider {auto,llama.cpp,ollama,cloud}]
+     [--mode {local-only,auto,cloud-preferred}] [--model PATH]
+     [--base-url URL] [--no-managed-server] [--max-tokens N]
+     [--temperature T]
      {chat,ask,doctor,models,web,version}
 ```
 
 - `chat` is interactive. Slash commands: `/help`, `/new`, `/status`, `/tools`,
   `/tasks`, `/save <file>`, `/load <file>`, `/quit`.
 - `ask` runs one prompt and exits; `--json` emits events and the final record.
-- `doctor` checks Python, branding, config, runtime, model, routing, model
-  listing, live inference, and web assets.
-- `models` lists local GGUF files and provider-reported models.
+- `doctor` checks Python, branding, config, cloud authorization, runtime, local
+  model, provider selection, model listing, live inference, and web assets.
+- `models` lists local GGUF files and the active provider's models.
 - `web` serves the local interface; `--host` / `--port` override the config.
 - `version` prints the developer identity block.
 
@@ -192,19 +245,26 @@ Secrets are never stored by YeeYee AI and are not printed by status output.
 | `YEEYEE_AI_RUNTIME` | `<cache>/llama.cpp/llama-server` | llama.cpp server binary |
 | `YEEYEE_AI_MODELS_DIR` | `<cache>/models` | GGUF search directory |
 | `YEEYEE_AI_MODEL` | starter filename under models dir | Active GGUF path or filename |
-| `YEEYEE_AI_PROVIDER` | `auto` | `auto`, `llama.cpp`, or `ollama` |
-| `YEEYEE_AI_MODE` | `local-only` | `local-only` or `auto` (both stay local in 0.1.0) |
+| `YEEYEE_AI_PROVIDER` | `auto` | `auto`, `llama.cpp`, `ollama`, or `cloud` |
+| `YEEYEE_AI_MODE` | `local-only` | `local-only`, `auto`, or `cloud-preferred` |
 | `YEEYEE_AI_LLAMA_URL` | `http://127.0.0.1:18081` | Existing llama.cpp server URL |
 | `YEEYEE_AI_LLAMA_MANAGED` | `1` | Allow starting `llama-server` automatically (`0`/`false` disables) |
 | `YEEYEE_AI_OLLAMA_URL` | `http://127.0.0.1:11434` | Ollama endpoint |
 | `YEEYEE_AI_OLLAMA_MODEL` | `qwen2.5:0.5b` | Ollama model name |
+| `YEEYEE_AI_CLOUD_ENABLED` | `0` | Explicit opt-in to cloud routing |
+| `YEEYEE_AI_CLOUD_URL` | `https://api.openai.com/v1` | OpenAI-compatible base URL |
+| `YEEYEE_AI_CLOUD_MODEL` | empty | Required cloud model id when cloud is enabled |
+| `YEEYEE_AI_CLOUD_API_KEY_ENV` | `YEEYEE_AI_CLOUD_API_KEY` | Name of the env variable that holds the cloud key |
+| `YEEYEE_AI_CLOUD_TIMEOUT` | `120` | Cloud request timeout in seconds |
+| `YEEYEE_AI_CLOUD_MAX_RETRIES` | `2` | Retries on HTTP 429/5xx and transient failures (0–5) |
 | `YEEYEE_AI_MAX_TOKENS` | `384` | Maximum tokens per model reply |
 | `YEEYEE_AI_TEMPERATURE` | `0.25` | Sampling temperature (`0.0`–`2.0`) |
 | `YEEYEE_AI_STYLE` | `balanced` | Personality style: `balanced`, `concise`, `technical`, `friendly` |
 | `YEEYEE_AI_WEB_HOST` / `YEEYEE_AI_WEB_PORT` | `127.0.0.1` / `3000` | Web bind address / port |
 | `YEEYEE_AI_ALLOWED_ORIGINS` | unset | Comma-separated extra origins permitted for POSTs behind a trusted reverse proxy |
 | `YEEYEE_AI_LOCAL_API_KEY` | unset | Optional bearer token for a llama.cpp server |
-| `YEEYEE_AI_API_KEY` | unset | Additional secret value redacted from errors (no cloud provider uses it yet) |
+| `YEEYEE_AI_CLOUD_API_KEY` | unset | Cloud provider key (default env variable; never stored) |
+| `YEEYEE_AI_API_KEY` | unset | Additional secret value redacted from errors |
 
 `YEEYEE_AI_ALLOWED_ORIGINS` relaxes only the browser-origin check for a trusted
 proxy. It is not authentication; keep the default loopback bind unless you
@@ -214,7 +274,7 @@ control who can reach the port.
 
 | Method | Path | Purpose |
 | --- | --- | --- |
-| GET | `/api/status` | Version, provider, model, capabilities, tool metadata, configuration summary |
+| GET | `/api/status` | Version, provider, model, mode, cloud status (no secrets), capabilities, tools |
 | GET | `/api/models` | Active model and discovered models; switching is not supported |
 | GET | `/api/session` | Session ID, turn count, and visible user/assistant messages |
 | GET | `/api/tasks` | Recent in-memory task records |
@@ -231,15 +291,15 @@ single-session and has no user accounts.
 ## Tests
 
 ```bash
-make test        # 77 unit tests (five non-live modules; Ran 77 tests, OK)
-make test-live CACHE_DIR=/path/to/cache   # 7 live tests against the pinned model
+make test        # 90 unit tests (five non-live modules; Ran 90 tests, OK)
+make test-live CACHE_DIR=/path/to/cache   # 7 live local tests against the pinned model
 make test-all CACHE_DIR=/path/to/cache
 make doctor CACHE_DIR=/path/to/cache
 ```
 
 Live tests start their own managed `llama-server` on port `18082` (override with
 `YEEYEE_AI_LIVE_PORT`) and write
-`docs/test-evidence/live-local-0.1.0.json`. They fail instead of skipping when
+`docs/test-evidence/live-local-0.2.0.json`. They fail instead of skipping when
 `YEEYEE_AI_LIVE_TESTS=1`. See [docs/TEST_EVIDENCE.md](docs/TEST_EVIDENCE.md) for
 the observed output, timings, and limitations of the test evidence.
 
@@ -261,10 +321,10 @@ YeeYeeAI/
     types.py, errors.py    Shared data types and error hierarchy
     reasoning/             Deterministic NLU, JSON extraction, verifier, extractive summary
     orchestration/         Planner and task tracker
-    providers/             Provider base, llama.cpp client/manager, Ollama, discovery, router
+    providers/             Provider base, llama.cpp client/manager, Ollama, cloud, discovery, router
     tools/                 Tool registry, permissions, bundled read-only tools
-    web/                   Local HTTP/SSE server and self-contained static UI
-  tests/                   77 unit tests + 7 live local tests
+    web/                   Local HTTP/SSE server and self-contained black/gold/white UI
+  tests/                   90 unit tests + 7 live local tests
   docs/                    Architecture, security, roadmap, checklist, test evidence, screenshots
   LICENSE                  YeeYee AI proprietary development license
   THIRD_PARTY.md           Runtime, model, and tool license inventory
@@ -284,16 +344,24 @@ placeholder directories are intentionally avoided.
 - [Third-party inventory](THIRD_PARTY.md)
 - [YeeYeeOS project status](../PROJECT_STATUS.md)
 
-## Known limitations in 0.1.0
+## Known limitations in 0.2.0
 
-- The starter 0.5B model is small. It can be verbose, repeat itself, or state
-  something it did not do. In one live planning run it claimed to have read
-  system information even though no plan tool ran. Response verification checks
+- The starter 0.5B model is small. It can be verbose, repeat itself, or claim
+  something it did not do. In earlier runs it claimed to have read system
+  information or set up a computer when it had not. Response verification checks
   structure and secrets, not factual truth.
-- Planning is advisory: steps without a validated read-only tool are never
-  executed, and the assistant cannot act on the computer.
-- Tool mapping is conservative phrase matching after JSON planning; a valid
-  plan can end up with no actionable steps.
+- The cloud provider is verified only against a local OpenAI-compatible stub.
+  Real providers differ in model listing, streaming options, tool-call formats,
+  rate limits, and terms; test with your own endpoint before relying on it.
+- Cloud keys live in the process environment. There is no OS keychain, encrypted
+  store, key rotation UI, or consent dialog yet. Setting `cloud.enabled` and
+  exporting the key is the authorization boundary.
+- Routing does not yet score task complexity, hardware, internet availability,
+  document privacy, or cost. `auto` prefers local and falls back to cloud only
+  when local is unhealthy; `cloud-preferred` prefers cloud.
+- The exact logo image supplied with the design request was not available as a
+  workspace file, so the UI currently uses an original gold/white circular Y
+  emblem. A raster logo can replace it when the file is added to the project.
 - The web UI hides its live inspector below 1160 px width; it was visually
   reviewed only at a 1024x768 browser viewport. No touch or mobile layout tests
   were done.
@@ -306,7 +374,8 @@ placeholder directories are intentionally avoided.
 YeeYee AI original source code and documentation are proprietary under
 [LICENSE](LICENSE) (`LicenseRef-YeeYeeAI-Proprietary`). The inference engine and
 model are separate third-party works under their own licenses and are not
-YeeYeeDevelopment property; see [THIRD_PARTY.md](THIRD_PARTY.md). YeeYeeOS
-original code remains under the repository root [LICENSE](../LICENSE).
+YeeYeeDevelopment property; cloud providers are external services under their
+own terms. See [THIRD_PARTY.md](THIRD_PARTY.md). YeeYeeOS original code remains
+under the repository root [LICENSE](../LICENSE).
 
 **YEEYEE AI — YOUR SYSTEM. YOUR AI. YOUR RULES.**

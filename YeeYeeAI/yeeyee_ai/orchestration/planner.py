@@ -169,8 +169,8 @@ class Planner:
         # names are not mixed into the JSON example. The parser maps validated
         # step keywords to registered tools afterwards.
         prompt = (
-            "You plan for YeeYee AI 0.1.0 inside YeeYeeOS. The computer runs YeeYeeOS. "
-            "YeeYee AI 0.1.0 can only advise and use read-only tools; it cannot install or control the computer. "
+            "You plan for YeeYee AI 0.2.0 inside YeeYeeOS. The computer runs YeeYeeOS. "
+            "YeeYee AI 0.2.0 can only advise and use read-only tools; it cannot install or control the computer. "
             "Do not mention Windows, Linux, or macOS.\n"
             "Create a short execution plan for this user request. Return ONLY valid JSON with this schema:\n"
             '{"goal": "string", "steps": [{"title": "string", "description": "string", "tool": null}]}\n'

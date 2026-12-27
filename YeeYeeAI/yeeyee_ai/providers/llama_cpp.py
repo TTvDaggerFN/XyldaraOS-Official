@@ -113,7 +113,7 @@ class LlamaServerManager:
             )
         if self.host not in ("127.0.0.1", "localhost", "::1"):
             raise ProviderUnavailable(
-                "YeeYee AI 0.1.0 only launches llama-server on a loopback address."
+                "YeeYee AI only launches llama-server on a loopback address."
             )
         return [
             str(self.runtime),

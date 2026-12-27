@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -29,7 +30,9 @@ class ConfigTests(unittest.TestCase):
         self.assertEqual(cfg.mode, "local-only")
         self.assertTrue(cfg.llama_cpp.managed)
         self.assertEqual(cfg.llama_cpp.port, 18081)
-        self.assertEqual(__version__, "0.1.0")
+        self.assertFalse(cfg.cloud.enabled)
+        self.assertEqual(cfg.cloud.model, "")
+        self.assertEqual(__version__, "0.2.0")
         self.assertIn("YeeYeeDevelopment", identity_line())
 
     def test_env_overrides_and_validation(self) -> None:
@@ -85,6 +88,49 @@ class ConfigTests(unittest.TestCase):
             self.assertEqual(cfg.personality.style, "concise")
             self.assertFalse(cfg.personality.humor)
             self.assertEqual(cfg.llama_cpp.port, 18123)
+
+    def test_cloud_config_validation_and_public_view(self) -> None:
+        key_env = "YEEYEE_TEST_CORE_CLOUD_KEY"
+        os.environ[key_env] = "core-cloud-secret-123"
+        self.addCleanup(os.environ.pop, key_env, None)
+        with tempfile.TemporaryDirectory() as tmp:
+            env = {
+                "YEEYEE_AI_CACHE_DIR": tmp,
+                "YEEYEE_AI_CLOUD_ENABLED": "1",
+                "YEEYEE_AI_CLOUD_URL": "https://cloud.example.test/v1",
+                "YEEYEE_AI_CLOUD_MODEL": "cloud-test-model",
+                "YEEYEE_AI_CLOUD_API_KEY_ENV": key_env,
+                "YEEYEE_AI_MODE": "cloud-preferred",
+            }
+            cfg = load_config(env=env)
+            self.assertTrue(cfg.cloud.enabled)
+            self.assertEqual(cfg.cloud.base_url, "https://cloud.example.test/v1")
+            self.assertEqual(cfg.cloud.model, "cloud-test-model")
+            self.assertEqual(cfg.cloud.api_key_env, key_env)
+            public = json.dumps(cfg.public_dict())
+            self.assertIn('"key_configured": true', public)
+            self.assertNotIn("core-cloud-secret-123", public)
+        with self.assertRaises(ConfigError):
+            load_config(env={"YEEYEE_AI_CLOUD_ENABLED": "1"})
+        with self.assertRaises(ConfigError):
+            load_config(
+                env={
+                    "YEEYEE_AI_CLOUD_ENABLED": "1",
+                    "YEEYEE_AI_CLOUD_MODEL": "m",
+                    "YEEYEE_AI_CLOUD_URL": "https://user:pass@cloud.example.test/v1",
+                }
+            )
+        with self.assertRaises(ConfigError):
+            load_config(
+                env={
+                    "YEEYEE_AI_PROVIDER": "cloud",
+                    "YEEYEE_AI_MODE": "local-only",
+                    "YEEYEE_AI_CLOUD_ENABLED": "1",
+                    "YEEYEE_AI_CLOUD_MODEL": "m",
+                }
+            )
+        with self.assertRaises(ConfigError):
+            load_config(env={"YEEYEE_AI_PROVIDER": "cloud", "YEEYEE_AI_MODE": "auto"})
 
     def test_missing_config_file(self) -> None:
         with self.assertRaises(ConfigError):
@@ -187,7 +233,7 @@ class PromptTests(unittest.TestCase):
         prompt = build_system_prompt(PersonalityConfig(style="concise", humor=False), current_time="2026-12-27 06:00 UTC")
         self.assertIn("YeeYee AI", prompt)
         self.assertIn("YeeYeeDevelopment", prompt)
-        self.assertIn("0.1.0", prompt)
+        self.assertIn("0.2.0", prompt)
         self.assertIn("Very concise", prompt)
         self.assertIn("Do not use jokes", prompt)
         self.assertIn("cannot change the computer", prompt)

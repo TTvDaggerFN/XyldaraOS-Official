@@ -93,9 +93,9 @@ class BuiltinToolTests(unittest.TestCase):
         payload = json.loads(result.content)
         self.assertEqual(payload["assistant"]["name"], "YeeYee AI")
         self.assertEqual(payload["assistant"]["version"], __version__)
-        self.assertFalse(payload["capabilities_0_1_0"]["cloud"])
-        self.assertFalse(payload["capabilities_0_1_0"]["os_control"])
-        self.assertTrue(payload["capabilities_0_1_0"]["local_chat"])
+        self.assertIn("opt-in", payload["capabilities"]["cloud"])
+        self.assertFalse(payload["capabilities"]["os_control"])
+        self.assertTrue(payload["capabilities"]["local_chat"])
         self.assertNotIn("hostname", payload["host"])
         self.assertNotIn("username", json.dumps(payload).lower())
 

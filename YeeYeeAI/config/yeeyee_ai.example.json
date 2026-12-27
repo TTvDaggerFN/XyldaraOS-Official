@@ -15,6 +15,14 @@
     "model": "qwen2.5:0.5b",
     "request_timeout": 120.0
   },
+  "cloud": {
+    "enabled": false,
+    "base_url": "https://api.openai.com/v1",
+    "model": "",
+    "api_key_env": "YEEYEE_AI_CLOUD_API_KEY",
+    "request_timeout": 120.0,
+    "max_retries": 2
+  },
   "generation": {
     "temperature": 0.25,
     "max_tokens": 384,

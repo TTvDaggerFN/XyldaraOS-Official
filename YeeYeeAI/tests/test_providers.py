@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import tempfile
 import threading
 import time
@@ -13,6 +14,7 @@ from pathlib import Path
 from yeeyee_ai.config import load_config
 from yeeyee_ai.errors import ProviderError, ProviderUnavailable
 from yeeyee_ai.providers.base import Provider, ToolCallAccumulator
+from yeeyee_ai.providers.cloud import CloudProvider
 from yeeyee_ai.providers.discovery import discover_gguf_models, find_local_models
 from yeeyee_ai.providers.llama_cpp import LlamaCppProvider, LlamaServerManager
 from yeeyee_ai.providers.ollama import OllamaProvider
@@ -305,6 +307,127 @@ class OllamaProviderTests(unittest.TestCase):
         self.assertIn("not found", health.detail)
 
 
+class CloudProviderTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.stub = StubLlamaServer()
+
+    @classmethod
+    def tearDownClass(cls) -> None:
+        cls.stub.close()
+
+    def setUp(self) -> None:
+        self.stub.mode = "text"
+        self.stub.responses.clear()
+        self.stub.requests.clear()
+        self.messages = [ChatMessage(role="user", content="hello")]
+        self.provider = CloudProvider(
+            base_url=f"http://{self.stub.host}:{self.stub.port}/v1",
+            model="yeeyee-local",
+            api_key="cloud-test-key",
+            timeout=5.0,
+            max_retries=2,
+            backoff_base=0.01,
+        )
+
+    def test_missing_key_and_unlisted_model_are_unhealthy(self) -> None:
+        env_name = "YEEYEE_TEST_MISSING_CLOUD_KEY"
+        os.environ.pop(env_name, None)
+        no_key = CloudProvider(
+            base_url=f"http://{self.stub.host}:{self.stub.port}/v1",
+            model="yeeyee-local",
+            api_key_env=env_name,
+            timeout=5.0,
+        )
+        health = no_key.health()
+        self.assertFalse(health.ok)
+        self.assertIn("not set", health.detail)
+        self.assertIn(env_name, health.detail)
+        with self.assertRaises(ProviderUnavailable):
+            no_key.chat(self.messages)
+        wrong_model = CloudProvider(
+            base_url=f"http://{self.stub.host}:{self.stub.port}/v1",
+            model="missing-model",
+            api_key="cloud-test-key",
+            timeout=5.0,
+        )
+        wrong_health = wrong_model.health()
+        self.assertFalse(wrong_health.ok)
+        self.assertIn("not listed", wrong_health.detail)
+
+    def test_health_models_stream_usage_and_request_shape(self) -> None:
+        self.assertTrue(self.provider.health().ok)
+        self.assertEqual(self.provider.list_models()[0].id, "yeeyee-local")
+        chunks = list(self.provider.stream_chat(self.messages, max_tokens=16))
+        self.assertEqual("".join(chunk.content for chunk in chunks), "Hello local!")
+        self.assertEqual(chunks[-1].usage["total_tokens"], 8)
+        request = self.stub.requests[0]
+        self.assertEqual(request["path"], "/v1/chat/completions")
+        self.assertEqual(request["body"]["model"], "yeeyee-local")
+        self.assertTrue(request["body"]["stream"])
+        self.assertEqual(request["body"]["stream_options"], {"include_usage": True})
+        headers = {key.lower(): value for key, value in request["headers"].items()}
+        self.assertEqual(headers.get("authorization"), "Bearer cloud-test-key")
+        reply = self.provider.chat(self.messages, max_tokens=16)
+        self.assertEqual(reply.text, "Hello local!")
+        self.assertEqual(reply.usage.total_tokens, 8)
+
+    def test_tool_call_fragments_are_reassembled(self) -> None:
+        self.stub.mode = "tool_stream"
+        reply = self.provider.chat(
+            self.messages,
+            tools=[{"type": "function", "function": {"name": "get_current_time"}}],
+        )
+        self.assertEqual(len(reply.tool_calls), 1)
+        call = reply.tool_calls[0]
+        self.assertEqual(call.id, "call_abc")
+        self.assertEqual(call.name, "get_current_time")
+        self.assertEqual(call.arguments, {"timezone": "UTC"})
+        self.assertTrue(call.arguments_valid)
+        self.assertEqual(reply.finish_reason, "tool_calls")
+        self.assertEqual(self.stub.requests[0]["body"]["tool_choice"], "auto")
+
+    def test_retry_on_429_and_500_then_success(self) -> None:
+        self.stub.responses.append((429, "application/json", b'{"error":{"message":"slow down"}}'))
+        self.stub.responses.append((500, "application/json", b'{"error":{"message":"warming up"}}'))
+        reply = self.provider.chat(self.messages)
+        self.assertEqual(reply.text, "Hello local!")
+        self.assertEqual(len(self.stub.requests), 3)
+
+    def test_400_not_retried_and_401_redacts_key(self) -> None:
+        self.stub.responses.append((400, "application/json", b'{"error":{"message":"bad request"}}'))
+        with self.assertRaises(ProviderError) as ctx:
+            self.provider.chat(self.messages)
+        self.assertIn("HTTP 400", str(ctx.exception))
+        self.assertEqual(len(self.stub.requests), 1)
+        self.stub.requests.clear()
+        self.stub.responses.append(
+            (401, "application/json", b'{"error":{"message":"key cloud-test-key denied"}}')
+        )
+        with self.assertRaises(ProviderError) as ctx:
+            self.provider.chat(self.messages)
+        message = str(ctx.exception)
+        self.assertIn("HTTP 401", message)
+        self.assertNotIn("cloud-test-key", message)
+        self.assertIn("[REDACTED]", message)
+        self.assertEqual(len(self.stub.requests), 1)
+
+    def test_api_key_is_read_from_environment(self) -> None:
+        env_name = "YEEYEE_TEST_CLOUD_ENV_KEY"
+        os.environ[env_name] = "env-cloud-key-123"
+        self.addCleanup(os.environ.pop, env_name, None)
+        provider = CloudProvider(
+            base_url=f"http://{self.stub.host}:{self.stub.port}/v1",
+            model="yeeyee-local",
+            api_key_env=env_name,
+            timeout=5.0,
+        )
+        self.assertEqual(provider.chat(self.messages).text, "Hello local!")
+        headers = {key.lower(): value for key, value in self.stub.requests[0]["headers"].items()}
+        self.assertEqual(headers.get("authorization"), "Bearer env-cloud-key-123")
+        self.assertNotIn("env-cloud-key-123", repr(provider.health()))
+
+
 class RouterTests(unittest.TestCase):
     def test_auto_skips_unhealthy_and_requires_local(self) -> None:
         broken = FakeProvider(healthy=False)
@@ -317,23 +440,78 @@ class RouterTests(unittest.TestCase):
         self.assertIn("local-only", decision.reason)
         self.assertEqual(healthy.ensure_calls, 1)
 
-    def test_explicit_provider_and_cloud_rejection(self) -> None:
-        a = FakeProvider(healthy=True)
-        b = FakeProvider(healthy=True)
-        router = ModelRouter({"llama.cpp": a, "ollama": b})
-        self.assertEqual(router.select("ollama", "auto").name, "ollama")
-        self.assertIn("no cloud providers", router.last_decision.reason)
+    def test_local_only_never_probes_cloud(self) -> None:
+        cloud = FakeProvider(healthy=True)
+        router = ModelRouter(
+            {"llama.cpp": FakeProvider(healthy=False), "cloud": cloud},
+            order=("llama.cpp", "cloud"),
+        )
         with self.assertRaises(ProviderUnavailable):
-            router.select("auto", "cloud-preferred")
-        router2 = ModelRouter({"x": FakeProvider(healthy=False)})
+            router.select("auto", "local-only")
+        self.assertEqual(cloud.ensure_calls, 0)
+        with self.assertRaises(ProviderUnavailable):
+            router.select("cloud", "local-only")
+        self.assertEqual(cloud.ensure_calls, 0)
+
+    def test_auto_prefers_local_then_falls_back_to_cloud(self) -> None:
+        cloud = FakeProvider(healthy=True)
+        local = FakeProvider(healthy=True)
+        router = ModelRouter(
+            {"llama.cpp": local, "cloud": cloud},
+            order=("llama.cpp", "cloud"),
+        )
+        self.assertEqual(router.select("auto", "auto").name, "llama.cpp")
+        self.assertEqual(cloud.ensure_calls, 0)
+        self.assertIn("selected local", router.last_decision.reason)
+
+        fallback = FakeProvider(healthy=True)
+        router2 = ModelRouter(
+            {"llama.cpp": FakeProvider(healthy=False), "cloud": fallback},
+            order=("llama.cpp", "cloud"),
+        )
+        decision = router2.select("auto", "auto")
+        self.assertEqual(decision.name, "cloud")
+        self.assertIs(decision.provider, fallback)
+        self.assertIn("authorization", decision.reason)
+        self.assertEqual(decision.tried[0]["provider"], "llama.cpp")
+
+    def test_cloud_preferred_and_local_fallback_and_explicit(self) -> None:
+        local = FakeProvider(healthy=True)
+        cloud = FakeProvider(healthy=True)
+        router = ModelRouter(
+            {"llama.cpp": local, "cloud": cloud},
+            order=("llama.cpp", "cloud"),
+        )
+        self.assertEqual(router.select("auto", "cloud-preferred").name, "cloud")
+        self.assertEqual(local.ensure_calls, 0)
+        self.assertIn("cloud-preferred", router.last_decision.reason)
+        self.assertEqual(router.select("llama.cpp", "auto").name, "llama.cpp")
+        self.assertIn("explicit provider", router.last_decision.reason)
+
+        local_fallback = FakeProvider(healthy=True)
+        router2 = ModelRouter(
+            {"llama.cpp": local_fallback, "cloud": FakeProvider(healthy=False)},
+            order=("llama.cpp", "cloud"),
+        )
+        decision = router2.select("auto", "cloud-preferred")
+        self.assertEqual(decision.name, "llama.cpp")
+        self.assertIn("fell back to local", decision.reason)
+
+        router3 = ModelRouter({"x": FakeProvider(healthy=False)})
         with self.assertRaises(ProviderUnavailable) as ctx:
-            router2.select("x", "local-only")
+            router3.select("x", "local-only")
         self.assertIn("setup-local-ai.sh", str(ctx.exception))
 
     def test_health_all(self) -> None:
-        router = ModelRouter({"llama.cpp": FakeProvider(healthy=True), "ollama": FakeProvider(healthy=False)})
+        router = ModelRouter(
+            {
+                "llama.cpp": FakeProvider(healthy=True),
+                "ollama": FakeProvider(healthy=False),
+                "cloud": FakeProvider(healthy=True),
+            }
+        )
         results = router.health_all()
-        self.assertEqual([r.ok for r in results], [True, False])
+        self.assertEqual([r.ok for r in results], [True, False, True])
 
 
 class DiscoveryAndManagerTests(unittest.TestCase):

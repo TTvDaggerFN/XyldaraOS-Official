@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import http.client
 import json
+import os
 import tempfile
 import threading
 import unittest
@@ -88,6 +89,11 @@ class WebServerTests(unittest.TestCase):
             self.assertEqual(status, 200, path)
             self.assertIn(content_type, headers["content-type"])
             self.assertGreater(len(body), 100)
+        status, _, body = self.request("GET", "/app.css")
+        css = body.decode("utf-8")
+        self.assertIn("--gold", css)
+        self.assertIn("#ffffff", css.lower())
+        self.assertNotIn("--red", css)
 
         status, _, _ = self.request("GET", "/../yeeyee_ai/web/server.py")
         self.assertEqual(status, 404)
@@ -100,15 +106,19 @@ class WebServerTests(unittest.TestCase):
         self.assertIn("application/json", headers["content-type"])
         data = json.loads(body)
         self.assertEqual(data["product"], "YeeYee AI")
-        self.assertEqual(data["version"], "0.1.0")
+        self.assertEqual(data["version"], "0.2.0")
         self.assertEqual(data["provider"], "fake")
         self.assertEqual(data["model"], "fake-model")
         self.assertTrue(data["local_only"])
         self.assertTrue(data["capabilities"]["chat"])
         self.assertFalse(data["capabilities"]["cloud"])
+        self.assertFalse(data["capabilities"]["persistent_memory"])
         self.assertFalse(data["capabilities"]["os_control"])
         self.assertEqual(len(data["tools_detail"]), 4)
-        self.assertEqual(data["not_in_0_1_0"][0], "Cloud AI routing")
+        self.assertEqual(data["not_built_yet"][0], "Persistent memory and personalization")
+        self.assertEqual(data["cloud"]["enabled"], False)
+        self.assertEqual(data["cloud"]["configured"], False)
+        self.assertFalse(data["cloud"]["active"])
         self.assertNotIn("api_key", json.dumps(data).lower())
 
         status, _, body = self.request("GET", "/api/models")
@@ -215,6 +225,38 @@ class WebServerTests(unittest.TestCase):
         data = json.loads(body)
         self.assertTrue(data["ok"])
         self.assertIsNone(data["cancelled_task"])
+
+    def test_08_cloud_status_reflects_explicit_configuration(self) -> None:
+        key_env = "YEEYEE_TEST_WEB_CLOUD_KEY"
+        os.environ[key_env] = "web-cloud-secret-123"
+        self.addCleanup(os.environ.pop, key_env, None)
+        saved = (self.state.config.cloud.enabled, self.state.config.cloud.model, self.state.config.cloud.api_key_env)
+
+        def restore() -> None:
+            (
+                self.state.config.cloud.enabled,
+                self.state.config.cloud.model,
+                self.state.config.cloud.api_key_env,
+            ) = saved
+
+        self.addCleanup(restore)
+        self.state.config.cloud.enabled = True
+        self.state.config.cloud.model = "cloud-test-model"
+        self.state.config.cloud.api_key_env = key_env
+        status, _, body = self.request("GET", "/api/status")
+        self.assertEqual(status, 200)
+        data = json.loads(body)
+        self.assertTrue(data["cloud"]["enabled"])
+        self.assertTrue(data["cloud"]["configured"])
+        self.assertTrue(data["cloud"]["key_configured"])
+        self.assertTrue(data["capabilities"]["cloud"])
+        self.assertFalse(data["cloud"]["active"])
+        self.assertEqual(data["cloud"]["model"], "cloud-test-model")
+        text = json.dumps(data)
+        self.assertNotIn("web-cloud-secret-123", text)
+        self.assertNotIn("api_key", text.lower())
+        # Enabling cloud in config does not change local-only routing on its own.
+        self.assertTrue(data["local_only"])
 
 
 if __name__ == "__main__":

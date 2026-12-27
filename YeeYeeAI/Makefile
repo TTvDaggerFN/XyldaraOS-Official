@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: LicenseRef-YeeYeeAI-Proprietary
-# YeeYee AI 0.1.0 local development targets
+# YeeYee AI 0.2.0 local development targets
 
 PYTHON ?= python3
 CACHE_DIR ?= $(CURDIR)/.cache
@@ -11,7 +11,7 @@ test:
 
 test-live:
 	YEEYEE_AI_CACHE_DIR="$(CACHE_DIR)" YEEYEE_AI_LIVE_TESTS=1 \
-	YYAI_LIVE_EVIDENCE="$(CURDIR)/docs/test-evidence/live-local-0.1.0.json" \
+	YYAI_LIVE_EVIDENCE="$(CURDIR)/docs/test-evidence/live-local-0.2.0.json" \
 	$(PYTHON) -m unittest tests.test_live_local -v
 
 test-all: test test-live

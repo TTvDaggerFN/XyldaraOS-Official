@@ -8,7 +8,7 @@ on the development host. It is an engineering inventory, not legal advice.
 
 ## Not in the repository: downloaded by `scripts/setup-local-ai.sh`
 
-YeeYee AI 0.1.0 does **not** bundle an inference engine or model in git. The
+YeeYee AI 0.2.0 does **not** bundle an inference engine or model in git. The
 setup script downloads the exact upstream files below into `.cache/` (or
 `YEEYEE_AI_CACHE_DIR`) after SHA-256 verification, and records their sizes and
 hashes. They remain separate third-party works, not YeeYeeDevelopment property.
@@ -41,16 +41,19 @@ upstream GGUF quantized by Qwen; no modifications were made by this project.
 | Component | In repository / downloaded? | Origin / license | Notes |
 | --- | --- | --- | --- |
 | Ollama | No | User-installed from <https://ollama.com>; its own license applies | Optional provider adapter in `yeeyee_ai/providers/ollama.py`. Not bundled, not downloaded by the setup script, and not live-tested in this environment. |
+| OpenAI-compatible cloud API | No | Operator's chosen external provider; its own terms and licenses apply | Optional HTTP client in `yeeyee_ai/providers/cloud.py` (stdlib only, no SDK). Disabled by default; requires explicit enablement and an environment API key. Unit-tested against a local stub only; no external provider was contacted during verification. |
 
 ## Included runtime/test tools (not third-party code inside YeeYee AI)
 
 YeeYee AI's Python package has **zero third-party Python dependencies** and the
 web UI has **zero JavaScript/CSS libraries, web fonts, or external assets**. The
-UI's `favicon.svg` is original project artwork.
+UI's `favicon.svg` and circular gold/white Y emblem are original project artwork.
+The exact raster logo image from the design request was not available as a file
+in this workspace and is not embedded; the original emblem is an interim mark.
 
 | Tool / component | Version tested | License | Role |
 | --- | --- | --- | --- |
-| Python standard library | 3.12.3 (requires 3.10+) | PSF-2.0 | Runtime and unit test framework (`unittest`); includes `sqlite3` not used in 0.1.0 |
+| Python standard library | 3.12.3 (requires 3.10+) | PSF-2.0 | Runtime and unit test framework (`unittest`); includes `sqlite3`, not used in 0.2.0 |
 | Bash, `curl`, `tar`, `sha256sum` | Ubuntu 24.04 host packages | Their upstream OS licenses (GPL-style for Bash/tar, curl license, GPL for coreutils) | Used by `scripts/setup-local-ai.sh` on the host; not part of YeeYee AI code |
 | Node.js `node --check` | host version | Not a runtime dependency | Used only during development to syntax-check `web/static/app.js`; not shipped or required to run YeeYee AI |
 | Browser preview tooling | development service | Not part of the product | Used to capture the real UI screenshots and run a live tool turn during verification |

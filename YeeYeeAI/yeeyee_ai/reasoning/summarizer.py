@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: LicenseRef-YeeYeeAI-Proprietary
 """Deterministic extractive context compression.
 
-YeeYee AI 0.1.0 does not call a second model to summarize history. It keeps a
+YeeYee AI 0.2.0 does not call a second model to summarize history. It keeps a
 compact, faithful record of older user and assistant turns instead. This costs
 no tokens, cannot invent facts, and makes context limits predictable.
 """

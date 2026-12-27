@@ -19,8 +19,9 @@ from .errors import ConfigError
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_LLAMA_MODEL = "qwen2.5-0.5b-instruct-q4_k_m.gguf"
 DEFAULT_OLLAMA_MODEL = "qwen2.5:0.5b"
-VALID_PROVIDERS = ("auto", "llama.cpp", "ollama")
-VALID_MODES = ("local-only", "auto")
+DEFAULT_CLOUD_BASE_URL = "https://api.openai.com/v1"
+VALID_PROVIDERS = ("auto", "llama.cpp", "ollama", "cloud")
+VALID_MODES = ("local-only", "auto", "cloud-preferred")
 
 
 @dataclass
@@ -50,6 +51,23 @@ class OllamaConfig:
 
 
 @dataclass
+class CloudConfig:
+    """OpenAI-compatible cloud endpoint. Disabled by default.
+
+    Authorizing cloud use requires both ``enabled = true`` and a key in the
+    environment variable named by ``api_key_env``. The key is never stored in
+    config files or returned by status APIs.
+    """
+
+    enabled: bool = False
+    base_url: str = DEFAULT_CLOUD_BASE_URL
+    model: str = ""
+    api_key_env: str = "YEEYEE_AI_CLOUD_API_KEY"
+    request_timeout: float = 120.0
+    max_retries: int = 2
+
+
+@dataclass
 class GenerationConfig:
     temperature: float = 0.25
     max_tokens: int = 384
@@ -76,6 +94,7 @@ class AppConfig:
     cache_dir: Path
     llama_cpp: LlamaCppConfig
     ollama: OllamaConfig = field(default_factory=OllamaConfig)
+    cloud: CloudConfig = field(default_factory=CloudConfig)
     provider: str = "auto"
     mode: str = "local-only"
     generation: GenerationConfig = field(default_factory=GenerationConfig)
@@ -120,6 +139,15 @@ class AppConfig:
                 "threads": self.llama_cpp.threads,
             },
             "ollama": {"base_url": self.ollama.base_url, "model": self.ollama.model},
+            "cloud": {
+                "enabled": self.cloud.enabled,
+                "base_url": self.cloud.base_url,
+                "model": self.cloud.model,
+                "key_env": self.cloud.api_key_env,
+                "key_configured": bool(self.cloud.api_key_env and os.environ.get(self.cloud.api_key_env)),
+                "request_timeout": self.cloud.request_timeout,
+                "max_retries": self.cloud.max_retries,
+            },
             "generation": {
                 "temperature": self.generation.temperature,
                 "max_tokens": self.generation.max_tokens,
@@ -220,6 +248,7 @@ def load_config(
 
     llama_raw = _section(raw, "llama_cpp")
     ollama_raw = _section(raw, "ollama")
+    cloud_raw = _section(raw, "cloud")
     gen_raw = _section(raw, "generation")
     person_raw = _section(raw, "personality")
     web_raw = _section(raw, "web")
@@ -256,6 +285,28 @@ def load_config(
 
     ollama_url = env.get("YEEYEE_AI_OLLAMA_URL") or ollama_raw.get("base_url", "http://127.0.0.1:11434")
     ollama_model = env.get("YEEYEE_AI_OLLAMA_MODEL") or ollama_raw.get("model", DEFAULT_OLLAMA_MODEL)
+
+    cloud_enabled = bool(cloud_raw.get("enabled", False))
+    env_cloud_enabled = _env_bool(env.get("YEEYEE_AI_CLOUD_ENABLED"))
+    if env_cloud_enabled is not None:
+        cloud_enabled = env_cloud_enabled
+    cloud_url = str(env.get("YEEYEE_AI_CLOUD_URL") or cloud_raw.get("base_url") or DEFAULT_CLOUD_BASE_URL).strip()
+    cloud_model = str(env.get("YEEYEE_AI_CLOUD_MODEL") or cloud_raw.get("model") or "").strip()
+    cloud_key_env = str(
+        env.get("YEEYEE_AI_CLOUD_API_KEY_ENV")
+        or cloud_raw.get("api_key_env")
+        or "YEEYEE_AI_CLOUD_API_KEY"
+    ).strip()
+    cloud_timeout = float(
+        env.get("YEEYEE_AI_CLOUD_TIMEOUT")
+        if env.get("YEEYEE_AI_CLOUD_TIMEOUT")
+        else cloud_raw.get("request_timeout", 120.0)
+    )
+    cloud_max_retries = int(
+        env.get("YEEYEE_AI_CLOUD_MAX_RETRIES")
+        if env.get("YEEYEE_AI_CLOUD_MAX_RETRIES")
+        else cloud_raw.get("max_retries", 2)
+    )
 
     provider = overrides.get("provider") or env.get("YEEYEE_AI_PROVIDER") or raw.get("provider", "auto")
     mode = overrides.get("mode") or env.get("YEEYEE_AI_MODE") or raw.get("mode", "local-only")
@@ -307,6 +358,14 @@ def load_config(
             model=str(ollama_model),
             request_timeout=float(ollama_raw.get("request_timeout", 120.0)),
         ),
+        cloud=CloudConfig(
+            enabled=cloud_enabled,
+            base_url=cloud_url,
+            model=cloud_model,
+            api_key_env=cloud_key_env,
+            request_timeout=cloud_timeout,
+            max_retries=cloud_max_retries,
+        ),
         provider=str(provider),
         mode=str(mode),
         generation=generation,
@@ -321,10 +380,29 @@ def load_config(
 def validate_config(cfg: AppConfig) -> None:
     if cfg.provider not in VALID_PROVIDERS:
         raise ConfigError(f"provider must be one of {VALID_PROVIDERS}, got {cfg.provider!r}")
-    if cfg.mode == "cloud-preferred":
-        raise ConfigError("mode 'cloud-preferred' is not available in YeeYee AI 0.1.0; use 'local-only' or 'auto'")
     if cfg.mode not in VALID_MODES:
         raise ConfigError(f"mode must be one of {VALID_MODES}, got {cfg.mode!r}")
+    if not cfg.cloud.api_key_env or any(ch.isspace() for ch in cfg.cloud.api_key_env):
+        raise ConfigError("cloud.api_key_env must be a valid environment variable name")
+    parsed_cloud = urlsplit(cfg.cloud.base_url)
+    if parsed_cloud.scheme not in ("http", "https") or not parsed_cloud.hostname:
+        raise ConfigError("cloud.base_url must be an http(s) URL")
+    if parsed_cloud.username or parsed_cloud.password:
+        raise ConfigError("cloud.base_url must not contain credentials; use cloud.api_key_env")
+    if cfg.cloud.request_timeout <= 0:
+        raise ConfigError("cloud.request_timeout must be positive")
+    if not (0 <= cfg.cloud.max_retries <= 5):
+        raise ConfigError("cloud.max_retries must be between 0 and 5")
+    if cfg.cloud.enabled and not cfg.cloud.model:
+        raise ConfigError("cloud.enabled requires cloud.model")
+    if cfg.mode == "cloud-preferred" and not cfg.cloud.enabled:
+        raise ConfigError(
+            "mode 'cloud-preferred' requires cloud.enabled=true, a cloud.model, and an API key in cloud.api_key_env"
+        )
+    if cfg.provider == "cloud" and not cfg.cloud.enabled:
+        raise ConfigError("provider 'cloud' requires cloud.enabled=true")
+    if cfg.provider == "cloud" and cfg.mode == "local-only":
+        raise ConfigError("provider 'cloud' cannot be used with mode 'local-only'")
     if not (1 <= cfg.llama_cpp.port <= 65535):
         raise ConfigError("llama.cpp port must be between 1 and 65535")
     if not (1 <= cfg.web.port <= 65535):
@@ -335,6 +413,8 @@ def validate_config(cfg: AppConfig) -> None:
         raise ConfigError("llama.cpp threads must be at least 1")
     if cfg.llama_cpp.startup_timeout <= 0 or cfg.llama_cpp.request_timeout <= 0:
         raise ConfigError("provider timeouts must be positive")
+    if cfg.ollama.request_timeout <= 0:
+        raise ConfigError("ollama.request_timeout must be positive")
     if not (0.0 <= cfg.generation.temperature <= 2.0):
         raise ConfigError("temperature must be between 0.0 and 2.0")
     if cfg.generation.max_tokens < 1:

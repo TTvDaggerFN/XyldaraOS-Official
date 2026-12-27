@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: LicenseRef-YeeYeeAI-Proprietary
-"""Bundled safe tools for YeeYee AI 0.1.0.
+"""Bundled safe tools for YeeYee AI 0.2.0.
 
 Only read-only or pure-compute tools are bundled. No tool can modify files,
 install software, or change the operating system in this milestone.
@@ -77,7 +77,6 @@ def tool_get_system_info(arguments: dict[str, Any]) -> dict[str, Any]:
             "version": __version__,
             "developer": DEVELOPER,
             "tagline": TAGLINE,
-            "mode": "local-only",
         },
         "host": {
             "os": platform.system(),
@@ -87,12 +86,12 @@ def tool_get_system_info(arguments: dict[str, Any]) -> dict[str, Any]:
             "memory_total_mb": _memory_total_mb(),
             "python": platform.python_version(),
         },
-        "capabilities_0_1_0": {
+        "capabilities": {
             "local_chat": True,
             "streaming": True,
             "read_only_tools": True,
             "advisory_planner": True,
-            "cloud": False,
+            "cloud": "opt-in, operator-enabled",
             "persistent_memory": False,
             "voice": False,
             "file_analysis": False,

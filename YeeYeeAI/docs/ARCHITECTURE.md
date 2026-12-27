@@ -1,11 +1,16 @@
-# YeeYee AI 0.1.0 Architecture
+# YeeYee AI 0.2.0 Architecture
 
-This document describes the code that exists in `YeeYeeAI/` at version 0.1.0.
-It is written from the source and from the live verification recorded in
+This document describes the code that exists in `YeeYeeAI/` at version 0.2.0.
+It is written from the source and from the verification recorded in
 [TEST_EVIDENCE.md](TEST_EVIDENCE.md). Planned subsystems are in
 [ROADMAP.md](ROADMAP.md), not here.
 
-## Goals for 0.1.0
+Version 0.2.0 keeps the 0.1.0 local core and adds an opt-in OpenAI-compatible
+cloud provider with mode-aware routing (`local-only`, `auto`,
+`cloud-preferred`). Cloud protocol handling is unit-tested against a local
+stub; no live external cloud endpoint was available for verification.
+
+## Goals for 0.1.0 (preserved in 0.2.0)
 
 1. Establish an original, provider-neutral core engine rather than a thin chat
    wrapper.
@@ -31,15 +36,19 @@ CLI (cli.py)                    Local web UI (web/static) + HTTP/SSE server (web
      (conversation.py)       |  |  +----------- Planner (orchestration/planner.py)
                              |  +-------------- Reasoning (nlu, structured, verifier, summarizer)
                              +----------------- Provider router (providers/router.py)
-                                                |                     |
-                                         llama.cpp provider      Ollama provider
-                                         (managed or remote)     (external server)
+                                                |               |               |
+                                         llama.cpp        Ollama         cloud provider
+                                         (managed or      (external      (OpenAI-compatible,
+                                         remote)          server)        opt-in, env key)
                                                 |
                                          ToolRegistry + PermissionManager (tools/)
 ```
 
-`create_engine()` builds the router, selects a healthy local provider, and
-returns an `Engine`. `Engine.stream_turn()` is the single turn path used by the
+`create_engine()` builds the router and adds the cloud provider only when
+`cloud.enabled` is true. Provider selection follows the configured mode:
+`local-only` considers only local providers, `auto` tries local providers first
+and falls back to cloud when no local provider is healthy, and
+`cloud-preferred` tries cloud first and falls back to local providers. `Engine.stream_turn()` is the single turn path used by the
 CLI, web server, tests, and `complete_turn()` convenience wrapper.
 
 ## Turn lifecycle
@@ -116,7 +125,7 @@ the model context separately. Default budget is 5,200 characters
 Sessions are in memory. `save_json` / `load_json` export and import a versioned
 `yeeyee-ai-session` document containing only user/assistant messages; the CLI
 exposes this as `/save` and `/load`. There is no database or persistent memory
-in 0.1.0.
+in 0.2.0.
 
 ## Orchestration and tasks
 
@@ -127,7 +136,7 @@ short, honest checklist when model planning fails or the planner is disabled.
 states are `pending`, `running`, `paused`, `completed`, `failed`, `cancelled`.
 Step states are `pending`, `running`, `done`, `skipped`, `failed`. Pause/resume
 methods exist in the tracker but are not wired to UI controls or a resumable
-execution loop in 0.1.0. Task records are shown in Diagnostics and `/tasks`.
+execution loop in 0.2.0. Task records are shown in Diagnostics and `/tasks`.
 
 ## Providers and routing
 
@@ -160,16 +169,38 @@ and availability. `chat()` collects a stream into a `ProviderReply` using a
   Ollama `format: "json"` for planner calls. Unit-tested against a local stub;
   not exercised against a real Ollama daemon in this environment.
 
+**Cloud** (`providers/cloud.py`)
+
+- OpenAI-compatible `/models` and `/chat/completions` endpoints using Python
+  `urllib`; streaming SSE deltas, tool-call delta reassembly by index,
+  `response_format` pass-through, and `stream_options.include_usage` when the
+  endpoint reports usage.
+- The API key is read only from the environment variable named by
+  `cloud.api_key_env` (default `YEEYEE_AI_CLOUD_API_KEY`). No key means the
+  provider is unhealthy/unavailable with a clear reason; keys are never written
+  to config or status and are redacted from errors.
+- HTTP 429/5xx and transient transport errors are retried up to
+  `cloud.max_retries` (default 2, bounded 0–5) with `Retry-After` support capped
+  at 5 s; HTTP 400/401/403 are not retried. Errors are sanitized before they
+  reach the engine or UI.
+- `cloud.enabled` defaults to false. The base URL may not contain embedded
+  credentials. Unit-tested against a local stub `ThreadingHTTPServer`; not
+  live-tested against an external cloud provider.
+
 **Discovery and router**
 
 - `discovery.py` scans `models_dir` for `*.gguf`, derives quantizations such as
   `Q4_K_M`, and merges provider-reported models without duplicates.
-- `ModelRouter` tries configured providers in order (`llama.cpp`, `ollama`)
-  with `ensure_available()` and `health()`, records why it chose a provider, and
-  returns the provider and decision. `auto` and `local-only` differ only in
-  wording because no cloud provider exists in 0.1.0. Requesting
-  `cloud-preferred` raises a clear error. No task-complexity, hardware, privacy,
-  internet, or cost scoring exists yet.
+- `ModelRouter` keeps local providers (`llama.cpp`, `ollama`) and cloud in
+  separate lists (`LOCAL_PROVIDERS`, `CLOUD_PROVIDERS`). `local-only` never
+  probes cloud. `auto` tries healthy local providers in order and falls back to
+  an enabled, authorized cloud provider only when none is healthy.
+  `cloud-preferred` tries cloud first, then local providers. Explicit provider
+  selection is validated against the mode; for example `--provider cloud` in
+  `local-only` is rejected. Every decision records a reason.
+- No task-complexity, hardware, document-privacy, internet-reachability, or
+  cost-budget scoring exists yet; routing uses mode, configuration, and health
+  only. There is no automatic transmission to cloud in `local-only`.
 
 ## Tools and permissions
 
@@ -198,7 +229,8 @@ Bundled handlers live in `tools/builtin.py`:
 
 - `get_current_time` uses `zoneinfo` (stdlib) and validates IANA zone names.
 - `get_system_info` reads only platform, Python version, CPU count, and memory
-  size; it reports the honest 0.1.0 capability map.
+  size; it reports the honest 0.2.0 capability map (`cloud` is reported as
+    an opt-in, operator-enabled capability, not as always available).
 - `calculate` parses a restricted expression with `ast` (numeric constants,
   `+ - * / // % **`, unary signs, and a fixed math function allow-list),
   limits length (120 chars), AST size (80 nodes), nesting depth (30), exponent
@@ -210,13 +242,16 @@ Bundled handlers live in `tools/builtin.py`:
 ## Web interface and server
 
 `web/server.py` is a stdlib `ThreadingHTTPServer` bridge. It serves an
-allow-listed set of five static assets (`index.html`, `app.css`, `app.js`,
+allow-listed set of four static assets (`index.html`, `app.css`, `app.js`,
 `favicon.svg`; `/` maps to `index.html`) with security headers. It rejects
 non-JSON or oversized bodies, enforces the message limit, and holds a
 non-blocking lock so only one reply streams at a time (a second chat request
 gets HTTP 409). `/api/chat` maps engine events to SSE frames and calls
 `cancel_current()` on client disconnect. `/api/status` exposes configuration,
-capabilities, tool metadata, and runtime paths (not secret values).
+capabilities, tool metadata, runtime paths, and cloud status (`enabled`,
+`configured`, `key_configured`, `active`, `base_url`, `model`) without secret
+values. The 0.2.0 static UI uses an original black, gold, and white palette
+with a circular gold/white Y emblem.
 
 `web/static/app.js` is a dependency-free client. It creates all DOM nodes with
 `document.createElement` and `textContent` (no `innerHTML`, `eval`, or inline
@@ -237,18 +272,21 @@ origin checking, not authentication.
 `config.py` loads defaults, an optional JSON file (`--config` /
 `YEEYEE_AI_CONFIG`), environment variables, then CLI overrides. It validates
 providers, mode, ports, timeouts, context size, temperature, max tokens, tool
-rounds, context budget, and personality style. Relative model paths resolve
-from the config file directory; a bare filename resolves under `models_dir`.
-`AppConfig.public_dict()` exposes only non-secret settings.
+rounds, context budget, personality style, and cloud settings (enabled flag,
+base URL without credentials, model, key env-var name, timeout, retry count).
+`cloud-preferred` and `--provider cloud` fail validation when cloud is disabled.
+Relative model paths resolve from the config file directory; a bare filename
+resolves under `models_dir`. `AppConfig.public_dict()` exposes only non-secret
+settings.
 
 ## Diagnostics and evidence
 
-`yyai doctor` checks Python version, branding, config, runtime, local model,
-provider selection, model listing, live inference (single-word prompt), and web
-static assets. Live tests start a managed server on a fresh port, assert it is a
-child process, run streaming/follow-up/tool/planning/honesty checks, and write a
-JSON evidence file with runtime version, model hash, per-test details, and
-timings.
+`yyai doctor` checks Python version, branding, config, cloud authorization,
+runtime, local model, provider selection, model listing, live inference
+(single-word prompt), and web static assets. Live tests start a managed local
+server on a fresh port, assert it is a child process, run
+streaming/follow-up/tool/planning/honesty checks, and write a JSON evidence file
+with runtime version, model hash, per-test details, and timings.
 
 ## Constraints and known design limits
 
@@ -257,7 +295,12 @@ timings.
 - Task records, permission events, and sessions are in memory only.
 - `web/server.py` caches static files in memory on first read, so asset updates
   require a server restart.
-- The provider interface is replaceable, but only local HTTP providers exist.
+- Cloud keys are environment-only; there is no OS keychain, consent dialog, or
+  in-UI switching of mode/provider/model. The UI displays route and mode but
+  does not change them.
+- The cloud provider is verified only with a local stub server; different real
+  endpoints may vary in model listing, streaming usage, tool-call formats, and
+  rate-limit behavior.
 - No YeeYeeOS service/API boundary exists yet; the current product runs as a
   normal Linux user-space process.
 - The small starter model is part of the verified configuration, not a general

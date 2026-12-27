@@ -1,0 +1,63 @@
+{
+  "product": "YeeYee AI",
+  "version": "0.2.0",
+  "date_utc": "2026-12-27T08:14:46Z",
+  "provider": "llama.cpp",
+  "managed_server": true,
+  "llama_cpp_runtime": "/tmp/yyai-cache/llama.cpp/llama-server",
+  "llama_cpp_version": "version: 1.2.0-dev (build 13729, commit a7309679f)",
+  "model": "/tmp/yyai-cache/models/qwen2.5-0.5b-instruct-q4_k_m.gguf",
+  "model_sha256": "74a4da8c9fdbcd15bd1f6d01d621410d31c6fc00986f5eb687824e7b93d7a9db",
+  "model_size_bytes": 491400032,
+  "port": 18082,
+  "context_size": 2048,
+  "python": "3.12.3",
+  "platform": "Linux 7.0.0-38-generic x86_64",
+  "duration_seconds": 45.82,
+  "expected_tests": 7,
+  "tests": [
+    {
+      "name": "test_01_health_models_and_managed_server",
+      "ok": true,
+      "detail": "port=18082; runtime=version: 1.2.0-dev (build 13729, commit a7309679f); models=['yeeyee-local']; managed_pid=25338",
+      "duration_ms": 15.6
+    },
+    {
+      "name": "test_02_single_word_and_streaming",
+      "ok": true,
+      "detail": "reply='Pong!'; delta_chunks=3; duration_ms=7905.9; usage={'prompt_tokens': None, 'completion_tokens': None, 'total_tokens': None}",
+      "duration_ms": 7905.9
+    },
+    {
+      "name": "test_03_conversation_follow_up",
+      "ok": true,
+      "detail": "first='Hello Sam! How can I assist you today?'; second='Your name is Sam.'",
+      "duration_ms": 1161.0
+    },
+    {
+      "name": "test_04_get_current_time_tool",
+      "ok": true,
+      "detail": "reply='The current time in the IANA timezone UTC is 2026-12-27 08:14:13. This is Sunday, December 27, 2026. The UTC time is 1798359253.'; tool={\"timezone\": \"UTC\", \"local_time\": \"2026-12-27 08:14:13\", \"utc_time\": \"2026-12-27T08:14:13Z\", \"weekday\": \"Sunday\", \"iso_date\": \"2026-12-27\", \"unix_timestamp\": 1798359253}",
+      "duration_ms": 6860.9
+    },
+    {
+      "name": "test_05_calculate_tool",
+      "ok": true,
+      "detail": "reply='The result of 17 * 23 is 391.'; tool={\"expression\": \"17 * 23\", \"result\": 391}",
+      "duration_ms": 2880.7
+    },
+    {
+      "name": "test_06_planning_with_model",
+      "ok": true,
+      "detail": "source=model; steps=['create a new computer', 'check the hardware']; plan_tools=['get_system_info']; reply='To set up a new computer and check its hardware, I can use the following steps:\\n\\n1. Check the hardware: I will use the `get_system_info` function to get the CPU count, memory total, and other hardware facts.\\n2. Install necessary software: I will use the `install_software` function to install any required software, such as a cloud service or a streaming service.\\n3. Connect to the computer: I will use the `connect_to_computer` function to connect to the computer and start the setup process.\\n4. Install the cloud service or streaming service: I will use the `install_software` function to install the cloud service or streaming service.\\n5. Connect to the cloud service or streaming service: I will use the `connect_to_computer` function to connect to the cloud service or streaming service and start the setup process.\\n6. Set up the cloud service or streaming service: I will use the `set_up_software` function to set up the cloud service or streaming service.\\n7. Connect to the cloud service or streaming service: I will'",
+      "duration_ms": 25373.5
+    },
+    {
+      "name": "test_07_capability_limit_is_honest",
+      "ok": true,
+      "detail": "reply='No. YeeYee AI has only read-only tools, so it cannot install drivers or software, control your computer, change or delete files, run commands, or restart the system yet. It can explain safe steps and use its read-only tools for time, system facts, arithmetic, and text counts.'",
+      "duration_ms": 0.4
+    }
+  ],
+  "ok": true
+}

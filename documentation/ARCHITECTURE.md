@@ -22,7 +22,7 @@ the source and from what has been run under QEMU + OVMF. Anything marked
 OVMF firmware
   -> El Torito EFI boot image (FAT12) -> \EFI\BOOT\BOOTX64.EFI  (PE32+, 23,161 bytes)
      -> GOP mode 1280x800, splash, boot.cfg (kernel path, cmdline, delay 800 ms)
-     -> read \EFI\YEEYEE\kernel.elf (140,208 bytes), validate ELF64, load at 0x100000
+     -> read \EFI\YEEYEE\kernel.elf (148,600 bytes), validate ELF64, load at 0x100000
      -> capture UEFI memory map (122 entries x 48 bytes), RSDP 0xfb7e014
      -> ExitBootServices, disable firmware W^X as needed, jump to entry 0x100000
         in long mode with the SysV ABI: RDI = BootInfo *, RSI = magic
@@ -162,9 +162,14 @@ bootstrap CPU owns the system tick (`timer_tick()`), sleeper wakeups, aging,
 and the keyboard; every CPU can schedule ring-3 tasks. Enabled MADT CPU APIC
 IDs are stored (up to 16), registered as per-CPU slots, and extra CPUs are
 started by `smp_start_aps()` after boot self-tests. Each started AP calls
-`apic_ap_start()`, which enables its own LAPIC (`IA32_APIC_BASE`, TPR 0, SVR
-vector 47), confirms LAPIC ID equals CPUID APIC ID, and starts its periodic
-vector 32 timer with the calibrated per-tick count.
+`apic_ap_start(&per_tick, &counts, &ticks)`, which enables its own LAPIC
+(`IA32_APIC_BASE`, TPR 0, SVR vector 47), confirms LAPIC ID equals CPUID APIC
+ID, aligns a one-shot maximum-count measurement with a system tick edge
+(`pit_ticks_peek()`), counts for 10 system ticks on its own LAPIC, computes its
+own counts-per-tick rate, and starts its periodic vector 32 timer at that
+rate. `counts / ticks` is its `timer_per_tick`; the AP records the measured
+rate, counts, ticks, and success flag in its `CpuState` and logs
+`YEEYEEOS_AP_CALIBRATION` from the BSP once its timer ticks.
 
 ### SMP groundwork: spinlocks and per-CPU state (`spinlock.c`, `percpu.c`)
 
@@ -202,9 +207,11 @@ vector 32 timer with the calibrated per-tick count.
   (offset 24), `current_slot` (offset 32, `PERCPU_SLOT_NONE` when idle),
   `irq_count`, `context_switches`, `timer_ticks`, `ipi_count`, `tlb_seq`,
   `user_dispatches`, `last_pid`, `cpu_id`, `apic_id`, `present`, `online`,
-  `tss_selector`, `idle_waiting`, `resched_ipis`, and `resched_wakes` (128 bytes
-  of fields; 128-byte stride, 64-byte aligned; `percpu.c` static-asserts the
-  stride and GS offsets used by `syscall_entry.S`).
+  `tss_selector`, `idle_waiting`, `resched_ipis`, `resched_wakes`,
+  `timer_per_tick`, `timer_calib_counts`, `timer_calib_ticks`, and
+  `timer_calib_ok` (192 bytes of fields; 192-byte stride, 64-byte aligned;
+  `percpu.c` static-asserts the stride and GS offsets used by
+  `syscall_entry.S`).
   `percpu_note_irq()` and `percpu_note_timer_tick()` atomically increment
   `irq_count` and `timer_ticks` in interrupt dispatch; `percpu_note_context_switch()`
   updates `kernel_stack_top`, `syscall_kstack_top`, `current_slot`, and
@@ -213,6 +220,10 @@ vector 32 timer with the calibrated per-tick count.
   `user_dispatches` and `last_pid`. Vector 48 IPIs atomically increment
   `ipi_count` and release-store `tlb_seq`; vector 49 reschedule IPIs increment
   `resched_ipis` and, when `idle_waiting` is set, `resched_wakes`.
+  `percpu_record_timer_calibration(cpu_id, per_tick, counts, ticks)` stores each
+  CPU's measured LAPIC rate and sets `timer_calib_ok`; `percpu_self_test()`
+  checks the BSP's recorded rate against `apic_timer_per_tick()` when APIC mode
+  is active.
 - **Slot lifecycle and MADT registration:** `percpu_prepare_cpu(apic_id)`
   returns an existing matching slot or allocates the first free slot as present
   and offline; `percpu_mark_online()`, `percpu_mark_offline()`,
@@ -223,10 +234,11 @@ vector 32 timer with the calibrated per-tick count.
   and each AP marks its own slot online.
 - **Shell and boot tests:** `percpu` prints present/online counts, `IA32_GS_BASE`,
   and one line per slot (including `timer_ticks`, `tss`, `ist1`, `ist1_guard`)
-  plus a second line with `ipis`, `tlb_seq`, `resched_ipis`, and
-  `resched_wakes`, followed by `YEEYEEOS_PERCPU` and `YEEYEEOS_PERCPU_CPU`
-  markers (ending with `ipis=... tlb_seq=... resched_ipis=...
-  resched_wakes=...`);
+  plus lines with `ipis`, `tlb_seq`, `resched_ipis`, `resched_wakes`, and
+  `timer_per_tick`/`timer_calib_ticks`/`timer_calib_counts`/`timer_calib_ok`,
+  followed by `YEEYEEOS_PERCPU` and `YEEYEEOS_PERCPU_CPU` markers (ending with
+  `ipis=... tlb_seq=... resched_ipis=... resched_wakes=... timer_per_tick=...
+  timer_calib_ticks=... timer_calib_counts=... timer_calib_ok=...`);
   `status` prints `cpu: N online of M per-CPU slot(s)`. `percpu_self_test()` checks the
   `%gs:0` self pointer and BSP fields (including TR `0x28`), duplicate prepare
   behavior, and (when a free slot exists) a synthetic APIC `0xFE` slot that is
@@ -235,8 +247,9 @@ vector 32 timer with the calibrated per-tick count.
   and ring 3, so user-mode GS/TLS is unsupported. CPU0 owns the system tick and
   keyboard; every CPU runs scheduler code, and APs pull READY ring-3 tasks.
   Kernel tasks stay pinned to CPU0; one global scheduler lock is held across
-  context switches. Wake paths send vector 49 reschedule IPIs to idle APs when
-  user work becomes READY; the handler takes no locks and does not preempt a
+  context switches. Each AP calibrates its own LAPIC timer against the 100 Hz
+  system tick. Wake paths send vector 49 reschedule IPIs to idle APs when user
+  work becomes READY; the handler takes no locks and does not preempt a
   running task. There is no call IPI or cross-CPU kernel preemption. Sustained
   cross-CPU stress beyond the tested suites is unverified.
 
@@ -260,10 +273,11 @@ vector 32 timer with the calibrated per-tick count.
   and jumps to `ap_entry64`. `ap_entry64` calls `ap_entry_c`, which loads the
   shared IDT (`idt_init_ap()`), applies CPU state features
   (`cpu_enable_ap_features()`), loads the AP's own GDT and runs `ltr 0x28`
-  (`gdt_ap_install()`), enables the AP's own LAPIC periodic timer
-  (`apic_ap_start()`), loads SYSCALL MSRs (`syscall_init()`), calls
-  `percpu_init_ap(cpu_id, stack_top, 0x28)`, and then calls
-  `sched_ap_start()`: the AP idle loop that pulls READY user tasks from the
+  (`gdt_ap_install()`), calibrates and starts its own LAPIC timer
+  (`apic_ap_start(&per_tick, &counts, &ticks)`), loads SYSCALL MSRs
+  (`syscall_init()`), calls `percpu_init_ap(cpu_id, stack_top, 0x28)` and
+  `percpu_record_timer_calibration()`, and then calls `sched_ap_start()`: the AP
+  idle loop that pulls READY user tasks from the
   shared run queue, waits in `sti; hlt` when none is ready (with `idle_waiting`
   set under the scheduler lock), and wakes on its LAPIC timer or a vector 49
   reschedule IPI.
@@ -277,15 +291,20 @@ vector 32 timer with the calibrated per-tick count.
   selector read back with `str`. `gdt_ist_top_va()`, `gdt_ap_ist_guard_va()`,
   and `gdt_ap_ist_guards_ok()` expose IST1 stack/guard state; `hardening`
   reports `ap_ist1=unmapped`.
-- **Per-AP LAPIC timer:** `apic_ap_start()` runs with interrupts disabled. It
-  sets `IA32_APIC_BASE` (base + global enable, xAPIC MMIO), checks LAPIC ID
-  equals CPUID leaf 1's initial APIC ID, sets TPR 0, SVR = `0x100 | 47`, masks
-  LINT0/LINT1/error, sets timer divide-by-16, and starts a periodic vector 32
-  timer with the BSP-calibrated `g_timer_per_tick` count. After `sti`, each
+- **Per-AP LAPIC timer:** `apic_ap_start(per_tick, counts, ticks)` runs with
+  interrupts disabled. It sets `IA32_APIC_BASE` (base + global enable, xAPIC
+  MMIO), checks LAPIC ID equals CPUID leaf 1's initial APIC ID, sets TPR 0, SVR
+  = `0x100 | 47`, masks LINT0/LINT1/error, and sets timer divide-by-16. It
+  waits for the next 100 Hz system tick edge with the lock-free
+  `pit_ticks_peek()`, starts a one-shot maximum-count LAPIC count, waits 10
+  system ticks, reads the current count, computes `per_tick = counts / ticks`,
+  validates the result, and starts the AP's periodic vector 32 timer with that
+  rate. The calibration adds about 100 ms per AP to boot. After `sti`, each
   timer IRQ increments the AP's `irq_count`/`timer_ticks`, writes its LAPIC EOI,
   and calls `sched_timer_irq(regs)`; only CPU0 calls `timer_tick()` (system
   tick, sleeper wakeups, aging), while the AP timer can preempt its current
-  ring-3 task at slice end or return to the AP pull loop.
+  ring-3 task at slice end or return to the AP pull loop. The BSP records its
+  own 5-PIT-tick calibration for CPU0 through the same per-CPU fields.
 - **Per-CPU verification:** `percpu_init_ap()` reads the APIC ID through CPUID
   leaf 1, loads `IA32_GS_BASE` with its slot, checks `%gs:0` equals that slot
   and the slot's CPU/APIC IDs match, records the stack top and TSS selector,
@@ -295,14 +314,16 @@ vector 32 timer with the calibrated per-tick count.
   allocates 4 stack pages plus one guard page (made unmapped), prepares the
   AP's GDT/TSS/IST1 (guard unmapped), fills the parameter page, and sends LAPIC
   INIT (`ICR low 0x4500`) and waits 2 ticks (~20 ms). It sends SIPI vector
-  `0x08` (`0x608`), waits up to 20 ticks, retries SIPI once, then waits up to
+  `0x08` (`0x608`), waits up to 40 ticks, retries SIPI once, then waits up to
   100 ticks for the slot online flag. It verifies the stack top, TSS selector
   `0x28`, zero context switches, unmapped stack and IST1 guards, and waits up
-  to 50 ticks for at least two timer IRQs/timer ticks. On success it logs
-  `YEEYEEOS_AP_ONLINE cpu=... apic=... stack_top=0x... guard=unmapped
-  online_by=ap tss=0x28 ist1=0x... ist1_guard=unmapped timer=32 hz=100` and
-  `YEEYEEOS_AP_TIMER cpu=... vector=32 hz=100 irqs=... timer_ticks=...
-  switches=0`. After all APs are timed, it runs `smp_ipi_self_test()` (one IPI
+  to 50 ticks for at least two timer IRQs/timer ticks. It also checks the AP's
+  calibration fields (`timer_calib_ok=1`, non-zero rate/counts/ticks). On
+  success it logs `YEEYEEOS_AP_ONLINE cpu=... apic=... stack_top=0x...
+  guard=unmapped online_by=ap tss=0x28 ist1=0x... ist1_guard=unmapped timer=32
+  hz=100 per_tick=...`, `YEEYEEOS_AP_CALIBRATION cpu=... per_tick=... counts=...
+  ticks=... bsp_per_tick=...`, and `YEEYEEOS_AP_TIMER cpu=... vector=32 hz=100
+  irqs=... timer_ticks=... switches=0 per_tick=...`. After all APs are timed, it runs `smp_ipi_self_test()` (one IPI
   barrier: `YEEYEEOS_SMP_IPI_SELFTEST result=PASS cpus=N acked=N-1 ipis=N-1
   seq=...`) and `spinlock_xcpu_self_test()` (cross-CPU contention marker), then
   logs `YEEYEEOS_SMP_SELFTEST result=PASS present=N online=N aps_started=N-1
@@ -332,8 +353,9 @@ vector 32 timer with the calibrated per-tick count.
   1–4, the self-test produces sequence 5 (`acked=3 ipis=3`), and the two
   contention barriers produce sequences 6–7; AP `ipis` are 7/5/3 and all CPUs
   share `tlb_seq=7`. The `-smp 4` IPI suite runs the `user` demo: 14 shootdowns
-  advance `tlb_seq` to 21 and deliver 42 IPIs in total (AP deltas +13/+13/+14,
-  BSP +2), after which AP switches are frozen at 4/7/8 during idle.
+  advance `tlb_seq` to 21 and deliver 42 IPIs in total (AP deltas +12/+14/+14,
+  BSP +2, AP totals 19/19/17), after which AP switches are frozen at 2/5/9
+  during idle.
   **Reschedule IPI (vector 49):** `smp_resched_ipi_idle_aps()` runs under
   `g_sched_lock` from every wake path that makes a user task READY (spawn,
   fork, batch release, CPU0 sleeper wake, IPC/console wake, parent wake on
@@ -346,14 +368,15 @@ vector 32 timer with the calibrated per-tick count.
   `resched_wakes` when `idle_waiting` is set), sends LAPIC EOI, and returns to
   the pull loop, which picks READY work at once instead of waiting up to 10 ms
   for its timer tick. In the `-smp 4` SMP scheduler suite the demo leaves AP
-  `resched_ipis`/`resched_wakes` at 3/1/9 and 3/1/9 (BSP 0), frozen while idle.
+  `resched_ipis`/`resched_wakes` at 2/1/8 and 2/1/8 (BSP 0), frozen while idle.
 - **Limits:** AP stacks are allocated per AP (4 pages plus an unmapped guard)
   and kept forever; each AP's 8 KiB GDT/TSS/IST1 static region is kept forever
   (guard unmapped). APs run their own LAPIC timer, vector 48 and 49 IPIs, and
   the scheduler pull loop, including ring-3 user tasks and their syscalls; CPU0
   still owns the system tick and keyboard. Only QEMU `-smp 2` and `-smp 4` are
-  verified, though the loop handles up to 16 slots. There is no per-AP timer
-  calibration, no call IPI, no cross-CPU kernel preemption, no
+  verified, though the loop handles up to 16 slots. Each AP calibrates its
+  LAPIC timer against the shared 100 Hz system tick (not a per-AP PIT); there
+  is no call IPI, no cross-CPU kernel preemption, no
   shootdown range, and no sustained cross-CPU stress beyond the suites; the
   `vmm_guard_page()` 2 MiB split path flushes only the local CR3 and is not
   used after AP startup; no `swapgs`, and user GS/TLS remains unsupported.
@@ -718,7 +741,9 @@ kworker 2, user 3..11). Effective priority = base + min(waiting ticks/4, 5),
 idle always 0; ties round-robin; 2-tick slice; user wait states for console,
 IPC, child wait, and sleep. Kernel tasks stay pinned to CPU0; every AP runs the
 pull loop (`sched_ap_start()`), idles in `sti; hlt`, and takes READY user tasks
-from the shared run queue, with migration at scheduling points. Wake paths that
+from the shared run queue, with migration at scheduling points; each AP
+calibrates its LAPIC timer against the 100 Hz system tick and records the
+result in its per-CPU slot. Wake paths that
 make a user task READY (spawn, fork, batch release, sleeper/IPC/console/parent
 wake) send vector 49 reschedule IPIs to idle APs, which pull the new work at
 once instead of waiting for their next timer tick.

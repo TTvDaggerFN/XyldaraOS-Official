@@ -23,7 +23,7 @@ void pit_init(void) {
 
 void timer_tick(void) {
     u64 flags = spin_lock_irqsave(&g_tick_lock);
-    g_ticks++;
+    __atomic_store_n(&g_ticks, g_ticks + 1ULL, __ATOMIC_RELEASE);
     spin_unlock_irqrestore(&g_tick_lock, flags);
 }
 
@@ -36,6 +36,11 @@ u64 pit_ticks(void) {
     u64 ticks = g_ticks;
     spin_unlock_irqrestore(&g_tick_lock, flags);
     return ticks;
+}
+
+/* Lock-free read for an AP calibrating before its GS-based CpuState exists. */
+u64 pit_ticks_peek(void) {
+    return __atomic_load_n(&g_ticks, __ATOMIC_ACQUIRE);
 }
 
 u64 pit_hz(void) {

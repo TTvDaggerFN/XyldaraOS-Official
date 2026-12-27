@@ -22,7 +22,10 @@ SMP_CPUS = 4
 CPU_LINE = re.compile(
     r"YEEYEEOS_PERCPU_CPU id=(\d+) apic=(\d+) online=([01]) "
     r"stack_top=(0x[0-9a-f]+) irqs=(\d+) switches=(\d+) timer_ticks=(\d+) "
-    r"tss=0x([0-9a-f]+) ist1=(0x[0-9a-f]+) ist1_guard=(unmapped|mapped)"
+    r"tss=0x([0-9a-f]+) ist1=(0x[0-9a-f]+) ist1_guard=(unmapped|mapped) "
+    r"ipis=(\d+) tlb_seq=(\d+) resched_ipis=(\d+) resched_wakes=(\d+) "
+    r"timer_per_tick=(\d+) timer_calib_ticks=(\d+) timer_calib_counts=(\d+) "
+    r"timer_calib_ok=([01])"
 )
 AP_ONLINE_LINE = re.compile(
     r"YEEYEEOS_AP_ONLINE cpu=(\d+) apic=(\d+) stack_top=(0x[0-9a-f]+) "
@@ -32,6 +35,10 @@ AP_ONLINE_LINE = re.compile(
 AP_TIMER_LINE = re.compile(
     r"YEEYEEOS_AP_TIMER cpu=(\d+) vector=32 hz=(\d+) irqs=(\d+) "
     r"timer_ticks=(\d+) switches=(\d+)"
+)
+AP_CALIBRATION_LINE = re.compile(
+    r"YEEYEEOS_AP_CALIBRATION cpu=(\d+) per_tick=(\d+) counts=(\d+) "
+    r"ticks=(\d+) bsp_per_tick=(\d+)"
 )
 
 
@@ -49,6 +56,14 @@ def parse_cpu_lines(out: str) -> list[dict[str, object]]:
             "tss": int(m.group(8), 16),
             "ist1": int(m.group(9), 16),
             "ist1_guard": m.group(10),
+            "ipis": int(m.group(11)),
+            "tlb_seq": int(m.group(12)),
+            "resched_ipis": int(m.group(13)),
+            "resched_wakes": int(m.group(14)),
+            "timer_per_tick": int(m.group(15)),
+            "timer_calib_ticks": int(m.group(16)),
+            "timer_calib_counts": int(m.group(17)),
+            "timer_calib_ok": int(m.group(18)),
         })
     return cpus
 
@@ -88,6 +103,7 @@ def run_test(args: argparse.Namespace) -> int:
         "Every AP LAPIC timer delivers periodic interrupts in the AP idle loop",
         "APs never context-switch and keep their stacks; BSP scheduler switches",
         "Shell hardening reports AP IST1 guards unmapped; status shows 4 online CPUs",
+        "Each AP calibrates its own LAPIC timer rate and reports it in percpu",
     ]
 
     def fail_rest(reason: str) -> None:
@@ -107,6 +123,7 @@ def run_test(args: argparse.Namespace) -> int:
 
             online = {int(m.group(1)): m for m in AP_ONLINE_LINE.finditer(tx)}
             timers = {int(m.group(1)): m for m in AP_TIMER_LINE.finditer(tx)}
+            calibs = {int(m.group(1)): m for m in AP_CALIBRATION_LINE.finditer(tx)}
             expect_aps = list(range(1, SMP_CPUS))
             stacks = [int(online[i].group(3), 16) for i in expect_aps if i in online]
             ist1s = [int(online[i].group(5), 16) for i in expect_aps if i in online]
@@ -262,6 +279,47 @@ def run_test(args: argparse.Namespace) -> int:
                 hard_ok and status_ok,
                 f"hardening DONE PASS with ap_ist1=unmapped; status: {SMP_CPUS} online of {SMP_CPUS}",
             )
+
+            calib_ok = False
+            calib_detail = "calibration data missing"
+            if calibs and p1:
+                cmap = {int(c["id"]): c for c in p1["cpus"]}
+                if sorted(cmap) == list(range(SMP_CPUS)):
+                    bsp_per_tick = cmap[0]["timer_per_tick"]
+                    ap_rows = []
+                    calib_ok = (
+                        bsp_per_tick > 0
+                        and cmap[0]["timer_calib_ok"] == 1
+                        and cmap[0]["timer_calib_ticks"] >= 5
+                        and cmap[0]["timer_calib_counts"] > 0
+                    )
+                    for i in expect_aps:
+                        m = calibs.get(i)
+                        c = cmap[i]
+                        per_tick = int(m.group(2)) if m else 0
+                        counts = int(m.group(3)) if m else 0
+                        ticks = int(m.group(4)) if m else 0
+                        bsp_marker = int(m.group(5)) if m else 0
+                        ap_rows.append((i, per_tick, counts, ticks, bsp_marker))
+                        if m is None or not (
+                            ticks >= 10 and per_tick > 0 and counts > 0
+                            and counts // ticks == per_tick
+                            and bsp_marker == bsp_per_tick
+                            and abs(per_tick - bsp_per_tick) <= max(1, bsp_per_tick // 10)
+                            and c["timer_calib_ok"] == 1
+                            and c["timer_per_tick"] == per_tick
+                            and c["timer_calib_ticks"] == ticks
+                            and c["timer_calib_counts"] == counts
+                        ):
+                            calib_ok = False
+                    calib_detail = (
+                        f"bsp_per_tick={bsp_per_tick} (ticks={cmap[0]['timer_calib_ticks']}); "
+                        + ", ".join(
+                            f"cpu{i}:per_tick={pt} counts={ct} ticks={tk} bsp={bp}"
+                            for (i, pt, ct, tk, bp) in ap_rows
+                        )
+                    )
+            check(names[5], calib_ok, calib_detail)
     except Exception as exc:  # noqa: BLE001
         fail_rest(f"exception: {exc}")
     finally:

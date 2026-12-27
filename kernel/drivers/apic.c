@@ -3,8 +3,9 @@
  * Local APIC timer and I/O APIC keyboard routing. The LAPIC timer is
  * calibrated on the bootstrap CPU against five PIT ticks while the legacy
  * PIC is still active. If calibration or IOAPIC setup fails, the PIC/PIT
- * path stays in control. Started APs enable their own LAPIC and periodic
- * timer at the same calibrated rate with apic_ap_start().
+ * path stays in control. Each started AP calibrates its own LAPIC timer
+ * against the 100 Hz system tick and starts its periodic timer with the rate
+ * it measured (apic_ap_start()).
  */
 #include "kernel.h"
 #include "io.h"
@@ -35,6 +36,8 @@
 #define LAPIC_SPURIOUS_VECTOR    47u
 #define LAPIC_DIVIDE_BY_16       0x003u
 #define LAPIC_CALIBRATION_COUNT  0xFFFFFFFFu
+#define AP_CALIBRATION_TICKS     10u
+#define AP_CALIBRATION_SPIN      200000000ULL
 
 #define IOAPIC_REG_ID            0x00u
 #define IOAPIC_REG_VERSION       0x01u
@@ -335,15 +338,31 @@ int apic_send_ipi(u32 apic_id, u8 vector) {
     return lapic_send_ipi(apic_id, (u32)vector);
 }
 
-/* Start the calling application processor's own LAPIC timer at the calibrated
- * periodic rate (vector 32) and enable its LAPIC. Runs with interrupts
+/* Enable the calling application processor's own LAPIC, calibrate its timer
+ * against the global 100 Hz system tick, and start its periodic timer on
+ * vector 32 at the rate this AP measured. The count runs one-shot from the
+ * maximum value across AP_CALIBRATION_TICKS tick edges. Runs with interrupts
  * disabled; pending timer interrupts are delivered after the AP does STI. */
-int apic_ap_start(void) {
+int apic_ap_start(u32 *per_tick_out, u32 *counts_out, u32 *ticks_out) {
     u64 base;
     u64 msr;
     u64 desired;
+    u64 now;
+    u64 start;
+    u64 elapsed;
+    u64 counts;
+    u64 per_tick;
+    u64 spin;
+    u32 current;
     u8 id;
 
+    if (per_tick_out == (u32 *)0 || counts_out == (u32 *)0 ||
+        ticks_out == (u32 *)0) {
+        return -1;
+    }
+    *per_tick_out = 0u;
+    *counts_out = 0u;
+    *ticks_out = 0u;
     if (!g_apic_mode || g_lapic_base == 0u || g_timer_per_tick == 0u) return -1;
     base = g_lapic_base;
     msr = read_msr(MSR_IA32_APIC_BASE);
@@ -365,8 +384,41 @@ int apic_ap_start(void) {
     lapic_write(LAPIC_REG_LVT_ERROR, LAPIC_LVT_MASKED);
     lapic_write(LAPIC_REG_SVR, 0x100u | LAPIC_SPURIOUS_VECTOR);
     lapic_write(LAPIC_REG_DIVIDE, LAPIC_DIVIDE_BY_16);
+    lapic_write(LAPIC_REG_TIMER_INIT, 0u);
+
+    /* Align the measurement with a system tick edge, then count for
+     * AP_CALIBRATION_TICKS tick edges on this AP's own LAPIC. */
+    now = pit_ticks_peek();
+    for (spin = 0u; spin < AP_CALIBRATION_SPIN; spin++) {
+        if (now != pit_ticks_peek()) break;
+        __asm__ volatile("pause");
+    }
+    if (now == pit_ticks_peek()) return -1;
+    start = pit_ticks_peek();
+    lapic_write(LAPIC_REG_DIVIDE, LAPIC_DIVIDE_BY_16);
+    lapic_write(LAPIC_REG_LVT_TIMER, LAPIC_TIMER_VECTOR);
+    lapic_write(LAPIC_REG_TIMER_INIT, LAPIC_CALIBRATION_COUNT);
+    for (spin = 0u; spin < AP_CALIBRATION_SPIN; spin++) {
+        if (pit_ticks_peek() - start >= AP_CALIBRATION_TICKS) break;
+        __asm__ volatile("pause");
+    }
+    elapsed = pit_ticks_peek() - start;
+    current = lapic_read(LAPIC_REG_TIMER_CURRENT);
+    lapic_stop_timer();
+    if (elapsed < AP_CALIBRATION_TICKS || current == 0u) return -1;
+
+    counts = (u64)LAPIC_CALIBRATION_COUNT - (u64)current;
+    per_tick = counts / elapsed;
+    if (counts == 0u || per_tick < 1000u || per_tick > 0xFFFFFFFFULL) {
+        return -1;
+    }
+
+    lapic_write(LAPIC_REG_DIVIDE, LAPIC_DIVIDE_BY_16);
     lapic_write(LAPIC_REG_LVT_TIMER, LAPIC_TIMER_VECTOR | LAPIC_LVT_PERIODIC);
-    lapic_write(LAPIC_REG_TIMER_INIT, g_timer_per_tick);
+    lapic_write(LAPIC_REG_TIMER_INIT, (u32)per_tick);
+    *per_tick_out = (u32)per_tick;
+    *counts_out = (u32)counts;
+    *ticks_out = (u32)elapsed;
     return 0;
 }
 
@@ -384,6 +436,14 @@ u64 apic_ioapic_base(void) {
 
 u32 apic_timer_per_tick(void) {
     return g_apic_mode ? g_timer_per_tick : 0u;
+}
+
+u32 apic_timer_calibration_counts(void) {
+    return g_apic_mode ? (u32)g_calibration_counts : 0u;
+}
+
+u32 apic_timer_calibration_ticks(void) {
+    return g_apic_mode ? g_calibration_pit_ticks : 0u;
 }
 
 u32 apic_keyboard_gsi(void) {

@@ -56,6 +56,10 @@ typedef struct __attribute__((aligned(64))) {
     u32 idle_waiting;            /* 1 while this CPU waits in the AP idle loop */
     u32 resched_ipis;            /* vector 49 reschedule IPIs received */
     u32 resched_wakes;           /* reschedule IPIs received while idle-waiting */
+    u32 timer_per_tick;          /* LAPIC counts per system tick from calibration */
+    u32 timer_calib_counts;      /* LAPIC counts measured during calibration */
+    u32 timer_calib_ticks;       /* reference system ticks used by calibration */
+    u32 timer_calib_ok;          /* 1 when this CPU calibrated its LAPIC timer */
 } CpuState;
 
 /* Page-table entry flags used by the user address-space code. */
@@ -195,6 +199,7 @@ void pit_init(void);
 void pit_irq(void);
 void timer_tick(void);
 u64 pit_ticks(void);
+u64 pit_ticks_peek(void);
 u64 pit_hz(void);
 
 /* core/spinlock.c: SMP spinlocks (normal, trylock, and IRQ-safe forms). */
@@ -228,6 +233,8 @@ int percpu_current_slot(void);
 u64 percpu_idle_stack_top(u32 cpu_id);
 void percpu_note_irq(void);
 void percpu_note_timer_tick(void);
+void percpu_record_timer_calibration(u32 cpu_id, u32 per_tick, u32 counts,
+                                     u32 ticks);
 void percpu_note_context_switch(u64 next_stack_top);
 void percpu_note_user_dispatch(u64 pid);
 void percpu_print_status(void);
@@ -299,11 +306,13 @@ void apic_send_eoi(void);
 int apic_send_init_ipi(u32 apic_id);
 int apic_send_sipi(u32 apic_id, u8 vector);
 int apic_send_ipi(u32 apic_id, u8 vector);
-int apic_ap_start(void);
+int apic_ap_start(u32 *per_tick_out, u32 *counts_out, u32 *ticks_out);
 const char *apic_timer_source(void);
 u64 apic_lapic_base(void);
 u64 apic_ioapic_base(void);
 u32 apic_timer_per_tick(void);
+u32 apic_timer_calibration_counts(void);
+u32 apic_timer_calibration_ticks(void);
 u32 apic_keyboard_gsi(void);
 void apic_print_status(void);
 void apic_print_boot_status(void);

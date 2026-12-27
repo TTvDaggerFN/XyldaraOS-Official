@@ -9,8 +9,9 @@
  * and up to two SIPI attempts. The AP executes the trampoline, enters long
  * mode with the kernel PML4, loads the shared IDT, installs its own GDT/TSS
  * (TR selector 0x28) and GS-based CpuState, enables its own FPU/AVX/SMEP/SMAP
- * state, its own SYSCALL MSRs, and its own LAPIC periodic timer (vector 32,
- * calibrated 100 Hz), marks its own slot online, and enters the scheduler idle
+ * state, its own SYSCALL MSRs, calibrates its own LAPIC timer against the
+ * global 100 Hz system tick, starts its own periodic timer (vector 32) at the
+ * measured rate, marks its own slot online, and enters the scheduler idle
  * loop. Idle APs pull READY ring-3 tasks from the shared run queue; kernel
  * tasks (shell, idle, kworker) stay on the bootstrap CPU. Vector 48 delivers
  * fixed-delivery IPIs to every other online CPU for TLB shootdowns after
@@ -29,7 +30,7 @@
 #define AP_TEMP_GDT_ADDR         0x9100ULL
 #define AP_STACK_PAGES           4u
 #define AP_STACK_REGION_PAGES    (AP_STACK_PAGES + 1u)
-#define AP_FIRST_SIPI_TICKS      20u
+#define AP_FIRST_SIPI_TICKS      40u
 #define AP_ONLINE_TIMEOUT_TICKS  100u
 #define AP_TIMER_TIMEOUT_TICKS   50u
 #define AP_TIMER_WAIT_TICKS      2u
@@ -186,6 +187,10 @@ static int ap_start_one(u32 cpu_id, u64 timeout_ticks) {
     u64 irqs;
     u64 ticks;
     u64 switches;
+    u32 per_tick;
+    u32 cal_counts;
+    u32 cal_ticks;
+    u32 cal_ok;
 
     if (slot == (CpuState *)0 || cpu_id == 0u || !slot->present ||
         __atomic_load_n(&slot->online, __ATOMIC_ACQUIRE) != 0u) {
@@ -245,16 +250,26 @@ static int ap_start_one(u32 cpu_id, u64 timeout_ticks) {
     irqs = __atomic_load_n(&slot->irq_count, __ATOMIC_RELAXED);
     ticks = __atomic_load_n(&slot->timer_ticks, __ATOMIC_RELAXED);
     switches = __atomic_load_n(&slot->context_switches, __ATOMIC_RELAXED);
-    kprintf("YEEYEEOS_AP_ONLINE cpu=%u apic=%u stack_top=0x%llx guard=unmapped online_by=ap tss=0x%x ist1=0x%llx ist1_guard=unmapped timer=32 hz=%llu\n",
+    per_tick = __atomic_load_n(&slot->timer_per_tick, __ATOMIC_RELAXED);
+    cal_counts = __atomic_load_n(&slot->timer_calib_counts, __ATOMIC_RELAXED);
+    cal_ticks = __atomic_load_n(&slot->timer_calib_ticks, __ATOMIC_RELAXED);
+    cal_ok = __atomic_load_n(&slot->timer_calib_ok, __ATOMIC_ACQUIRE);
+    if (cal_ok != 1u || per_tick == 0u || cal_counts == 0u || cal_ticks == 0u) {
+        return -1;
+    }
+    kprintf("YEEYEEOS_AP_ONLINE cpu=%u apic=%u stack_top=0x%llx guard=unmapped online_by=ap tss=0x%x ist1=0x%llx ist1_guard=unmapped timer=32 hz=%llu per_tick=%u\n",
             (unsigned)cpu_id, (unsigned)slot->apic_id,
             (unsigned long long)slot->kernel_stack_top,
             (unsigned)slot->tss_selector,
             (unsigned long long)gdt_ist_top_va(cpu_id),
-            (unsigned long long)pit_hz());
-    kprintf("YEEYEEOS_AP_TIMER cpu=%u vector=32 hz=%llu irqs=%llu timer_ticks=%llu switches=%llu\n",
+            (unsigned long long)pit_hz(), (unsigned)per_tick);
+    kprintf("YEEYEEOS_AP_CALIBRATION cpu=%u per_tick=%u counts=%u ticks=%u bsp_per_tick=%u\n",
+            (unsigned)cpu_id, (unsigned)per_tick, (unsigned)cal_counts,
+            (unsigned)cal_ticks, (unsigned)apic_timer_per_tick());
+    kprintf("YEEYEEOS_AP_TIMER cpu=%u vector=32 hz=%llu irqs=%llu timer_ticks=%llu switches=%llu per_tick=%u\n",
             (unsigned)cpu_id, (unsigned long long)pit_hz(),
             (unsigned long long)irqs, (unsigned long long)ticks,
-            (unsigned long long)switches);
+            (unsigned long long)switches, (unsigned)per_tick);
     return 0;
 }
 
@@ -523,15 +538,19 @@ int smp_start_aps(void) {
  * the low trampoline enters long mode with the kernel PML4 and temp GDT. */
 void ap_entry_c(u32 cpu_id, u64 stack_top) {
     int tss;
+    u32 per_tick = 0u;
+    u32 cal_counts = 0u;
+    u32 cal_ticks = 0u;
 
     gdt_init_ap();
     idt_init_ap();
     tss = gdt_ap_install(cpu_id);
     if (tss < 0) goto park;
     cpu_enable_ap_features();
-    if (apic_ap_start() != 0) goto park;
+    if (apic_ap_start(&per_tick, &cal_counts, &cal_ticks) != 0) goto park;
     syscall_init();
     if (percpu_init_ap(cpu_id, stack_top, (u32)tss) != 0) goto park;
+    percpu_record_timer_calibration(cpu_id, per_tick, cal_counts, cal_ticks);
 
     /* Enter the scheduler idle loop; no later return. */
     sched_ap_start();

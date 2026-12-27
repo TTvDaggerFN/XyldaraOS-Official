@@ -23,7 +23,7 @@ _Static_assert(__builtin_offsetof(CpuState, syscall_kstack_top) == 16u,
                "syscall kstack offset (syscall_entry.S)");
 _Static_assert(__builtin_offsetof(CpuState, syscall_tmp_rsp) == 24u,
                "syscall tmp rsp offset (syscall_entry.S)");
-_Static_assert(sizeof(CpuState) == 128u, "CpuState stride");
+_Static_assert(sizeof(CpuState) == 192u, "CpuState stride");
 
 static CpuState g_cpus[PERCPU_MAX_CPUS] __attribute__((aligned(64)));
 static u64 g_idle_stack_top[PERCPU_MAX_CPUS];
@@ -194,6 +194,22 @@ void percpu_note_irq(void) {
     __atomic_fetch_add(&c->irq_count, 1ULL, __ATOMIC_RELAXED);
 }
 
+/* Store the LAPIC calibration measured by this CPU (BSP from PIT ticks, APs
+ * from the shared 100 Hz system tick) before the slot is used by a timer. */
+void percpu_record_timer_calibration(u32 cpu_id, u32 per_tick, u32 counts,
+                                     u32 ticks) {
+    CpuState *c;
+
+    if (cpu_id >= PERCPU_MAX_CPUS || !g_cpus[cpu_id].present) return;
+    if (per_tick == 0u || counts == 0u || ticks == 0u) return;
+    c = &g_cpus[cpu_id];
+    c->timer_per_tick = per_tick;
+    c->timer_calib_counts = counts;
+    c->timer_calib_ticks = ticks;
+    __asm__ volatile("" ::: "memory");
+    __atomic_store_n(&c->timer_calib_ok, 1u, __ATOMIC_RELEASE);
+}
+
 void percpu_note_timer_tick(void) {
     CpuState *c = percpu_current();
     __atomic_fetch_add(&c->timer_ticks, 1ULL, __ATOMIC_RELAXED);
@@ -232,6 +248,10 @@ void percpu_print_status(void) {
         u64 tlb_seq;
         u32 resched_ipis;
         u32 resched_wakes;
+        u32 timer_per_tick;
+        u32 timer_calib_counts;
+        u32 timer_calib_ticks;
+        u32 timer_calib_ok;
         int guard_unmapped;
 
         if (!c->present) continue;
@@ -244,6 +264,10 @@ void percpu_print_status(void) {
         tlb_seq = __atomic_load_n(&c->tlb_seq, __ATOMIC_ACQUIRE);
         resched_ipis = __atomic_load_n(&c->resched_ipis, __ATOMIC_RELAXED);
         resched_wakes = __atomic_load_n(&c->resched_wakes, __ATOMIC_RELAXED);
+        timer_per_tick = __atomic_load_n(&c->timer_per_tick, __ATOMIC_RELAXED);
+        timer_calib_counts = __atomic_load_n(&c->timer_calib_counts, __ATOMIC_RELAXED);
+        timer_calib_ticks = __atomic_load_n(&c->timer_calib_ticks, __ATOMIC_RELAXED);
+        timer_calib_ok = __atomic_load_n(&c->timer_calib_ok, __ATOMIC_ACQUIRE);
         klog("  cpu%u: apic_id=%u online=%s stack_top=0x%llx irqs=%llu switches=%llu timer_ticks=%llu tss=0x%x ist1=0x%llx ist1_guard=%s",
              (unsigned)i, (unsigned)c->apic_id, c->online ? "yes" : "no",
              (unsigned long long)c->kernel_stack_top,
@@ -251,9 +275,12 @@ void percpu_print_status(void) {
              (unsigned long long)timer_ticks, (unsigned)c->tss_selector,
              (unsigned long long)gdt_ist_top_va(i),
              guard_unmapped ? "unmapped" : "mapped");
-        klog("    cpu%u: ipis=%llu tlb_seq=%llu resched_ipis=%u resched_wakes=%u", (unsigned)i,
-             (unsigned long long)ipis, (unsigned long long)tlb_seq,
+        klog("    cpu%u: ipis=%llu tlb_seq=%llu resched_ipis=%u resched_wakes=%u",
+             (unsigned)i, (unsigned long long)ipis, (unsigned long long)tlb_seq,
              (unsigned)resched_ipis, (unsigned)resched_wakes);
+        klog("    cpu%u: timer_per_tick=%u timer_calib_ticks=%u timer_calib_counts=%u timer_calib_ok=%u",
+             (unsigned)i, (unsigned)timer_per_tick, (unsigned)timer_calib_ticks,
+             (unsigned)timer_calib_counts, (unsigned)timer_calib_ok);
     }
     kprintf("YEEYEEOS_PERCPU present=%u online=%u max=%u gs_base=0x%llx current=%u\n",
             (unsigned)present, (unsigned)online, (unsigned)PERCPU_MAX_CPUS,
@@ -268,6 +295,10 @@ void percpu_print_status(void) {
         u64 tlb_seq;
         u32 resched_ipis;
         u32 resched_wakes;
+        u32 timer_per_tick;
+        u32 timer_calib_counts;
+        u32 timer_calib_ticks;
+        u32 timer_calib_ok;
         int guard_unmapped;
 
         if (!c->present) continue;
@@ -280,7 +311,11 @@ void percpu_print_status(void) {
         tlb_seq = __atomic_load_n(&c->tlb_seq, __ATOMIC_ACQUIRE);
         resched_ipis = __atomic_load_n(&c->resched_ipis, __ATOMIC_RELAXED);
         resched_wakes = __atomic_load_n(&c->resched_wakes, __ATOMIC_RELAXED);
-        kprintf("YEEYEEOS_PERCPU_CPU id=%u apic=%u online=%u stack_top=0x%llx irqs=%llu switches=%llu timer_ticks=%llu tss=0x%x ist1=0x%llx ist1_guard=%s ipis=%llu tlb_seq=%llu resched_ipis=%u resched_wakes=%u\n",
+        timer_per_tick = __atomic_load_n(&c->timer_per_tick, __ATOMIC_RELAXED);
+        timer_calib_counts = __atomic_load_n(&c->timer_calib_counts, __ATOMIC_RELAXED);
+        timer_calib_ticks = __atomic_load_n(&c->timer_calib_ticks, __ATOMIC_RELAXED);
+        timer_calib_ok = __atomic_load_n(&c->timer_calib_ok, __ATOMIC_ACQUIRE);
+        kprintf("YEEYEEOS_PERCPU_CPU id=%u apic=%u online=%u stack_top=0x%llx irqs=%llu switches=%llu timer_ticks=%llu tss=0x%x ist1=0x%llx ist1_guard=%s ipis=%llu tlb_seq=%llu resched_ipis=%u resched_wakes=%u timer_per_tick=%u timer_calib_ticks=%u timer_calib_counts=%u timer_calib_ok=%u\n",
                 (unsigned)i, (unsigned)c->apic_id, (unsigned)(c->online ? 1u : 0u),
                 (unsigned long long)c->kernel_stack_top,
                 (unsigned long long)irqs, (unsigned long long)switches,
@@ -288,7 +323,9 @@ void percpu_print_status(void) {
                 (unsigned long long)gdt_ist_top_va(i),
                 guard_unmapped ? "unmapped" : "mapped",
                 (unsigned long long)ipis, (unsigned long long)tlb_seq,
-                (unsigned)resched_ipis, (unsigned)resched_wakes);
+                (unsigned)resched_ipis, (unsigned)resched_wakes,
+                (unsigned)timer_per_tick, (unsigned)timer_calib_ticks,
+                (unsigned)timer_calib_counts, (unsigned)timer_calib_ok);
     }
 }
 
@@ -310,6 +347,12 @@ int percpu_self_test(void) {
     if (cur->current_slot != 0u) return 0;
     if (percpu_idle_stack_top(0u) != cur->kernel_stack_top) return 0;
     if (cur->tss_selector != 0x28u) return 0;
+    if (apic_mode_active()) {
+        if (__atomic_load_n(&cur->timer_calib_ok, __ATOMIC_ACQUIRE) != 1u) return 0;
+        if (cur->timer_per_tick == 0u ||
+            cur->timer_per_tick != apic_timer_per_tick()) return 0;
+        if (cur->timer_calib_ticks == 0u || cur->timer_calib_counts == 0u) return 0;
+    }
     if (percpu_find_cpu(cur->apic_id) != 0) return 0;
     if (base_online < 1u || base_present < 1u) return 0;
 

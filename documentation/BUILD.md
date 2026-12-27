@@ -42,7 +42,7 @@ toolchain path via standard environment variables (`OVMF_DIR`, `OVMF_CODE`,
 
 ```text
 build/BOOTX64.EFI                              UEFI PE32+ bootloader
-build/kernel.elf                               ELF64 kernel at 0x100000 (140,208 bytes; demo, child, and AP trampoline embedded)
+build/kernel.elf                               ELF64 kernel at 0x100000 (148,600 bytes; demo, child, and AP trampoline embedded)
 build/ap_trampoline.bin                        139-byte AP startup trampoline linked at physical 0x8000
 build/efiboot.img                              4 MiB FAT12 El Torito boot image
 build/YeeYeeOS-0.3.0-devpreview-x86_64.iso     UEFI bootable ISO
@@ -63,11 +63,11 @@ make bootloader     # build/BOOTX64.EFI
 make kernel         # build/kernel.elf (builds the user demo first)
 make yef            # build/yef
 make image          # boot image and ISO
-make test           # QEMU + OVMF boot/process (48), APIC (5), per-CPU (5), AP startup (5), AP interrupt (5), IPI (5), SMP scheduler (6), and hardening (10) checks
+make test           # QEMU + OVMF boot/process (48), APIC (5), per-CPU (5), AP startup (6), AP interrupt (6), IPI (5), SMP scheduler (6), and hardening (10) checks
 make test-apic      # QEMU + OVMF ACPI MADT / LAPIC / IOAPIC checks only (5)
 make test-percpu    # QEMU + OVMF `-smp 2` per-CPU and spinlock checks only (5)
-make test-smp       # QEMU + OVMF `-smp 2` AP startup checks only (5)
-make test-apirq     # QEMU + OVMF `-smp 4` per-AP TSS/IST1 and LAPIC timer checks only (5)
+make test-smp       # QEMU + OVMF `-smp 2` AP startup and timer calibration checks only (6)
+make test-apirq     # QEMU + OVMF `-smp 4` per-AP TSS/IST1, LAPIC timer, and calibration checks only (6)
 make test-ipi       # QEMU + OVMF `-smp 4` IPI/TLB shootdown and cross-CPU lock checks only (5)
 make test-smp-sched # QEMU + OVMF `-smp 4` multi-CPU scheduler checks only (6)
 make test-hardening # QEMU + OVMF hardening fault-injection checks only (10)
@@ -146,7 +146,7 @@ compiler, hence mingw-w64.
 
 1. `truncate -s 4M build/efiboot.img`
 2. `mkfs.fat --invariant -F 12 -n YEEYEEEFI build/efiboot.img`
-3. Copy `EFI/BOOT/BOOTX64.EFI`, `EFI/YEEYEE/kernel.elf` (140,208 bytes), and
+3. Copy `EFI/BOOT/BOOTX64.EFI`, `EFI/YEEYEE/kernel.elf` (148,600 bytes), and
    `EFI/YEEYEE/boot.cfg` into the FAT image with `mmd`/`mcopy`.
 4. Put `efiboot.img` in the ISO root and create an El Torito UEFI boot record
    with `xorriso -as mkisofs ... -eltorito-platform efi -eltorito-boot
@@ -205,53 +205,61 @@ the same ISO and checks five results: the `YEEYEEOS_ACPI` MADT marker (enabled
 CPU, LAPIC, IOAPIC, overrides, BSP APIC ID), the `YEEYEEOS_INTERRUPTS` active
 APIC/timer marker, the `apic` shell command output, two `ticks` reads advancing
 at 100 Hz, and `status` reporting `interrupts: mode=apic timer=lapic`. The
-recorded result is 5/5 APIC checks in 6.33 s (`624,428` counts/tick; ticks
-`123 → 188`).
+recorded result is 5/5 APIC checks in 8.23 s (`624,889` counts/tick; ticks
+`125 → 190`).
 
 `make test` then runs `tests/percpu_test.py` with `-smp 2`. It boots one fresh
 QEMU session with the same ISO and checks five results: the per-CPU and spinlock
 boot self-tests pass; `YEEYEEOS_SPINLOCK_CONTENTION` shows real timer-IRQ
 contention (`busy=1 acquired=1 checks=2`); `percpu` reports `present=2 online=2
-max=16` with a 64-byte-aligned GS base (`0x1513c0`) and both APIC 0 (stack
-`0x1b8000`, IST1 `0x141000`) and APIC 1 (stack `0xad6000`, IST1 `0x122000`) online
+max=16` with a 64-byte-aligned GS base (`0x1533c0`) and both APIC 0 (stack
+`0x1ba000`, IST1 `0x143000`) and APIC 1 (stack `0xad8000`, IST1 `0x124000`) online
 with TSS `0x28`, unmapped IST1 guards, and `ipis=3`/`tlb_seq=3` (CPU1 switches
 stay 0 because this suite has no user tasks); the BSP IRQ count advances
-(111 → 226, `timer_ticks` 97 → 198, switches=37) while CPU1 services its own
-timer (IRQs 85 → 186, `timer_ticks` 85 → 186, switches=0);
+(131 → 248, `timer_ticks` 117 → 220, switches=37) while CPU1 services its own
+timer (IRQs 93 → 200, `timer_ticks` 93 → 200, switches=0); CPU0 records its
+5-tick calibration (`per_tick=636911`, counts=3184556, ticks=5) and CPU1 its
+10-tick calibration (`per_tick=636879`, counts=6368794, ticks=10);
 boot logs `YEEYEEOS_SMP_IPI_SELFTEST result=PASS cpus=2 acked=1 ipis=1 seq=1`
 and `YEEYEEOS_SPINLOCK_XCPU_CONTENTION busy=1 acquired=1 checks=2 cpus=2`; and
 `status` reports `cpu: 2 online of 2 per-CPU slot(s)`. The recorded result is
-5/5 per-CPU checks in 6.65 s.
+5/5 per-CPU checks in 7.75 s.
 
 `make test` then runs `tests/smp_test.py` with `-smp 2`. It boots one fresh QEMU
-session with the same ISO and checks five results: the AP trampoline and startup
-markers pass (`139 bytes`, AP stack `0xad6000`, TSS `0x28`, IST1 `0x122000`,
-`aps_started=1`, `ap_timers=1`, `YEEYEEOS_AP_TIMER` 2 IRQs/2 ticks); `percpu`
-reports both CPUs online (`present=2 online=2`) in separate slots, stacks, and
-IST1 stacks and shared `tlb_seq=3`; CPU1 runs its own LAPIC timer with zero
-switches before user tasks exist (IRQs 86 → 188, `timer_ticks` 86 → 188) while
-the BSP IRQ count advances (113 → 229, switches=37) and the BSP keeps servicing
-timer IRQs; `ticks` advances in APIC mode (263 → 354); the IPI selftest
-(`cpus=2 acked=1 ipis=1 seq=1`) and cross-CPU contention (`busy=1 acquired=1
-checks=2 cpus=2`) markers are present; and `status` reports `cpu: 2 online of 2 per-CPU slot(s)`. The recorded result is
-5/5 AP startup checks in 8.43 s.
+session with the same ISO and checks six results: the AP trampoline and startup
+markers pass (`139 bytes`, AP stack `0xad8000`, TSS `0x28`, IST1 `0x124000`,
+`aps_started=1`, `ap_timers=1`, `YEEYEEOS_AP_TIMER` 3 IRQs/3 ticks); CPU1's
+calibration marker matches its `percpu` fields (`YEEYEEOS_AP_CALIBRATION cpu=1
+per_tick=620414 counts=6204149 ticks=10 bsp_per_tick=623107`, `per_tick=620414`
+in `AP_ONLINE`/`AP_TIMER`, within 10% of the BSP rate); `percpu` reports both
+CPUs online (`present=2 online=2`) in separate slots, stacks, and IST1 stacks
+and shared `tlb_seq=3`; CPU1 runs its own LAPIC timer with zero switches before
+user tasks exist (IRQs 101 → 213, `timer_ticks` 101 → 213) while the BSP IRQ
+count advances (134 → 254, switches=36) and the BSP keeps servicing timer IRQs;
+`ticks` advances in APIC mode (286 → 377); the IPI selftest (`cpus=2 acked=1
+ipis=1 seq=1`) and cross-CPU contention (`busy=1 acquired=1 checks=2 cpus=2`)
+markers are present; and `status` reports `cpu: 2 online of 2 per-CPU slot(s)`.
+The recorded result is 6/6 AP startup checks in 10.35 s.
 
 `make test` then runs `tests/apirq_test.py` with `-smp 4`. It boots one fresh
-QEMU session with the same ISO and checks five results: boot logs per-AP
-`YEEYEEOS_AP_ONLINE` and `YEEYEEOS_AP_TIMER` markers for CPU1–3 (APIC 1–3,
-stacks `0xad6000`/`0xadb000`/`0xae0000`, TSS `0x28`, IST1
-`0x122000`/`0x124000`/`0x126000`, all guards unmapped) and
+QEMU session with the same ISO and checks six results: boot logs per-AP
+`YEEYEEOS_AP_ONLINE`, `YEEYEEOS_AP_CALIBRATION`, and `YEEYEEOS_AP_TIMER`
+markers for CPU1–3 (APIC 1–3, stacks `0xad8000`/`0xadd000`/`0xae2000`, TSS
+`0x28`, IST1 `0x124000`/`0x126000`/`0x128000`, all guards unmapped, all with
+`per_tick`) and
 `YEEYEEOS_SMP_SELFTEST result=PASS present=4 online=4 aps_started=3 ap_timers=3`;
 `percpu` reports 4 online of 4 slots with distinct stacks and IST1 stacks
-(CPU0 stack `0x1b8000`, IST1 `0x141000`), TSS `0x28`, and unmapped IST1 guards;
-boot logs the IPI selftest (`cpus=4 acked=3 ipis=3 seq=5`) and cross-CPU
-contention (`busy=3 acquired=3 checks=6 cpus=4`); over ~0.6 s every AP's
-`timer_ticks` and IRQs advance by 139 (BSP +137 ticks/+151 IRQs); in this
-pre-demo suite APs keep their stacks and do not context-switch (switches=0)
-while BSP switches 17 → 38; and the `hardening` shell command reports
-`ap_ist1=unmapped` with `YEEYEEOS_HARDENING_DONE result=PASS` while `status`
-reports `cpu: 4 online of 4 per-CPU slot(s)`. The recorded result is 5/5 AP
-interrupt checks in 8.71 s.
+(CPU0 stack `0x1ba000`, IST1 `0x143000`), TSS `0x28`, unmapped IST1 guards, and
+each CPU's calibration fields (BSP 5 PIT ticks: `per_tick=625187`,
+counts=3125936; APs 10 ticks each: 623981/6239819, 626042/6260420,
+622893/6228930); boot logs the IPI selftest (`cpus=4 acked=3 ipis=3 seq=5`) and
+cross-CPU contention (`busy=3 acquired=3 checks=6 cpus=4`); over ~0.6 s every
+AP's `timer_ticks` and IRQs advance by 166/165/165 (BSP +144 ticks/+158 IRQs);
+in this pre-demo suite APs keep their stacks and do not context-switch
+(switches=0) while BSP switches 17 → 38; and the `hardening` shell command
+reports `ap_ist1=unmapped` with `YEEYEEOS_HARDENING_DONE result=PASS` while
+`status` reports `cpu: 4 online of 4 per-CPU slot(s)`. The recorded result is
+6/6 AP interrupt checks in 9.99 s.
 
 `make test` then runs `tests/ipi_test.py` with `-smp 4`. It boots one fresh
 QEMU session with the same ISO and checks five results: boot logs
@@ -261,11 +269,11 @@ QEMU session with the same ISO and checks five results: boot logs
 `0x28`, unmapped guards, BSP `ipis=0`, AP `ipis=7/5/3`, and shared
 `tlb_seq=7`; the `user` demo completes with all APs online and 14 TLB
 shootdowns advance `tlb_seq` to 21 with total IPI delivery +42 (AP deltas
-+13/+13/+14, BSP +2; AP totals 20/18/17); after 0.5 s idle each AP's timer
- ticks/IRQs advance by 132/131/133, AP switches stay frozen at 4/7/8, AP IPI
-counts stay frozen at 20/18/17, and BSP switches 59 → 79; and `hardening`
++12/+14/+14, BSP +2; AP totals 19/19/17); after 0.5 s idle each AP's timer
+ ticks/IRQs advance by 134/135/135, AP switches stay frozen at 2/5/9, AP IPI
+counts stay frozen at 19/19/17, and BSP switches 63 → 82; and `hardening`
 reports `ap_ist1=unmapped` while `status` reports `cpu: 4 online of 4 per-CPU
-slot(s)`. The recorded result is 5/5 IPI checks in 11.69 s.
+slot(s)`. The recorded result is 5/5 IPI checks in 12.48 s.
 
 `make test` then runs `tests/smp_sched_test.py` with `-smp 4`. It boots one
 fresh QEMU session and checks six results: all 4 CPUs are online with distinct
@@ -273,14 +281,15 @@ stacks, zero AP switches/dispatches, and zero reschedule counters before any
 user task exists; the `user` demo completes with child PID 7, blocking pipe
 read, message queue, `waitpid` status 7, `brk`/guard, `prio`/`sleep`, both
 isolated faults, and SSE/AVX preserved; after the demo AP user dispatches are
-4/3/5 (total 12), AP switches 6/4/9, AP last PIDs 5/2/5, and BSP dispatches 5;
-idle APs are woken by vector 49 reschedule IPIs (`resched_ipis=3/1/9`,
-matching `resched_wakes=3/1/9`, BSP 0); APs are back on their idle stacks
-(`0xad6000`/`0xadb000`/`0xae0000`) with TSS `0x28`, unmapped IST1 guards, and
-shared `tlb_seq=21`; over 0.5 s idle AP timer ticks advance by 126 each while
-AP switches/dispatches stay 6/4/9, AP IPIs stay 19/19/17, reschedule counters
-stay 3/1/9, BSP switches advance 70 → 120, and `echo sched alive` proves the
-shell responds. The recorded result is 6/6 SMP scheduler checks in 13.36 s.
+3/1/4 (total 8), AP switches 5/2/8, AP last PIDs 1/2/5, and BSP dispatches 6;
+idle APs are woken by vector 49 reschedule IPIs (`resched_ipis=2/1/8`,
+matching `resched_wakes=2/1/8`, BSP 0); APs are back on their idle stacks
+(`0xad8000`/`0xadd000`/`0xae2000`) with TSS `0x28`, unmapped IST1 guards, and
+shared `tlb_seq=21`; over 0.5 s idle AP timer ticks advance by 132/131/132
+while AP switches/dispatches stay 5/2/8, AP IPIs stay 19/19/17, reschedule
+counters stay 2/1/8, BSP switches advance 77 → 128, and `echo sched alive`
+proves the shell responds. The recorded result is 6/6 SMP scheduler checks in
+14.51 s.
 
 `make test` then runs `tests/hardening_test.py`, which boots eight fresh QEMU
 sessions with the same ISO: one `hardening` status session and seven single-shot
@@ -288,14 +297,14 @@ fault-injection sessions (`fault stack`, `ist`, `kstack`, `text`, `rodata`,
 `nx`, `canary`). It checks the guard CR2/error (`0x2`), RX/R-NX write error
 (`0x3`), NX execute error (`0x11`), or canary software panic, and checks that
 each probe did not survive. The recorded result is 10/10 hardening checks in
-53.82 s, in addition to 48/48 boot checks in 15.79 s.
+58.39 s, in addition to 48/48 boot checks in 17.34 s.
 
 On a host with `/dev/kvm` the test runs with `-accel kvm -cpu host`; otherwise it
 falls back to `-accel tcg -cpu qemu64`. The recorded evidence (48/48 boot checks
-in 15.79 s, 5/5 APIC checks in 6.33 s, 5/5 per-CPU checks in 6.65 s, 5/5 AP
-startup checks in 8.43 s, 5/5 AP interrupt checks in 8.71 s, 5/5 IPI checks in
-11.69 s, 6/6 SMP scheduler checks in 13.36 s, and 10/10 hardening checks in
-53.82 s) used KVM with a host CPU that
+in 17.34 s, 5/5 APIC checks in 8.23 s, 5/5 per-CPU checks in 7.75 s, 6/6 AP
+startup checks in 10.35 s, 6/6 AP interrupt checks in 9.99 s, 5/5 IPI checks in
+12.48 s, 6/6 SMP scheduler checks in 14.51 s, and 10/10 hardening checks in
+58.39 s) used KVM with a host CPU that
 reports SSE/FXSR, XSAVE/AVX, SMEP, SMAP, SYSCALL, and NX. TCG was not timed for
 0.3.0; the NX fault tests, the W^X guard checks, and the CPU-state hardening
 check require a CPU model that reports those features (the CPU-state check
@@ -335,7 +344,7 @@ serial files ignored by Git) and `documentation/screenshots/`.
   use `SOURCE_DATE_EPOCH`; `xorriso` receives `--modification-date` and
   `--set_all_file_dates` derived from the same epoch.
 - Two clean `make clean && make image yef` builds on 2026-12-27 after the
-  multi-CPU scheduling changes produced identical SHA-256 digests for `BOOTX64.EFI`,
+  per-AP timer calibration changes produced identical SHA-256 digests for `BOOTX64.EFI`,
   `kernel.elf`, `efiboot.img`, the ISO, `ap_trampoline.bin`, `user/demo.bin`,
   `user/child.elf`, and `yef`. The tested ISO was built cleanly and matches
   those digests; exact values are in `PROJECT_STATUS.md`.
@@ -356,11 +365,12 @@ serial files ignored by Git) and `documentation/screenshots/`.
   - `[KERNEL] Spinlock self-test (trylock, irqsave, timer-IRQ contention): PASS` / `YEEYEEOS_SPINLOCK_SELFTEST result=PASS`
   - `YEEYEEOS_SPINLOCK_CONTENTION busy=... acquired=... checks=...`
   - `YEEYEEOS_PERCPU present=... online=... max=16 gs_base=0x... current=0`
-  - `YEEYEEOS_PERCPU_CPU id=... apic=... online=... stack_top=0x... irqs=... switches=... timer_ticks=... tss=0x28 ist1=0x... ist1_guard=unmapped ipis=... tlb_seq=...`
-  - `YEEYEEOS_SCHED cpu=... switches=... user_dispatches=... last_pid=...` and `SCHEDULER (multi-CPU, priority + aging)` (`sched` command; APs show non-zero `user_dispatches` after the `user` demo)
+  - `YEEYEEOS_PERCPU_CPU id=... apic=... online=... stack_top=0x... irqs=... switches=... timer_ticks=... tss=0x28 ist1=0x... ist1_guard=unmapped ipis=... tlb_seq=... resched_ipis=... resched_wakes=... timer_per_tick=... timer_calib_ticks=... timer_calib_counts=... timer_calib_ok=...`
+  - `YEEYEEOS_SCHED cpu=... switches=... user_dispatches=... last_pid=... resched_ipis=... resched_wakes=...` and `SCHEDULER (multi-CPU, priority + aging)` (`sched` command; APs show non-zero `user_dispatches` after the `user` demo)
   - `YEEYEEOS_AP_TRAMPOLINE addr=0x8000 param=0x9000 vector=0x08 size=139`
-  - `YEEYEEOS_AP_ONLINE cpu=... apic=... stack_top=0x... guard=unmapped online_by=ap tss=0x28 ist1=0x... ist1_guard=unmapped timer=32 hz=100`
-  - `YEEYEEOS_AP_TIMER cpu=... vector=32 hz=100 irqs=... timer_ticks=... switches=0`
+  - `YEEYEEOS_AP_ONLINE cpu=... apic=... stack_top=0x... guard=unmapped online_by=ap tss=0x28 ist1=0x... ist1_guard=unmapped timer=32 hz=100 per_tick=...`
+  - `YEEYEEOS_AP_CALIBRATION cpu=... per_tick=... counts=... ticks=... bsp_per_tick=...`
+  - `YEEYEEOS_AP_TIMER cpu=... vector=32 hz=100 irqs=... timer_ticks=... switches=0 per_tick=...`
   - `YEEYEEOS_SMP_IPI_SELFTEST result=PASS cpus=... acked=... ipis=... seq=...` (on `-smp 1`: `cpus=1 acked=0 ipis=0`; `-smp 2`: `cpus=2 acked=1 ipis=1 seq=1`; `-smp 4`: `cpus=4 acked=3 ipis=3 seq=5`)
   - `YEEYEEOS_SPINLOCK_XCPU_CONTENTION busy=... acquired=... checks=... cpus=...` (on `-smp 1`: `cpus=1 skipped=1`; `-smp 2`: `busy=1 acquired=1 checks=2 cpus=2`; `-smp 4`: `busy=3 acquired=3 checks=6 cpus=4`)
   - `YEEYEEOS_SMP_SELFTEST result=PASS present=... online=... aps_started=... ap_timers=...` (on `-smp 1`: `present=1 online=1 aps_started=0 ap_timers=0`; `-smp 2`: `present=2 online=2 aps_started=1 ap_timers=1`; `-smp 4`: `present=4 online=4 aps_started=3 ap_timers=3`)

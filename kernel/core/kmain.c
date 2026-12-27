@@ -197,6 +197,11 @@ void kernel_main(BootInfo *raw) {
         if (ticks_ok) {
             g_bootinfo.boot_flags |= YEE_BF_INTERRUPTS;
         }
+        if (apic_mode_active()) {
+            percpu_record_timer_calibration(0u, apic_timer_per_tick(),
+                                            apic_timer_calibration_counts(),
+                                            apic_timer_calibration_ticks());
+        }
         kprintf("[KERNEL] Timer source: %s; timer ticks after IRQ test: %llu\n",
                 apic_timer_source(), (unsigned long long)pit_ticks());
         apic_print_boot_status();

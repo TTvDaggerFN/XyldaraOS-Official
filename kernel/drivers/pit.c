@@ -1,0 +1,31 @@
+/* SPDX-License-Identifier: LicenseRef-YeeYeeOS-Proprietary */
+/* 8253/8254 programmable interval timer on IRQ0. */
+#include "kernel.h"
+#include "io.h"
+
+#define PIT_BASE_HZ 1193182u
+#define PIT_TARGET_HZ 100u
+
+static volatile u64 g_ticks;
+static u64 g_hz = PIT_TARGET_HZ;
+
+void pit_init(void) {
+    u16 divisor = (u16)(PIT_BASE_HZ / PIT_TARGET_HZ);
+
+    g_ticks = 0;
+    outb(0x43, 0x36); /* channel 0, lobyte/hibyte, mode 3, binary */
+    outb(0x40, (u8)(divisor & 0xFFu));
+    outb(0x40, (u8)(divisor >> 8));
+}
+
+void pit_irq(void) {
+    g_ticks++;
+}
+
+u64 pit_ticks(void) {
+    return g_ticks;
+}
+
+u64 pit_hz(void) {
+    return g_hz;
+}

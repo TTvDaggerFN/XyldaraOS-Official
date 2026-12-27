@@ -1,0 +1,106 @@
+{
+  "iso": "/workspace/chats/8207515a5ea64b463d6ad46a/build/YeeYeeOS-0.1.0-devpreview-x86_64.iso",
+  "iso_sha256": "c05f5bfb6eacbc4e8d531f7a234d9ce4b750446092ee67e657dca3d065ebeebc",
+  "emulator": "qemu-system-x86_64",
+  "firmware": "/workspace/homes/8207515a5ea64b463d6ad46a/toolchain/root/usr/share/OVMF",
+  "acceleration": "kvm",
+  "duration_seconds": 10.82,
+  "failures": [],
+  "checks": [
+    {
+      "name": "UEFI bootloader reaches splash",
+      "ok": true,
+      "detail": "4.39s"
+    },
+    {
+      "name": "UEFI splash screendump captured",
+      "ok": true,
+      "detail": "14230 bytes"
+    },
+    {
+      "name": "Kernel hands off and reports BOOT_OK",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "BOOT_OK reports version 0.1.0 and 1280x800",
+      "ok": true,
+      "detail": "YEEYEEOS_BOOT_OK version=0.1.0 codename=Down_South arch=x86-64 mode=1280x800"
+    },
+    {
+      "name": "BootInfo copied from UEFI loader",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Private page tables active",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "CPU identification works",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "PMM self-test passes",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Kernel heap self-test passes",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "PIT delivers timer interrupts",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Bootloader log shows config load",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Kernel console screendump captured",
+      "ok": true,
+      "detail": "25344 bytes"
+    },
+    {
+      "name": "Keyboard input reaches shell: help",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Shell command: mem",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Shell command: echo",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Shell command: status",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Shell session screendump captured",
+      "ok": true,
+      "detail": "29857 bytes"
+    },
+    {
+      "name": "UD2 triggers exception #6 panic handler",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Kernel panic screendump captured",
+      "ok": true,
+      "detail": "12906 bytes"
+    }
+  ]
+}

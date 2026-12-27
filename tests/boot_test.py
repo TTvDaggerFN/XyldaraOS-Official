@@ -1,0 +1,330 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: LicenseRef-YeeYeeOS-Proprietary
+"""Automated QEMU + OVMF boot, shell, framebuffer, and panic test for YeeYeeOS."""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import re
+import shutil
+import socket
+import struct
+import subprocess
+import sys
+import time
+import zlib
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+
+
+def find_ovmf_dir() -> Path:
+    candidates = []
+    if os.environ.get("OVMF_DIR"):
+        candidates.append(Path(os.environ["OVMF_DIR"]))
+    candidates += [
+        Path("/usr/share/OVMF"),
+        Path("/usr/share/ovmf"),
+        Path("/usr/share/edk2/ovmf"),
+        Path.home() / "toolchain/root/usr/share/OVMF",
+    ]
+    for candidate in candidates:
+        if (candidate / "OVMF_CODE_4M.fd").is_file() and (candidate / "OVMF_VARS_4M.fd").is_file():
+            return candidate
+    raise RuntimeError("OVMF_CODE_4M.fd / OVMF_VARS_4M.fd not found; set OVMF_DIR")
+
+
+def ppm_to_png(ppm_path: Path, png_path: Path) -> None:
+    data = ppm_path.read_bytes()
+    if not data.startswith(b"P6"):
+        raise RuntimeError(f"unexpected screendump format in {ppm_path}")
+    pos = 0
+    tokens: list[bytes] = []
+    while len(tokens) < 4:
+        while pos < len(data) and data[pos : pos + 1].isspace():
+            pos += 1
+        if data[pos : pos + 1] == b"#":
+            while pos < len(data) and data[pos : pos + 1] != b"\n":
+                pos += 1
+            continue
+        start = pos
+        while pos < len(data) and not data[pos : pos + 1].isspace():
+            pos += 1
+        tokens.append(data[start:pos])
+    if tokens[0] != b"P6" or int(tokens[3]) != 255:
+        raise RuntimeError(f"unsupported PPM header {tokens[:4]!r}")
+    width, height = int(tokens[1]), int(tokens[2])
+    pos += 1  # single whitespace byte after maxval
+    pixels = data[pos : pos + width * height * 3]
+    if len(pixels) != width * height * 3:
+        raise RuntimeError("PPM pixel payload is truncated")
+
+    def chunk(tag: bytes, payload: bytes) -> bytes:
+        return struct.pack(">I", len(payload)) + tag + payload + struct.pack(
+            ">I", zlib.crc32(tag + payload) & 0xFFFFFFFF
+        )
+
+    raw = bytearray()
+    stride = width * 3
+    for y in range(height):
+        raw.append(0)
+        raw.extend(pixels[y * stride : (y + 1) * stride])
+    png = b"\x89PNG\r\n\x1a\n"
+    png += chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0))
+    png += chunk(b"IDAT", zlib.compress(bytes(raw), 6))
+    png += chunk(b"IEND", b"")
+    png_path.write_bytes(png)
+
+
+class QemuSession:
+    def __init__(self, iso: Path, work: Path, qemu: str, ovmf_dir: Path, use_kvm: bool):
+        self.iso = iso
+        self.work = work
+        self.work.mkdir(parents=True, exist_ok=True)
+        self.serial = work / "serial.log"
+        self.monitor_sock = work / "monitor.sock"
+        self.vars = work / "OVMF_VARS.fd"
+        self.log = work / "qemu.log"
+        for p in (self.serial, self.monitor_sock, self.vars, self.log):
+            try:
+                p.unlink()
+            except FileNotFoundError:
+                pass
+        shutil.copyfile(ovmf_dir / "OVMF_VARS_4M.fd", self.vars)
+
+        cmd = [
+            qemu, "-machine", "q35", "-m", "256M", "-smp", "1", "-nic", "none",
+            "-drive", f"if=pflash,format=raw,unit=0,readonly=on,file={ovmf_dir / 'OVMF_CODE_4M.fd'}",
+            "-drive", f"if=pflash,format=raw,unit=1,file={self.vars}",
+            "-cdrom", str(iso), "-boot", "d", "-vga", "std", "-display", "none",
+            "-serial", f"file:{self.serial}",
+            "-monitor", f"unix:{self.monitor_sock},server=on,wait=off",
+            "-no-reboot",
+        ]
+        if os.environ.get("QEMU_DATADIR"):
+            cmd += ["-L", os.environ["QEMU_DATADIR"]]
+        if use_kvm:
+            cmd += ["-accel", "kvm", "-cpu", "host"]
+        else:
+            cmd += ["-accel", "tcg", "-cpu", "qemu64"]
+        self.qemu_cmd = cmd
+        self.proc: subprocess.Popen[bytes] | None = None
+        self._log_file = None
+
+    def start(self) -> None:
+        self._log_file = open(self.log, "wb")
+        self.proc = subprocess.Popen(self.qemu_cmd, stdout=self._log_file, stderr=subprocess.STDOUT)
+
+    def stop(self) -> None:
+        if self.proc is not None and self.proc.poll() is None:
+            self.proc.terminate()
+            try:
+                self.proc.wait(timeout=3)
+            except subprocess.TimeoutExpired:
+                self.proc.kill()
+                self.proc.wait(timeout=3)
+        if self._log_file is not None:
+            self._log_file.close()
+            self._log_file = None
+
+    def alive(self) -> bool:
+        return self.proc is not None and self.proc.poll() is None
+
+    def serial_text(self) -> str:
+        try:
+            return self.serial.read_bytes().decode("utf-8", "replace").replace("\r", "")
+        except FileNotFoundError:
+            return ""
+
+    def wait_for(self, needle: str, timeout: float, start: int = 0) -> bool:
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            if needle in self.serial_text()[start:]:
+                return True
+            if not self.alive():
+                return False
+            time.sleep(0.02)
+        return needle in self.serial_text()[start:]
+
+    def monitor(self, command: str, settle: float = 0.05) -> None:
+        for _ in range(50):
+            if self.monitor_sock.exists():
+                break
+            time.sleep(0.05)
+        s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        s.settimeout(5)
+        s.connect(str(self.monitor_sock))
+        time.sleep(0.04)
+        try:
+            s.recv(65536)
+        except OSError:
+            pass
+        s.sendall((command + "\n").encode())
+        time.sleep(settle)
+        try:
+            s.recv(65536)
+        except OSError:
+            pass
+        s.close()
+
+    def capture(self, name: str, screenshots: Path) -> Path:
+        screenshots.mkdir(parents=True, exist_ok=True)
+        ppm = screenshots / f"{name}.ppm"
+        png = screenshots / f"{name}.png"
+        try:
+            ppm.unlink()
+        except FileNotFoundError:
+            pass
+        self.monitor(f"screendump {ppm}", settle=0.35)
+        deadline = time.monotonic() + 5.0
+        while time.monotonic() < deadline and (not ppm.exists() or ppm.stat().st_size == 0):
+            time.sleep(0.03)
+        if not ppm.exists():
+            raise RuntimeError(f"screendump did not create {ppm}")
+        time.sleep(0.05)
+        ppm_to_png(ppm, png)
+        ppm.unlink()
+        return png
+
+    def send_text(self, text: str) -> None:
+        keymap = {" ": "spc", "-": "minus", ".": "dot", "/": "slash", "=": "equal"}
+        for ch in text:
+            key = keymap.get(ch, ch)
+            self.monitor(f"sendkey {key} 12", settle=0.045)
+        self.monitor("sendkey ret 12", settle=0.06)
+
+
+def run_test(args: argparse.Namespace) -> int:
+    iso = Path(args.iso).resolve()
+    if not iso.is_file():
+        print(f"FAIL: ISO not found: {iso}")
+        return 1
+    qemu = shutil.which("qemu-system-x86_64")
+    if not qemu:
+        print("FAIL: qemu-system-x86_64 not found")
+        return 1
+    ovmf_dir = find_ovmf_dir()
+    try:
+        use_kvm = os.path.exists("/dev/kvm") and os.access("/dev/kvm", os.R_OK | os.W_OK)
+    except OSError:
+        use_kvm = False
+    artifacts = Path(args.artifacts).resolve()
+    if artifacts.exists() and not args.keep:
+        shutil.rmtree(artifacts)
+    artifacts.mkdir(parents=True, exist_ok=True)
+    shots = artifacts / "screenshots"
+    shots.mkdir(parents=True, exist_ok=True)
+
+    checks: list[dict[str, object]] = []
+    failures: list[str] = []
+
+    def check(name: str, ok: bool, detail: str = "") -> bool:
+        checks.append({"name": name, "ok": bool(ok), "detail": detail})
+        print(f"{'PASS' if ok else 'FAIL'}: {name}" + (f" ({detail})" if detail else ""))
+        if not ok:
+            failures.append(name)
+        return ok
+
+    q = QemuSession(iso, artifacts / "run", qemu, ovmf_dir, use_kvm)
+    t0 = time.monotonic()
+    try:
+        q.start()
+        ok = q.wait_for("YEEYEE_SPLASH_READY", 30.0)
+        check("UEFI bootloader reaches splash", ok, f"{time.monotonic() - t0:.2f}s")
+        if not ok:
+            raise RuntimeError("splash marker missing; see serial.log")
+        splash_at = time.monotonic()
+        splash_png = q.capture("boot-splash", shots)
+        check("UEFI splash screendump captured", splash_png.is_file() and splash_png.stat().st_size > 10000,
+              f"{splash_png.stat().st_size} bytes")
+
+        ok = q.wait_for("YEEYEEOS_BOOT_OK", 20.0)
+        tx = q.serial_text()
+        check("Kernel hands off and reports BOOT_OK", ok)
+        m = re.search(r"YEEYEEOS_BOOT_OK version=([0-9.]+) codename=(\S+) arch=x86-64 mode=(\d+x\d+)", tx)
+        check("BOOT_OK reports version 0.1.0 and 1280x800", bool(m and m.group(1) == "0.1.0" and m.group(3) == "1280x800"),
+              m.group(0) if m else "no match")
+        check("BootInfo copied from UEFI loader", "[KERNEL] BootInfo copied" in tx)
+        check("Private page tables active", "Private 4 GiB identity page tables active" in tx)
+        check("CPU identification works", "[KERNEL] CPU:" in tx)
+        check("PMM self-test passes", "PMM alloc/write/free self-test: PASS" in tx)
+        check("Kernel heap self-test passes", "self-test: PASS" in tx)
+        check("PIT delivers timer interrupts", bool(re.search(r"PIT ticks after IRQ test: ([1-9]\d*)", tx)))
+        check("Bootloader log shows config load", "config loaded: kernel=EFI\\YEEYEE\\kernel.elf" in tx)
+
+        time.sleep(0.35)
+        kernel_png = q.capture("kernel-console", shots)
+        check("Kernel console screendump captured", kernel_png.is_file() and kernel_png.stat().st_size > 10000,
+              f"{kernel_png.stat().st_size} bytes")
+
+        # Interactive PS/2 keyboard and shell command tests.
+        serial_pos = len(q.serial_text())
+        q.send_text("help")
+        ok = q.wait_for("panic   - trigger UD2 diagnostic (QA only)", 5.0, start=serial_pos)
+        check("Keyboard input reaches shell: help", ok and "yee> help" in q.serial_text()[serial_pos:])
+
+        serial_pos = len(q.serial_text())
+        q.send_text("mem")
+        ok = q.wait_for("cr3: 0x", 5.0, start=serial_pos)
+        tx2 = q.serial_text()[serial_pos:]
+        check("Shell command: mem", ok and "MEMORY DIAGNOSTICS" in tx2 and "free pages:" in tx2)
+
+        serial_pos = len(q.serial_text())
+        q.send_text("echo yee yee")
+        ok = q.wait_for("\nyee yee\n", 5.0, start=serial_pos)
+        check("Shell command: echo", ok and "yee> echo yee yee" in q.serial_text()[serial_pos:])
+
+        serial_pos = len(q.serial_text())
+        q.send_text("status")
+        ok = q.wait_for("pmm_test=pass heap_test=pass interrupts=active", 5.0, start=serial_pos)
+        check("Shell command: status", ok)
+
+        time.sleep(0.25)
+        shell_png = q.capture("kernel-shell", shots)
+        check("Shell session screendump captured", shell_png.is_file() and shell_png.stat().st_size > 10000,
+              f"{shell_png.stat().st_size} bytes")
+
+        # Exception path: UD2 must enter the #UD handler and halt with a panic report.
+        serial_pos = len(q.serial_text())
+        q.send_text("panic")
+        ok = q.wait_for("YEEYEEOS_KERNEL_PANIC vector=6 name=INVALID OPCODE", 5.0, start=serial_pos)
+        tx3 = q.serial_text()[serial_pos:]
+        check("UD2 triggers exception #6 panic handler", ok and "YEEYEEOS_KERNEL_PANIC_DETAIL RIP 0x" in tx3)
+        time.sleep(0.25)
+        panic_png = q.capture("kernel-panic", shots)
+        check("Kernel panic screendump captured", panic_png.is_file() and panic_png.stat().st_size > 10000,
+              f"{panic_png.stat().st_size} bytes")
+    except Exception as exc:  # noqa: BLE001 - report any test harness failure
+        check("Test harness completed all stages", False, str(exc))
+    finally:
+        q.stop()
+        (artifacts / "serial.log").write_text(q.serial_text(), encoding="utf-8")
+        (artifacts / "qemu.log").write_bytes(q.log.read_bytes() if q.log.exists() else b"")
+
+    summary = {
+        "iso": str(iso),
+        "iso_sha256": __import__("hashlib").sha256(iso.read_bytes()).hexdigest(),
+        "emulator": "qemu-system-x86_64",
+        "firmware": str(ovmf_dir),
+        "acceleration": "kvm" if use_kvm else "tcg",
+        "duration_seconds": round(time.monotonic() - t0, 2),
+        "failures": failures,
+        "checks": checks,
+    }
+    (artifacts / "test-results.json").write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
+    print(f"\n{len(checks) - len(failures)}/{len(checks)} checks passed in {summary['duration_seconds']}s")
+    print(f"Artifacts: {artifacts}")
+    return 1 if failures else 0
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--iso", default=str(ROOT / "build/YeeYeeOS-0.1.0-devpreview-x86_64.iso"))
+    parser.add_argument("--artifacts", default=str(ROOT / "build/test-artifacts"))
+    parser.add_argument("--keep", action="store_true", help="keep existing artifacts directory")
+    return run_test(parser.parse_args())
+
+
+if __name__ == "__main__":
+    sys.exit(main())

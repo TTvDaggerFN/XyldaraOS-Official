@@ -1,0 +1,14 @@
+# YeeYeeOS build outputs
+/build/
+/iso_root/
+*.o
+*.efi
+*.iso
+*.img
+*.ppm
+*.log
+*.pid
+*.sock
+__pycache__/
+*.pyc
+.DS_Store

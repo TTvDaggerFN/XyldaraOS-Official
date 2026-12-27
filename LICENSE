@@ -1,0 +1,17 @@
+YeeYeeOS Proprietary Development License
+Copyright (c) 2026 TTvDaggerFN. All rights reserved.
+
+SPDX-License-Identifier: LicenseRef-YeeYeeOS-Proprietary
+
+This repository contains proprietary source code and documentation for
+YeeYeeOS ("Down South"). No license is granted to copy, modify, distribute,
+sublicense, publish, or use this software, in whole or in part, except by
+separate written permission from the copyright owner.
+
+Third-party components included in this repository remain under their own
+licenses. See THIRD_PARTY.md and documentation/LICENSING.md. Nothing in this
+license changes the rights granted by a third-party license for that
+third-party component.
+
+"YeeYeeOS", "Down South", "YeeYee Desktop", "YeeYee Defender", "YeeYee Bridge",
+"YeeYeeFS", and "YeeYee Store" are project names of the YeeYeeOS project.

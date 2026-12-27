@@ -1,0 +1,134 @@
+/* SPDX-License-Identifier: LicenseRef-YeeYeeOS-Proprietary */
+/*
+ * YeeYeeOS kernel entry in C. Copies the boot handoff, installs the kernel's
+ * own page tables and core subsystems, then starts the interactive shell.
+ */
+#include "kernel.h"
+#include "io.h"
+#include "../../shared/yee_format.h"
+
+#define MEMMAP_COPY_CAPACITY 65536u
+
+BootInfo g_bootinfo;
+static u8 g_memmap_copy[MEMMAP_COPY_CAPACITY] __attribute__((aligned(16)));
+
+static void init_failure(const char *what) {
+    kprintf("[KERNEL] FATAL: %s\n", what);
+    kprintf("YEEYEEOS_KERNEL_INIT_FAILED reason=%s\n", what);
+    for (;;) {
+        cli();
+        hlt();
+    }
+}
+
+void kernel_main(BootInfo *raw) {
+    int i;
+    int pmm_test = 0;
+    int heap_test = 0;
+    BootInfo tmp;
+
+    serial_init();
+    kprintf("\n[KERNEL] YeeYeeOS 0.1.0 (Down South) kernel starting\n");
+
+    if (raw == (BootInfo *)0) {
+        init_failure("BootInfo pointer is null");
+    }
+    memcpy(&tmp, raw, sizeof(tmp));
+    if (tmp.magic != YEE_BOOTINFO_MAGIC || tmp.version != YEE_BOOTINFO_VERSION ||
+        tmp.size != sizeof(BootInfo)) {
+        kprintf("[KERNEL] BootInfo magic=0x%llx version=%u size=%u expected=%u\n",
+                (unsigned long long)tmp.magic, (unsigned)tmp.version,
+                (unsigned)tmp.size, (unsigned)sizeof(BootInfo));
+        init_failure("Invalid BootInfo from bootloader");
+    }
+    if (tmp.memmap_addr == 0u || tmp.memmap_size == 0u ||
+        tmp.memmap_desc_size < 40u || tmp.memmap_size > MEMMAP_COPY_CAPACITY) {
+        init_failure("Missing or oversized UEFI memory map");
+    }
+    g_bootinfo = tmp;
+    memcpy(g_memmap_copy, (const void *)(uintptr_t)tmp.memmap_addr, (size_t)tmp.memmap_size);
+    g_bootinfo.memmap_addr = (u64)(uintptr_t)&g_memmap_copy[0];
+
+    if (g_bootinfo.fb_base + g_bootinfo.fb_size > vmm_identity_bytes() ||
+        g_bootinfo.fb_base + g_bootinfo.fb_size < g_bootinfo.fb_base) {
+        init_failure("Framebuffer is outside the phase-1 4 GiB identity map");
+    }
+
+    kprintf("[KERNEL] BootInfo copied (%u bytes); memory map %u entries of %llu bytes\n",
+            (unsigned)g_bootinfo.size, (unsigned)g_bootinfo.memmap_entry_count,
+            (unsigned long long)g_bootinfo.memmap_desc_size);
+
+    vmm_init_identity();
+    kprintf("[KERNEL] Private 4 GiB identity page tables active; CR3=0x%llx\n",
+            (unsigned long long)vmm_cr3());
+
+    cpu_detect();
+    kprintf("[KERNEL] CPU: %s / %s\n", cpu_vendor(), cpu_brand());
+
+    if (fb_init(&g_bootinfo) != 0) {
+        init_failure("Framebuffer initialisation failed");
+    }
+    kprintf("[KERNEL] Framebuffer %ux%u, pitch %u, format %u\n",
+            (unsigned)g_bootinfo.fb_width, (unsigned)g_bootinfo.fb_height,
+            (unsigned)g_bootinfo.fb_pitch, (unsigned)g_bootinfo.fb_format);
+
+    gdt_init();
+    idt_init();
+    kprintf("[KERNEL] GDT and IDT installed\n");
+
+    pmm_init(&g_bootinfo);
+    if (pmm_free_pages_count() == 0u) {
+        init_failure("No usable physical memory found");
+    }
+    kprintf("[KERNEL] PMM: %llu MiB tracked, %llu pages tracked, %llu free\n",
+            (unsigned long long)(pmm_usable_bytes() >> 20),
+            (unsigned long long)pmm_tracked_pages(),
+            (unsigned long long)pmm_free_pages_count());
+    pmm_test = pmm_self_test();
+    if (pmm_test) g_bootinfo.boot_flags |= YEE_BF_PMM_TEST;
+    kprintf("[KERNEL] PMM alloc/write/free self-test: %s\n", pmm_test ? "PASS" : "FAIL");
+
+    kheap_init();
+    heap_test = kheap_self_test();
+    if (heap_test) g_bootinfo.boot_flags |= YEE_BF_HEAP_TEST;
+    kprintf("[KERNEL] Kernel heap: %llu KiB, self-test: %s\n",
+            (unsigned long long)(kheap_capacity() >> 10), heap_test ? "PASS" : "FAIL");
+
+    pic_remap();
+    pit_init();
+    keyboard_init();
+    interrupts_enable();
+    for (i = 0; i < 10000 && pit_ticks() < 3u; i++) {
+        hlt();
+    }
+    if (pit_ticks() >= 3u) {
+        g_bootinfo.boot_flags |= YEE_BF_INTERRUPTS;
+    }
+    kprintf("[KERNEL] PIC remapped; PIT ticks after IRQ test: %llu\n",
+            (unsigned long long)pit_ticks());
+
+    klog("YEEYEEOS 0.1.0 // DOWN SOUTH");
+    klog("[OK] BootInfo copied: %u bytes", (unsigned)g_bootinfo.size);
+    klog("[OK] Private page tables: 4 GiB identity");
+    klog("[OK] UEFI framebuffer %ux%u", (unsigned)g_bootinfo.fb_width,
+         (unsigned)g_bootinfo.fb_height);
+    klog("[OK] GDT + IDT installed");
+    klog("[OK] Physical memory: %llu MB tracked", (unsigned long long)(pmm_usable_bytes() >> 20));
+    klog("[%s] PMM alloc/write/free self-test", pmm_test ? "OK" : "FAIL");
+    klog("[%s] Kernel heap %u KB self-test", heap_test ? "OK" : "FAIL",
+         (unsigned)(kheap_capacity() >> 10));
+    klog("[%s] PIC + PIT 100 Hz timer", (g_bootinfo.boot_flags & YEE_BF_INTERRUPTS) ? "OK" : "FAIL");
+    klog("[OK] PS/2 keyboard IRQ1 online");
+    klog("[%s] ACPI RSDP at 0x%llx", (g_bootinfo.boot_flags & YEE_BF_RSDP) ? "OK" : "--",
+         (unsigned long long)g_bootinfo.rsdp_addr);
+    if (g_bootinfo.cmdline[0] != '\0') {
+        klog("[OK] Command line: %s", g_bootinfo.cmdline);
+    }
+    klog("Type 'help' and press Enter.");
+
+    ui_ready();
+    kprintf("YEEYEEOS_BOOT_OK version=%s codename=%s arch=x86-64 mode=%ux%u ticks=%llu\n",
+            YEE_VERSION_STRING, "Down_South", (unsigned)g_bootinfo.fb_width,
+            (unsigned)g_bootinfo.fb_height, (unsigned long long)pit_ticks());
+    shell_run();
+}

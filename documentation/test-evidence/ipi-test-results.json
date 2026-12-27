@@ -1,0 +1,38 @@
+{
+  "iso": "/workspace/chats/8207515a5ea64b463d6ad46a/build/YeeYeeOS-0.3.0-devpreview-x86_64.iso",
+  "iso_sha256": "957abe4b5791fa10df2529b42695c2bfa5db536a80dddaab476bef8b8307cb88",
+  "emulator": "qemu-system-x86_64",
+  "firmware": "/workspace/homes/8207515a5ea64b463d6ad46a/toolchain/root/usr/share/OVMF",
+  "acceleration": "kvm",
+  "smp": 4,
+  "suite": "ipi",
+  "duration_seconds": 12.13,
+  "failures": [],
+  "checks": [
+    {
+      "name": "Boot logs IPI barrier/self-test, cross-CPU spinlock contention, and 4 online CPUs",
+      "ok": true,
+      "detail": "ipi_selftest=YEEYEEOS_SMP_IPI_SELFTEST result=PASS cpus=4 acked=3 ipis=3 seq=5; xcpu=YEEYEEOS_SPINLOCK_XCPU_CONTENTION busy=3 acquired=3 checks=6 cpus=4"
+    },
+    {
+      "name": "percpu shows per-AP IPI counts, one shared TLB sequence, and unmapped guards",
+      "ok": true,
+      "detail": "ap_ipis=[7, 5, 3], tlb_seq=7 (selftest seq=5, +2 barriers), guards unmapped, tss=0x28"
+    },
+    {
+      "name": "User demo completes with all APs online and triggers TLB shootdowns",
+      "ok": true,
+      "detail": "user_done=True, seq +14, ap_ipi_deltas=[14, 14, 14], tlb_seq=21"
+    },
+    {
+      "name": "APs keep zero context switches and timer IRQs after the demo; TLB sequence advances",
+      "ok": true,
+      "detail": "ap_ticks +[125, 125, 126], ap_switches=0, ap_ipis frozen at [21, 19, 17], bsp_switches 202 -> 222"
+    },
+    {
+      "name": "Hardening reports AP IST1 guards unmapped; status shows 4 online CPUs",
+      "ok": true,
+      "detail": "hardening DONE PASS with ap_ist1=unmapped; status: 4 online of 4"
+    }
+  ]
+}

@@ -40,6 +40,8 @@ typedef struct {
     u64 irq_count;
     u64 context_switches;
     u64 timer_ticks;
+    u64 ipi_count;
+    u64 tlb_seq;
     u32 cpu_id;
     u32 apic_id;
     u32 present;
@@ -194,6 +196,7 @@ u64 spin_lock_irqsave(Spinlock *lock);
 void spin_unlock_irqrestore(Spinlock *lock, u64 flags);
 void spinlock_irq_probe(void);
 int spinlock_self_test(void);
+int spinlock_xcpu_self_test(void);
 
 /* core/percpu.c: GS-based per-CPU state and MADT CPU slot registration. */
 void percpu_init_bsp(u64 kernel_stack_top);
@@ -216,8 +219,14 @@ void percpu_note_context_switch(u64 next_stack_top);
 void percpu_print_status(void);
 int percpu_self_test(void);
 
-/* arch/x86_64/smp.c: AP startup (INIT/SIPI) and SMP boot self-test. */
+/* arch/x86_64/smp.c: AP startup (INIT/SIPI), cross-CPU IPIs, and TLB
+ * shootdown. Vector 48 is the fixed-delivery IPI vector. */
+#define SMP_IPI_VECTOR 48u
 int smp_start_aps(void);
+u32 smp_online_ap_count(void);
+int smp_ipi_barrier(void);
+void smp_tlb_shootdown(u64 va);
+void smp_ipi_irq(void);
 void ap_entry_c(u32 cpu_id, u64 stack_top) NORETURN;
 extern void ap_entry64(void);
 
@@ -271,6 +280,7 @@ int apic_mode_active(void);
 void apic_send_eoi(void);
 int apic_send_init_ipi(u32 apic_id);
 int apic_send_sipi(u32 apic_id, u8 vector);
+int apic_send_ipi(u32 apic_id, u8 vector);
 int apic_ap_start(void);
 const char *apic_timer_source(void);
 u64 apic_lapic_base(void);

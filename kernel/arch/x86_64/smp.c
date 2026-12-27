@@ -10,8 +10,11 @@
  * mode with the kernel PML4, loads the shared IDT, installs its own GDT/TSS
  * (TR selector 0x28) and GS-based CpuState, enables its own LAPIC periodic
  * timer (vector 32, calibrated 100 Hz), marks its own slot online, and then
- * idles with interrupts enabled. The scheduler and system tick remain
- * single-CPU on the bootstrap CPU; APs never run scheduler tasks.
+ * idles with interrupts enabled. Vector 48 delivers fixed-delivery IPIs to
+ * every other online CPU for TLB shootdowns after shared kernel guard-page
+ * changes and for the cross-CPU spinlock contention self-test. The scheduler
+ * and system tick remain single-CPU on the bootstrap CPU; APs never run
+ * scheduler tasks.
  */
 #include "kernel.h"
 #include "io.h"
@@ -26,6 +29,7 @@
 #define AP_ONLINE_TIMEOUT_TICKS  100u
 #define AP_TIMER_TIMEOUT_TICKS   50u
 #define AP_TIMER_WAIT_TICKS      2u
+#define AP_IPI_ACK_SPIN          200000000ULL
 
 /* Parameter offsets in the 0x9000 page, shared with ap_trampoline.S. */
 #define AP_PARAM_CR3             0x00u
@@ -41,6 +45,9 @@ extern const u8 ap_trampoline_blob_end[];
 
 static u64 g_ap_stack_region[PERCPU_MAX_CPUS];
 static int g_ap_trampoline_ready;
+static Spinlock g_ipi_lock = SPINLOCK_INIT;
+static volatile u64 g_ipi_seq;
+static volatile u64 g_ipi_va;
 
 static void ap_write_bytes(u64 addr, const void *src, size_t len) {
     volatile u8 *dst = (volatile u8 *)(uintptr_t)addr;
@@ -247,6 +254,147 @@ static int ap_start_one(u32 cpu_id, u64 timeout_ticks) {
     return 0;
 }
 
+u32 smp_online_ap_count(void) {
+    u32 i, count = 0u;
+
+    for (i = 1u; i < PERCPU_MAX_CPUS; i++) {
+        CpuState *slot = percpu_state(i);
+        if (slot != (CpuState *)0 &&
+            __atomic_load_n(&slot->online, __ATOMIC_ACQUIRE) != 0u) {
+            count++;
+        }
+    }
+    return count;
+}
+
+/* Publish one IPI request (sequence number and address for invlpg), send a
+ * fixed IPI to every other online CPU, and wait until each target acknowledges
+ * the sequence. The issuing CPU records the same sequence after its own local
+ * invalidation. Runs on the bootstrap CPU today. */
+static int smp_ipi_wait_all(u64 va) {
+    u32 cur = percpu_current_id();
+    u32 i;
+    u64 flags = spin_lock_irqsave(&g_ipi_lock);
+    u64 seq = __atomic_add_fetch(&g_ipi_seq, 1ULL, __ATOMIC_SEQ_CST);
+    u64 spin;
+
+    __atomic_store_n(&g_ipi_va, va, __ATOMIC_SEQ_CST);
+    __asm__ volatile("" ::: "memory");
+    for (i = 0u; i < PERCPU_MAX_CPUS; i++) {
+        CpuState *slot;
+        if (i == cur) continue;
+        slot = percpu_state(i);
+        if (slot == (CpuState *)0 ||
+            __atomic_load_n(&slot->online, __ATOMIC_ACQUIRE) == 0u) {
+            continue;
+        }
+        if (apic_send_ipi(slot->apic_id, SMP_IPI_VECTOR) != 0) {
+            spin_unlock_irqrestore(&g_ipi_lock, flags);
+            return -1;
+        }
+    }
+    for (i = 0u; i < PERCPU_MAX_CPUS; i++) {
+        CpuState *slot;
+        int acked = 0;
+        if (i == cur) continue;
+        slot = percpu_state(i);
+        if (slot == (CpuState *)0 ||
+            __atomic_load_n(&slot->online, __ATOMIC_ACQUIRE) == 0u) {
+            continue;
+        }
+        for (spin = 0u; spin < AP_IPI_ACK_SPIN; spin++) {
+            if (__atomic_load_n(&slot->tlb_seq, __ATOMIC_ACQUIRE) >= seq) {
+                acked = 1;
+                break;
+            }
+            __asm__ volatile("pause");
+        }
+        if (!acked) {
+            spin_unlock_irqrestore(&g_ipi_lock, flags);
+            return -1;
+        }
+    }
+    __atomic_store_n(&percpu_current()->tlb_seq, seq, __ATOMIC_RELEASE);
+    spin_unlock_irqrestore(&g_ipi_lock, flags);
+    return 0;
+}
+
+int smp_ipi_barrier(void) {
+    if (smp_online_ap_count() == 0u) return 0;
+    return smp_ipi_wait_all(0ULL);
+}
+
+void smp_tlb_shootdown(u64 va) {
+    if (!apic_mode_active() || smp_online_ap_count() == 0u) return;
+    if (smp_ipi_wait_all(va) != 0) {
+        panic("TLB shootdown timeout");
+    }
+}
+
+/* Vector 48 handler on every CPU. Each IPI carries one TLB invalidation
+ * request: invalidate the address, run the spinlock probe when armed by the
+ * cross-CPU contention self-test, increment the per-CPU IPI count,
+ * acknowledge the sequence number, and send this CPU's LAPIC EOI. */
+void smp_ipi_irq(void) {
+    CpuState *c = percpu_current();
+    u64 seq = __atomic_load_n(&g_ipi_seq, __ATOMIC_ACQUIRE);
+    u64 va = __atomic_load_n(&g_ipi_va, __ATOMIC_ACQUIRE);
+
+    invlpg(va);
+    spinlock_irq_probe();
+    __atomic_fetch_add(&c->ipi_count, 1ULL, __ATOMIC_RELAXED);
+    __atomic_store_n(&c->tlb_seq, seq, __ATOMIC_RELEASE);
+    apic_send_eoi();
+}
+
+/* Send one IPI barrier to every AP and verify that each AP incremented its own
+ * IPI counter, acknowledged the same sequence, and recorded it locally. */
+static int smp_ipi_self_test(u32 aps) {
+    u64 before[PERCPU_MAX_CPUS];
+    u32 i, acked = 0u;
+    u64 ipis = 0u, seq;
+    int ok = 1;
+
+    if (aps == 0u) {
+        kprintf("YEEYEEOS_SMP_IPI_SELFTEST result=PASS cpus=1 acked=0 ipis=0\n");
+        return 1;
+    }
+    for (i = 1u; i < PERCPU_MAX_CPUS; i++) {
+        CpuState *slot = percpu_state(i);
+        before[i] = 0u;
+        if (slot != (CpuState *)0 &&
+            __atomic_load_n(&slot->online, __ATOMIC_ACQUIRE) != 0u) {
+            before[i] = __atomic_load_n(&slot->ipi_count, __ATOMIC_ACQUIRE);
+        }
+    }
+    if (smp_ipi_wait_all((u64)(uintptr_t)&g_ipi_seq) != 0) ok = 0;
+    seq = __atomic_load_n(&g_ipi_seq, __ATOMIC_ACQUIRE);
+    for (i = 1u; i < PERCPU_MAX_CPUS; i++) {
+        CpuState *slot = percpu_state(i);
+        u64 now;
+        if (slot == (CpuState *)0 ||
+            __atomic_load_n(&slot->online, __ATOMIC_ACQUIRE) == 0u) {
+            continue;
+        }
+        now = __atomic_load_n(&slot->ipi_count, __ATOMIC_ACQUIRE);
+        if (now > before[i]) {
+            acked++;
+            ipis += now - before[i];
+        } else {
+            ok = 0;
+        }
+        if (__atomic_load_n(&slot->tlb_seq, __ATOMIC_ACQUIRE) != seq) ok = 0;
+    }
+    if (acked != aps || ipis != (u64)aps) ok = 0;
+    if (__atomic_load_n(&percpu_current()->tlb_seq, __ATOMIC_ACQUIRE) != seq) {
+        ok = 0;
+    }
+    kprintf("YEEYEEOS_SMP_IPI_SELFTEST result=%s cpus=%u acked=%u ipis=%llu seq=%llu\n",
+            ok ? "PASS" : "FAIL", (unsigned)percpu_online_count(),
+            (unsigned)acked, (unsigned long long)ipis, (unsigned long long)seq);
+    return ok;
+}
+
 int smp_start_aps(void) {
     u32 present = percpu_present_count();
     u32 online = percpu_online_count();
@@ -304,6 +452,16 @@ int smp_start_aps(void) {
             timed++;
         }
     }
+    if (ok) {
+        if (!smp_ipi_self_test(smp_online_ap_count())) ok = 0;
+    }
+    if (ok) {
+        if (smp_online_ap_count() > 0u) {
+            if (!spinlock_xcpu_self_test()) ok = 0;
+        } else {
+            kprintf("YEEYEEOS_SPINLOCK_XCPU_CONTENTION cpus=1 skipped=1\n");
+        }
+    }
     kprintf("YEEYEEOS_SMP_SELFTEST result=%s present=%u online=%u aps_started=%u ap_timers=%u\n",
             ok ? "PASS" : "FAIL", (unsigned)present, (unsigned)online,
             (unsigned)started, (unsigned)timed);
@@ -322,8 +480,9 @@ void ap_entry_c(u32 cpu_id, u64 stack_top) {
     if (apic_ap_start() != 0) goto park;
     if (percpu_init_ap(cpu_id, stack_top, (u32)tss) != 0) goto park;
 
-    /* Idle with interrupts enabled; the per-AP LAPIC timer wakes this loop
-     * and its IRQ handler sends EOI. No scheduler or system tick here. */
+    /* Idle with interrupts enabled; the per-AP LAPIC timer and cross-CPU
+     * IPIs wake this loop and their handlers send EOI. No scheduler or
+     * system tick here. */
     for (;;) {
         sti();
         hlt();

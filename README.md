@@ -35,10 +35,13 @@ This repository contains two proprietary products developed by YeeYeeDevelopment
   guarded IST1 double-fault stack, a per-AP LAPIC periodic timer (vector 32),
   and an idle loop with interrupts enabled (`sti; hlt`); APs service their own
   timer IRQs without context switches while the scheduler stays on the bootstrap
-  CPU. Four CPUs were verified on QEMU `-smp 4`. The automated QEMU tests pass
-  **48/48 boot checks, 5/5 APIC checks, 5/5 per-CPU checks, 5/5 AP startup
-  checks, 5/5 AP interrupt checks, and 10/10 hardening checks**; multi-CPU
-  scheduling and other items remain open (see
+  CPU. Four CPUs were verified on QEMU `-smp 4`. The IPI/TLB shootdown
+  increment adds vector 48 inter-processor interrupts, TLB shootdowns when
+  shared kernel guard pages change, and a real cross-CPU spinlock contention
+  self-test. The automated QEMU tests pass **48/48 boot checks, 5/5 APIC
+  checks, 5/5 per-CPU checks, 5/5 AP startup checks, 5/5 AP interrupt checks,
+  5/5 IPI checks, and 10/10 hardening checks**; multi-CPU scheduling and other
+  items remain open (see
   [PROJECT_STATUS.md](PROJECT_STATUS.md)).
 
 ---
@@ -90,7 +93,7 @@ otherwise:
   timer (calibrated from five PIT ticks), spinlock-protected tick counter,
   INIT/SIPI application-processor startup with a low-memory trampoline,
   per-AP GDT/TSS/IST1 tables, guarded AP stacks, per-AP LAPIC timers with
-  interrupt-enabled idle loops, IOAPIC
+  interrupt-enabled idle loops, vector 48 IPI/TLB shootdown, IOAPIC
   keyboard route (GSI1 to vector 33), 8259 PIC/PIT fallback, `SYSCALL`/`SYSRET`
   MSRs, EFER.NXE, CR0.WP, and a panic screen.
   When CPUID reports them, the kernel enables FXSR/SSE (CR0.EM/TS cleared,
@@ -166,10 +169,11 @@ otherwise:
   CPU ID diagnostics, `spin_lock_irqsave`/`spin_unlock_irqrestore`) protect the
   100 Hz tick counter, and a timer-IRQ probe observes real single-CPU
   contention. Per-CPU state uses `IA32_GS_BASE` pointing to a 64-byte-aligned
-  16-slot array; offset 0 is a self pointer, and `percpu_current()` reads
-  `%gs:0`. Fields hold CPU/APIC IDs, presence/online flags, kernel stack top,
-  IRQ count, context-switch count, per-CPU timer ticks, and the loaded TSS
-  selector (64 bytes, 64-byte aligned). Boot registers every MADT CPU as a slot
+  16-slot array (80 bytes of fields, 128-byte stride); offset 0 is a self
+  pointer, and `percpu_current()` reads `%gs:0`. Fields hold CPU/APIC IDs,
+  presence/online flags, kernel stack top, IRQ count, context-switch count,
+  per-CPU timer ticks, IPI count, TLB acknowledgement sequence, and the loaded
+  TSS selector. Boot registers every MADT CPU as a slot
   (only the bootstrap CPU is online before AP startup). The `percpu` shell
   command and `status` report CPU slots; boot self-tests check the GS
   self-pointer, slot lifecycle, trylock, IRQ-state save/restore, and timer-IRQ
@@ -209,8 +213,25 @@ otherwise:
   stacks `0x121000`, `0x123000`, `0x125000`; each AP's timer ticks and IRQs
   advance together over 0.6 s with `switches=0` while the BSP scheduler switches
   (17 → 39); `hardening` reports `ap_ist1=unmapped`. **Limits:** APs do not run
-  scheduler tasks or ring-3 code; there is no cross-CPU IPI/TLB shootdown; only
-  xAPIC mode is supported; user-mode GS/TLS is unsupported.
+  scheduler tasks or ring-3 code; vector 48 IPIs exist for TLB shootdown and
+  lock probing (see the IPI increment below), but there is no AP reschedule/call
+  IPI; only xAPIC mode is supported; user-mode GS/TLS is unsupported.
+- **IPI/TLB shootdown increment** (`apic.c`, `smp.c`, `vmm.c`, `spinlock.c`,
+  `isr.S`, `idt.c`, `-smp 4` test): vector 48 is a fixed-delivery LAPIC IPI
+  (`apic_send_ipi()`). The BSP sends it to every other online CPU with a TLB
+  request (sequence number plus virtual address); each AP handler runs `invlpg`,
+  records the sequence in its per-CPU `tlb_seq`, increments `ipi_count`, and
+  sends EOI. `vmm_guard_page()`/`vmm_unguard_page()` request a shootdown after
+  changing shared kernel guard PTEs. A boot IPI barrier
+  (`YEEYEEOS_SMP_IPI_SELFTEST result=PASS cpus=4 acked=3 ipis=3 seq=5`) and a
+  cross-CPU spinlock contention test (`YEEYEEOS_SPINLOCK_XCPU_CONTENTION
+  busy=3 acquired=3 checks=6 cpus=4`) run before the shell. `percpu` reports
+  per-CPU `ipis` and `tlb_seq`: after boot APs 1–3 have `ipis=7/5/3` with
+  `tlb_seq=7`; the `user` demo on `-smp 4` triggers 14 more shootdowns
+  (`tlb_seq=21`, AP `ipis=21/19/17`) with AP switches still 0 and the BSP
+  scheduler switching (202 → 222). **Limits:** only the bootstrap CPU initiates
+  shootdowns; one address per request; no shootdown range, reschedule IPI, or
+  AP task execution; APs still run only their timer/IPI handlers and idle.
 - **CPU-state hardening increment**: CPUID leaf 1/7 and 0xD checks; per-task
   XSAVE/XRSTOR areas (FXSAVE fallback) for x87, SSE, and AVX YMM state;
   CR4.OSXSAVE and XCR0 = x87|SSE|AVX when supported; SMEP and SMAP enabled when
@@ -234,8 +255,9 @@ otherwise:
 - **Build and QA**: reproducible source build with Make, a FAT12 El Torito boot
   image inside an ISO, 48 automated QEMU/OVMF boot checks, 5 QEMU/OVMF APIC
   checks, 5 QEMU/OVMF per-CPU checks and 5 QEMU/OVMF AP startup checks
-  (`-smp 2`), 5 QEMU/OVMF AP interrupt checks (`-smp 4`), 10 QEMU/OVMF
-  hardening fault-injection checks, and 17 host YEF checks.
+  (`-smp 2`), 5 QEMU/OVMF AP interrupt checks (`-smp 4`), 5 QEMU/OVMF IPI
+  checks (`-smp 4`), 10 QEMU/OVMF hardening fault-injection checks, and 17 host
+  YEF checks.
 
 ## Not built yet
 
@@ -246,9 +268,10 @@ Do not expect these in 0.3.0:
 - KASLR/ASLR, demand paging, swap, kernel preemption, huge-page identity mappings
 - Multi-CPU scheduling and AP task execution, x2APIC, MSI,
   multi-IOAPIC routing, ACPI AML/DSDT/MCFG, and power management (INIT/SIPI AP
-  startup, per-AP TSS/IST1, GS per-CPU state, and per-AP LAPIC timers with
-  interrupt-enabled idle loops exist; APs do not run scheduler tasks, only the
-  bootstrap CPU schedules tasks, and user-mode GS/TLS is unsupported)
+  startup, per-AP TSS/IST1, GS per-CPU state, per-AP LAPIC timers with
+  interrupt-enabled idle loops, and vector 48 IPI/TLB shootdown exist; APs do
+  not run scheduler tasks, only the bootstrap CPU schedules tasks, and user-mode
+  GS/TLS is unsupported)
 - AVX-512, XSAVE compaction, or other XCR0 states (x87/SSE/AVX YMM0-15 only)
 - General kernel-thread creation API (only built-in idle and kworker tasks)
 - Timeouts, signals, nonblocking or line-edited input, shared memory, fd
@@ -306,7 +329,7 @@ Outputs:
 - `build/user/child.elf` — static ELF64 child program loaded by `exec(1)`
 - `build/yef` — host YEF packager/validator tool
 - `build/test-artifacts/` — boot suite serial/QEMU logs, screenshots, JSON results
-- `build/apic-artifacts/`, `build/percpu-artifacts/`, `build/smp-artifacts/`, and `build/apirq-artifacts/` — APIC, per-CPU, AP startup, and AP interrupt serial logs and JSON results
+- `build/apic-artifacts/`, `build/percpu-artifacts/`, `build/smp-artifacts/`, `build/apirq-artifacts/`, and `build/ipi-artifacts/` — APIC, per-CPU, AP startup, AP interrupt, and IPI/TLB shootdown serial logs and JSON results
 - `build/hardening-artifacts/` — per-case hardening serial logs and JSON results
 
 See [documentation/BUILD.md](documentation/BUILD.md) for details and tool versions.
@@ -328,7 +351,7 @@ kernel/drivers/     Serial, framebuffer, PIT, PS/2 keyboard, read-only PCI inven
 user/               Ring-3 demo, static ELF64 child, linker script, minimal SDK header
 yef/specification/  YEF 1.0-draft binary format specification
 yef/tools/          YEF create / inspect / verify / extract host tool
-tests/              Automated QEMU+OVMF boot/process, APIC, per-CPU, AP startup, AP interrupt, hardening fault-injection, and YEF tests
+tests/              Automated QEMU+OVMF boot/process, APIC, per-CPU, AP startup, AP interrupt, IPI/TLB, hardening fault-injection, and YEF tests
 scripts/            QEMU launcher and toolchain check
 documentation/      Architecture, build, syscalls, security, licensing, hardware
 PROJECT_STATUS.md   Evidence-based status, limitations, and next milestone

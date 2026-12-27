@@ -22,7 +22,7 @@ the source and from what has been run under QEMU + OVMF. Anything marked
 OVMF firmware
   -> El Torito EFI boot image (FAT12) -> \EFI\BOOT\BOOTX64.EFI  (PE32+, 23,161 bytes)
      -> GOP mode 1280x800, splash, boot.cfg (kernel path, cmdline, delay 800 ms)
-     -> read \EFI\YEEYEE\kernel.elf (134,416 bytes), validate ELF64, load at 0x100000
+     -> read \EFI\YEEYEE\kernel.elf (134,840 bytes), validate ELF64, load at 0x100000
      -> capture UEFI memory map (122 entries x 48 bytes), RSDP 0xfb7e014
      -> ExitBootServices, disable firmware W^X as needed, jump to entry 0x100000
         in long mode with the SysV ABI: RDI = BootInfo *, RSI = magic
@@ -172,17 +172,26 @@ vector 32 timer with the calibrated per-tick count.
   timer IRQ probe calls `spin_trylock()` on the same lock. It waits until one
   probe observes the lock held (`busy`) and a later probe acquires it
   (`acquired`), then prints `YEEYEEOS_SPINLOCK_CONTENTION`. This is real IRQ
-  contention on one CPU; it does not test cross-CPU cache coherence.
+  contention on one CPU. After APs are online, `spinlock_xcpu_self_test()`
+  runs with BSP interrupts disabled: it holds a probe lock while an IPI barrier
+  makes every AP's vector 48 handler try the lock (all must fail), releases it,
+  and sends a second barrier (all must acquire). It prints
+  `YEEYEEOS_SPINLOCK_XCPU_CONTENTION busy=... acquired=... checks=... cpus=...`
+  (on `-smp 4`: `busy=3 acquired=3 checks=6 cpus=4`; on `-smp 2`: `busy=1
+  acquired=1 checks=2 cpus=2`; on `-smp 1`: `cpus=1 skipped=1`). The probe
+  counters are updated atomically.
 - **Per-CPU state (`CpuState`, `g_cpus[16]`, 64-byte aligned):** the bootstrap
   CPU writes `IA32_GS_BASE` (`MSR 0xC0000101`) to `&g_cpus[0]` after GDT/IDT
   setup. The first field is `self`, so `percpu_current()` reads `%gs:0` to find
   the current `CpuState` without a global CPU index. Fields: `self`,
-  `kernel_stack_top`, `irq_count`, `context_switches`, `cpu_id`, `apic_id`,
-  `present`, `online`, `tss_selector` (64 bytes). `percpu_note_irq()` and
-  `percpu_note_timer_tick()` atomically increment `irq_count` and `timer_ticks`
-  in interrupt dispatch; `percpu_note_context_switch()` updates
-  `kernel_stack_top` and increments `context_switches` in `switch_to()`;
-  scheduler init/first-entry paths also set the kernel stack top.
+  `kernel_stack_top`, `irq_count`, `context_switches`, `timer_ticks`,
+  `ipi_count`, `tlb_seq`, `cpu_id`, `apic_id`, `present`, `online`,
+  `tss_selector` (80 bytes of fields; 128-byte stride, 64-byte aligned).
+  `percpu_note_irq()` and `percpu_note_timer_tick()` atomically increment
+  `irq_count` and `timer_ticks` in interrupt dispatch; `percpu_note_context_switch()`
+  updates `kernel_stack_top` and increments `context_switches` in `switch_to()`;
+  scheduler init/first-entry paths also set the kernel stack top. Vector 48
+  IPIs atomically increment `ipi_count` and release-store `tlb_seq`.
 - **Slot lifecycle and MADT registration:** `percpu_prepare_cpu(apic_id)`
   returns an existing matching slot or allocates the first free slot as present
   and offline; `percpu_mark_online()`, `percpu_mark_offline()`,
@@ -192,9 +201,10 @@ vector 32 timer with the calibrated per-tick count.
   existing slot. MADT APs start offline; `smp_start_aps()` brings them online
   and each AP marks its own slot online.
 - **Shell and boot tests:** `percpu` prints present/online counts, `IA32_GS_BASE`,
-  and one line per slot (including `timer_ticks`, `tss`, `ist1`, `ist1_guard`),
-  followed by `YEEYEEOS_PERCPU` and `YEEYEEOS_PERCPU_CPU` markers; `status`
-  prints `cpu: N online of M per-CPU slot(s)`. `percpu_self_test()` checks the
+  and one line per slot (including `timer_ticks`, `tss`, `ist1`, `ist1_guard`)
+  plus a second line with `ipis` and `tlb_seq`, followed by `YEEYEEOS_PERCPU`
+  and `YEEYEEOS_PERCPU_CPU` markers (ending with `ipis=... tlb_seq=...`);
+  `status` prints `cpu: N online of M per-CPU slot(s)`. `percpu_self_test()` checks the
   `%gs:0` self pointer and BSP fields (including TR `0x28`), duplicate prepare
   behavior, and (when a free slot exists) a synthetic APIC `0xFE` slot that is
   prepared, marked online/offline, and released.
@@ -259,19 +269,45 @@ vector 32 timer with the calibrated per-tick count.
   `YEEYEEOS_AP_ONLINE cpu=... apic=... stack_top=0x... guard=unmapped
   online_by=ap tss=0x28 ist1=0x... ist1_guard=unmapped timer=32 hz=100` and
   `YEEYEEOS_AP_TIMER cpu=... vector=32 hz=100 irqs=... timer_ticks=...
-  switches=0`; after all APs it logs `YEEYEEOS_SMP_SELFTEST result=PASS
-  present=N online=N aps_started=N-1 ap_timers=N-1`. Startup requires APIC mode
-  (`apic_mode_active()`); if extra MADT CPUs exist without APIC mode, the
-  self-test fails. With `-smp 1` there are no APs and the marker reports
-  `present=1 online=1 aps_started=0 ap_timers=0`.
+  switches=0`. After all APs are timed, it runs `smp_ipi_self_test()` (one IPI
+  barrier: `YEEYEEOS_SMP_IPI_SELFTEST result=PASS cpus=N acked=N-1 ipis=N-1
+  seq=...`) and `spinlock_xcpu_self_test()` (cross-CPU contention marker), then
+  logs `YEEYEEOS_SMP_SELFTEST result=PASS present=N online=N aps_started=N-1
+  ap_timers=N-1`. Startup requires APIC mode (`apic_mode_active()`); if extra
+  MADT CPUs exist without APIC mode, the self-test fails. With `-smp 1` there
+  are no APs and the markers report `present=1 online=1 aps_started=0
+  ap_timers=0`, `SMP_IPI_SELFTEST result=PASS cpus=1 acked=0 ipis=0`, and
+  `SPINLOCK_XCPU_CONTENTION cpus=1 skipped=1`.
+- **Cross-CPU IPIs and TLB shootdown (`apic.c`, `smp.c`, `isr.S`, `idt.c`,
+  `vmm.c`):** the IDT installs vectors 0..48; vector 48 has an IPI stub and
+  `apic_send_ipi(apic_id, vector)` sends a fixed-delivery physical LAPIC IPI
+  (vectors below 48 rejected). `smp_tlb_shootdown(va)` takes `g_ipi_lock` with
+  interrupts saved, increments `g_ipi_seq`, publishes `g_ipi_va`, sends vector
+  48 to every other online CPU, and waits (pause loop, 200,000,000 iterations
+  per target) until each target's `tlb_seq` is at least the new sequence; it
+  records the same sequence in the issuing CPU's `tlb_seq`. Timeout panics with
+  `TLB shootdown timeout`. `smp_ipi_barrier()` uses address 0 for lock-probe
+  barriers. On any CPU, `smp_ipi_irq()` loads the sequence and address, runs
+  `invlpg`, calls `spinlock_irq_probe()`, atomically increments `ipi_count`,
+  release-stores `tlb_seq`, and sends LAPIC EOI; vector 48 does not increment
+  `irq_count`. `vmm_guard_page()` and `vmm_unguard_page()` call
+  `smp_tlb_shootdown(va)` after their local `invlpg`; it is a no-op unless APIC
+  mode is active and at least one AP is online. On `-smp 4`, the four guard
+  unmaps during AP bring-up (AP2/AP3 stack and IST1 guards) produce sequences
+  1–4, the self-test produces sequence 5 (`acked=3 ipis=3`), and the two
+  contention barriers produce sequences 6–7; AP `ipis` are 7/5/3 and all CPUs
+  share `tlb_seq=7`. The `-smp 4` IPI suite runs the `user` demo: 14 shootdowns
+  advance `tlb_seq` to 21 and AP `ipis` to 21/19/17 with AP switches still 0.
 - **Limits:** AP stacks are allocated per AP (4 pages plus an unmapped guard)
   and kept forever; each AP's 8 KiB GDT/TSS/IST1 static region is kept forever
-  (guard unmapped). APs run only their own LAPIC timer and `sti; hlt` idle
-  loop; they do not run scheduler tasks, ring-3 code, or the system tick. Only
-  QEMU `-smp 2` and `-smp 4` are verified, though the loop handles up to 16
-  slots. There is no per-AP timer calibration, no cross-CPU IPI/TLB shootdown,
-  no cross-CPU spinlock/memory-ordering stress test, no `swapgs`, and user
-  GS/TLS remains unsupported.
+  (guard unmapped). APs run only their own LAPIC timer, vector 48 IPIs, and
+  `sti; hlt` idle loop; they do not run scheduler tasks, ring-3 code, or the
+  system tick. Only QEMU `-smp 2` and `-smp 4` are verified, though the loop
+  handles up to 16 slots. There is no per-AP timer calibration, no reschedule or
+  call IPI, no shootdown range, no AP-initiated shootdown, and no sustained
+  cross-CPU stress of shared kernel structures; the `vmm_guard_page()` 2 MiB
+  split path flushes only the local CR3 and is not used after AP startup; no
+  `swapgs`, and user GS/TLS remains unsupported.
 
 ### CPU state and isolation (`cpu.c`, `uaccess.c`, `sched.c`)
 

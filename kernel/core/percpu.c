@@ -8,8 +8,10 @@
  * MADT-listed CPUs get offline slots at boot. smp.c starts them with
  * INIT/SIPI; each AP installs its own GS pointer, its own TSS (TR 0x28) and
  * guarded IST1 stack, runs its own LAPIC timer, and marks its slot online
- * before idling with interrupts enabled. The scheduler is still single-CPU.
- * The kernel reserves the GS base; user-mode GS/TLS is not supported.
+ * before idling with interrupts enabled. Cross-CPU IPIs increment the
+ * per-CPU IPI counter and TLB acknowledgement sequence. The scheduler is
+ * still single-CPU. The kernel reserves the GS base; user-mode GS/TLS is not
+ * supported.
  */
 #include "kernel.h"
 #include "io.h"
@@ -188,6 +190,8 @@ void percpu_print_status(void) {
         u64 irqs;
         u64 switches;
         u64 timer_ticks;
+        u64 ipis;
+        u64 tlb_seq;
         int guard_unmapped;
 
         if (!c->present) continue;
@@ -196,6 +200,8 @@ void percpu_print_status(void) {
         irqs = __atomic_load_n(&c->irq_count, __ATOMIC_RELAXED);
         switches = __atomic_load_n(&c->context_switches, __ATOMIC_RELAXED);
         timer_ticks = __atomic_load_n(&c->timer_ticks, __ATOMIC_RELAXED);
+        ipis = __atomic_load_n(&c->ipi_count, __ATOMIC_RELAXED);
+        tlb_seq = __atomic_load_n(&c->tlb_seq, __ATOMIC_ACQUIRE);
         klog("  cpu%u: apic_id=%u online=%s stack_top=0x%llx irqs=%llu switches=%llu timer_ticks=%llu tss=0x%x ist1=0x%llx ist1_guard=%s",
              (unsigned)i, (unsigned)c->apic_id, c->online ? "yes" : "no",
              (unsigned long long)c->kernel_stack_top,
@@ -203,6 +209,8 @@ void percpu_print_status(void) {
              (unsigned long long)timer_ticks, (unsigned)c->tss_selector,
              (unsigned long long)gdt_ist_top_va(i),
              guard_unmapped ? "unmapped" : "mapped");
+        klog("    cpu%u: ipis=%llu tlb_seq=%llu", (unsigned)i,
+             (unsigned long long)ipis, (unsigned long long)tlb_seq);
     }
     kprintf("YEEYEEOS_PERCPU present=%u online=%u max=%u gs_base=0x%llx current=%u\n",
             (unsigned)present, (unsigned)online, (unsigned)PERCPU_MAX_CPUS,
@@ -213,6 +221,8 @@ void percpu_print_status(void) {
         u64 irqs;
         u64 switches;
         u64 timer_ticks;
+        u64 ipis;
+        u64 tlb_seq;
         int guard_unmapped;
 
         if (!c->present) continue;
@@ -221,13 +231,16 @@ void percpu_print_status(void) {
         irqs = __atomic_load_n(&c->irq_count, __ATOMIC_RELAXED);
         switches = __atomic_load_n(&c->context_switches, __ATOMIC_RELAXED);
         timer_ticks = __atomic_load_n(&c->timer_ticks, __ATOMIC_RELAXED);
-        kprintf("YEEYEEOS_PERCPU_CPU id=%u apic=%u online=%u stack_top=0x%llx irqs=%llu switches=%llu timer_ticks=%llu tss=0x%x ist1=0x%llx ist1_guard=%s\n",
+        ipis = __atomic_load_n(&c->ipi_count, __ATOMIC_RELAXED);
+        tlb_seq = __atomic_load_n(&c->tlb_seq, __ATOMIC_ACQUIRE);
+        kprintf("YEEYEEOS_PERCPU_CPU id=%u apic=%u online=%u stack_top=0x%llx irqs=%llu switches=%llu timer_ticks=%llu tss=0x%x ist1=0x%llx ist1_guard=%s ipis=%llu tlb_seq=%llu\n",
                 (unsigned)i, (unsigned)c->apic_id, (unsigned)(c->online ? 1u : 0u),
                 (unsigned long long)c->kernel_stack_top,
                 (unsigned long long)irqs, (unsigned long long)switches,
                 (unsigned long long)timer_ticks, (unsigned)c->tss_selector,
                 (unsigned long long)gdt_ist_top_va(i),
-                guard_unmapped ? "unmapped" : "mapped");
+                guard_unmapped ? "unmapped" : "mapped",
+                (unsigned long long)ipis, (unsigned long long)tlb_seq);
     }
 }
 

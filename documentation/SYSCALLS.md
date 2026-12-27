@@ -233,7 +233,8 @@ break unchanged. `YEE_USER_HEAP_START = YEE_USER_BASE + 64 KiB`,
 - Kernel tasks are not preempted; most critical sections disable interrupts on
   the bootstrap CPU. INIT/SIPI AP startup, per-AP TSS/IST1, and per-AP LAPIC
   timers exist (`-smp 2` and `-smp 4`: each AP online in its per-CPU slot,
-  servicing its own timer IRQs in an interrupt-enabled idle loop) but APs do
-  not run scheduler tasks or syscalls, and the scheduler remains single-CPU.
+  servicing its own timer IRQs and vector 48 TLB shootdown IPIs in an
+  interrupt-enabled idle loop) but APs do not run scheduler tasks or syscalls,
+  and the scheduler remains single-CPU.
   User GS/TLS is reserved and unsupported (no `swapgs`). The numeric ABI is a
   0.3.0 preview and may change.

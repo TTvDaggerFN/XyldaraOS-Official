@@ -1,16 +1,16 @@
 {
   "iso": "/workspace/chats/8207515a5ea64b463d6ad46a/build/YeeYeeOS-0.3.0-devpreview-x86_64.iso",
-  "iso_sha256": "994539471c2449842fcb52029719cba958918396638c2992292c1960449377c3",
+  "iso_sha256": "957abe4b5791fa10df2529b42695c2bfa5db536a80dddaab476bef8b8307cb88",
   "emulator": "qemu-system-x86_64",
   "firmware": "/workspace/homes/8207515a5ea64b463d6ad46a/toolchain/root/usr/share/OVMF",
   "acceleration": "kvm",
-  "duration_seconds": 16.4,
+  "duration_seconds": 15.92,
   "failures": [],
   "checks": [
     {
       "name": "UEFI bootloader reaches splash",
       "ok": true,
-      "detail": "2.54s"
+      "detail": "2.18s"
     },
     {
       "name": "UEFI splash screendump captured",
@@ -100,7 +100,7 @@
     {
       "name": "Kernel console screendump captured",
       "ok": true,
-      "detail": "30912 bytes"
+      "detail": "30910 bytes"
     },
     {
       "name": "Kernel idle task and kworker kernel thread run",
@@ -195,7 +195,7 @@
     {
       "name": "Blocking console read waits for keyboard input",
       "ok": true,
-      "detail": "block_at=1124 wake_at=1519"
+      "detail": "block_at=1124 wake_at=1612"
     },
     {
       "name": "Keyboard IRQ wakes read and copy_to_user delivers bytes",
@@ -245,7 +245,7 @@
     {
       "name": "Kernel panic screendump captured",
       "ok": true,
-      "detail": "12913 bytes"
+      "detail": "12894 bytes"
     }
   ]
 }

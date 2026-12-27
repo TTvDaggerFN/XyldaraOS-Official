@@ -36,7 +36,7 @@ void idt_init(void) {
     int i;
 
     memset(g_idt, 0, sizeof(g_idt));
-    for (i = 0; i < 48; i++) {
+    for (i = 0; i < 49; i++) {
         /* Double fault uses IST1 so a bad kernel stack cannot hide the panic. */
         idt_set_gate(i, stubs[i], (u8)(i == 8 ? 1 : 0));
     }
@@ -90,6 +90,10 @@ void pic_send_eoi(u8 irq) {
 void isr_dispatch(Registers *regs) {
     u64 vector = regs->vector;
 
+    if (vector == SMP_IPI_VECTOR) {
+        smp_ipi_irq();
+        return;
+    }
     if (vector < 32u) {
         /* Exceptions from ring 3 kill only the current user process. */
         if ((regs->cs & 3u) == 3u) {

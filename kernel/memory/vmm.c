@@ -155,6 +155,8 @@ int vmm_guard_page(u64 va) {
     if (pte == (u64 *)0) return -1;
     *pte = 0u;
     invlpg(va);
+    /* Flush the stale translation on every online CPU sharing this map. */
+    smp_tlb_shootdown(va);
     return 0;
 }
 
@@ -169,6 +171,7 @@ int vmm_unguard_page(u64 va) {
     if (pte == (u64 *)0) return -1;
     *pte = page_down(va) | YEE_PTE_PRESENT | YEE_PTE_WRITE | nx;
     invlpg(va);
+    smp_tlb_shootdown(va);
     return 0;
 }
 

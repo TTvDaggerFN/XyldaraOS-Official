@@ -327,6 +327,13 @@ int apic_send_sipi(u32 apic_id, u8 vector) {
     return lapic_send_ipi(apic_id, LAPIC_ICR_STARTUP | (u32)vector);
 }
 
+/* Fixed-delivery physical IPI to one CPU. Vectors below 48 are reserved for
+ * exceptions, PIC/IOAPIC IRQs, and the LAPIC timer/keyboard. */
+int apic_send_ipi(u32 apic_id, u8 vector) {
+    if (vector < 48u) return -1;
+    return lapic_send_ipi(apic_id, (u32)vector);
+}
+
 /* Start the calling application processor's own LAPIC timer at the calibrated
  * periodic rate (vector 32) and enable its LAPIC. Runs with interrupts
  * disabled; pending timer interrupts are delivered after the AP does STI. */

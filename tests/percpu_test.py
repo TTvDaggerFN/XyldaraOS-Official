@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: LicenseRef-YeeYeeOS-Proprietary
-"""QEMU/OVMF tests for SMP groundwork: spinlocks, GS-based per-CPU state, MADT slots."""
+"""QEMU/OVMF tests for SMP: spinlocks, GS-based per-CPU state, AP online slots."""
 from __future__ import annotations
 
 import argparse
@@ -50,10 +50,10 @@ def run_test(args: argparse.Namespace) -> int:
 
     names = [
         "Per-CPU and spinlock boot self-tests pass",
-        "MADT-listed second CPU has an offline per-CPU slot",
-        "BSP per-CPU IRQ counter advances; offline CPU stays idle",
+        "MADT-listed second CPU is online in its per-CPU slot",
+        "BSP per-CPU IRQ counter advances; AP stays parked",
         "Timer-IRQ spinlock contention is observed (trylock fails, then succeeds)",
-        "Shell status reports 1 online CPU of 2 per-CPU slots",
+        "Shell status reports 2 online CPUs of 2 per-CPU slots",
     ]
 
     def fail_rest(reason: str) -> None:
@@ -128,20 +128,22 @@ def run_test(args: argparse.Namespace) -> int:
                 cpus1 = {c[0]: c for c in p1["cpus"]}
                 cpus2 = {c[0]: c for c in p2["cpus"]}
                 slot_ok = (
-                    p1["present"] == 2 and p1["online"] == 1 and p1["current"] == 0
+                    p1["present"] == 2 and p1["online"] == 2 and p1["current"] == 0
                     and p1["gs"] != 0 and (p1["gs"] & 0x3F) == 0
                     and "PER-CPU STATE" in p1["out"]
-                    and "slots: present=2 online=1 max=16" in p1["out"]
+                    and "slots: present=2 online=2 max=16" in p1["out"]
                     and "cpu0: apic_id=0 online=yes" in p1["out"]
-                    and "cpu1: apic_id=1 online=no" in p1["out"]
+                    and "cpu1: apic_id=1 online=yes" in p1["out"]
                     and 0 in cpus1 and 1 in cpus1
                     and cpus1[0][1] == 0 and cpus1[0][2] == 1 and cpus1[0][3] != 0
-                    and cpus1[1][1] == 1 and cpus1[1][2] == 0
-                    and cpus1[1][3] == 0 and cpus1[1][4] == 0 and cpus1[1][5] == 0
+                    and cpus1[1][1] == 1 and cpus1[1][2] == 1 and cpus1[1][3] != 0
+                    and cpus1[1][3] != cpus1[0][3]
+                    and cpus1[1][4] == 0 and cpus1[1][5] == 0
                 )
                 detail = (
                     f"present={p1['present']}, online={p1['online']}, gs=0x{p1['gs']:x}, "
-                    f"cpu1_apic={cpus1.get(1, [-1, -1])[1]}"
+                    f"cpu1_apic={cpus1.get(1, [-1, -1])[1]}, "
+                    f"cpu1_stack=0x{cpus1.get(1, [0, 0, 0, 0])[3]:x}"
                 )
             else:
                 slot_ok, detail = False, "percpu shell marker missing"
@@ -155,12 +157,14 @@ def run_test(args: argparse.Namespace) -> int:
                     p2["gs"] == p1["gs"] and c2[1] == c1[1] and c2[2] == 1
                     and c2[3] == c1[3] != 0
                     and c2[4] > c1[4] and c2[5] >= c1[5] and c2[5] > 0
-                    and cpu1_2 is not None and cpu1_2[2] == 0
-                    and cpu1_2[3] == 0 and cpu1_2[4] == 0 and cpu1_2[5] == 0
+                    and cpu1_2 is not None and cpu1_2[2] == 1
+                    and cpu1_2[3] == {c[0]: c for c in p1["cpus"]}[1][3]
+                    and cpu1_2[3] != 0
+                    and cpu1_2[4] == 0 and cpu1_2[5] == 0
                 )
                 detail = (
                     f"cpu0 irqs {c1[4]} -> {c2[4]}, switches={c2[5]}, gs=0x{p2['gs']:x}; "
-                    f"cpu1 irqs=0"
+                    f"cpu1 online irqs=0 switches=0"
                 )
             else:
                 progress_ok, detail = False, "per-CPU counters missing"
@@ -173,9 +177,9 @@ def run_test(args: argparse.Namespace) -> int:
             status_ok = bool(
                 status_ok and "yee> status" in out
                 and "interrupts: mode=apic timer=lapic" in out
-                and "cpu: 1 online of 2 per-CPU slot(s)" in out
+                and "cpu: 2 online of 2 per-CPU slot(s)" in out
             )
-            check(names[4], status_ok, "cpu: 1 online of 2 per-CPU slot(s)")
+            check(names[4], status_ok, "cpu: 2 online of 2 per-CPU slot(s)")
     except Exception as exc:  # noqa: BLE001
         fail_rest(f"exception: {exc}")
     finally:

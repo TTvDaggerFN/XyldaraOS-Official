@@ -25,6 +25,7 @@ void kernel_main(BootInfo *raw) {
     int i;
     int pmm_test = 0;
     int heap_test = 0;
+    int smp_ok = 0;
     BootInfo tmp;
 
     serial_init();
@@ -210,6 +211,9 @@ void kernel_main(BootInfo *raw) {
         kprintf("YEEYEEOS_SPINLOCK_SELFTEST result=%s\n", spinlock_ok ? "PASS" : "FAIL");
         if (!percpu_ok || !spinlock_ok) init_failure("SMP groundwork self-test failed");
     }
+    smp_ok = smp_start_aps();
+    kprintf("[KERNEL] AP startup self-test: %s\n", smp_ok ? "PASS" : "FAIL");
+    if (!smp_ok) init_failure("AP startup self-test failed");
 
     klog("YEEYEEOS 0.3.0 // DOWN SOUTH");
     klog("[OK] BootInfo copied: %u bytes", (unsigned)g_bootinfo.size);
@@ -224,8 +228,9 @@ void kernel_main(BootInfo *raw) {
     klog("[OK] Ring-3, syscalls and scheduler ready");
     klog("[OK] Kernel stack canary active");
     klog("[OK] Kernel W^X and stack guard pages active");
-    klog("[OK] Per-CPU slots: %u online of %u; spinlocks ready",
-         (unsigned)percpu_online_count(), (unsigned)percpu_present_count());
+    klog("[%s] SMP: %u online of %u CPU(s); spinlocks ready",
+         smp_ok ? "OK" : "FAIL", (unsigned)percpu_online_count(),
+         (unsigned)percpu_present_count());
     klog("[%s] %s %llu Hz timer", (g_bootinfo.boot_flags & YEE_BF_INTERRUPTS) ? "OK" : "FAIL",
          apic_mode_active() ? "LAPIC timer + IOAPIC" : "PIC + PIT",
          (unsigned long long)pit_hz());

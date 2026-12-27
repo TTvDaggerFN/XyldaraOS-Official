@@ -60,6 +60,11 @@ u64 vmm_cr3(void) {
     return read_cr3();
 }
 
+/* Physical address of the kernel PML4 (the shared identity-map root). */
+u64 vmm_kernel_pml4_phys(void) {
+    return (u64)(uintptr_t)&g_pml4[0];
+}
+
 u64 vmm_identity_bytes(void) {
     return VMM_IDENTITY_GIB * 1024ULL * 1024ULL * 1024ULL;
 }
@@ -163,6 +168,20 @@ int vmm_unguard_page(u64 va) {
     pte = identity_pt_entry(va);
     if (pte == (u64 *)0) return -1;
     *pte = page_down(va) | YEE_PTE_PRESENT | YEE_PTE_WRITE | nx;
+    invlpg(va);
+    return 0;
+}
+
+/* Map one reserved identity page as supervisor RX (read-only executable).
+ * Used only for the low AP startup trampoline page; never creates a W+X
+ * mapping. */
+int vmm_make_identity_rx(u64 va) {
+    u64 *pte;
+
+    if ((va & (YEE_PAGE_SIZE - 1ULL)) != 0u || va >= vmm_identity_bytes()) return -1;
+    pte = identity_pt_entry(va);
+    if (pte == (u64 *)0) return -1;
+    *pte = page_down(va) | YEE_PTE_PRESENT;
     invlpg(va);
     return 0;
 }

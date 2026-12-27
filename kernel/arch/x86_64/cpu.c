@@ -35,6 +35,15 @@ static void trim_trailing(char *s) {
     }
 }
 
+/* Read the executing CPU's local APIC ID through CPUID leaf 1. Used by AP
+ * bring-up to check that GS points at the slot for the physical CPU. */
+u8 cpu_current_apic_id(void) {
+    u32 a = 1u, b = 0u, c = 0u, d = 0u;
+
+    cpuid(1u, 0u, &a, &b, &c, &d);
+    return (u8)((b >> 24) & 0xFFu);
+}
+
 void cpu_detect(void) {
     u32 a, b, c, d;
     u32 max_basic;

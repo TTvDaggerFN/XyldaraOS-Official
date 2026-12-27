@@ -45,6 +45,10 @@ void idt_init(void) {
     idt_load(&g_idtr);
 }
 
+void idt_init_ap(void) {
+    idt_load(&g_idtr);
+}
+
 void interrupts_enable(void) {
     sti();
 }

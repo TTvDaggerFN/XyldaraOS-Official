@@ -47,8 +47,17 @@ static void tss_set_descriptor(int index, u64 base, u32 limit) {
     g_gdt[index + 1] = (base >> 32) & 0xFFFFFFFFULL;
 }
 
-void gdt_init(void) {
+/* Load the shared kernel GDT on an application processor. APs do not load
+ * the BSP TSS; ring-3 and IST setup stay on the bootstrap CPU for now. */
+void gdt_init_ap(void) {
     GdtPtr ptr;
+
+    ptr.limit = (u16)(sizeof(g_gdt) - 1u);
+    ptr.base = (u64)(uintptr_t)&g_gdt[0];
+    gdt_load(&ptr);
+}
+
+void gdt_init(void) {
     u16 selector = 0x28u;
 
     memset(&g_tss, 0, sizeof(g_tss));
@@ -62,9 +71,7 @@ void gdt_init(void) {
     g_gdt[4] = 0x00AFFA000000FFFFULL; /* 0x20: ring-3 code */
     tss_set_descriptor(5, (u64)(uintptr_t)&g_tss, (u32)(sizeof(g_tss) - 1u));
 
-    ptr.limit = (u16)(sizeof(g_gdt) - 1u);
-    ptr.base = (u64)(uintptr_t)&g_gdt[0];
-    gdt_load(&ptr);
+    gdt_init_ap();
     __asm__ volatile("ltr %0" : : "r"(selector));
 }
 

@@ -1,11 +1,11 @@
 {
   "iso": "/workspace/chats/8207515a5ea64b463d6ad46a/build/YeeYeeOS-0.3.0-devpreview-x86_64.iso",
-  "iso_sha256": "52c0da5523ac60b84c44ef716513dc2bf66c11e7e5379045258a1644e8ea3928",
+  "iso_sha256": "0ea0e90c84bdc323f5841a36b0058b422d8ba131dc3a88bc8e8513a5135c6706",
   "emulator": "qemu-system-x86_64",
   "firmware": "/workspace/homes/8207515a5ea64b463d6ad46a/toolchain/root/usr/share/OVMF",
   "acceleration": "kvm",
   "smp": 2,
-  "duration_seconds": 5.56,
+  "duration_seconds": 7.11,
   "failures": [],
   "checks": [
     {
@@ -19,19 +19,19 @@
       "detail": "busy=1, acquired=1, checks=2"
     },
     {
-      "name": "MADT-listed second CPU has an offline per-CPU slot",
+      "name": "MADT-listed second CPU is online in its per-CPU slot",
       "ok": true,
-      "detail": "present=2, online=1, gs=0x12d2c0, cpu1_apic=1"
+      "detail": "present=2, online=2, gs=0x12d340, cpu1_apic=1, cpu1_stack=0xaa1000"
     },
     {
-      "name": "BSP per-CPU IRQ counter advances; offline CPU stays idle",
+      "name": "BSP per-CPU IRQ counter advances; AP stays parked",
       "ok": true,
-      "detail": "cpu0 irqs 103 -> 190, switches=35, gs=0x12d2c0; cpu1 irqs=0"
+      "detail": "cpu0 irqs 110 -> 197, switches=35, gs=0x12d340; cpu1 online irqs=0 switches=0"
     },
     {
-      "name": "Shell status reports 1 online CPU of 2 per-CPU slots",
+      "name": "Shell status reports 2 online CPUs of 2 per-CPU slots",
       "ok": true,
-      "detail": "cpu: 1 online of 2 per-CPU slot(s)"
+      "detail": "cpu: 2 online of 2 per-CPU slot(s)"
     }
   ]
 }

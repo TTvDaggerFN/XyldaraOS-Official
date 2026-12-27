@@ -155,6 +155,7 @@ extern BootInfo g_bootinfo;
 /* memory/vmm.c */
 int vmm_init_identity(void);
 u64 vmm_cr3(void);
+u64 vmm_kernel_pml4_phys(void);
 u64 vmm_identity_bytes(void);
 u64 vmm_current_cr3(void);
 void vmm_load_cr3(u64 cr3);
@@ -167,6 +168,7 @@ int vmm_user_range_ok(u64 *pml4, u64 va, u64 len, int write);
 int vmm_harden_kernel_image(void);
 int vmm_guard_page(u64 va);
 int vmm_unguard_page(u64 va);
+int vmm_make_identity_rx(u64 va);
 u64 vmm_identity_flags(u64 va);
 int vmm_identity_mapped(u64 va);
 
@@ -193,6 +195,7 @@ int spinlock_self_test(void);
 
 /* core/percpu.c: GS-based per-CPU state and MADT CPU slot registration. */
 void percpu_init_bsp(u64 kernel_stack_top);
+int percpu_init_ap(u32 cpu_id, u64 kernel_stack_top);
 void percpu_register_madt_cpus(void);
 CpuState *percpu_current(void);
 u32 percpu_current_id(void);
@@ -209,6 +212,11 @@ void percpu_note_irq(void);
 void percpu_note_context_switch(u64 next_stack_top);
 void percpu_print_status(void);
 int percpu_self_test(void);
+
+/* arch/x86_64/smp.c: AP startup (INIT/SIPI) and SMP boot self-test. */
+int smp_start_aps(void);
+void ap_entry_c(u32 cpu_id, u64 stack_top) NORETURN;
+extern void ap_entry64(void);
 
 /* drivers/acpi.c: ACPI RSDP/RSDT/XSDT/MADT discovery. */
 #define ACPI_MAX_IOAPICS 4
@@ -258,6 +266,8 @@ void apic_timer_abort(void);
 void apic_fallback_to_pic(void);
 int apic_mode_active(void);
 void apic_send_eoi(void);
+int apic_send_init_ipi(u32 apic_id);
+int apic_send_sipi(u32 apic_id, u8 vector);
 const char *apic_timer_source(void);
 u64 apic_lapic_base(void);
 u64 apic_ioapic_base(void);
@@ -294,11 +304,13 @@ int kheap_self_test(void);
 
 /* arch/x86_64/gdt.c */
 void gdt_init(void);
+void gdt_init_ap(void);
 void tss_set_rsp0(u64 rsp);
 u64 gdt_ist_guard_va(void);
 
 /* interrupts/idt.c */
 void idt_init(void);
+void idt_init_ap(void);
 void interrupts_enable(void);
 void interrupts_disable(void);
 void pic_remap(void);
@@ -326,6 +338,7 @@ int cpu_has_avx(void);
 int cpu_avx_active(void);
 int cpu_has_apic(void);
 u8 cpu_initial_apic_id(void);
+u8 cpu_current_apic_id(void);
 
 /* ipc/ipc.c */
 void ipc_init(void);

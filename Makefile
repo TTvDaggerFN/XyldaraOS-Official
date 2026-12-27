@@ -46,6 +46,7 @@ KERNEL_C_SRCS := \
 	kernel/arch/x86_64/gdt.c \
 	kernel/arch/x86_64/cpu.c \
 	kernel/arch/x86_64/uaccess.c \
+	kernel/arch/x86_64/smp.c \
 	kernel/core/kmain.c \
 	kernel/core/canary.c \
 	kernel/core/spinlock.c \
@@ -77,12 +78,14 @@ KERNEL_S_SRCS := \
 	kernel/arch/x86_64/isr.S \
 	kernel/scheduler/switch.S \
 	kernel/syscalls/syscall_entry.S
+AP_TRAMPOLINE_BIN := $(BUILD)/ap_trampoline.bin
 KERNEL_OBJS := $(patsubst %.c,$(BUILD)/obj/%.o,$(KERNEL_C_SRCS)) \
 	$(patsubst %.S,$(BUILD)/obj/%.o,$(KERNEL_S_SRCS)) \
 	$(BUILD)/obj/user_demo_blob.o \
-	$(BUILD)/obj/user_child_elf_blob.o
+	$(BUILD)/obj/user_child_elf_blob.o \
+	$(BUILD)/obj/ap_trampoline_blob.o
 
-.PHONY: all image kernel bootloader yef run test test-apic test-percpu test-hardening test-yef test-all clean check-tools
+.PHONY: all image kernel bootloader yef run test test-apic test-percpu test-smp test-hardening test-yef test-all clean check-tools
 
 all: image
 
@@ -140,6 +143,25 @@ $(BUILD)/obj/user_child_elf_blob.o: $(USER_CHILD_ELF)
 		--redefine-sym _binary_build_user_child_elf_end=yee_child_elf_end \
 		--redefine-sym _binary_build_user_child_elf_size=yee_child_elf_size $< $@
 
+# Low-memory AP startup trampoline: standalone link at physical 0x8000,
+# then embedded byte-for-byte in the kernel image for smp.c to copy.
+$(BUILD)/obj/ap_trampoline.o: kernel/arch/x86_64/ap_trampoline.S
+	@mkdir -p $(dir $@)
+	$(CC) -c $< -o $@
+
+$(BUILD)/obj/ap_trampoline.elf: $(BUILD)/obj/ap_trampoline.o kernel/ap_trampoline.ld
+	$(LD) -T kernel/ap_trampoline.ld -nostdlib --build-id=none -o $@ $<
+
+$(AP_TRAMPOLINE_BIN): $(BUILD)/obj/ap_trampoline.elf
+	$(OBJCOPY) -O binary -j .text $< $@
+
+$(BUILD)/obj/ap_trampoline_blob.o: $(AP_TRAMPOLINE_BIN)
+	@mkdir -p $(dir $@)
+	$(OBJCOPY) -I binary -O elf64-x86-64 -B i386:x86-64 \
+		--redefine-sym _binary_build_ap_trampoline_bin_start=ap_trampoline_blob_start \
+		--redefine-sym _binary_build_ap_trampoline_bin_end=ap_trampoline_blob_end \
+		--redefine-sym _binary_build_ap_trampoline_bin_size=ap_trampoline_blob_size $< $@
+
 $(BUILD)/kernel.elf: $(KERNEL_OBJS) kernel/linker.ld
 	$(LD) $(KERNEL_LDFLAGS) -o $@ $(KERNEL_OBJS)
 
@@ -182,6 +204,7 @@ test: image
 	python3 tests/boot_test.py --iso "$(ISO)"
 	python3 tests/apic_test.py --iso "$(ISO)"
 	python3 tests/percpu_test.py --iso "$(ISO)"
+	python3 tests/smp_test.py --iso "$(ISO)"
 	python3 tests/hardening_test.py --iso "$(ISO)"
 
 test-apic: image
@@ -189,6 +212,9 @@ test-apic: image
 
 test-percpu: image
 	python3 tests/percpu_test.py --iso "$(ISO)"
+
+test-smp: image
+	python3 tests/smp_test.py --iso "$(ISO)"
 
 test-hardening: image
 	python3 tests/hardening_test.py --iso "$(ISO)"

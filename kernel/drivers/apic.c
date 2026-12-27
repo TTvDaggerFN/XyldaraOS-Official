@@ -21,6 +21,11 @@
 #define LAPIC_REG_TIMER_INIT     0x380u
 #define LAPIC_REG_TIMER_CURRENT  0x390u
 #define LAPIC_REG_DIVIDE         0x3E0u
+#define LAPIC_REG_ICR_LOW        0x300u
+#define LAPIC_REG_ICR_HIGH       0x310u
+#define LAPIC_ICR_DELIVERY_STATUS (1u << 12)
+#define LAPIC_ICR_INIT_ASSERT    0x00004500u /* INIT, level assert, edge */
+#define LAPIC_ICR_STARTUP        0x00000600u /* STARTUP; low byte is vector */
 
 #define LAPIC_LVT_MASKED         (1u << 16)
 #define LAPIC_LVT_PERIODIC       (1u << 17)
@@ -291,6 +296,34 @@ void apic_send_eoi(void) {
     if (g_lapic_base != 0u) {
         lapic_write(LAPIC_REG_EOI, 0u);
     }
+}
+
+static int lapic_wait_idle(void) {
+    u32 spin;
+
+    for (spin = 0u; spin < 1000000u; spin++) {
+        if ((lapic_read(LAPIC_REG_ICR_LOW) & LAPIC_ICR_DELIVERY_STATUS) == 0u) {
+            return 0;
+        }
+        __asm__ volatile("pause");
+    }
+    return -1;
+}
+
+static int lapic_send_ipi(u32 apic_id, u32 icr_low) {
+    if (!g_apic_mode || g_lapic_base == 0u || apic_id > 255u) return -1;
+    if (lapic_wait_idle() != 0) return -1;
+    lapic_write(LAPIC_REG_ICR_HIGH, (apic_id & 0xFFu) << 24);
+    lapic_write(LAPIC_REG_ICR_LOW, icr_low);
+    return lapic_wait_idle();
+}
+
+int apic_send_init_ipi(u32 apic_id) {
+    return lapic_send_ipi(apic_id, LAPIC_ICR_INIT_ASSERT);
+}
+
+int apic_send_sipi(u32 apic_id, u8 vector) {
+    return lapic_send_ipi(apic_id, LAPIC_ICR_STARTUP | (u32)vector);
 }
 
 const char *apic_timer_source(void) {

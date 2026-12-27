@@ -22,7 +22,7 @@ the source and from what has been run under QEMU + OVMF. Anything marked
 OVMF firmware
   -> El Torito EFI boot image (FAT12) -> \EFI\BOOT\BOOTX64.EFI  (PE32+, 23,161 bytes)
      -> GOP mode 1280x800, splash, boot.cfg (kernel path, cmdline, delay 800 ms)
-     -> read \EFI\YEEYEE\kernel.elf (128,976 bytes), validate ELF64, load at 0x100000
+     -> read \EFI\YEEYEE\kernel.elf (129,896 bytes), validate ELF64, load at 0x100000
      -> capture UEFI memory map (122 entries x 48 bytes), RSDP 0xfb7e014
      -> ExitBootServices, disable firmware W^X as needed, jump to entry 0x100000
         in long mode with the SysV ABI: RDI = BootInfo *, RSI = magic
@@ -49,7 +49,7 @@ own storage and verifies the magic and version before using it.
 6. Kernel hardening: split the identity map to 4 KiB pages with W^X, clear the
    shell and IST1 guard pages. Parse the ACPI RSDP → RSDT/XSDT → MADT, emit
    `YEEYEEOS_ACPI`, and register each stored MADT CPU APIC ID as a per-CPU slot
-   (offline except CPU0).
+   (CPU0 online; MADT APs offline until step 8).
 7. Kernel heap (128 KiB) self-test; IPC and scheduler init (clear idle/kworker
    guard pages); hardening self-test.
 8. PIC remap, PIT at 100 Hz, PS/2 keyboard. With MADT/LAPIC/IOAPIC present,
@@ -57,7 +57,8 @@ own storage and verifies the magic and version before using it.
    route IOAPIC GSI1 to vector 33, mask the 8259 PIC, and start the 100 Hz
    periodic LAPIC timer on vector 32; otherwise keep PIC/PIT. Enable interrupts.
    Run the per-CPU-state and spinlock boot self-tests (the spinlock test waits
-   for timer IRQs).
+   for timer IRQs), then start MADT application processors with INIT/SIPI
+   (`smp_start_aps()`); boot fails if any registered CPU is not online.
 9. Shell task 0 becomes the running task.
 
 There is no dynamic kernel module loader. Every kernel component is linked into
@@ -133,9 +134,10 @@ during the 50 ms calibration window). After five PIT ticks,
 PIT ticks, masks all IOAPIC entries, routes keyboard IRQ1 (via any MADT
 override, usually GSI1) to vector 33 for the bootstrap LAPIC, masks the 8259
 PIC, and starts the periodic LAPIC timer on vector 32. If startup, calibration,
-or the three-tick post-switch check fails, the PIC/PIT path stays active. SMP is
-not started; only the bootstrap CPU is used. Enabled MADT CPU APIC IDs are
-stored (up to 16) and registered as offline per-CPU slots for later AP startup.
+or the three-tick post-switch check fails, the PIC/PIT path stays active. The
+bootstrap CPU runs the timer and keyboard. Enabled MADT CPU APIC IDs are stored
+(up to 16), registered as per-CPU slots, and extra CPUs are started by
+`smp_start_aps()` after boot self-tests.
 
 ### SMP groundwork: spinlocks and per-CPU state (`spinlock.c`, `percpu.c`)
 
@@ -169,8 +171,8 @@ stored (up to 16) and registered as offline per-CPU slots for later AP startup.
   `percpu_release_cpu()`, and count/lookup helpers manage slots.
   `percpu_register_madt_cpus()` reserves slots for all stored MADT enabled CPU
   APIC IDs. Slot 0 is the bootstrap CPU; a duplicate APIC ID maps to the
-  existing slot. Application processors are not started, so non-boot slots stay
-  offline.
+  existing slot. MADT APs start offline; `smp_start_aps()` brings them online
+  and each AP marks its own slot online.
 - **Shell and boot tests:** `percpu` prints present/online counts, `IA32_GS_BASE`,
   and one line per slot, followed by `YEEYEEOS_PERCPU` and
   `YEEYEEOS_PERCPU_CPU` markers; `status` prints `cpu: N online of M per-CPU
@@ -178,10 +180,52 @@ stored (up to 16) and registered as offline per-CPU slots for later AP startup.
   duplicate prepare behavior, and (when a free slot exists) a synthetic APIC
   `0xFE` slot that is prepared, marked online/offline, and released.
 - **Limits:** there is no `swapgs`. The kernel reserves GS base in both ring 0
-  and ring 3, so user-mode GS/TLS is unsupported. Only the bootstrap CPU runs;
-  per-AP GDT/IDT/TSS/stacks and AP startup are not built. Most kernel structures
-  still rely on single-CPU interrupt-disable critical sections and are not yet
+  and ring 3, so user-mode GS/TLS is unsupported. Only the bootstrap CPU runs
+  scheduler tasks and interrupts; started APs park. Most kernel structures still
+  rely on single-CPU interrupt-disable critical sections and are not yet
   SMP-safe.
+
+### AP startup (INIT/SIPI) (`smp.c`, `ap_trampoline.S`)
+
+- **Low memory:** the 139-byte trampoline is assembled and linked standalone at
+  physical `0x8000`, embedded in the kernel as a blob, and copied there by the
+  BSP before startup. PMM already reserves memory below 1 MiB.
+  `vmm_make_identity_rx(0x8000)` makes that 4 KiB page supervisor RX (present,
+  read-only, executable; no writable alias). The parameter page at `0x9000`
+  stays supervisor RW/NX. Parameters: kernel PML4 physical address (`+0x00`),
+  AP stack top (`+0x08`), CPU slot id (`+0x10`), EFER OR mask (`+0x14`: LME,
+  plus NXE when active), entry address (`+0x18`), and GDTR (`+0x20`: limit
+  `0x1F`, base `0x9100`). The temporary GDT at `0x9100` holds null, 32-bit code
+  `0x08`, data `0x10`, and 64-bit code `0x18`.
+- **Trampoline flow:** another CPU starts in real mode at SIPI vector `0x08`
+  (`0x8000:0`). It loads the temp GDTR, sets CR0.PE, and far-jumps to 32-bit
+  protected mode selector `0x08`; enables CR4.PAE, loads the kernel CR3, ORs
+  EFER (LME/NXE) and sets CR0.PG|WP; far-jumps to 64-bit selector `0x18`; then
+  loads RSP from the stack-top parameter, passes the CPU slot id and stack top,
+  and jumps to `ap_entry64`. `ap_entry64` calls `ap_entry_c`, which runs
+  `gdt_init_ap()` (load shared kernel GDT, no LTR), `idt_init_ap()` (load shared
+  IDT), and `percpu_init_ap(cpu_id, stack_top)`, then parks in `cli; hlt`.
+- **Per-CPU verification:** `percpu_init_ap()` reads the APIC ID through CPUID
+  leaf 1, loads `IA32_GS_BASE` with its slot, checks `%gs:0` equals that slot
+  and the slot's CPU/APIC IDs match, records the stack top, and release-stores
+  `online = 1`. The AP itself sets its own online flag; the BSP only reads it.
+- **BSP startup sequence:** for each present offline slot `i > 0`, `smp.c`
+  allocates 4 stack pages plus one guard page (made unmapped), fills the
+  parameter page, and sends LAPIC INIT (`ICR low 0x4500`) and waits 2 ticks
+  (~20 ms). It sends SIPI vector `0x08` (`0x608`), waits up to 20 ticks,
+  retries SIPI once, then waits up to 100 ticks for the slot online flag, stack
+  top match, and own GS/IVT state. On success it logs `YEEYEEOS_AP_ONLINE
+  cpu=... apic=... stack_top=0x... guard=unmapped online_by=ap`; after all APs
+  it logs `YEEYEEOS_SMP_SELFTEST result=PASS present=N online=N aps_started=N-1`.
+  Startup requires APIC mode (`apic_mode_active()`); if extra MADT CPUs exist
+  without APIC mode, the self-test fails. With `-smp 1` there are no APs and
+  the marker reports `present=1 online=1 aps_started=0`.
+- **Limits:** AP stacks are allocated per AP (4 pages plus an unmapped guard)
+  and kept forever. APs have no TSS/IST (`ltr` is not run), no APIC timer or
+  interrupt work, and no scheduler participation; they spin only in `cli; hlt`.
+  Only QEMU `-smp 2` is tested, though the loop handles up to 16 slots. No
+  cross-CPU spinlock/memory-ordering stress test exists, no `swapgs`, and user
+  GS/TLS remains unsupported.
 
 ### CPU state and isolation (`cpu.c`, `uaccess.c`, `sched.c`)
 
@@ -452,7 +496,9 @@ loader. All user output goes to COM1.
   validation; records enabled CPUs, LAPIC base, IOAPICs, and IRQ overrides.
 - `apic.c`: LAPIC MMIO setup, five-PIT-tick timer calibration, periodic 100 Hz
   LAPIC timer on vector 32, IOAPIC GSI1 keyboard route on vector 33, LAPIC EOI,
-  and fallback to 8259 PIC/PIT. Single bootstrap CPU only.
+  and fallback to 8259 PIC/PIT. The bootstrap CPU runs the timer and keyboard;
+  INIT/SIPI AP startup (`smp.c`) brings extra CPUs online and parks them with
+  interrupts disabled.
 - `pci.c`: read-only PCI configuration mechanism #1 access through ports
   `0xCF8`/`0xCFC`. Scans buses 0–255, slots 0–31, and functions 0–7 (all 8 only
   when the multifunction bit is set), storing up to 64 entries with
@@ -514,9 +560,10 @@ writes, NX execution, and canary overflow.
 ## What is deliberately absent
 
 The following are not part of 0.3.0 and should not be inferred from this
-document: SMP application-processor startup and multi-CPU scheduling, broader
-SMP-safe locking of kernel structures, x2APIC, MSI, multi-IOAPIC routing, ACPI
-AML/MCFG/DSDT, KASLR/ASLR, AVX-512 or other XCR0 state, XSAVE compaction, huge-page identity mappings, shared memory,
+document: multi-CPU scheduling and AP task/interrupt execution, per-AP TSS/IST,
+broader SMP-safe locking of kernel structures, x2APIC, MSI, multi-IOAPIC
+routing, ACPI AML/MCFG/DSDT, KASLR/ASLR, AVX-512 or other XCR0 state, XSAVE
+compaction, huge-page identity mappings, shared memory,
 signals, timeouts, nonblocking/line-edited console input, fd duplication,
 path-based `exec`/argv/env, dynamic linking, in-OS YEF loading, copy-on-write
 fork, continuous fuzzing, allocation-rollback fault injection, framebuffer

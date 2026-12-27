@@ -66,6 +66,18 @@ idt_load:
     ret
 .size idt_load, .-idt_load
 
+.global ap_entry64
+.type ap_entry64, @function
+/* rdi = logical CPU id, rsi = AP stack top; entered from the low trampoline. */
+ap_entry64:
+    xorq %rbp, %rbp
+    call ap_entry_c
+.Lap_entry_park:
+    cli
+    hlt
+    jmp .Lap_entry_park
+.size ap_entry64, .-ap_entry64
+
 .section .bss
 .align 4096
 .global kernel_stack_guard

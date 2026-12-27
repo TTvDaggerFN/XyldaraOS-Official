@@ -12,8 +12,8 @@ release is 0.2.0 and is not changed by this OS milestone.
 
 | Area | Result | Evidence |
 | --- | --- | --- |
-| `make test` (QEMU + OVMF + KVM, 1280x800) | **PASS — 48/48 boot checks in 15.12 s; 5/5 APIC checks in 5.77 s; 5/5 SMP-groundwork checks in 5.56 s (`-smp 2`); 10/10 hardening checks in 36.43 s** | [boot-test-results.json](documentation/test-evidence/boot-test-results.json), [apic-test-results.json](documentation/test-evidence/apic-test-results.json), [percpu-test-results.json](documentation/test-evidence/percpu-test-results.json), [hardening-test-results.json](documentation/test-evidence/hardening-test-results.json) |
-| Serial logs | Confirmed in final run; workspace artifacts ignored by `*.log` | `documentation/test-evidence/serial-0.3.0.log`, `documentation/test-evidence/apic-serial-0.3.0.log`, `documentation/test-evidence/percpu-serial-0.3.0.log`, `documentation/test-evidence/hardening-serial-0.3.0.log` |
+| `make test` (QEMU + OVMF + KVM, 1280x800) | **PASS — 48/48 boot checks in 19.02 s; 5/5 APIC checks in 7.39 s; 5/5 per-CPU checks in 7.11 s (`-smp 2`); 5/5 AP startup checks in 20.49 s (`-smp 2`); 10/10 hardening checks in 59.81 s** | [boot-test-results.json](documentation/test-evidence/boot-test-results.json), [apic-test-results.json](documentation/test-evidence/apic-test-results.json), [percpu-test-results.json](documentation/test-evidence/percpu-test-results.json), [smp-test-results.json](documentation/test-evidence/smp-test-results.json), [hardening-test-results.json](documentation/test-evidence/hardening-test-results.json) |
+| Serial logs | Confirmed in final run; workspace artifacts ignored by `*.log` | `documentation/test-evidence/serial-0.3.0.log`, `apic-serial-0.3.0.log`, `percpu-serial-0.3.0.log`, `smp-serial-0.3.0.log`, `hardening-serial-0.3.0.log` |
 | Build reproducibility | **PASS — two clean builds and the tested image have identical SHA-256 hashes** | Clean build 1, clean build 2, and tested ISO compared on 2026-12-27; hashes below |
 | Host YEF tool tests | **PASS — 17/17** (from the previous step; YEF tool unchanged) | `tests/yef_test.py` |
 | QEMU/OVMF with KVM | Verified | Boot test, shell, scheduler, fork/exec, IPC, faults, panic |
@@ -23,7 +23,8 @@ release is 0.2.0 and is not changed by this OS milestone.
 The boot test covers: UEFI splash and screendump, BOOT_OK version 0.3.0,
 BootInfo/PMM/heap/system-timer/CPU-state checks, ELF64 malformed-header self-test,
 scheduler priority-aging self-test, IPC init, stack canary active, spinlock and
-per-CPU boot self-tests, hardware inventory, idle/kworker threads,
+per-CPU boot self-tests, SMP startup self-test (one CPU, no APs on `-smp 1`),
+hardware inventory, idle/kworker threads,
 keyboard/shell commands (`help`, `mem`, `echo`, `status`, `hw`, `sched`), the ring-3 demo (10 steps, 9 PID transitions, SSE/AVX
 preservation), pointer/number/descriptor rejection, blocking console read,
 fork/exec of a static ELF64 child, pipe and message-queue IPC, waitpid with exit
@@ -35,38 +36,51 @@ results: `YEEYEEOS_ACPI` reports MADT `0xfb78000` via XSDT `0xfb7d0e8` with 1
 enabled CPU, BSP APIC 0, LAPIC `0xfee00000`, 1 IOAPIC `0xfec00000`, and 5 IRQ
 overrides; `YEEYEEOS_INTERRUPTS` reports `mode=apic timer=lapic hz=100
 vector=32 keyboard_gsi=1 keyboard_vector=33`; the `apic` shell command reports
-3,147,065 LAPIC calibration counts over 5 PIT ticks (629,413 counts/tick at
-100 Hz); the `ticks` command advances 121 → 185 (64 ticks, hz=100) between two
+3,120,251 LAPIC calibration counts over 5 PIT ticks (624,050 counts/tick at
+100 Hz); the `ticks` command advances 132 → 197 (65 ticks, hz=100) between two
 reads; and `status` reports `interrupts: mode=apic timer=lapic`. Evidence: 5/5
-checks in 5.77 s.
+checks in 7.39 s.
 
-The SMP-groundwork suite (`tests/percpu_test.py`) boots one fresh QEMU q35
-session with `-smp 2` and checks five results: the per-CPU and spinlock boot
-self-tests pass; `YEEYEEOS_SPINLOCK_CONTENTION` shows real timer-IRQ contention
-(`busy=1 acquired=1 checks=2`, meaning trylock failed once while the lock was
-held and succeeded once after release); `percpu` reports `present=2 online=1
-max=16` with GS base `0x12d2c0`, CPU0 (APIC 0) online, and CPU1 (APIC 1)
-offline with zero counters; the BSP IRQ count advances (103 → 190) while CPU1
-stays at zero IRQs and switches; and `status` prints `cpu: 1 online of 2 per-CPU
-slot(s)`. Evidence: 5/5 checks in 5.56 s, `percpu-test-results.json`, and local
-`percpu-serial-0.3.0.log`.
+The per-CPU suite (`tests/percpu_test.py`) boots one fresh QEMU q35 session with
+`-smp 2` and checks five results: the per-CPU and spinlock boot self-tests pass;
+`YEEYEEOS_SPINLOCK_CONTENTION` shows real timer-IRQ contention (`busy=1 acquired=1
+checks=2`, meaning trylock failed once while the lock was held and succeeded
+once after release); `percpu` reports `present=2 online=2 max=16` with GS base
+`0x12d340`, CPU0 (APIC 0, stack `0x183000`) online, and CPU1 (APIC 1, stack
+`0xaa1000`) online with zero IRQs/switches; the BSP IRQ count advances (110 →
+197, switches=35) while CPU1 stays parked at zero; and `status` prints `cpu: 2
+online of 2 per-CPU slot(s)`. Evidence: 5/5 checks in 7.11 s,
+`percpu-test-results.json`, and local `percpu-serial-0.3.0.log`.
+
+The AP startup suite (`tests/smp_test.py`) boots one fresh QEMU q35 session with
+`-smp 2` and checks five results: `YEEYEEOS_AP_TRAMPOLINE` reports the 139-byte
+trampoline at `0x8000`, params at `0x9000`, vector `0x08`; `YEEYEEOS_AP_ONLINE
+cpu=1 apic=1 stack_top=0xaa1000 guard=unmapped online_by=ap` and
+`YEEYEEOS_SMP_SELFTEST result=PASS present=2 online=2 aps_started=1` record the
+AP coming online; `percpu` reports both CPUs online in separate slots and
+stacks (`0x183000` and `0xaa1000`); CPU1 keeps its stack and stays online with
+zero IRQs/switches while the BSP IRQ count advances (111 → 197) and switches=35;
+the `ticks` command advances 233 → 322 (delta=89) in APIC mode; and `status`
+reports `cpu: 2 online of 2 per-CPU slot(s)`. Evidence: 5/5 checks in 20.49 s,
+`smp-test-results.json`, and local `smp-serial-0.3.0.log`.
 
 The hardening suite (`tests/hardening_test.py`) boots one status session and
 seven fault-injection sessions. It checks the boot hardening self-test, the
 `hardening` status output, and panics for: writes to the shell stack guard
 (CR2 `0x172000`), IST1 guard (`0x11b000`), and allocated user kernel-stack
 guard (`0xa9c000`) (#PF error `0x2`); writes to RX text (`0x100000`) and R/NX
-rodata (`0x114000`) (error `0x3`); execution of RW/NX kernel data (`0x12d5d0`,
+rodata (`0x114000`) (error `0x3`); execution of RW/NX kernel data (`0x12d650`,
 error `0x11`); and a real local-buffer overflow caught by `__stack_chk_fail`
-(`kernel stack canary corrupted`). Evidence: 10/10 checks in 36.43 s.
+(`kernel stack canary corrupted`). Evidence: 10/10 checks in 59.81 s.
 
 ## Build artifacts and hashes (tested release)
 
 | Artifact | Bytes | SHA-256 |
 | --- | ---: | --- |
-| `build/kernel.elf` | 128,976 | `74f7c3d32f587aa4af09c9f6c908e57657c765bb77f6d8bac392dfb84d0f1042` |
-| `build/efiboot.img` | 4,194,304 | `16b17b47da603afe82fb8d483128087ac97dcd91a31d5eb3a708d8d8c5849424` |
-| `build/YeeYeeOS-0.3.0-devpreview-x86_64.iso` | 4,571,136 | `52c0da5523ac60b84c44ef716513dc2bf66c11e7e5379045258a1644e8ea3928` |
+| `build/kernel.elf` | 129,896 | `0ebdd3ea64c2c324d361af8919cca24f5919a4f19e77abbeb2d1f822ec8ee266` |
+| `build/efiboot.img` | 4,194,304 | `8bad85986fa99fc847312d7c6f55190f038123cfda318ecd42edb6b07df41b1f` |
+| `build/YeeYeeOS-0.3.0-devpreview-x86_64.iso` | 4,571,136 | `0ea0e90c84bdc323f5841a36b0058b422d8ba131dc3a88bc8e8513a5135c6706` |
+| `build/ap_trampoline.bin` | 139 | `8d788b0b81037ecc4f68704d94ad82f94c479bd0906631268b654bfbbd88f787` |
 | `build/user/demo.bin` | 3,864 | `cf621e9fcb8537f9759c63e4da6a546bfd07ed1abbe73efe3f83a2ffcb265b66` |
 | `build/user/child.elf` | 5,104 | `4d5c87ae926bb2872d3892fe18159312bdb0ef6a3c9003f7df72e232e3fa471e` |
 | `build/BOOTX64.EFI` | 23,161 | `8c887489d077667a64896c6b16d5a0dd2a07e4f7f35937d464f48bb85e0ac80f` |
@@ -91,9 +105,9 @@ error `0x11`); and a real local-buffer overflow caught by `__stack_chk_fail`
   the state. Startup, calibration, or a three-tick post-switch check failure
   falls back to PIC/PIT. Observed: MADT `0xfb78000` via XSDT `0xfb7d0e8`, 1
   enabled CPU, 1 IOAPIC at `0xfec00000` (GSI base 0), 5 IRQ overrides, LAPIC
-  `0xfee00000`; 3,147,065 counts over 5 PIT ticks → 629,413 counts/tick; system
-  ticks 121 → 185 between two `ticks` reads at 100 Hz. Single bootstrap CPU
-  only; SMP is not started (MADT CPU slots are prepared offline; see below).
+  `0xfee00000`; 3,120,251 counts over 5 PIT ticks → 624,050 counts/tick; system
+  ticks 132 → 197 between two `ticks` reads at 100 Hz. The bootstrap CPU runs
+  the timer and keyboard; extra MADT CPUs are started and parked (see below).
 - **SMP groundwork (`kernel/core/spinlock.c`, `percpu.c`):** test-and-set
   spinlocks use `xchgl` with pause backoff, `spin_trylock`, owner CPU ID
   diagnostics, and `spin_lock_irqsave`/`spin_unlock_irqrestore`; the 100 Hz tick
@@ -105,17 +119,38 @@ error `0x11`); and a real local-buffer overflow caught by `__stack_chk_fail`
   `%gs:0`. Fields record kernel stack top, IRQ count (incremented on every
   vector < 48 in `isr_dispatch`), context switches and stack top (updated in
   `switch_to`), CPU/APIC IDs, and present/online flags.
-  `percpu_register_madt_cpus()` registers stored MADT APIC IDs as slots with
-  only CPU0 online. Boot self-tests check the GS self-pointer, BSP fields,
-  duplicate prepare, a synthetic offline slot lifecycle, trylock failure, IF
-  save/restore, and timer-IRQ contention; they emit
-  `YEEYEEOS_PERCPU_SELFTEST`, `YEEYEEOS_SPINLOCK_SELFTEST`, and
-  `YEEYEEOS_SPINLOCK_CONTENTION`. Shell `percpu` prints slots (with markers
-  `YEEYEEOS_PERCPU`/`YEEYEEOS_PERCPU_CPU`), and `status` adds the online/slot
-  count. **Limits:** only the bootstrap CPU runs; application processors are not
-  started, kernel structures other than the tick counter are not yet SMP-safe,
-  and the kernel reserves GS base in ring 0 and ring 3 (no `swapgs`; user GS/TLS
-  is unsupported).
+  `percpu_register_madt_cpus()` registers stored MADT APIC IDs as slots (CPU0
+  starts online; MADT APs start offline and are brought online by AP startup).
+  Boot self-tests check the GS self-pointer, BSP fields, duplicate prepare, a
+  synthetic offline slot lifecycle, trylock failure, IF save/restore, and
+  timer-IRQ contention; they emit `YEEYEEOS_PERCPU_SELFTEST`,
+  `YEEYEEOS_SPINLOCK_SELFTEST`, and `YEEYEEOS_SPINLOCK_CONTENTION`. Shell
+  `percpu` prints slots (with markers `YEEYEEOS_PERCPU`/`YEEYEEOS_PERCPU_CPU`),
+  and `status` adds the online/slot count. **Limits:** APs park with interrupts
+  disabled and do not run tasks; kernel structures other than the tick counter
+  are not yet SMP-safe; the kernel reserves GS base in ring 0 and ring 3 (no
+  `swapgs`; user GS/TLS is unsupported).
+- **AP startup (`kernel/arch/x86_64/smp.c`, `ap_trampoline.S`):** the bootstrap
+  CPU copies the 139-byte standalone-linked trampoline blob to reserved low page
+  `0x8000`, maps it RX (read-only executable, no W+X), and writes the kernel
+  PML4, AP stack top, CPU slot, EFER bits, GDTR, and `ap_entry64` address into
+  reserved RW/NX page `0x9000` (temporary GDT at `0x9100`). Each offline MADT AP
+  gets 4 PMM stack pages plus a 5th page made an unmapped guard, then LAPIC INIT
+  (`0x4500`, wait 2 ticks) and SIPI vector `0x08` (`0x608`), with a second SIPI
+  retry after 20 ticks and up to 100 ticks to observe the slot online. The
+  trampoline runs in real mode at `0x8000:0`, loads the temp GDT, enters 32-bit
+  protected mode, sets CR4.PAE, CR3, EFER.LME (+NXE when supported), and
+  CR0.PG|WP, then enters 64-bit mode and jumps to `ap_entry64` with the AP stack.
+  `ap_entry_c` loads the kernel GDT (no LTR) and IDT, then `percpu_init_ap`
+  verifies the CPUID APIC ID and `%gs:0` self pointer, stores the stack top, and
+  release-stores its own slot online before parking in `cli; hlt`.
+  `YEEYEEOS_AP_ONLINE` records each AP with `guard=unmapped online_by=ap`, and
+  `YEEYEEOS_SMP_SELFTEST` passes only when online equals present. Observed on
+  QEMU `-smp 2`: trampoline 139 bytes, `present=2 online=2 aps_started=1`, CPU1
+  APIC 1 at stack `0xaa1000` with zero IRQs/switches, BSP ticks 233 → 322.
+  **Limits:** AP startup needs APIC mode (PIC/PIT fallback cannot send IPIs);
+  APs do not run tasks or interrupts; there is no per-AP TSS/IST, APIC timer,
+  or AP scheduling; the scheduler remains single-CPU.
 - **CPU state and isolation:** CPUID-gated FXSR/SSE, XSAVE/AVX, SMEP and SMAP.
   The tested host reports `YEEYEEOS_CPU_STATE fpu=xsave sse=on smep=on smap=on
   avx=on`. CR4.OSXSAVE and XCR0 = x87|SSE|AVX are enabled (AVX-512 stays off).
@@ -139,7 +174,7 @@ error `0x11`); and a real local-buffer overflow caught by `__stack_chk_fail`
   `hardening` (status) and `fault <stack|ist|kstack|text|rodata|nx|canary>`
   (QA) are present. Fault cases in the final run: shell guard CR2 `0x172000`,
   IST1 guard `0x11b000`, allocated kstack guard `0xa9c000` (error `0x2`);
-  text `0x100000` and rodata `0x114000` (error `0x3`); NX data `0x12d5d0`
+  text `0x100000` and rodata `0x114000` (error `0x3`); NX data `0x12d650`
   (error `0x11`); canary overflow → `YEEYEEOS_STACK_GUARD_FAIL` + software
   panic. The allocated kstack guard address is dynamic and varies by boot.
 - **Scheduler:** single-CPU preemptive priority scheduler with aging (2-tick
@@ -193,26 +228,32 @@ error `0x11`); and a real local-buffer overflow caught by `__stack_chk_fail`
   pages free at PMM report (291 used, including 8 more kernel-image pages).
   The W^X split allocates 2,048 page-table pages and the 128 KiB heap uses 32
   pages; after demo and shell reap 61,573 pages are free (2,371 used). 10 step
-  reports, 9 PID transitions, step ticks 608–835. 7 spawned, 5 exited, 2
-  faults, kworker loops=11. APIC suite: 5/5 checks. SMP-groundwork suite: 5/5
-  checks (`-smp 2`: present=2, online=1, GS base `0x12d2c0`, CPU0 irqs 103 →
-  190, switches=35, CPU1 offline; spinlock contention busy=1, acquired=1,
-  checks=2). Hardening suite: 10/10 checks; `hardening` reports text=RX,
-  rodata=R-NX, data=RW-NX, nx=active, and all guards unmapped.
+  reports, 9 PID transitions, step ticks 622–873. 7 spawned, 5 exited, 2
+  faults, kworker loops=11. APIC suite: 5/5 checks (624,050 counts/tick,
+  ticks 132 → 197). Per-CPU suite: 5/5 checks (`-smp 2`: present=2, online=2,
+  GS base `0x12d340`, CPU0 irqs 110 → 197, switches=35, CPU1 stack `0xaa1000`
+  online with irqs=0/switches=0; spinlock contention busy=1, acquired=1,
+  checks=2). AP startup suite: 5/5 checks (139-byte trampoline, CPU1 APIC 1
+  stack `0xaa1000`, CPU0 irqs 111 → 197, ticks 233 → 322). Hardening suite:
+  10/10 checks; `hardening` reports text=RX, rodata=R-NX, data=RW-NX,
+  nx=active, and all guards unmapped.
 - **Documentation and evidence:** this file, README, ARCHITECTURE, BUILD,
   SYSCALLS, SECURITY, HARDWARE_COMPATIBILITY, ROADMAP, fresh
   `documentation/test-evidence/boot-test-results.json`,
   `apic-test-results.json`, `percpu-test-results.json`,
-  `hardening-test-results.json`, local serial logs, and five fresh screendumps.
+  `smp-test-results.json`, `hardening-test-results.json`, local serial logs,
+  and five fresh screendumps. The regenerated screenshots were not visually
+  inspected in this increment.
 
 ## Not built or not verified in 0.3.0 (honest gaps)
 
 The 0.3.0 roadmap also listed platform and other advanced items. Kernel stack
 and IST guard pages, kernel W^X, the guard/W^X/canary fault-injection tests,
-ACPI MADT parsing, the LAPIC timer, IOAPIC keyboard routing, and SMP groundwork
-(spinlocks, GS-based per-CPU state, offline MADT CPU slots) are now implemented
-and verified. The items below are **not** implemented or not verified, so 0.3.0
-is not a complete closure of every roadmap bullet:
+ACPI MADT parsing, the LAPIC timer, IOAPIC keyboard routing, SMP groundwork
+(spinlocks, GS-based per-CPU state, MADT CPU slots), and INIT/SIPI AP startup
+with a low-memory trampoline are now implemented and verified. The items below
+are **not** implemented or not verified, so 0.3.0 is not a complete closure of
+every roadmap bullet:
 
 - **KASLR / ASLR, huge-page identity mappings, demand paging, swap:** not
   implemented. The kernel is linked at fixed `0x100000`; the 4 GiB identity map
@@ -220,18 +261,19 @@ is not a complete closure of every roadmap bullet:
 - **W^X without CPU NX:** CR0.WP always blocks writes to RX text and read-only
   rodata, but on a CPU without NX support the NX bit cannot make data pages
   non-executable. The tested KVM host has NX active.
-- **SMP application-processor startup, x2APIC, MSI, multi-IOAPIC routing, ACPI
-  AML/MCFG:** not implemented. The kernel runs on the single bootstrap CPU.
-  Spinlocks and GS-based per-CPU state exist as tested groundwork: MADT parsing
-  records enabled CPU APIC IDs (up to 16; 1 in the boot/APIC tests, 2 with
-  `-smp 2` in the SMP-groundwork test) and reserves offline slots, and the tick
-  counter is spinlock-protected. There is no INIT/SIPI AP startup, AP boot
-  trampoline, AP scheduler, per-AP TSS/GDT/IDT/stack, or `swapgs`; user-mode
-  GS/TLS is unsupported. Most kernel subsystems still use single-CPU
-  interrupt-disable critical sections and are not SMP-safe. Only one IOAPIC
-  and the GSI1 keyboard route are used. The LAPIC runs in xAPIC MMIO mode with
-  x2APIC disabled. ACPI AML (DSDT/SSDT), MCFG/PCIe ECAM, and power management
-  are not parsed.
+- **Multi-CPU scheduling, AP execution, x2APIC, MSI, multi-IOAPIC routing, ACPI
+  AML/MCFG:** not implemented. INIT/SIPI AP startup and GS-based per-CPU state
+  exist and are tested on QEMU `-smp 2`: CPU1 enters long mode, loads the shared
+  kernel GDT/IDT, checks its CPUID APIC ID and `%gs:0` slot, sets its own stack
+  top and online flag, and parks with interrupts disabled. There is no AP
+  scheduling or AP interrupt/timer work, no per-AP TSS/IST, and no `swapgs`;
+  user-mode GS/TLS is unsupported. Only the bootstrap CPU runs the scheduler,
+  timer, and keyboard. Most kernel subsystems still use single-CPU
+  interrupt-disable critical sections and are not SMP-safe. AP startup requires
+  APIC mode; only 2-CPU QEMU `-smp 2` is verified (up to 16 slots are modeled).
+  Only one IOAPIC and the GSI1 keyboard route are used. The LAPIC runs in xAPIC
+  MMIO mode with x2APIC disabled. ACPI AML (DSDT/SSDT), MCFG/PCIe ECAM, and
+  power management are not parsed.
 - **AVX-512 / XSAVE compaction / other XCR0 states:** not enabled or saved.
 - **FXSAVE fallback runtime path:** implemented but not exercised because the
   KVM host supports XSAVE/AVX.
@@ -239,10 +281,12 @@ is not a complete closure of every roadmap bullet:
   no API to create arbitrary kernel threads.
 - **Locking model for SMP:** real test-and-set spinlocks exist and protect the
   100 Hz tick counter, with IRQ-safe variants and a boot-verified contention
-  probe. Most kernel data structures (scheduler, heap, VMM, IPC, keyboard queue)
-  still rely on single-CPU interrupt-disable critical sections and are not yet
-  SMP-safe. No AP is started, so true cross-CPU lock and memory-ordering
-  behavior is unverified; the IRQ contention check exercises one CPU only.
+  probe. AP startup uses IPIs and an atomic online flag, but started APs park
+  without touching shared kernel data. Most kernel data structures (scheduler,
+  heap, VMM, IPC, keyboard queue) still rely on single-CPU interrupt-disable
+  critical sections and are not yet SMP-safe. True cross-CPU lock contention and
+  memory-ordering stress are unverified; the contention probe exercises one CPU
+  only.
 - **Shared memory IPC:** not implemented (pipes and message queues are built).
 - **Signals, timeouts, nonblocking/line-edited console input, fd duplication,
   `open`/file backing:** not implemented. `close` only closes pipe descriptors.
@@ -264,10 +308,10 @@ is not a complete closure of every roadmap bullet:
 ## Reproducible build
 
 `make clean && make image yef` was run twice on 2026-12-27 with
-`SOURCE_DATE_EPOCH=1767225600` after the SMP-groundwork changes. Both clean
-builds and the tested ISO produced identical hashes for `kernel.elf`,
-`efiboot.img`, the ISO, `demo.bin`, `child.elf`, `BOOTX64.EFI`, and `yef`
-(work hashes are in the table above).
+`SOURCE_DATE_EPOCH=1767225600` after the AP startup changes. Both clean builds
+and the tested ISO produced identical hashes for `kernel.elf`, `efiboot.img`,
+the ISO, `ap_trampoline.bin`, `demo.bin`, `child.elf`, `BOOTX64.EFI`, and `yef`
+(hashes are in the table above).
 
 ## Version and publishing status
 
@@ -278,8 +322,10 @@ builds and the tested ISO produced identical hashes for `kernel.elf`,
   `freebuff/8207515a5ea64b463d6ad46a`; the kernel-hardening update is published
   on `main` (`4625390`) of the public repository
   [TTvDaggerFN/YeeYeeOS](https://github.com/TTvDaggerFN/YeeYeeOS). The ACPI
-  MADT/LAPIC/IOAPIC increment (`95d3de5`) follows it, and the SMP-groundwork
-  increment is published on `main` on the same branch.
-- Prior local commits: `c794a26` (XSAVE/AVX), `c9ee068` (CPU-state hardening +
-  blocking read), `c3cb8e2` (YeeYee AI 0.2.0), `04dae96` (hardware discovery),
-  `5638370` (OS 0.2.0), `5069b76` (OS 0.1.0).
+  MADT/LAPIC/IOAPIC increment (`95d3de5`) follows it, the SMP-groundwork
+  increment is `463fcbb`, and the AP startup increment is published on `main`
+  on the same branch.
+- Prior local commits: `463fcbb` (spinlocks + per-CPU state), `c794a26`
+  (XSAVE/AVX), `c9ee068` (CPU-state hardening + blocking read), `c3cb8e2`
+  (YeeYee AI 0.2.0), `04dae96` (hardware discovery), `5638370` (OS 0.2.0),
+  `5069b76` (OS 0.1.0).

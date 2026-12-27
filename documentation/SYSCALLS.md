@@ -186,8 +186,11 @@ break unchanged. `YEE_USER_HEAP_START = YEE_USER_BASE + 64 KiB`,
 | `YEEYEEOS_PERCPU_SELFTEST result=PASS` | Boot per-CPU state self-test passed (`%gs:0` self pointer, BSP fields, slot lifecycle) |
 | `YEEYEEOS_SPINLOCK_SELFTEST result=PASS` | Boot spinlock self-test passed (trylock, owner, irqsave, timer-IRQ contention) |
 | `YEEYEEOS_SPINLOCK_CONTENTION busy=... acquired=... checks=...` | Timer-IRQ probe observed the lock held (`busy`) then acquired (`acquired`); `checks = busy + acquired` |
-| `YEEYEEOS_PERCPU present=... online=... max=16 gs_base=0x... current=0` | `percpu` command summary; on `-smp 2`: present=2, online=1, GS base `0x12d2c0` |
-| `YEEYEEOS_PERCPU_CPU id=... apic=... online=... stack_top=0x... irqs=... switches=...` | One `percpu` line per slot; non-boot MADT CPU slots are offline with zero counters |
+| `YEEYEEOS_PERCPU present=... online=... max=16 gs_base=0x... current=0` | `percpu` command summary; on `-smp 2`: present=2, online=2, GS base `0x12d340` |
+| `YEEYEEOS_PERCPU_CPU id=... apic=... online=... stack_top=0x... irqs=... switches=...` | One `percpu` line per slot; on `-smp 2` CPU0 (APIC 0, stack `0x183000`) and the parked CPU1 (APIC 1, stack `0xaa1000`, zero IRQs/switches) are online |
+| `YEEYEEOS_AP_TRAMPOLINE addr=0x8000 param=0x9000 vector=0x08 size=139` | BSP copied the 139-byte AP trampoline to reserved low page `0x8000` (RX) and uses params at `0x9000` (RW/NX) with SIPI vector `0x08` |
+| `YEEYEEOS_AP_ONLINE cpu=... apic=... stack_top=0x... guard=unmapped online_by=ap` | An AP entered long mode, loaded kernel GDT/IDT, verified CPUID APIC ID and `%gs:0` slot, marked its own slot online, and parked with interrupts disabled; its 4-page stack has an unmapped guard page |
+| `YEEYEEOS_SMP_SELFTEST result=PASS present=... online=... aps_started=...` | AP startup self-test passed (`-smp 2`: present=2 online=2 aps_started=1; `-smp 1`: present=1 online=1 aps_started=0) |
 | `[KERNEL] Stack canary: active (global guard, stack-protector-strong)` | Compiler stack protection and guard initialized |
 | `[KERNEL] Kernel W^X active: text=RX rodata=R-NX data=RW-NX; shell + IST stack guards unmapped` | Kernel image permission split and shell/IST guard pages applied |
 | `YEEYEEOS_HARDENING_SELFTEST result=PASS` | Boot W^X and kernel-stack guard self-test passed |
@@ -227,6 +230,7 @@ break unchanged. `YEE_USER_HEAP_START = YEE_USER_BASE + 64 KiB`,
 - Pipes are limited to 8 objects of 256 bytes; message queues to 8 keys x 4
   slots x 64 bytes.
 - Kernel tasks are not preempted; most critical sections disable interrupts on
-  the single CPU, and spinlocks/per-CPU state are SMP groundwork only (no AP is
-  started). User GS/TLS is reserved and unsupported. The numeric ABI is a 0.3.0
-  preview and may change.
+  the bootstrap CPU. INIT/SIPI AP startup exists (`-smp 2`: second CPU online in
+  its per-CPU slot) but APs park with interrupts disabled, do not run tasks or
+  syscalls, and the scheduler remains single-CPU. User GS/TLS is reserved and
+  unsupported (no `swapgs`). The numeric ABI is a 0.3.0 preview and may change.

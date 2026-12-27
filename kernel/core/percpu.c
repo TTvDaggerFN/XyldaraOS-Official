@@ -1,11 +1,13 @@
 /* SPDX-License-Identifier: LicenseRef-YeeYeeOS-Proprietary */
 /*
- * Per-CPU state groundwork for SMP. The bootstrap CPU installs a per-CPU
- * area in IA32_GS_BASE; the first field is a self pointer, so GS-relative
- * code can find the current CpuState without a global CPU index.
+ * Per-CPU state for SMP. The bootstrap CPU and started application
+ * processors install a per-CPU area in IA32_GS_BASE; the first field is a
+ * self pointer, so GS-relative code can find the current CpuState without a
+ * global CPU index.
  *
- * Only the bootstrap CPU runs today. MADT-listed CPUs get offline slots so
- * application-processor startup can attach stacks and online flags later.
+ * MADT-listed CPUs get offline slots at boot. smp.c starts them with
+ * INIT/SIPI; each AP installs its own GS pointer and marks its slot online
+ * before parking with interrupts disabled. The scheduler is still single-CPU.
  * The kernel reserves the GS base; user-mode GS/TLS is not supported.
  */
 #include "kernel.h"
@@ -75,13 +77,13 @@ int percpu_prepare_cpu(u32 apic_id) {
 
 int percpu_mark_online(u32 cpu_id) {
     if (cpu_id >= PERCPU_MAX_CPUS || !g_cpus[cpu_id].present) return -1;
-    g_cpus[cpu_id].online = 1u;
+    __atomic_store_n(&g_cpus[cpu_id].online, 1u, __ATOMIC_RELEASE);
     return 0;
 }
 
 void percpu_mark_offline(u32 cpu_id) {
     if (cpu_id == 0u || cpu_id >= PERCPU_MAX_CPUS || !g_cpus[cpu_id].present) return;
-    g_cpus[cpu_id].online = 0u;
+    __atomic_store_n(&g_cpus[cpu_id].online, 0u, __ATOMIC_RELEASE);
 }
 
 int percpu_release_cpu(u32 cpu_id) {
@@ -104,7 +106,10 @@ u32 percpu_present_count(void) {
 u32 percpu_online_count(void) {
     u32 i, count = 0u;
     for (i = 0; i < PERCPU_MAX_CPUS; i++) {
-        if (g_cpus[i].present && g_cpus[i].online) count++;
+        if (g_cpus[i].present &&
+            __atomic_load_n(&g_cpus[i].online, __ATOMIC_ACQUIRE) != 0u) {
+            count++;
+        }
     }
     return count;
 }
@@ -117,6 +122,26 @@ void percpu_register_madt_cpus(void) {
     for (i = 0; i < acpi->stored_cpus; i++) {
         (void)percpu_prepare_cpu((u32)acpi->lapic_ids[i]);
     }
+}
+
+/* Called by an application processor on its own stack after the low
+ * trampoline enters long mode and loads the kernel GDT/IDT. Verifies the GS
+ * self pointer and APIC ID, then marks the slot online. */
+int percpu_init_ap(u32 cpu_id, u64 kernel_stack_top) {
+    CpuState *c;
+
+    if (cpu_id == 0u || cpu_id >= PERCPU_MAX_CPUS) return -1;
+    if (kernel_stack_top == 0u || (kernel_stack_top & 0xFu) != 0u) return -1;
+    c = &g_cpus[cpu_id];
+    if (!c->present || c->self != (u64)(uintptr_t)c) return -1;
+    if (__atomic_load_n(&c->online, __ATOMIC_ACQUIRE) != 0u) return -1;
+    if ((u32)cpu_current_apic_id() != c->apic_id) return -1;
+    write_msr(MSR_GS_BASE, (u64)(uintptr_t)c);
+    if (percpu_current() != c) return -1;
+    if (percpu_current_id() != cpu_id) return -1;
+    c->kernel_stack_top = kernel_stack_top;
+    __atomic_store_n(&c->online, 1u, __ATOMIC_RELEASE);
+    return 0;
 }
 
 void percpu_set_kernel_stack(u64 top) {
@@ -139,7 +164,7 @@ void percpu_print_status(void) {
     u32 online = percpu_online_count();
     u64 gs_base = read_msr(MSR_GS_BASE);
 
-    klog("PER-CPU STATE (SMP groundwork; bootstrap CPU running)");
+    klog("PER-CPU STATE (%u online of %u slots)", (unsigned)online, (unsigned)present);
     klog("  slots: present=%u online=%u max=%u; GS base=0x%llx",
          (unsigned)present, (unsigned)online, (unsigned)PERCPU_MAX_CPUS,
          (unsigned long long)gs_base);

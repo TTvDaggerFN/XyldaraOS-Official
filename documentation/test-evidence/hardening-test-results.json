@@ -1,10 +1,10 @@
 {
   "iso": "/workspace/chats/8207515a5ea64b463d6ad46a/build/YeeYeeOS-0.3.0-devpreview-x86_64.iso",
-  "iso_sha256": "52c0da5523ac60b84c44ef716513dc2bf66c11e7e5379045258a1644e8ea3928",
+  "iso_sha256": "0ea0e90c84bdc323f5841a36b0058b422d8ba131dc3a88bc8e8513a5135c6706",
   "emulator": "qemu-system-x86_64",
   "firmware": "/workspace/homes/8207515a5ea64b463d6ad46a/toolchain/root/usr/share/OVMF",
   "acceleration": "kvm",
-  "duration_seconds": 36.43,
+  "duration_seconds": 59.81,
   "failures": [],
   "checks": [
     {
@@ -50,7 +50,7 @@
     {
       "name": "Fault injection: kernel data execution is blocked (RW/NX)",
       "ok": true,
-      "detail": "CR2=0x12d5d0 error=0x11, probe did not survive"
+      "detail": "CR2=0x12d650 error=0x11, probe did not survive"
     },
     {
       "name": "Fault injection: stack canary overflow triggers __stack_chk_fail panic",

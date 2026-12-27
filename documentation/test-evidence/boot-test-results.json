@@ -1,16 +1,16 @@
 {
   "iso": "/workspace/chats/8207515a5ea64b463d6ad46a/build/YeeYeeOS-0.2.0-devpreview-x86_64.iso",
-  "iso_sha256": "de230dda1fe11835246191ddee043de455222e750461a03429b63dadc6522057",
+  "iso_sha256": "ea3fa6cbf04d93c74ef5b59836e6fe5c065cbb0b41b586f05a83d811972af7ab",
   "emulator": "qemu-system-x86_64",
   "firmware": "/workspace/homes/8207515a5ea64b463d6ad46a/toolchain/root/usr/share/OVMF",
   "acceleration": "kvm",
-  "duration_seconds": 18.67,
+  "duration_seconds": 14.72,
   "failures": [],
   "checks": [
     {
       "name": "UEFI bootloader reaches splash",
       "ok": true,
-      "detail": "2.12s"
+      "detail": "2.04s"
     },
     {
       "name": "UEFI splash screendump captured",
@@ -68,9 +68,9 @@
       "detail": ""
     },
     {
-      "name": "CPU state hardening: FXSAVE, SMEP and SMAP active",
+      "name": "CPU state hardening: XSAVE, AVX, SMEP and SMAP active",
       "ok": true,
-      "detail": "YEEYEEOS_CPU_STATE fpu=fxsave sse=on smep=on smap=on"
+      "detail": "YEEYEEOS_CPU_STATE fpu=xsave sse=on smep=on smap=on avx=on"
     },
     {
       "name": "Boot hardware inventory lists PCI devices",
@@ -80,7 +80,7 @@
     {
       "name": "Kernel console screendump captured",
       "ok": true,
-      "detail": "27100 bytes"
+      "detail": "27098 bytes"
     },
     {
       "name": "Keyboard input reaches shell: help",
@@ -110,7 +110,7 @@
     {
       "name": "Shell session screendump captured",
       "ok": true,
-      "detail": "31739 bytes"
+      "detail": "31741 bytes"
     },
     {
       "name": "Ring-3 user demo completes",
@@ -125,7 +125,7 @@
     {
       "name": "PIT timer preempts ring-3 processes (interleaved steps)",
       "ok": true,
-      "detail": "6 pid transitions across 10 steps"
+      "detail": "9 pid transitions across 10 steps"
     },
     {
       "name": "Syscall pointer and number validation",
@@ -158,14 +158,19 @@
       "detail": ""
     },
     {
-      "name": "FXSAVE/FXRSTOR preserves SSE state across preemption",
+      "name": "XSAVE/XRSTOR preserves SSE state across preemption",
       "ok": true,
       "detail": "both healthy processes kept distinct XMM values"
     },
     {
+      "name": "XSAVE/XRSTOR preserves AVX YMM state across preemption",
+      "ok": true,
+      "detail": "both healthy processes kept distinct 256-bit YMM values"
+    },
+    {
       "name": "Kernel process scheduler screendump captured",
       "ok": true,
-      "detail": "31931 bytes"
+      "detail": "31906 bytes"
     },
     {
       "name": "Shell resumes after user demo",
@@ -180,7 +185,7 @@
     {
       "name": "Kernel panic screendump captured",
       "ok": true,
-      "detail": "12946 bytes"
+      "detail": "12868 bytes"
     }
   ]
 }

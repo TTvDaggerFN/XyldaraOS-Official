@@ -47,7 +47,7 @@ build/efiboot.img                              4 MiB FAT12 El Torito boot image
 build/YeeYeeOS-0.2.0-devpreview-x86_64.iso     UEFI bootable ISO
 build/user/demo.o                              Ring-3 demo, relocatable ELF64 object
 build/user/demo.elf                            Ring-3 demo linked at 0x8000000000
-build/user/demo.bin                            Flat binary embedded in the kernel (1,967 bytes)
+build/user/demo.bin                            Flat binary embedded in the kernel (2,353 bytes)
 build/obj/user_demo_blob.o                     Binary blob object with yee_user_app_* symbols
 build/yef                                      YEF host packager/validator (tool 0.1.0)
 ```
@@ -60,7 +60,7 @@ make bootloader     # build/BOOTX64.EFI
 make kernel         # build/kernel.elf (builds the user demo first)
 make yef            # build/yef
 make image          # boot image and ISO
-make test           # QEMU + OVMF automated boot/hardware/shell/scheduler/read/panic test (35 checks)
+make test           # QEMU + OVMF automated boot/hardware/shell/scheduler/read/panic test (36 checks)
 make test-yef       # host YEF tests (17 checks)
 make test-all       # both test suites
 make run            # interactive QEMU window and COM1 in the terminal
@@ -124,7 +124,7 @@ compiler, hence mingw-w64.
 
 1. `truncate -s 4M build/efiboot.img`
 2. `mkfs.fat --invariant -F 12 -n YEEYEEEFI build/efiboot.img`
-3. Copy `EFI/BOOT/BOOTX64.EFI`, `EFI/YEEYEE/kernel.elf` (86,640 bytes), and
+3. Copy `EFI/BOOT/BOOTX64.EFI`, `EFI/YEEYEE/kernel.elf` (87,320 bytes), and
    `EFI/YEEYEE/boot.cfg` into the FAT image with `mmd`/`mcopy`.
 4. Put `efiboot.img` in the ISO root and create an El Torito UEFI boot record
    with `xorriso -as mkisofs ... -eltorito-platform efi -eltorito-boot
@@ -163,17 +163,19 @@ inventory and repeated markers. For the ring-3 demo it sends `user`, waits for
 waits for `YEEYEEOS_PROC_DONE spawned=5 exited=3 faults=2`. It parses the ten
 `YEEYEEOS_USER pid=... step=... tick=...` step lines, checks at least four PID
 transitions (timer preemption), checks the fault, rejection (`badread`), and
-`sse=ok` markers plus the CPU-state hardening marker. It also checks the
-`TASK_BLOCK`/`TASK_WAKE` wait sequence, `read=ok line=hi`, exit status 0 for
+`sse=ok`/`avx=ok` markers plus the CPU-state hardening marker. It also checks
+the `TASK_BLOCK`/`TASK_WAKE` wait sequence, `read=ok line=hi`, exit status 0 for
 PIDs 1, 2, and 5, sends `echo scheduler alive` to prove the shell resumes, then
 runs the `panic` test.
 
 On a host with `/dev/kvm` the test runs with `-accel kvm -cpu host`; otherwise it
-falls back to `-accel tcg -cpu qemu64`. The recorded evidence (35/35 checks in
-18.67 s) used KVM with a host CPU that reports SSE/FXSR, SMEP, SMAP, SYSCALL,
-and NX. TCG was not timed for 0.2.0; the NX fault test and the CPU-state
-hardening check require a CPU model that reports those features (the hardening
-check expects `fpu=fxsave sse=on smep=on smap=on`).
+falls back to `-accel tcg -cpu qemu64`. The recorded evidence (36/36 checks in
+14.72 s) used KVM with a host CPU that reports SSE/FXSR, XSAVE/AVX, SMEP, SMAP,
+SYSCALL, and NX. TCG was not timed for 0.2.0; the NX fault test and the
+CPU-state hardening check require a CPU model that reports those features (the
+hardening check expects `fpu=xsave sse=on smep=on smap=on avx=on` and the
+demo's `avx=ok` markers; on a CPU without XSAVE/AVX the kernel falls back to
+FXSAVE and the demo logs `avx=skip`).
 
 Artifacts are written to `build/test-artifacts/`: `serial.log`, `qemu.log`,
 `test-results.json`, and `screenshots/{boot-splash,kernel-console,kernel-shell,
@@ -205,9 +207,9 @@ in `documentation/test-evidence/` and `documentation/screenshots/`.
 - Serial log: `build/test-artifacts/serial.log` after a test run, or COM1 output
   from `make run`. Useful 0.2.0 markers:
   - `[KERNEL] TSS/IST, syscall MSRs and scheduler ready (syscall=yes nx=yes)`
-  - `YEEYEEOS_CPU_STATE fpu=fxsave sse=on smep=on smap=on`
+  - `YEEYEEOS_CPU_STATE fpu=xsave sse=on smep=on smap=on avx=on`
   - `[PROC] spawned pid=...`
-  - `YEEYEEOS_USER pid=... sse=ok`
+  - `YEEYEEOS_USER pid=... sse=ok` and `YEEYEEOS_USER pid=... avx=ok`
   - `YEEYEEOS_USER pid=5 read-wait`, `YEEYEEOS_TASK_BLOCK pid=5 wait=console`,
     `YEEYEEOS_TASK_WAKE pid=5 wait=console`, `YEEYEEOS_USER pid=5 read=ok line=hi`
   - `YEEYEEOS_PROC_FAULT ...`, `YEEYEEOS_PROC_EXIT ...`, `YEEYEEOS_PROC_DONE ...`

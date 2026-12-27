@@ -174,7 +174,7 @@ loaded with that PML4 while the task runs.
 
 | Marker | Meaning |
 | --- | --- |
-| `YEEYEEOS_CPU_STATE fpu=fxsave sse=on smep=on smap=on` | Active CPU state hardening at boot (fields reflect CPUID and CR4) |
+| `YEEYEEOS_CPU_STATE fpu=xsave sse=on smep=on smap=on avx=on` | Active CPU state hardening at boot (fields reflect CPUID, XCR0, and CR4; FXSAVE fallback prints `fpu=fxsave` and `avx=off`) |
 | `YEEYEEOS_PROC_DEMO_START image=<n> bytes pids=<a>,<b>,<c>,<d>,<e>` | Shell spawned five tasks |
 | `[PROC] spawned pid=... name=... entry=0x... user_rsp=0x... kstack=0x... cr3=0x...` | Per-task creation record |
 | `[SYSCALL] pid=1 unknown syscall 99` | Unknown syscall logged |
@@ -187,6 +187,7 @@ loaded with that PML4 while the task runs.
 | `YEEYEEOS_USER pid=5 read=ok line=hi` | `read` returned input and `copy_to_user` delivered it |
 | `YEEYEEOS_USER pid=<1\|2> step=<0..4> tick=<n>` | Syscall-driven step, with PIT tick |
 | `YEEYEEOS_USER pid=<1\|2> sse=ok` | XMM0/XMM1 values survived preemption/yield (`sse=corrupt` would fail QA) |
+| `YEEYEEOS_USER pid=<1\|2> avx=ok` | YMM2 256-bit value survived preemption/yield (`avx=skip` without AVX, `avx=corrupt` on mismatch) |
 | `YEEYEEOS_PROC_FAULT pid=<n> vector=<v> rip=0x<r> cr2=0x<a> error=0x<e>` | Ring-3 fault; `cr2` is 0 when not applicable |
 | `YEEYEEOS_PROC_EXIT pid=<n> status=<s> ticks=<n>` | Clean exit through `YEE_SYS_EXIT` |
 | `YEEYEEOS_PROC_DONE spawned=<n> exited=<n> faults=<n> free_pages=<n>` | Shell finished and reaped zombies |

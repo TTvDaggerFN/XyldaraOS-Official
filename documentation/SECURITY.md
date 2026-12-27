@@ -56,23 +56,28 @@ Firmware (OVMF)  ->  UEFI bootloader  ->  Kernel (ring 0)  ->  User processes (r
 
 **CPU state and isolation (post-0.2.0 increment)**
 
-- CPUID leaf 1 detects FXSR/SSE and leaf 7 detects SMEP/SMAP. The kernel clears
-  CR0.EM/TS, sets CR0.MP, and enables CR4.OSFXSR/OSXMMEXCPT. It sets CR4.SMEP and
-  CR4.SMAP when CPUID reports them; the boot marker
-  `YEEYEEOS_CPU_STATE fpu=fxsave sse=on smep=on smap=on` reports the active
-  state (verified on the KVM test host).
-- Each task slot owns a 512-byte, 16-byte-aligned FXSAVE area. Spawn resets it
-  to a clean x87/SSE image so reused slots cannot leak old registers;
-  `switch_to()` saves the outgoing task with `fxsave64` and restores the next
-  with `fxrstor64` on every switch. This covers x87/MMX and XMM0–15 only; AVX and
-  XSAVE state are not saved.
+- CPUID leaf 1 detects FXSR/SSE, XSAVE, and AVX; leaf 7 detects SMEP/SMAP;
+  leaf 0xD verifies XCR0 support for x87, SSE, and AVX. The kernel clears
+  CR0.EM/TS, sets CR0.MP, enables CR4.OSFXSR/OSXMMEXCPT, and when available sets
+  CR4.OSXSAVE and XCR0 = 0x7 (x87, SSE, AVX; AVX-512 stays disabled). It sets
+  CR4.SMEP and CR4.SMAP when CPUID reports them. The boot marker
+  `YEEYEEOS_CPU_STATE fpu=xsave sse=on smep=on smap=on avx=on` reports the
+  active state (verified on the KVM test host); CPUs without XSAVE/AVX fall
+  back to FXSAVE and report `fpu=fxsave ... avx=off`.
+- Each task slot owns a 4096-byte, 64-byte-aligned state area. Spawn resets it
+  to a clean image (FCW/MXCSR defaults, zero XMM/YMM, and XSTATE_BV = 0x7 when
+  XSAVE is active) so reused slots cannot leak old registers. `switch_to()`
+  saves and restores the area with `xsave64`/`xrstor64` (mask 0x7), or
+  `fxsave64`/`fxrstor64` on the fallback path. This covers x87, SSE XMM0–15,
+  and AVX YMM0–15; AVX-512 and other XCR0 states are not saved.
 - `copy_from_user()` and `copy_to_user()` reject null, wrapping, or out-of-region
   ranges with `vmm_user_range_ok()` (read or write) and wrap `memcpy` in
   `stac`/`clac` only when SMAP is active. `sys_write` uses `copy_from_user`;
   `sys_read` uses `copy_to_user`.
 - The ring-3 demo holds distinct XMM0/XMM1 values across timer preemption and
-  yield and logs `sse=ok` for both healthy processes. Its repeated `write` calls
-  with SMAP active exercise the `stac`/`clac` path.
+  yield and logs `sse=ok`; the same processes also hold distinct 256-bit YMM2
+  values and log `avx=ok` (or `avx=skip` if AVX is not active). Its repeated
+  `write` calls with SMAP active exercise the `stac`/`clac` path.
 
 **Blocking console input (post-0.2.0 increment)**
 
@@ -115,10 +120,11 @@ Firmware (OVMF)  ->  UEFI bootloader  ->  Kernel (ring 0)  ->  User processes (r
 - `-Wall -Wextra -Werror` for bootloader, kernel, user demo, and YEF tool.
 - Reproducible builds from a fixed `SOURCE_DATE_EPOCH`; two clean builds matched
   byte for byte (see [PROJECT_STATUS.md](../PROJECT_STATUS.md)).
-- The automated QEMU test checks 35 behaviours, including CPU-state hardening,
-  SSE preservation, blocking console `read` wake-up and `copy_to_user` delivery,
-  fault isolation, hardware inventory markers, and the kernel panic path. It is
-  a functional suite, not a fuzzer or a penetration test.
+- The automated QEMU test checks 36 behaviours, including CPU-state hardening,
+  SSE and AVX YMM preservation, blocking console `read` wake-up and
+  `copy_to_user` delivery, fault isolation, hardware inventory markers, and the
+  kernel panic path. It is a functional suite, not a fuzzer or a penetration
+  test.
 
 ## What is not verified
 
@@ -128,6 +134,9 @@ Firmware (OVMF)  ->  UEFI bootloader  ->  Kernel (ring 0)  ->  User processes (r
   syscall probes. Only one console reader, one short typed line, and an empty
   keyboard queue path are tested; multiple readers, a full queue, and a reader
   that never receives input are not tested.
+- The FXSAVE/FXRSTOR fallback path is not exercised by the automated test because
+  the KVM host supports XSAVE/AVX; fallback is implemented but unverified at
+  runtime.
 - The double-fault IST1 path is installed but not triggered in the test suite.
 - No testing on physical hardware, with untrusted YEF files, or with user
   programs other than the embedded demo.
@@ -142,9 +151,9 @@ Firmware (OVMF)  ->  UEFI bootloader  ->  Kernel (ring 0)  ->  User processes (r
   state). A CPU without them runs without those protections. SMAP safety now
   depends on future kernel code using `copy_from_user`/`copy_to_user` instead of
   dereferencing user pointers directly; that rule is not mechanically enforced.
-- **FXSAVE covers x87/SSE, not XSAVE/AVX.** Each task has a 512-byte FXSAVE area
-  reset on spawn and saved/restored on switch, and the demo checks XMM0/XMM1.
-  AVX/AVX-512 state is not saved and must not be enabled for user code yet.
+- **XSAVE covers x87/SSE/AVX only.** Each task has a 4096-byte XSAVE area reset
+  on spawn and saved/restored on switch, and the demo checks XMM0/XMM1 and YMM2.
+  AVX-512, XSAVE compaction, and other XCR0 states are not enabled or saved.
   `copy_to_user` is exercised by `read`, and `copy_from_user` by `write`.
 - **Console `read` can wait forever and has no reader ownership.** There is no
   timeout, signal interruption, nonblocking mode, or per-task input queue. If no
@@ -200,8 +209,9 @@ Before running arbitrary user programs or loading YEF images from disk:
    reports them, add checked `copy_from_user`/`copy_to_user` helpers with
    `stac`/`clac`, and report the CR4 state at boot. Still needed: a coding rule
    or static check so new code cannot bypass the helpers.
-2. **Partial:** per-task FXSAVE areas and clean FPU/SSE initialization are
-   implemented. XSAVE/AVX/AVX-512 state management remains.
+2. **Done for x87/SSE/AVX; AVX-512 remains:** per-task XSAVE areas with
+   FXSAVE fallback and clean initialization are implemented. AVX-512, XSAVE
+   compaction, and other XCR0 state components remain.
 3. Add guard pages for kernel stacks and the IST stack.
 4. Implement a unit-tested ELF64 loader with strict bounds checks, then the YEF
    loader with real signature verification and a trusted-key store.

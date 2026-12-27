@@ -19,9 +19,10 @@ This repository contains two proprietary products developed by YeeYeeDevelopment
 - **YeeYeeOS 0.2.0 Developer Preview** — the original x86-64 UEFI operating
   system below. A post-0.2.0 hardware-discovery increment adds read-only PCI
   inventory and an `hw` shell command. A CPU-state hardening increment adds
-  per-task FXSAVE/FXRSTOR x87/SSE state, SMEP/SMAP, and checked user-copy
-  helpers. A blocking console-input increment adds the `read(0, ...)` system
-  call, scheduler wait/wake, and the first use of `copy_to_user` (35/35 QEMU
+  per-task x87/SSE/AVX state (XSAVE when available, FXSAVE fallback), SMEP/SMAP,
+  and checked user-copy helpers. A blocking console-input increment adds the
+  `read(0, ...)` system call, scheduler wait/wake, and the first use of
+  `copy_to_user`. An XSAVE/AVX increment adds YMM state switching (36/36 QEMU
   checks).
 
 ---
@@ -65,18 +66,20 @@ otherwise:
   the RSP0 kernel stack and IST1 double-fault stack, 256-entry IDT, 8259 PIC,
   100 Hz PIT, `SYSCALL`/`SYSRET` MSRs, EFER.NXE, CR0.WP, and a panic screen.
   When CPUID reports them, the kernel enables FXSR/SSE (CR0.EM/TS cleared,
-  CR4.OSFXSR/OSXMMEXCPT set), SMEP (CR4.SMEP), and SMAP (CR4.SMAP). The boot
-  log reports `YEEYEEOS_CPU_STATE fpu=fxsave sse=on smep=on smap=on` on the
-  tested host.
+  CR4.OSFXSR/OSXMMEXCPT set), XSAVE/AVX (CR4.OSXSAVE, XCR0 = x87|SSE|AVX), SMEP
+  (CR4.SMEP), and SMAP (CR4.SMAP). The boot log reports
+  `YEEYEEOS_CPU_STATE fpu=xsave sse=on smep=on smap=on avx=on` on the tested
+  host; CPUs without XSAVE/AVX fall back to FXSAVE.
 - **Ring-3 processes and scheduler**: a single-CPU preemptive round-robin
   scheduler with a 2-tick (20 ms) time slice. The PIT IRQ preempts running user
   code; the shell is kernel task 0 and blocks while user processes run. Up to
   seven user processes can exist at once. A user fault kills only the current
   process and logs the cause; sibling processes keep running. Exited and faulted
   processes are reaped with their address spaces, stacks, and kernel stacks
-  returned to the physical allocator. Each task has a 16-byte-aligned 512-byte
-  FXSAVE area for x87/SSE state; it is reset to a clean state on spawn and
-  saved/restored on every task switch.
+  returned to the physical allocator. Each task has a 64-byte-aligned 4096-byte
+  state area; it is reset to a clean state on spawn and saved/restored with
+  XSAVE/XRSTOR (x87, SSE, YMM0-15) when AVX is active, or FXSAVE/FXRSTOR
+  otherwise.
 - **System calls**: `exit`, `write`, `read`, `yield`, `getpid`, and `ticks`
   through the x86-64 `syscall` instruction. `write` validates the range against
   the current process page tables, then copies with `copy_from_user()`. `read`
@@ -85,9 +88,10 @@ otherwise:
   the task. Both copy helpers open a short `stac`/`clac` window when SMAP is
   active. See [documentation/SYSCALLS.md](documentation/SYSCALLS.md).
 - **Ring-3 demo command** (`user` in the shell): starts five user processes from
-  an embedded 1.9 KiB (1,967-byte) native test program. Two processes exercise
-  the syscalls and timer preemption, hold distinct XMM register values across
-  preemption and yield, and report `sse=ok`; one writes to its RX code page;
+  an embedded 2.3 KiB (2,353-byte) native test program. Two processes exercise
+  the syscalls and timer preemption, hold distinct XMM0/XMM1 and YMM2 values
+  across preemption and yield, and report `sse=ok` and `avx=ok` (`avx=skip` if
+  AVX is not active); one writes to its RX code page;
   one jumps to its NX stack; one blocks in `read(0, ...)`, echoes the typed
   line, and reports `read=ok`. The automated test types `hi` through the
   emulated keyboard, checks that both faults stay isolated, that SSE state is
@@ -97,11 +101,13 @@ otherwise:
   plus CPU, RAM, framebuffer, and ACPI RSDP facts. Boot and `hw` emit
   `YEEYEEOS_HW_*` / `YEEYEEOS_PCI` serial markers. QEMU q35 reports 5 PCI devices.
   This is inventory only, not a driver framework.
-- **CPU-state hardening increment**: CPUID leaf 1/7 checks; per-task FXSAVE/FXRSTOR
-  areas; CR4 OSFXSR/OSXMMEXCPT, SMEP, and SMAP enabled when supported; checked
-  `copy_from_user`/`copy_to_user` helpers with `stac`/`clac`; SSE preservation
-  check in the ring-3 demo; `YEEYEEOS_CPU_STATE` and `sse=ok` serial markers.
-  The kernel C code remains built with `-mno-sse -mno-mmx`.
+- **CPU-state hardening increment**: CPUID leaf 1/7 and 0xD checks; per-task
+  XSAVE/XRSTOR areas (FXSAVE fallback) for x87, SSE, and AVX YMM state;
+  CR4.OSXSAVE and XCR0 = x87|SSE|AVX when supported; SMEP and SMAP enabled when
+  supported; checked `copy_from_user`/`copy_to_user` helpers with `stac`/`clac`;
+  SSE and AVX preservation checks in the ring-3 demo; `YEEYEEOS_CPU_STATE`,
+  `sse=ok`, and `avx=ok` serial markers. The kernel C code remains built with
+  `-mno-sse -mno-mmx`. AVX-512 is not enabled.
 - **Blocking console-input increment**: `read(0, buf, len)` copies up to 64
   keyboard bytes to user memory; `TASK_BLOCKED_CONSOLE` tasks wait until a
   keyboard IRQ marks them ready. The waiting shell task idles with interrupts
@@ -115,7 +121,7 @@ otherwise:
   Signatures are specified but **not yet verified**; signed images are refused
   by `yef verify`. There is no in-OS YEF loader yet.
 - **Build and QA**: reproducible source build with Make, a FAT12 El Torito boot
-  image inside an ISO, 35 automated QEMU/OVMF checks, and 17 host YEF checks.
+  image inside an ISO, 36 automated QEMU/OVMF checks, and 17 host YEF checks.
 
 ## Not built yet
 
@@ -127,7 +133,8 @@ Do not expect these in 0.2.0:
   blocks), kernel threads, IPC
 - File descriptors, `open`/`close`, nonblocking or line-edited input
 - `fork`/`exec`, ELF or YEF user program loading, dynamic linking, user heap
-- AVX/AVX-512 or XSAVE state switching (FXSAVE covers x87/SSE XMM0-15 only)
+- AVX-512 and other XCR0 state components (XSAVE covers x87, SSE, and AVX
+  YMM0-15 only; AVX-512 and XSAVE compaction are not enabled)
 - Kernel stack guard pages, KASLR, stack canaries, demand paging, ASLR, swap
 - SMEP/SMAP on CPUs that do not report them in CPUID (the tested KVM host
   enables both; the boot marker reports the actual state)
@@ -186,7 +193,7 @@ See [documentation/BUILD.md](documentation/BUILD.md) for details and tool versio
 boot/uefi/          Original UEFI bootloader and its minimal UEFI ABI header
 boot/boot.cfg       Bootloader configuration
 shared/             BootInfo and syscall contracts, drawing helpers, formatter, font
-kernel/arch/x86_64/ Entry assembly, GDT/TSS, CPUID/NX/FXSAVE/SMEP/SMAP, uaccess, interrupt stubs
+kernel/arch/x86_64/ Entry assembly, GDT/TSS, CPUID/XSAVE/AVX/FXSAVE/SMEP/SMAP, uaccess, interrupt stubs
 kernel/core/        Kernel main, log ring, panic, string runtime, UI, shell
 kernel/memory/      VMM and user address spaces, physical allocator, kernel heap
 kernel/interrupts/  IDT and PIC dispatch

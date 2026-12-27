@@ -177,6 +177,10 @@ int cpu_has_smep(void);
 int cpu_has_smap(void);
 int cpu_smep_active(void);
 int cpu_smap_active(void);
+int cpu_has_xsave(void);
+int cpu_xsave_active(void);
+int cpu_has_avx(void);
+int cpu_avx_active(void);
 
 /* scheduler/sched.c */
 void sched_init(void);

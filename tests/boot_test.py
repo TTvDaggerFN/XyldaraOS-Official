@@ -262,10 +262,10 @@ def run_test(args: argparse.Namespace) -> int:
         check("Bootloader log shows config load", "config loaded: kernel=EFI\\YEEYEE\\kernel.elf" in tx)
         check("TSS, syscall MSRs and scheduler initialise",
               "TSS/IST, syscall MSRs and scheduler ready (syscall=yes nx=yes)" in tx)
-        cpu_state = re.search(r"YEEYEEOS_CPU_STATE fpu=fxsave sse=on smep=on smap=on", tx)
-        check("CPU state hardening: FXSAVE, SMEP and SMAP active",
+        cpu_state = re.search(r"YEEYEEOS_CPU_STATE fpu=xsave sse=on smep=on smap=on avx=on", tx)
+        check("CPU state hardening: XSAVE, AVX, SMEP and SMAP active",
               bool(cpu_state),
-              cpu_state.group(0) if cpu_state else "expected fpu=fxsave sse=on smep=on smap=on")
+              cpu_state.group(0) if cpu_state else "expected fpu=xsave sse=on smep=on smap=on avx=on")
 
         hw_blocks = re.findall(r"YEEYEEOS_HW_BEGIN\n(.*?)YEEYEEOS_HW_END devices=(\d+)", tx, re.S)
         hw_body = hw_blocks[0][0] if hw_blocks else ""
@@ -383,11 +383,17 @@ def run_test(args: argparse.Namespace) -> int:
               and "YEEYEEOS_PROC_EXIT pid=2 status=0" in tx_user
               and "YEEYEEOS_PROC_EXIT pid=5 status=0" in tx_user
               and "YEEYEEOS_KERNEL_PANIC" not in tx_user)
-        check("FXSAVE/FXRSTOR preserves SSE state across preemption",
+        check("XSAVE/XRSTOR preserves SSE state across preemption",
               "YEEYEEOS_USER pid=1 sse=ok" in tx_user
               and "YEEYEEOS_USER pid=2 sse=ok" in tx_user
               and "sse=corrupt" not in tx_user,
               "both healthy processes kept distinct XMM values")
+        check("XSAVE/XRSTOR preserves AVX YMM state across preemption",
+              "YEEYEEOS_USER pid=1 avx=ok" in tx_user
+              and "YEEYEEOS_USER pid=2 avx=ok" in tx_user
+              and "avx=corrupt" not in tx_user
+              and "avx=skip" not in tx_user,
+              "both healthy processes kept distinct 256-bit YMM values")
 
         time.sleep(0.25)
         proc_png = q.capture("kernel-processes", shots)

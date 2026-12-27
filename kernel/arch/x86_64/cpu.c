@@ -15,6 +15,10 @@ static int g_has_smep;
 static int g_has_smap;
 static int g_smep_active;
 static int g_smap_active;
+static int g_has_xsave;
+static int g_xsave_active;
+static int g_has_avx;
+static int g_avx_active;
 
 static void cpuid(u32 leaf, u32 subleaf, u32 *a, u32 *b, u32 *c, u32 *d) {
     __asm__ volatile("cpuid"
@@ -94,16 +98,34 @@ void cpu_detect(void) {
     }
 
     /* CPU state and isolation features: FXSR/SSE for per-task FPU state,
-     * SMEP to block kernel execution of user pages, and SMAP to block
-     * supervisor data access to user pages unless stac/clac opens a window. */
+     * XSAVE/AVX for YMM state when CPUID leaf 1/0xD allow it, SMEP to block
+     * kernel execution of user pages, and SMAP to block supervisor data access
+     * to user pages unless stac/clac opens a window. */
     g_has_sse = 0;
     g_has_smep = 0;
     g_has_smap = 0;
-    if (max_basic >= 1u) {
-        cpuid(1u, 0u, &a, &b, &c, &d);
-        g_has_sse = (int)((d >> 25) & 1u);
-        if ((d & ((1u << 24) | (1u << 25))) == ((1u << 24) | (1u << 25))) {
-            g_fpu_active = 1;
+    g_has_xsave = 0;
+    g_xsave_active = 0;
+    g_has_avx = 0;
+    g_avx_active = 0;
+    {
+        u32 leaf1_ecx = 0;
+
+        if (max_basic >= 1u) {
+            cpuid(1u, 0u, &a, &b, &c, &d);
+            leaf1_ecx = c;
+            g_has_sse = (int)((d >> 25) & 1u);
+            if ((d & ((1u << 24) | (1u << 25))) == ((1u << 24) | (1u << 25))) {
+                g_fpu_active = 1;
+            }
+        }
+        if (g_fpu_active && max_basic >= 0xDu &&
+            (leaf1_ecx & (1u << 26)) != 0u && (leaf1_ecx & (1u << 28)) != 0u) {
+            cpuid(0xDu, 0u, &a, &b, &c, &d);
+            if ((a & 0x7u) == 0x7u) { /* XCR0 supports x87, SSE and AVX */
+                g_has_xsave = 1;
+                g_has_avx = 1;
+            }
         }
     }
     if (max_basic >= 7u) {
@@ -123,14 +145,11 @@ void cpu_detect(void) {
 
         if (g_fpu_active) {
             cr4 |= (1ULL << 9) | (1ULL << 10); /* OSFXSR, OSXMMEXCPT */
-            write_cr4(cr4);
-            __asm__ volatile("fninit" ::: "memory");
-            {
-                u32 mxcsr = 0x1F80u;
-                __asm__ volatile("ldmxcsr %0" : : "m"(mxcsr));
-            }
         } else {
             g_has_sse = 0;
+        }
+        if (g_has_xsave) {
+            cr4 |= (1ULL << 18); /* OSXSAVE */
         }
         if (g_has_smep) {
             cr4 |= (1ULL << 20); /* SMEP */
@@ -141,6 +160,21 @@ void cpu_detect(void) {
             g_smap_active = 1;
         }
         write_cr4(cr4);
+        if (g_has_xsave) {
+            /* Enable x87, SSE and AVX state in XCR0; leave AVX-512 disabled. */
+            xsetbv(0u, 0x7ULL);
+            if ((xgetbv(0u) & 0x7ULL) == 0x7ULL) {
+                g_xsave_active = 1;
+                g_avx_active = 1;
+            }
+        }
+        if (g_fpu_active) {
+            __asm__ volatile("fninit" ::: "memory");
+            {
+                u32 mxcsr = 0x1F80u;
+                __asm__ volatile("ldmxcsr %0" : : "m"(mxcsr));
+            }
+        }
     }
 }
 
@@ -190,4 +224,20 @@ int cpu_smep_active(void) {
 
 int cpu_smap_active(void) {
     return g_smap_active;
+}
+
+int cpu_has_xsave(void) {
+    return g_has_xsave;
+}
+
+int cpu_xsave_active(void) {
+    return g_xsave_active;
+}
+
+int cpu_has_avx(void) {
+    return g_has_avx;
+}
+
+int cpu_avx_active(void) {
+    return g_avx_active;
 }

@@ -88,7 +88,9 @@ static void cmd_cpu(void) {
     klog("vendor: %s", cpu_vendor());
     klog("brand: %s", cpu_brand());
     klog("long mode: %s", cpu_has_long_mode() ? "yes" : "no");
-    klog("FXSAVE/SSE state: %s", cpu_fpu_active() ? "active" : "inactive");
+    klog("FPU state: %s", cpu_xsave_active() ? "XSAVE+AVX (x87/SSE/YMM)" :
+         (cpu_fpu_active() ? "FXSAVE (x87/SSE)" : "inactive"));
+    klog("AVX: %s", cpu_avx_active() ? "active" : (cpu_has_avx() ? "supported, off" : "not supported"));
     klog("SMEP: %s", cpu_smep_active() ? "active" : (cpu_has_smep() ? "supported, off" : "not supported"));
     klog("SMAP: %s", cpu_smap_active() ? "active" : (cpu_has_smap() ? "supported, off" : "not supported"));
     klog("SMP: not supported in 0.2.0 (single bootstrap CPU)");

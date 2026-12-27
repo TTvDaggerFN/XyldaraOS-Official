@@ -14,7 +14,8 @@
 #define TASK_KSTACK_PAGES  4u
 #define TASK_SLICE_TICKS   2u
 #define TASK_NAME_MAX      16
-#define TASK_FPU_BYTES     512u
+#define TASK_FPU_BYTES     4096u
+#define TASK_FPU_ALIGN     64u
 
 enum {
     TASK_FREE = 0,
@@ -45,8 +46,9 @@ typedef struct Task {
 } Task;
 
 static Task g_tasks[MAX_TASKS];
-/* One 16-byte-aligned FXSAVE area per task (x87, MMX and XMM0-15 state). */
-static u8 g_fpu_state[MAX_TASKS][TASK_FPU_BYTES] __attribute__((aligned(16)));
+/* One 64-byte-aligned XSAVE area per task (x87, SSE, and YMM state when AVX
+ * is active; the first 512 bytes also form a valid FXSAVE fallback area). */
+static u8 g_fpu_state[MAX_TASKS][TASK_FPU_BYTES] __attribute__((aligned(TASK_FPU_ALIGN)));
 static volatile int g_current;
 static volatile int g_sched_active;
 static volatile u32 g_need_resched;
@@ -56,27 +58,43 @@ static u64 g_spawned_total;
 static u64 g_exited_total;
 static u64 g_fault_total;
 
-/* Build a clean FXSAVE64 image: default x87 control word, empty x87 stack,
- * default MXCSR, zero XMM registers. FXRSTOR loads it on a task's first run. */
+/* Build a clean save image: default x87 control word, empty x87 stack, default
+ * MXCSR, zero XMM/YMM registers. On XSAVE hosts, XSTATE_BV marks x87, SSE and
+ * AVX as present; XRSTOR loads it on a task's first run. */
 static void fpu_init_state(u8 *area) {
     u16 fcw = 0x037Fu;
     u32 mxcsr = 0x1F80u;
     u32 mxcsr_mask = 0xFFFFu;
+    u64 xstate_bv = 0x7ULL;
 
     memset(area, 0, TASK_FPU_BYTES);
     memcpy(area + 0, &fcw, sizeof(fcw));
     memcpy(area + 24, &mxcsr, sizeof(mxcsr));
     memcpy(area + 28, &mxcsr_mask, sizeof(mxcsr_mask));
+    if (cpu_xsave_active()) {
+        /* XSAVE header at offset 512: x87|SSE|AVX in use, XCOMP_BV=0. */
+        memcpy(area + 512, &xstate_bv, sizeof(xstate_bv));
+    }
 }
 
 static void fpu_save(u8 *area) {
     if (!cpu_fpu_active()) return;
-    __asm__ volatile("fxsave64 (%0)" : : "r"(area) : "memory");
+    if (cpu_xsave_active()) {
+        u32 lo = 0x7u, hi = 0u;
+        __asm__ volatile("xsave64 (%0)" : : "r"(area), "a"(lo), "d"(hi) : "memory");
+    } else {
+        __asm__ volatile("fxsave64 (%0)" : : "r"(area) : "memory");
+    }
 }
 
 static void fpu_restore(const u8 *area) {
     if (!cpu_fpu_active()) return;
-    __asm__ volatile("fxrstor64 (%0)" : : "r"(area) : "memory");
+    if (cpu_xsave_active()) {
+        u32 lo = 0x7u, hi = 0u;
+        __asm__ volatile("xrstor64 (%0)" : : "r"(area), "a"(lo), "d"(hi) : "memory");
+    } else {
+        __asm__ volatile("fxrstor64 (%0)" : : "r"(area) : "memory");
+    }
 }
 
 static int find_next(int prev_i) {
@@ -128,7 +146,7 @@ static void switch_to(int prev_i, int next_i) {
 
     tss_set_rsp0(next->kstack_top);
     syscall_set_kstack_top(next->kstack_top);
-    /* Save the outgoing task's x87/SSE state and load the incoming state. */
+    /* Save the outgoing task's x87/SSE/AVX state and load the incoming state. */
     fpu_save(g_fpu_state[prev_i]);
     fpu_restore(g_fpu_state[next_i]);
     vmm_load_cr3(next->is_user ? next->cr3 : g_kernel_cr3);
@@ -217,7 +235,7 @@ int sched_spawn_user(const char *name, const u8 *image, u64 image_size) {
     }
     if (slot < 0) return -1;
 
-    /* Never leak a previous task's FPU/SSE registers into a reused slot. */
+    /* Never leak a previous task's FPU/SSE/AVX registers into a reused slot. */
     fpu_init_state(g_fpu_state[slot]);
     memset(&task, 0, sizeof(task));
     image_pages = (image_size + YEE_PAGE_SIZE - 1ULL) >> 12;

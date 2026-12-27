@@ -10,14 +10,14 @@ untested component is **not** claimed compatible.
 | Item | Value | Status | Evidence |
 | --- | --- | --- | --- |
 | Machine model | QEMU `q35` (`qemu-system-x86_64` 8.2.2), `-m 256M -smp 1`, KVM on Intel Xeon E-2386G host | Verified | `documentation/test-evidence/boot-test-results.json` |
-| Firmware | OVMF 2024.02, `OVMF_CODE_4M.fd` + fresh `OVMF_VARS_4M.fd` | Verified | Boot test, 35/35 checks |
+| Firmware | OVMF 2024.02, `OVMF_CODE_4M.fd` + fresh `OVMF_VARS_4M.fd` | Verified | Boot test, 36/36 checks |
 | Boot media | El Torito CD-ROM containing 4 MiB FAT12 `efiboot.img` | Verified | OVMF loads `BOOTX64.EFI`, `boot.cfg`, `kernel.elf` |
-| CPU mode and features | x86-64 long mode; CPUID reports SYSCALL/SYSRET, NX, FXSR/SSE, SMEP, and SMAP; EFER.NXE and CR0.WP enabled; CR0.EM/TS cleared; CR4.OSFXSR/OSXMMEXCPT, SMEP, and SMAP enabled | Verified | `syscall=yes nx=yes` and `YEEYEEOS_CPU_STATE fpu=fxsave sse=on smep=on smap=on` in `serial-0.2.0.log` |
+| CPU mode and features | x86-64 long mode; CPUID reports SYSCALL/SYSRET, NX, FXSR/SSE, XSAVE/AVX, SMEP, and SMAP; EFER.NXE and CR0.WP enabled; CR0.EM/TS cleared; CR4.OSFXSR/OSXMMEXCPT, OSXSAVE, SMEP, and SMAP enabled; XCR0 = x87\|SSE\|AVX (AVX-512 off) | Verified | `syscall=yes nx=yes` and `YEEYEEOS_CPU_STATE fpu=xsave sse=on smep=on smap=on avx=on` in `serial-0.2.0.log` |
 | Display | QEMU stdvga, GOP 1280x800x32, linear framebuffer at `0x80000000`, format 1 (BGRX), pitch 5120 | Verified | Serial log + screendumps |
-| RAM | 256 MiB configured; 249 MiB tracked in low 4 GiB (63,944 pages). 256 pages used at kernel boot, 288 including the 128 KiB heap; 63,656 free after the user demo is reaped | Verified | `mem` command, serial log |
-| Timer and preemption | 8253/8254 PIT, IRQ0, 100 Hz nominal | Verified | 6 PID transitions across 10 user step reports; step ticks 540–770 in the demo |
-| Ring-3 user mode | 5 user processes at 512 GiB, RX image, RW/NX stack, guard page; per-task FXSAVE state; blocking console read | Verified | User demo markers in `serial-0.2.0.log`; `pid=1,2 sse=ok`; `pid=5 read=ok line=hi` |
-| CPU state isolation | FXSAVE/FXRSTOR areas save x87/SSE state; XMM0/XMM1 survive preemption and yield; `copy_from_user`/`copy_to_user` open a `stac`/`clac` window under SMAP | Verified | SSE markers and successful `write`/`read` syscalls on the KVM host with `smap=on` |
+| RAM | 256 MiB configured; 249 MiB tracked in low 4 GiB (63,944 pages). 263 pages used at kernel boot, 295 including the 128 KiB heap; 63,649 free after the user demo is reaped | Verified | `mem` command, serial log |
+| Timer and preemption | 8253/8254 PIT, IRQ0, 100 Hz nominal | Verified | 9 PID transitions across 10 user step reports; step ticks 543–770 in the demo |
+| Ring-3 user mode | 5 user processes at 512 GiB, RX image, RW/NX stack, guard page; per-task XSAVE state; blocking console read | Verified | User demo markers in `serial-0.2.0.log`; `pid=1,2 sse=ok` and `avx=ok`; `pid=5 read=ok line=hi` |
+| CPU state isolation | XSAVE/XRSTOR areas save x87/SSE/AVX YMM state (FXSAVE fallback); XMM0/XMM1 and YMM2 survive preemption and yield; `copy_from_user`/`copy_to_user` open a `stac`/`clac` window under SMAP | Verified | SSE/AVX markers and successful `write`/`read` syscalls on the KVM host with `smap=on` |
 | Blocking console read | `read(0, ...)` blocks in `TASK_BLOCKED_CONSOLE`; keyboard IRQ wakes the reader; `copy_to_user` delivers up to 64 bytes | Verified | `read-wait`, `TASK_BLOCK`/`TASK_WAKE`, `read=ok line=hi`, `PROC_EXIT pid=5 status=0` |
 | Fault isolation | #PF error `0x7` (RX write) and `0x15` (NX stack) kill only the faulting PID | Verified | `YEEYEEOS_PROC_FAULT` lines; healthy PIDs 1, 2, and 5 exit 0 |
 | TSS / IST | 64-bit TSS loaded, RSP0 per task, IST1 stack for vector 8, ring-3 I/O denied by I/O map base | Installed; IST1 not triggered | Boot log; no double-fault test |
@@ -37,7 +37,9 @@ untested component is **not** claimed compatible.
 | CPUs without NX or SYSCALL/SYSRET | Not verified | NX is required for the NX-stack fault test; kernel checks CPUID at boot |
 | CPUs with/without SMEP/SMAP | Enabled when CPUID reports them | Verified on the tested KVM host (`smep=on smap=on`); a CPU without them runs without those protections and prints `off` in `YEEYEEOS_CPU_STATE` |
 | CPUs without FXSR/SSE | Not supported for the hardening test | Boot reports `fpu=none`/`sse=off`; task SSE state save and the SSE demo require FXSR+SSE |
-| AVX / AVX-512 / XSAVE state | Not implemented | Only FXSAVE/FXRSTOR x87/SSE state is saved; user code must not use AVX |
+| XSAVE / AVX YMM state | Enabled when CPUID leaf 1 and 0xD allow; verified on the tested KVM host | CR4.OSXSAVE and XCR0 = x87\|SSE\|AVX; 4096-byte per-task areas save/restore YMM0–15 (`pid=1,2 avx=ok`); AVX-512 stays disabled |
+| CPUs without XSAVE or AVX | Falls back to FXSAVE/FXRSTOR | Boot reports `fpu=fxsave ... avx=off`; task XMM state still saved, demo logs `avx=skip`; fallback runtime path was not exercised on the KVM host |
+| AVX-512 / XSAVE compaction / other XCR0 states | Not implemented | Only x87, SSE, and AVX YMM state are enabled and saved; user code must not use AVX-512 |
 | Kernel double-fault path (IST1) | Not tested | Stack is prepared; no test triggers a double fault |
 | QEMU TCG (no KVM) | Not verified for 0.2.0 | Recorded 0.2.0 evidence uses KVM; test falls back to `-cpu qemu64` when KVM is absent |
 | Secure Boot / shim / key enrolment | Not implemented | Images are unsigned |
@@ -64,10 +66,11 @@ untested component is **not** claimed compatible.
   FAT12 boot image), with a GOP linear framebuffer mode of at least 800x600 at
   32 bpp.
 - x86-64 CPU with long mode, SYSCALL/SYSRET, NX, and FXSR/SSE for the ring-3
-  demo (and SMEP/SMAP for the full CPU-state hardening check). Without SYSCALL
-  the scheduler demo will not spawn; without NX the NX-stack test fails; without
-  SMEP/SMAP the hardening check reports `off` and the QA suite expects `on` on
-  its KVM target.
+  demo (plus XSAVE/AVX for the AVX check, and SMEP/SMAP for the full CPU-state
+  hardening check). Without SYSCALL the scheduler demo will not spawn; without
+  NX the NX-stack test fails; without XSAVE/AVX the demo falls back to FXSAVE
+  and logs `avx=skip`; without SMEP/SMAP the hardening check reports `off` and
+  the QA suite expects `on` on its KVM target.
 - At least 64 MiB RAM is needed by the kernel's low-memory bitmap/static
   structures and 128 KiB heap; 256 MiB is the tested configuration. Each user
   process needs its image pages (up to 16 pages), 4 stack pages, page-table

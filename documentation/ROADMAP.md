@@ -7,7 +7,7 @@ release is **0.2.0 Developer Preview** (2026-12-27). The previous release was
 | Phase | Target version | Scope | Current status (0.2.0) |
 | --- | --- | --- | --- |
 | 1. Bootable foundation | 0.1.0 | Repo, toolchain, UEFI loader, kernel entry, framebuffer, diagnostics, QEMU/OVMF image | **Done in QEMU/OVMF.** Secure Boot and physical hardware not done. |
-| 2. Kernel | 0.2.0–0.3.0 | Virtual memory hardening, interrupts/APIC, scheduler, threads, processes, syscalls, IPC | **Partial.** 0.2.0 adds TSS/IST1, per-process user page tables, ring-3 mode, 5 syscalls, preemptive single-CPU round-robin scheduling, user fault isolation, and resource reaping. The CPU-state hardening increment adds per-task FXSAVE/FXRSTOR (x87/SSE), SMEP/SMAP when supported, and checked user-copy helpers. The blocking console-input increment adds the sixth syscall (`read`), a `TASK_BLOCKED_CONSOLE` wait/wake path, and `copy_to_user` use (35/35 QEMU checks). Still no priorities, general wait queues or timeouts, kernel threads, IPC, fork/exec, XSAVE/AVX, kernel-stack guard pages, APIC, or SMP. |
+| 2. Kernel | 0.2.0–0.3.0 | Virtual memory hardening, interrupts/APIC, scheduler, threads, processes, syscalls, IPC | **Partial.** 0.2.0 adds TSS/IST1, per-process user page tables, ring-3 mode, 5 syscalls, preemptive single-CPU round-robin scheduling, user fault isolation, and resource reaping. The CPU-state hardening increment adds per-task FXSAVE/FXRSTOR (x87/SSE), SMEP/SMAP when supported, and checked user-copy helpers. The blocking console-input increment adds the sixth syscall (`read`), a `TASK_BLOCKED_CONSOLE` wait/wake path, and `copy_to_user` use. The XSAVE/AVX increment adds per-task XSAVE/XRSTOR (x87/SSE/YMM), XCR0 setup, and YMM preservation checks (36/36 QEMU checks). Still no priorities, general wait queues or timeouts, kernel threads, IPC, fork/exec, AVX-512 state, kernel-stack guard pages, APIC, or SMP. |
 | 3. Hardware | 0.3.x–0.4.x | PCI, ACPI, timers, storage, USB, Ethernet | **Partial.** A post-0.2.0 increment adds read-only legacy PCI inventory and an `hw` shell command. No PCIe resource assignment, ACPI AML, storage, USB, or network drivers. |
 | 4. Graphics | 0.4.0 | Compositor, window manager, YeeYee Shell, Launcher, Explorer, Settings | Not started. Kernel console UI is only a diagnostic interface. |
 | 5. Native ecosystem | 0.4.0–0.5.0 | YEF spec, loader, SDK, packaging, YeeYee Store | Partial: YEF 1.0-draft spec + host tool 0.1.0 + 17 tests. No in-OS loader, SDK runtime, or store. |
@@ -28,7 +28,7 @@ release is **0.2.0 Developer Preview** (2026-12-27). The previous release was
   context switch assembly, zombie reaping, and free-page return.
 - Ring-3 fault isolation: RX write and NX stack faults kill only the faulting
   process; healthy siblings exit 0; shell continues.
-- Embedded native user demo (1,967 bytes after later increments; 1,341 bytes
+- Embedded native user demo (2,353 bytes after later increments; 1,341 bytes
   at 0.2.0) and 29-check QEMU test at 0.2.0; reproducible build; 0.2.0
   documentation and screenshots.
 - **Post-0.2.0 hardware discovery increment:** read-only PCI configuration-space
@@ -49,8 +49,17 @@ release is **0.2.0 Developer Preview** (2026-12-27). The previous release was
   when only blocked readers remain; `copy_to_user` use; demo PID 5 blocks in
   `read`, echoes the typed line as `read=ok line=hi`, and exits 0; markers
   `YEEYEEOS_TASK_BLOCK`, `YEEYEEOS_TASK_WAKE`, `read-wait`, `read=ok`; 2
-  additional QEMU checks (now 35/35). Not included: read timeouts, nonblocking
-  or line-edited input, multiple input queues, or general wait channels.
+  additional QEMU checks (35/35 at that step). Not included: read timeouts,
+  nonblocking or line-edited input, multiple input queues, or general wait
+  channels.
+- **Post-0.2.0 XSAVE/AVX increment (uncommitted):** CPUID leaf 1/0xD detection;
+  CR4.OSXSAVE and XCR0 = x87|SSE|AVX (AVX-512 left disabled); 4096-byte,
+  64-byte-aligned per-task XSAVE areas with `xsave64`/`xrstor64` mask 0x7 and
+  clean XSTATE_BV = 0x7; FXSAVE/FXRSTOR fallback; YMM2 preservation check
+  (`avx=ok`) alongside XMM0/XMM1 (`sse=ok`); updated
+  `YEEYEEOS_CPU_STATE ... avx=on` marker; 1 additional QEMU check (now 36/36).
+  Not included: AVX-512, XSAVE compaction, or a runtime test of the FXSAVE
+  fallback path.
 
 ## Immediate next milestone — 0.3.0 Application platform and hardening
 
@@ -70,12 +79,13 @@ run real user programs and survive untrusted input. Planned work, in order:
 3. **Program loading:** strict ELF64 loader for static user programs, then a
    user runtime/SDK sufficient to build programs outside the kernel tree.
    Keep the embedded demo as a smoke test.
-4. **CPU state and isolation (partially done):** FXSAVE/FXRSTOR for x87/SSE is
-   implemented with clean per-task initialization; SMEP/SMAP and checked
+4. **CPU state and isolation (mostly done):** FXSAVE/FXRSTOR for x87/SSE and
+   XSAVE/XRSTOR for x87/SSE/AVX are implemented with clean per-task
+   initialization and FXSAVE fallback; SMEP/SMAP and checked
    `copy_from_user`/`copy_to_user` are implemented and active on the KVM host
-   when CPUID reports them. Remaining: XSAVE/AVX state, guard pages for kernel
-   stacks and IST, kernel stack canaries, and a plan for KASLR and a W^X kernel
-   mapping.
+   when CPUID reports them. Remaining: AVX-512 and other XCR0 state, guard pages
+   for kernel stacks and IST, kernel stack canaries, and a plan for KASLR and a
+   W^X kernel mapping.
 5. **IPC:** pipes and message queues (and a shared-memory primitive if needed
    by the shell/SDK), with blocking receive and clear ownership rules.
 6. **Platform:** ACPI MADT parsing, LAPIC timer and IOAPIC replacing the

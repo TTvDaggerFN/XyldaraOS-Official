@@ -3,7 +3,7 @@
  * Ring-3 demo workload for YeeYeeOS 0.2.0 (CPU-state hardening increment).
  * It has no libc and no writable globals: the kernel maps this image RX and
  * gives it a separate RW/NX stack. PIDs 1 and 2 exercise timer preemption,
- * the write/yield/getpid syscalls, and SSE register preservation across
+ * the write/yield/getpid syscalls, and SSE/AVX register preservation across
  * context switches. PID 3 writes to its read-only code page and PID 4 jumps
  * to its NX stack; both faults must kill only that process. PID 5 blocks in
  * read(0, ...) until keyboard input arrives and echoes the line.
@@ -95,6 +95,29 @@ static int sse_check(unsigned long a, unsigned long b) {
     return x == a && y == b;
 }
 
+static int user_avx_available(void) {
+    unsigned int eax = 1u, ebx, ecx, edx;
+    unsigned int xlo, xhi;
+    __asm__ volatile("cpuid" : "+a"(eax), "=b"(ebx), "=c"(ecx), "=d"(edx));
+    if ((ecx & ((1u << 26) | (1u << 27) | (1u << 28))) !=
+        ((1u << 26) | (1u << 27) | (1u << 28))) {
+        return 0;
+    }
+    __asm__ volatile("xgetbv" : "=a"(xlo), "=d"(xhi) : "c"(0u));
+    return xhi == 0u && (xlo & 0x6u) == 0x6u;
+}
+
+/* Use YMM2 so the SSE check can keep using XMM0/XMM1. */
+static void avx_set(const unsigned long *v) {
+    __asm__ volatile("vmovdqu (%0), %%ymm2" : : "r"(v) : "memory");
+}
+
+static int avx_check(const unsigned long *v) {
+    unsigned long out[4] = {0, 0, 0, 0};
+    __asm__ volatile("vmovdqu %%ymm2, (%0)" : : "r"(out) : "memory");
+    return out[0] == v[0] && out[1] == v[1] && out[2] == v[2] && out[3] == v[3];
+}
+
 static void busy_wait(unsigned long rounds) {
     for (volatile unsigned long i = 0; i < rounds; i++) {
         __asm__ volatile("pause");
@@ -151,7 +174,16 @@ void _start(void) {
         long step;
         unsigned long sse_a = (pid == 1) ? 0x1111222233334444UL : 0x5555666677778888UL;
         unsigned long sse_b = (pid == 1) ? 0xAAAABBBBCCCCDDDDUL : 0xEEEEFFFF00001111UL;
+        unsigned long avx_v[4];
         int sse_ok = 1;
+        int avx_ok = 1;
+        int have_avx = user_avx_available();
+
+        /* Distinct 256-bit YMM2 values for the two healthy processes. */
+        avx_v[0] = (pid == 1) ? 0x0123456789ABCDEFUL : 0xFEDCBA9876543210UL;
+        avx_v[1] = (pid == 1) ? 0x1111222233334444UL : 0x5555666677778888UL;
+        avx_v[2] = (pid == 1) ? 0xAAAABBBBCCCCDDDDUL : 0xEEEEFFFF00001111UL;
+        avx_v[3] = (pid == 1) ? 0x0F1E2D3C4B5A6978UL : 0x8796A5B4C3D2E1F0UL;
 
         if (pid == 1) {
             long badp = sys_call(YEE_SYS_WRITE, 1, 0x100000L, 8);
@@ -162,16 +194,19 @@ void _start(void) {
             if (badr < 0) write_msg(pid, " badread=rejected\n");
         }
         for (step = 0; step < 5; step++) {
-            /* Hold distinct XMM values across timer preemption and yield. */
+            /* Hold distinct XMM/YMM values across timer preemption and yield. */
             sse_set(sse_a, sse_b);
+            if (have_avx) avx_set(avx_v);
             busy_wait(4000000UL);
             if (pid == 2 && step == 2) {
                 sys_call(YEE_SYS_YIELD, 0, 0, 0);
             }
             if (!sse_check(sse_a, sse_b)) sse_ok = 0;
+            if (have_avx && !avx_check(avx_v)) avx_ok = 0;
             write_step(pid, step);
         }
         write_msg(pid, sse_ok ? " sse=ok\n" : " sse=corrupt\n");
+        write_msg(pid, have_avx ? (avx_ok ? " avx=ok\n" : " avx=corrupt\n") : " avx=skip\n");
         write_msg(pid, " exit\n");
         sys_call(YEE_SYS_EXIT, 0, 0, 0);
     }

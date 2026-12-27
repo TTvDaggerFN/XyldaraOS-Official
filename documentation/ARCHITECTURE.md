@@ -22,7 +22,7 @@ the source and from what has been run under QEMU + OVMF. Anything marked
 OVMF firmware
   -> El Torito EFI boot image (FAT12) -> \EFI\BOOT\BOOTX64.EFI  (PE32+, 23,161 bytes)
      -> GOP mode 1280x800, splash, boot.cfg (kernel path, cmdline, delay 800 ms)
-     -> read \EFI\YEEYEE\kernel.elf (86,640 bytes), validate ELF64, load at 0x100000
+     -> read \EFI\YEEYEE\kernel.elf (87,320 bytes), validate ELF64, load at 0x100000
      -> capture UEFI memory map (122 entries x 48 bytes), RSDP 0xfb7e014
      -> ExitBootServices, disable firmware W^X as needed, jump to entry 0x100000
         in long mode with the SysV ABI: RDI = BootInfo *, RSI = magic
@@ -99,17 +99,21 @@ uniform `Registers` frame. Dispatch rules:
 
 ### CPU state and isolation (`cpu.c`, `uaccess.c`, `sched.c`)
 
-- CPUID leaf 1 detects FXSR/SSE; leaf 7 detects SMEP/SMAP. The kernel clears
-  CR0.EM/TS, sets CR0.MP, and enables CR4.OSFXSR and OSXMMEXCPT. It sets
-  CR4.SMEP and CR4.SMAP when CPUID reports them. The boot log emits
-  `YEEYEEOS_CPU_STATE fpu=fxsave sse=on smep=on smap=on` on the tested KVM
-  host; features stay off when the CPU does not report them.
-- Each task slot has a 512-byte, 16-byte-aligned FXSAVE area. Spawn resets it to
-  a clean x87/SSE image (FCW 0x037F, MXCSR 0x1F80, zero XMM registers), so a
-  reused slot cannot leak the previous process's registers. `switch_to()` saves
-  the outgoing task with `fxsave64` and loads the incoming task with `fxrstor64`
-  before switching CR3 and stacks. This is FXSAVE only; XSAVE/AVX state is not
-  saved.
+- CPUID leaf 1 detects FXSR/SSE, XSAVE, and AVX; leaf 7 detects SMEP/SMAP;
+  leaf 0xD checks that XCR0 supports x87, SSE, and AVX. The kernel clears
+  CR0.EM/TS, sets CR0.MP, enables CR4.OSFXSR and OSXMMEXCPT, and sets
+  CR4.OSXSAVE and XCR0 = 0x7 (x87, SSE, AVX; AVX-512 stays disabled) when
+  available. It sets CR4.SMEP and CR4.SMAP when CPUID reports them. The boot
+  log emits `YEEYEEOS_CPU_STATE fpu=xsave sse=on smep=on smap=on avx=on` on
+  the tested KVM host; CPUs without XSAVE/AVX fall back to FXSAVE and
+  `avx=off`, and missing features stay off.
+- Each task slot has a 4096-byte, 64-byte-aligned XSAVE area. Spawn resets it
+  to a clean image (FCW 0x037F, MXCSR 0x1F80, zero XMM/YMM registers, and
+  XSTATE_BV = 0x7 for x87|SSE|AVX when XSAVE is active), so a reused slot
+  cannot leak the previous process's registers. `switch_to()` uses
+  `xsave64`/`xrstor64` with mask 0x7 when XSAVE is active, otherwise
+  `fxsave64`/`fxrstor64`, before switching CR3 and stacks. This covers x87,
+  SSE XMM0–15, and AVX YMM0–15; AVX-512 and other XCR0 states are not saved.
 - `uaccess.c` provides `copy_from_user(dst, user_src, len)` and
   `copy_to_user(user_dst, src, len)`. Both validate the range with
   `vmm_user_range_ok()` (read or write) and use `stac`/`clac` around `memcpy`
@@ -122,7 +126,7 @@ uniform `Registers` frame. Dispatch rules:
 
 - `pmm.c`: bitmap allocator over the low 4 GiB described by the UEFI memory
   map. In the 256 MiB QEMU configuration it tracks 249 MiB (63,944 pages). Boot
-  reports 63,688 free pages; after kernel heap setup 63,656 remain, and that
+  reports 63,681 free pages; after kernel heap setup 63,649 remain, and that
   count returns after the user demo is reaped.
 - `kheap.c`: single 128 KiB kernel heap for small kernel allocations, with its
   own self-test. It is reset to 0 bytes used after the test.
@@ -183,8 +187,9 @@ CPU, and the NX fault test requires that feature.
 user processes. A task record stores state (`FREE`, `READY`, `RUNNING`,
 `BLOCKED`, `BLOCKED_CONSOLE`, `ZOMBIE`), PID, name, kernel stack base/top, saved RSP, CR3/PML4,
 entry RIP, user RSP, exit status, fault metadata, and remaining slice. A
-parallel array holds one 512-byte aligned FXSAVE area per task slot (x87, MMX,
-and XMM0–15 state).
+parallel array holds one 4096-byte, 64-byte-aligned XSAVE area per task slot
+(x87, SSE, and AVX YMM state when active; the first 512 bytes are also a valid
+FXSAVE image).
 
 Limits: 7 live user processes, 64 KiB image, 16 KiB user stack, 4-page (16 KiB)
 kernel stack per process. PIDs and the `spawned`/`exited`/`faults` counters are
@@ -193,7 +198,7 @@ cumulative since boot.
 ### Spawn
 
 `sched_spawn_user(name, image, image_size)` validates the image size, finds a
-free slot, resets the slot's FXSAVE area to the clean initial state, creates a
+free slot, resets the slot's XSAVE/FXSAVE area to the clean initial state, creates a
 user address space, maps image and stack pages, allocates and zeroes a 16 KiB
 kernel stack, and builds an initial context:
 
@@ -215,8 +220,9 @@ switching, `switch_to()` sets:
 
 - the target's state to `RUNNING` and resets its slice to 2 ticks,
 - TSS RSP0 and `g_syscall_kstack_top` to the target's kernel stack top,
-- saves the outgoing task's x87/SSE state with `fxsave64` and restores the
-  incoming task's area with `fxrstor64`,
+- saves the outgoing task's x87/SSE/AVX state with `xsave64` (mask 0x7) and
+  restores the incoming task's area with `xrstor64`, or uses
+  `fxsave64`/`fxrstor64` when XSAVE is unavailable,
 - CR3 to the kernel PML4 for task 0 or the user PML4 for a user task.
 
 The PIT IRQ fires at 100 Hz. After EOI, `sched_timer_irq(regs)` checks that the
@@ -297,15 +303,16 @@ is resumed after the keyboard IRQ wakes the task.
 `user/demo.c` is a freestanding C program linked at `0x8000000000` by
 `user/linker.ld`. It has no writable `.data` or `.bss` (the linker script
 asserts their size is zero). The compiler still builds it without SSE/MMX;
-inline assembly explicitly loads and checks XMM0/XMM1 to test FXSAVE state
-preservation. It is built with:
+inline assembly explicitly loads and checks XMM0/XMM1 and YMM2 to test
+XSAVE/FXSAVE state preservation; AVX is used only when CPUID and XGETBV show
+that the kernel enabled x87/SSE/AVX state. It is built with:
 
 ```text
 -ffreestanding -fno-builtin -fno-stack-protector -fno-pic -fno-pie
 -mno-red-zone -mno-mmx -mno-sse -mno-sse2 -mcmodel=large -O2
 ```
 
-The ELF is converted to a flat binary (`build/user/demo.bin`, 1,967 bytes), then
+The ELF is converted to a flat binary (`build/user/demo.bin`, 2,353 bytes), then
 to an ELF64 object with `objcopy -I binary`, exposing
 `yee_user_app_start/end/size`. The kernel links this object into `kernel.elf`
 and `shell.c` passes the symbol range to `sched_spawn_user()` five times.
@@ -314,7 +321,8 @@ The demo runs five roles determined by the PID counter (not by arguments):
 
 - Two processes loop through steps 0–4, calling `getpid`, `ticks`, `write`, and
   `yield`, then `exit(0)`. They hold distinct XMM0/XMM1 values across timer
-  preemption and yield and log `sse=ok` (or `sse=corrupt`) before exiting. PID 1
+  preemption and yield and log `sse=ok` and `avx=ok` (or `avx=skip` without
+  AVX, or `corrupt` on mismatch) before exiting. PID 1
   first verifies that bad write/read destinations and syscall 99 are rejected
   (`badptr=rejected`, `badread=rejected`, `badcall=rejected`).
 - One process writes to its own RX code page and expects a fault (error `0x7`).
@@ -357,7 +365,8 @@ The following are not part of 0.2.0 and should not be inferred from this
 document: kernel threads beyond the shell, priorities, general blocking wait
 queues or read timeouts (only console `read` blocks), nonblocking I/O, IPC,
 `fork`/`exec`/`waitpid`, signals,
-XSAVE/AVX/AVX-512 state, ELF/YEF loading from disk, user heaps, demand paging,
+AVX-512 or other non-x87/SSE/AVX XCR0 state, XSAVE compaction, ELF/YEF loading
+from disk, user heaps, demand paging,
 kernel-stack guard pages, KASLR, stack canaries, APIC/SMP, ACPI AML, PCIe
 resource assignment or device drivers, storage, filesystem, network, desktop,
 and all YeeYee applications. PCI configuration space is read for inventory

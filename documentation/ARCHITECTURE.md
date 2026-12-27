@@ -1,235 +1,303 @@
-# YeeYeeOS Architecture (0.1.0 Developer Preview)
+# YeeYeeOS Architecture (0.2.0 Developer Preview)
 
-This document describes the **implemented** architecture of the 0.1.0 bootable
-foundation and the planned boundaries for later phases. Anything not present in
-the source tree is marked as planned and must not be treated as available.
+This document describes how YeeYeeOS 0.2.0 is put together. It is written from
+the source and from what has been run under QEMU + OVMF. Anything marked
+"planned" is not implemented.
 
-## 1. Design goals
+## Design rules
 
-- Original kernel and boot path for x86-64 UEFI machines.
-- No dependency on the Linux, Windows NT, or XNU kernels, and no complete
-  existing OS as a base.
-- Small, auditable, freestanding C17 + x86-64 assembly code with no libc linked
-  into the OS image.
-- A clean boot contract (`BootInfo v1`) that lets the bootloader and kernel
-  evolve independently.
-- Honest engineering: every completed item has a build or test artifact.
+- YeeYeeOS is an original kernel and bootloader. It contains no Linux, Windows
+  NT, or XNU kernel code.
+- C17 and GNU x86-64 assembly only. No hosted runtime, no libc, no external
+  kernel libraries.
+- The boot chain is custom from the first instruction: a PE32+ UEFI application
+  loads a custom ELF64 kernel and passes a `BootInfo` structure.
+- The kernel owns memory, interrupts, CPU tables, paging, and processes. It does
+  not return to firmware after handoff.
+- Builds are reproducible from a fixed `SOURCE_DATE_EPOCH`.
 
-## 2. Boot and handoff flow
+## Boot chain
 
 ```text
-UEFI firmware (OVMF in QEMU)
-  -> loads \EFI\BOOT\BOOTX64.EFI from the FAT12 El Torito image
-  -> efi_main(ImageHandle, SystemTable)
-       -> COM1 diagnostics + watchdog disabled
-       -> locate GOP, choose 1280x800 (or 1024x768 / 800x600 fallback), SetMode
-       -> draw matte-black/green/gold boot screen on the linear framebuffer
-       -> open the loaded image's SimpleFileSystem volume
-       -> read EFI\YEEYEE\boot.cfg (kernel path, cmdline, boot_delay_ms)
-       -> read the kernel file, validate ELF64 x86-64 program headers
-       -> AllocatePages(AllocateAddress, EfiLoaderCode) at 0x100000
-       -> copy PT_LOAD segments, zero the span, record kernel base/span/entry
-       -> find ACPI RSDP in the UEFI configuration table
-       -> GetMemoryMap into a static 768-entry buffer
-       -> show final splash stage, wait boot_delay_ms
-       -> ExitBootServices (retry with refreshed map key if firmware asks)
-       -> call ELF entry with BootInfo * in RDI (System V AMD64 ABI)
-  -> kernel _start (0x100000)
-       -> clear IRQ, save RDI, set 64 KiB kernel stack, clear BSS
-       -> kernel_main(BootInfo *)
+OVMF firmware
+  -> El Torito EFI boot image (FAT12) -> \EFI\BOOT\BOOTX64.EFI  (PE32+, 23,161 bytes)
+     -> GOP mode 1280x800, splash, boot.cfg (kernel path, cmdline, delay 800 ms)
+     -> read \EFI\YEEYEE\kernel.elf (76,656 bytes), validate ELF64, load at 0x100000
+     -> capture UEFI memory map (122 entries x 48 bytes), RSDP 0xfb7e014
+     -> ExitBootServices, disable firmware W^X as needed, jump to entry 0x100000
+        in long mode with the SysV ABI: RDI = BootInfo *, RSI = magic
+  -> kernel _start (kernel/arch/x86_64/arch.S)
+     -> kernel_main(BootInfo *) (kernel/core/kmain.c)
 ```
 
-Serial markers used by tests:
+`shared/bootinfo.h` defines `BootInfo` version 1. The kernel copies it into its
+own storage and verifies the magic and version before using it.
 
-- `YEEYEE_SPLASH_READY` — final splash is on screen.
-- `YEEYEEOS_BOOT_OK version=0.1.0 codename=Down_South arch=x86-64 mode=...`
-- `YEEYEEOS_KERNEL_PANIC vector=...` — exception path.
-- `YEEYEE_BOOT_ERROR` / `YEEYEEOS_KERNEL_INIT_FAILED` — failure paths.
+## Kernel core
 
-### Bootloader implementation notes
+`kmain.c` brings the system up in this order:
 
-- `boot/uefi/efi.h` defines only the UEFI types, GUIDs, and protocol layouts
-  needed by the loader. The structs follow the public UEFI Specification 2.x.
-  No EDK II, GNU-EFI, GRUB, or Limine code is used.
-- The bootloader is compiled as a PE32+ EFI application with
-  `x86_64-w64-mingw32-gcc` (`-nostdlib -Wl,--subsystem,10 -e efi_main`).
-- Kernel handoff is **System V AMD64** (`RDI = BootInfo *`). The bootloader
-  target defaults to the Microsoft x64 ABI, so the function pointer is annotated
-  with `__attribute__((sysv_abi))` to make the transition explicit.
-- The kernel is loaded at fixed physical base `0x100000` as `EfiLoaderCode`.
-  The loader validates the ELF class, endianness, machine, program-header table,
-  segment bounds, and code/data physical range before copying.
-- A raw PE El Torito entry is not mountable by OVMF's SimpleFileSystem driver.
-  The ISO therefore embeds a 4 MiB FAT12 image (`efiboot.img`) as the El Torito
-  UEFI boot image; the bootloader, `kernel.elf`, and `boot.cfg` live inside it.
+1. Serial and framebuffer console, kernel log ring buffer, boot banner.
+2. Private kernel page tables: 4 GiB identity map using 2 MiB pages; load CR3.
+3. CPUID feature detection, EFER.NXE, CR0.WP, framebuffer geometry checks.
+4. GDT + TSS + IST1, IDT stubs and 256-entry IDT.
+5. PMM self-test, kernel heap (128 KiB) self-test.
+6. TSS/IST, syscall MSR, and scheduler initialisation.
+7. PIC remap, PIT at 100 Hz, PS/2 keyboard, enable interrupts.
+8. Shell task 0 becomes the running task.
 
-### BootInfo v1
+There is no dynamic kernel module loader. Every kernel component is linked into
+`kernel.elf`.
 
-`shared/bootinfo.h` is the contract. Important fields:
+## CPU tables and entry mechanisms
 
-| Field | Meaning |
+### GDT and TSS (`kernel/arch/x86_64/gdt.c`)
+
+| Selector | Use |
 | --- | --- |
-| `magic`, `version`, `size` | `0x59454559424F4F54` ("YEEYBOOT"), 1, 312 bytes (packed) |
-| `fb_base`, `fb_size`, `fb_width`, `fb_height`, `fb_pitch`, `fb_bpp`, `fb_format`, masks | UEFI GOP linear framebuffer |
-| `memmap_addr`, `memmap_size`, `memmap_desc_size`, `memmap_desc_version`, `memmap_entry_count` | Raw UEFI memory map |
-| `rsdp_addr` | ACPI RSDP physical address (configuration table) |
-| `kernel_phys_base`, `kernel_size` | Allocated kernel span |
-| `loader_base`, `loader_size` | UEFI loader image location |
-| `cmdline[128]`, `bootloader_version[32]`, `boot_delay_ms` | Boot configuration |
-| `boot_flags` | Handoff and runtime self-test status bits |
+| `0x00` | Null |
+| `0x08` | Ring-0 code (64-bit) |
+| `0x10` | Ring-0 data |
+| `0x18` | Ring-3 data (`0x1B` with RPL 3) |
+| `0x20` | Ring-3 code (`0x23` with RPL 3) |
+| `0x28` | 16-byte 64-bit available TSS descriptor |
 
-The kernel copies `BootInfo` and the memory map (up to 64 KiB) into its own BSS
-before using them. Loader memory is then no longer needed.
+The TSS holds RSP0 (the current task's kernel stack top), an IST1 stack pointer
+pointing to the top of one 4 KiB stack, and an I/O map base set to the TSS size
+so ring-3 port I/O is denied. `tss_set_rsp0()` is called on every task switch
+and at scheduler initialisation. `ltr` loads selector `0x28`.
 
-## 3. Kernel structure
+Vector 8 (double fault) uses IST1. This is installed, **not yet exercised by an
+automated test**. Other exceptions use the current RSP0/stack without a
+dedicated IST.
 
-The kernel is a **modular monolithic** design: subsystems are separate C modules
-with explicit interfaces in `kernel/include/kernel.h`, called directly from the
-kernel main path. A loadable driver/module registry is planned; it does not
-exist yet.
+### SYSCALL/SYSRET MSRs (`kernel/syscalls/syscall.c`)
 
-Current source modules:
+- `EFER.SCE` is set when CPUID reports SYSCALL/SYSRET support.
+- `STAR = (0x10 << 48) | (0x08 << 32)`: SYSCALL loads CS=0x08, SS=0x10; SYSRET
+  loads SS=0x1B, CS=0x23.
+- `LSTAR` points at `syscall_entry` (`kernel/syscalls/syscall_entry.S`).
+- `FMASK = 0x40700` clears IF, TF, DF, and AC on entry. Interrupts stay disabled
+  inside the syscall handler; SYSRET restores user RFLAGS from R11.
 
-| Area | Files | Role |
-| --- | --- | --- |
-| Entry/arch | `arch/x86_64/arch.S`, `gdt.c`, `cpu.c`, `isr.S` | Entry, stack/BSS, GDT, CPUID, IDT load, 48 stubs |
-| Core | `core/kmain.c`, `log.c`, `panic.c`, `string.c`, `ui.c`, `shell.c` | Boot orchestration, log ring, panic, runtime strings, console UI, shell |
-| Memory | `memory/vmm.c`, `pmm.c`, `kheap.c` | Bootstrap paging, physical pages, kernel heap |
-| Interrupts | `interrupts/idt.c` | IDT gates, PIC remap/EOI, IRQ dispatch |
-| Drivers | `drivers/framebuffer.c`, `serial.c`, `pit.c`, `keyboard.c` | GOP framebuffer, COM1, PIT, PS/2 keyboard |
-| Shared | `shared/bootinfo.h`, `yeedraw.h`, `yee_format.h`, `font8x8_basic.h` | Handoff and shared drawing/formatting/font |
+### IDT and exceptions (`kernel/interrupts/idt.c`)
 
-### 3.1 Kernel initialisation order
+The IDT has 256 entries built from assembly stubs in `isr.S`. Each stub pushes a
+uniform `Registers` frame. Dispatch rules:
 
-1. `serial_init`, copy and validate `BootInfo`, copy the UEFI memory map.
-2. Reject framebuffers outside the low 4 GiB identity map.
-3. `vmm_init_identity`: build new PML4/PDPT/PD tables, identity-map 0–4 GiB
-   with 2 MiB pages, load CR3. This is done before any physical page is reused so
-   firmware page tables can be safely discarded.
-4. `cpu_detect`: CPUID vendor, brand, long-mode bit.
-5. `fb_init`: validate the linear framebuffer and initialise the shared drawing
-   descriptor.
-6. `gdt_init`: load the kernel GDT (ring-0 code/data; ring-3 selectors reserved).
-7. `idt_init`: install gates for vectors 0–47.
-8. `pmm_init`: parse the UEFI map, mark usable pages, reserve low 1 MiB, the
-   kernel span, and the framebuffer; run `pmm_self_test`.
-9. `kheap_init`: allocate 32 pages from PMM, run `kheap_self_test`.
-10. `pic_remap`, `pit_init`, `keyboard_init`, `interrupts_enable`; wait for PIT
-    ticks to confirm IRQ delivery.
-11. Write the boot log into the UI ring, draw the kernel console, emit
-    `YEEYEEOS_BOOT_OK`, enter `shell_run`.
+- Ring-3 exception or page fault: log `YEEYEEOS_PROC_FAULT pid=... vector=...
+  rip=... cr2=... error=...`, mark that task a faulted zombie, and schedule the
+  next runnable task. The faulting process is never resumed.
+- Kernel-mode exception: panic with vector, name, RIP, error code, CS, RFLAGS,
+  and registers; print the report to serial and the framebuffer and halt.
+- IRQ0 (PIT IRQ, after PIC EOI): `sched_timer_irq(regs)`.
+- IRQ1 (PS/2 keyboard): feed the shell line editor.
 
-### 3.2 Memory map (phase 1)
+## Physical memory and virtual memory
 
-| Range | Use |
-| --- | --- |
-| `0x00000000–0x000FFFFF` | Reserved (firmware low memory) |
-| `0x00100000–kernel_end` | Kernel ELF image, BSS, 64 KiB boot stack, page tables, heap metadata, PMM bitmap |
-| PMM-allocated pages | Kernel heap (32 pages initially) and future allocations |
-| Framebuffer (`0x80000000` in QEMU test) | Reserved; direct linear framebuffer |
-| All other usable low-4 GiB RAM | Free in PMM bitmap |
+### Physical allocator and heap
 
-Page tables (`vmm.c`): 1 PML4 page, 1 PDPT page, 4 PD pages. The low 4 GiB are
-mapped present + writable + executable (2 MiB pages). **NX, read-only data,
-higher-half addresses, guard pages, and cache-attribute control are not yet
-configured.** This is accepted for the QEMU bring-up milestone and is recorded
-as a security gap in `SECURITY.md`.
+- `pmm.c`: bitmap allocator over the low 4 GiB described by the UEFI memory
+  map. In the 256 MiB QEMU configuration it tracks 249 MiB (63,944 pages). Boot
+  reports 63,691 free pages; after kernel heap setup 63,659 remain.
+- `kheap.c`: single 128 KiB kernel heap for small kernel allocations, with its
+  own self-test. It is reset to 0 bytes used after the test.
 
-### 3.3 Physical memory manager
+### Kernel address space
 
-- One bit per 4 KiB page, low 4 GiB tracked maximum (128 KiB static bitmap).
-- Usable types: `EfiLoaderCode`, `EfiLoaderData`, `EfiBootServicesCode`,
-  `EfiBootServicesData`, `EfiConventionalMemory` (types 1–4, 7).
-- After the kernel copies `BootInfo` and the memory map, firmware boot-services
-  and loader pages are reusable; only the static reservations listed above stay
-  pinned.
-- Allocations are first-fit contiguous runs. Self-test allocates a page, writes
-  and verifies a pattern, frees it, and checks that the same page is reused.
+The kernel builds a private 4-level page table hierarchy with 2 MiB pages that
+identity-maps the low 4 GiB. This is what CR3 holds while kernel code runs and
+for task 0 (the shell). Kernel mappings are present, supervisor-only, writable,
+and executable (no NX). CR0.WP is enabled so supervisor writes respect the
+read-only bit.
 
-### 3.4 Kernel heap
+### User address space (`kernel/memory/vmm.c`)
 
-A single 128 KiB PMM run managed as a first-fit block list. Blocks are 16-byte
-aligned, split when room remains, and coalesce with the next block on free.
-The heap is single-core and has no locking (SMP is not supported in 0.1.0).
-Self-test exercises allocation, pattern checks, free, reuse, and final zero
-usage.
+```text
+Virtual address                         Contents
+--------------------------------------  -----------------------------------------------
+0x0000000000000000 - 0x00000000FFFFFFFF Supervisor-only 4 GiB kernel identity map
+                                          (shares the kernel's low PML4[0] layout)
+0x0000008000000000 - 0x000000800000FFFF User image, max 64 KiB, 4 KiB pages, RX
+0x00000080001FC000 - 0x00000080001FFFFF User stack, 4 pages (16 KiB), RW + NX
+0x0000008000000000 - 0x00000080001FBFFF Unmapped except image pages (includes guard page)
+0x0000008000200000 - ...                 Unmapped
+```
 
-### 3.5 CPU, interrupts, and devices
+The user region starts at 512 GiB (PML4 index 1). For each process,
+`vmm_create_user_address_space()` allocates a fresh PML4, copies the kernel's
+supervisor-only low-half entries, and fills higher-level tables on demand with
+4 KiB leaf mappings:
 
-- GDT entries: null, ring-0 code `0x08`, ring-0 data `0x10`, ring-3 code/data
-  selectors reserved (not used; no TSS or user mode).
-- IDT: 256 entries allocated, vectors 0–31 (CPU exceptions) and 32–47 (remapped
-  PIC IRQs) installed as ring-0 interrupt gates. Vectors 48–255 are absent.
-- Exceptions push a uniform `Registers` frame; `panic_exception` disables
-  interrupts, reports to COM1, paints the panic screen, and halts. No IST stack
-  switching exists yet, so a double fault that corrupts the stack is not
-  recoverable.
-- PIC: master vector 32, slave vector 40; IRQ0 (PIT) and IRQ1 (keyboard) and
-  cascade unmasked; slave masked. IRQ handlers acknowledge with EOI.
-- PIT channel 0 runs in mode 3 with divisor `1193182 / 100 = 11932` (nominal
-  100 Hz). Uptime is derived from ticks; there is no wall-clock/RTC or TSC
-  calibration.
-- PS/2 keyboard reads set-1 scancodes from port `0x60`; supports US letters,
-  digits, common punctuation, Shift, Caps Lock, Backspace, Enter, and Space.
-  No mouse, USB HID, LED update, or layout selection yet.
-- Serial: COM1 (`0x3F8`) 115200 8N1 polling output; kernel log and shell are
-  mirrored to it. No serial input driver yet.
-- Framebuffer: GOP-provided linear framebuffer; 32 bpp formats RGBX, BGRX, and
-  contiguous bitmask are handled by shared pixel helpers. QEMU stdvga exposes
-  1280x800 format 1 (BGRX). BltOnly modes are rejected.
+- **Image pages**: `PRESENT | USER` (read-only, executable). Physical pages are
+  allocated contiguously, zeroed, filled from the embedded image, and mapped at
+  `YEE_USER_BASE`. `NX` is deliberately not set, so execution works. The write
+  test faults with error code `0x7`.
+- **Stack pages**: `PRESENT | WRITE | USER | NX`, mapped at the top 16 KiB of the
+  2 MiB region. The page immediately below the stack (and everything else in
+  the region) is unmapped. Executing from the stack faults with error code
+  `0x15`.
+- Initial user RSP is `YEE_USER_STACK_TOP - 8` (SysV function-entry alignment;
+  entry does not depend on a return address).
 
-### 3.6 Kernel console and shell
+If a page is not present in the process's PML4, user mode cannot access it. The
+low identity map is supervisor-only in user page-table entries, so ring-3 code
+cannot read or write the kernel image, heap, or user/kernel page tables.
 
-`core/ui.c` is a direct-framebuffer diagnostic UI. It has a fixed palette,
-system status panel with self-test results, a wrapped and word-wrapped log
-panel, prompt bar, and a red panic screen. It is single-threaded: the shell
-loop polls the keyboard queue, halts when idle, and updates uptime.
+`vmm_user_range_ok(pml4, ptr, len, write)` walks the hierarchy and requires
+every page in the range to be present, user-accessible, and writable when
+`write` is requested. `vmm_destroy_user_address_space()` frees user leaf pages,
+all intermediate page-table pages, and the PML4. NX is stripped from user stack
+mappings if CPUID reports no NX support; the boot log prints `nx=yes` on the test
+CPU, and the NX fault test requires that feature.
 
-`core/shell.c` runs in ring 0. Commands are parsed in place and logged to both
-the UI ring and COM1. `panic` deliberately executes `UD2` for QA validation of
-the exception path. `reboot` requests reset through port `0xCF9`; this is
-verified only on the QEMU q35 target.
+## Tasks and scheduler (`kernel/scheduler/`)
 
-## 4. YEE Executable Format and tooling
+### Task table
 
-YEF is an original container format, not PE or ELF with a new extension. The
-1.0-draft specification is in `yef/specification/YEF-1.0-draft.md`. The 0.1.0
-host tool implements:
+`MAX_TASKS` is 8. Slot 0 is always the kernel shell task (PID 0). Slots 1–7 are
+user processes. A task record stores state (`FREE`, `READY`, `RUNNING`,
+`BLOCKED`, `ZOMBIE`), PID, name, kernel stack base/top, saved RSP, CR3/PML4,
+entry RIP, user RSP, exit status, fault metadata, and remaining slice.
 
-- 160-byte header, 48-byte section entries, string table, UTF-8 manifest,
-  aligned section payloads.
-- SHA-256 integrity digest over the header (excluding the digest field) and the
-  rest of the file.
-- `create` (code + optional resource, default manifest), `inspect`, `verify`,
-  and `extract`.
-- Strict structural validation: magic, version, architecture, bounds, section
-  types/permissions/alignment, overlap checks, entry point range, manifest
-  required keys, signature record bounds, and trust flags.
+Limits: 7 live user processes, 64 KiB image, 16 KiB user stack, 4-page (16 KiB)
+kernel stack per process. PIDs and the `spawned`/`exited`/`faults` counters are
+cumulative since boot.
 
-Not implemented yet: kernel ELF->YEF loader, user-space process creation,
-capability enforcement, dependency resolver, Ed25519 signature verification,
-and package signing. `verify` refuses images with the signed flag set. See
-`PROJECT_STATUS.md`.
+### Spawn
 
-## 5. Planned architecture (not implemented)
+`sched_spawn_user(name, image, image_size)` validates the image size, finds a
+free slot, creates a user address space, maps image and stack pages, allocates
+and zeroes a 16 KiB kernel stack, and builds an initial context:
 
-The following target layout is reserved for later phases and is deliberately
-not faked with stub binaries:
+```text
+context_switch pops: r15 r14 r13 r12 rbx rbp, then ret -> task_start_asm
+task_start_asm -> sched_enter_first() -> user_enter(entry, user_rsp)
+user_enter: iretq to CS=0x23, SS=0x1B, RFLAGS=0x202, RIP=entry, RSP=user_rsp
+```
 
-- **HAL** (`hal/`): ACPI table parsing/AML, APIC/IOAPIC, PCIe enumeration,
-  timers, MSI/MSI-X, DMA, and a driver registry.
-- **Process and syscall layer**: ring-3 address spaces, TSS/IST, process and
-  thread objects, preemptive priority scheduler, `syscall` entry, capability
-  checks, IPC (messages, shared memory, events).
-- **VFS and YeeYeeFS**: VFS layer, journaled crash-safe YeeYeeFS with
-  integrity metadata, block layer for SATA/NVMe/USB, mount manager.
-- **Graphics and desktop**: framebuffer compositor, multi-window shell,
-  launcher, explorer, settings, and the original YeeYee Desktop design language.
-- **Security**: YeeYee Defender services, ring-3 services, signed updates,
-  Secure Boot integration, audit logging, and sandboxing.
-- **Compatibility**: YeeYee Bridge with independent Linux ABI work and a
-  legally reviewed Wine-based Windows layer; neither is present today.
-- **Distribution**: YeeYee Store with signed metadata, installer, recovery
-  environment, and update system.
+Resources are freed and the slot is reset in `sched_reap_zombies()` after the
+shell regains control; on any spawn failure the partially built address space
+and kernel stack are released.
 
-See `ROADMAP.md` for phase gates and `PROJECT_STATUS.md` for the next milestone.
+### Context switch and preemption
+
+`context_switch(old_rsp_slot, new_rsp)` saves the callee-saved registers and
+RSP, then restores the target's registers and returns into the target. Before
+switching, `switch_to()` sets:
+
+- the target's state to `RUNNING` and resets its slice to 2 ticks,
+- TSS RSP0 and `g_syscall_kstack_top` to the target's kernel stack top,
+- CR3 to the kernel PML4 for task 0 or the user PML4 for a user task.
+
+The PIT IRQ fires at 100 Hz. After EOI, `sched_timer_irq(regs)` checks that the
+interrupted CS is ring 3 and that the current task is a running user task. It
+decrements the current task's 2-tick (20 ms) slice; at zero it calls
+`sched_reschedule()`, which round-robins among `READY` tasks starting after the
+current slot. Interrupted user state lives in the interrupt frame on that task's
+kernel stack, so the task resumes correctly when scheduled again.
+
+**Kernel-mode code is not preempted.** Timer interrupts still occur in kernel
+mode, but they return without rescheduling. Scheduling happens at explicit
+points: `yield`/`exit` syscalls, a user fault, or the shell entering
+`sched_wait_users()`.
+
+The shell runs `user` as follows:
+
+1. Spawn four processes from the same embedded image.
+2. `sched_wait_users()` marks task 0 `BLOCKED` and switches to a runnable user
+   process. It is woken by `maybe_wake_shell()` when the last user process exits
+   or faults.
+3. `sched_reap_zombies()` frees all zombie address spaces and kernel stacks.
+4. The shell logs `YEEYEEOS_PROC_DONE` with cumulative counters and free pages.
+
+If no user task is runnable, rescheduling falls back to task 0; if task 0 has
+no runnable task either, the kernel panics (`scheduler has no runnable task`).
+
+### Fault and exit paths
+
+- `sched_exit_current(status)` is called by `YEE_SYS_EXIT` with interrupts
+  disabled. It marks the task a zombie, records the status, logs
+  `YEEYEEOS_PROC_EXIT pid=... status=... ticks=...`, wakes the shell if no user
+  task remains alive, and switches away. A zombie is never resumed.
+- `sched_user_fault(regs)` records vector, CR2, and error code, increments the
+  fault counter, logs `YEEYEEOS_PROC_FAULT`, marks the task a faulted zombie,
+  wakes the shell when it was the last live user task, and switches away. It
+  does not return.
+- A user fault is isolated to that process. Kernel faults panic.
+
+## System calls (`kernel/syscalls/`)
+
+The user ABI is the standard x86-64 `syscall` convention: number in RAX,
+arguments in RDI, RSI, RDX, R10, R8, R9, result in RAX, `syscall` saves user RIP
+in RCX and RFLAGS in R11. On entry the stub:
+
+1. Saves the user RSP in `g_syscall_tmp_rsp`.
+2. Switches to `g_syscall_kstack_top` (current task's kernel stack, or the boot
+   kernel stack for the shell; always a fresh top on entry).
+3. Pushes a 16-register `SyscallFrame` (r15, r14, r13, r12, rbp, rbx, rax, r8,
+   r9, rdi, rsi, rdx, r10, rcx, r11, user RSP).
+4. Calls `syscall_dispatch(frame)`.
+5. Pops the frame (with RAX updated with the return value), restores user RSP,
+   and executes `sysretq`.
+
+If a handler yields or exits, the task's kernel stack still holds the frame, so
+the call resumes correctly when the task is scheduled again. Interrupts stay
+disabled for the duration; `irq_save`/`irq_restore` inside scheduler functions
+preserve that state.
+
+Syscall numbers and semantics are in [SYSCALLS.md](SYSCALLS.md). Only five calls
+exist. `write` accepts fd 1 or 2, copies at most 256 bytes, validates the range
+with `vmm_user_range_ok`, copies to a kernel buffer, and writes to COM1.
+
+## Native user demo (`user/`)
+
+`user/demo.c` is a freestanding C program linked at `0x8000000000` by
+`user/linker.ld`. It has no writable `.data` or `.bss` (the linker script
+asserts their size is zero) and uses only integer registers. It is built with:
+
+```text
+-ffreestanding -fno-builtin -fno-stack-protector -fno-pic -fno-pie
+-mno-red-zone -mno-mmx -mno-sse -mno-sse2 -mcmodel=large -O2
+```
+
+The ELF is converted to a flat binary (`build/user/demo.bin`, 1,341 bytes), then
+to an ELF64 object with `objcopy -I binary`, exposing
+`yee_user_app_start/end/size`. The kernel links this object into `kernel.elf`
+and `shell.c` passes the symbol range to `sched_spawn_user()` four times.
+
+The demo runs four roles determined by the PID counter (not by arguments):
+
+- Two processes loop through steps 0–4, calling `getpid`, `ticks`, `write`, and
+  `yield`, then `exit(0)`. PID 1 first verifies that a bad user pointer and
+  syscall 99 are rejected (`badptr=rejected`, `badcall=rejected`).
+- One process writes to its own RX code page and expects a fault (error `0x7`).
+- One process calls into its NX stack and expects a fault (error `0x15`).
+
+Because the image is embedded, there is no ELF/YEF loader, no `fork`/`exec`, and
+no runtime arguments. All user output goes to COM1.
+
+## Console, shell, and drivers
+
+- `serial.c`: COM1, 115200 8N1; kernel log mirror and user `write` output.
+- `framebuffer.c`: GOP linear framebuffer (1280x800, 32-bit format 1 tested),
+  clipping, fills, and 8x8 glyph drawing.
+- `pit.c`: 8259 remap, PIT channel 0 at 100 Hz, tick counter.
+- `keyboard.c`: PS/2 IRQ1 scancode set 1 translator with Shift/Caps, bounded
+  line buffer, line callback to the shell.
+- `ui.c` / `shell.c`: fixed layout with boot status panel, console log panel,
+  and input line. Commands: `help`, `about`, `status`, `mem`, `heap`, `cpu`,
+  `fb`, `ticks`, `clear`, `echo`, `reboot`, `halt`, `user`, `panic`.
+
+The shell is kernel task 0 and runs in ring 0. It is a diagnostic console, not a
+user UI.
+
+## What is deliberately absent
+
+The following are not part of 0.2.0 and should not be inferred from this
+document: kernel threads beyond the shell, priorities, blocking wait queues
+other than the shell's user wait, IPC, `fork`/`exec`/`waitpid`, signals, FPU/SSE
+context save, ELF/YEF loading from disk, user heaps, demand paging, SMEP/SMAP,
+KASLR, APIC/SMP, ACPI AML, PCI, storage, filesystem, network, desktop, and all
+YeeYee applications. [PROJECT_STATUS.md](../PROJECT_STATUS.md) lists the tested
+state and limits; [ROADMAP.md](ROADMAP.md) lists later work.

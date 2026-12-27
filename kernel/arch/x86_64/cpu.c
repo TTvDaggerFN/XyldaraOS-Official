@@ -1,10 +1,14 @@
 /* SPDX-License-Identifier: LicenseRef-YeeYeeOS-Proprietary */
 /* x86-64 CPU identification through CPUID. */
 #include "kernel.h"
+#include "io.h"
 
 static char g_vendor[13] __attribute__((aligned(4)));
 static char g_brand[49] __attribute__((aligned(4)));
 static int g_long_mode;
+static int g_has_nx;
+static int g_has_syscall;
+static int g_nx_active;
 
 static void cpuid(u32 leaf, u32 subleaf, u32 *a, u32 *b, u32 *c, u32 *d) {
     __asm__ volatile("cpuid"
@@ -64,9 +68,21 @@ void cpu_detect(void) {
     }
 
     g_long_mode = 0;
+    g_has_nx = 0;
+    g_has_syscall = 0;
     if (max_ext >= 0x80000001u) {
         cpuid(0x80000001u, 0u, &a, &b, &c, &d);
         g_long_mode = (int)((d >> 29) & 1u);
+        g_has_syscall = (int)((d >> 11) & 1u);
+        g_has_nx = (int)((d >> 20) & 1u);
+    }
+
+    /* Enable NX in EFER before any user page table uses the NX bit. Also set
+     * CR0.WP so supervisor writes respect read-only page permissions. */
+    if (g_has_nx) {
+        write_msr(YEE_MSR_EFER, read_msr(YEE_MSR_EFER) | (1ULL << 11));
+        write_cr0(read_cr0() | (1ULL << 16));
+        g_nx_active = 1;
     }
 }
 
@@ -80,4 +96,16 @@ const char *cpu_brand(void) {
 
 int cpu_has_long_mode(void) {
     return g_long_mode;
+}
+
+int cpu_has_nx(void) {
+    return g_has_nx;
+}
+
+int cpu_has_syscall(void) {
+    return g_has_syscall;
+}
+
+int cpu_nx_active(void) {
+    return g_nx_active;
 }

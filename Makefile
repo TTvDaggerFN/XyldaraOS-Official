@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: LicenseRef-YeeYeeOS-Proprietary
-# YeeYeeOS 0.1.0 Developer Preview -- reproducible UEFI build
+# YeeYeeOS 0.2.0 Developer Preview -- reproducible UEFI build
 SHELL := /bin/bash
 
-VERSION := 0.1.0
+VERSION := 0.2.0
 CODENAME := DownSouth
 # Reproducible image metadata: fixed default epoch (2026-01-01T00:00:00Z).
 # Override SOURCE_DATE_EPOCH in the environment for a different fixed epoch.
@@ -32,7 +32,13 @@ BOOT_LDFLAGS := -nostdlib -Wl,--subsystem,10 -Wl,-e,efi_main -Wl,--no-insert-tim
 KERNEL_CFLAGS := -std=c17 -ffreestanding -fno-stack-protector -fno-pic -fno-pie \
 	-fno-builtin -mno-red-zone -mno-mmx -mno-sse -mno-sse2 -mcmodel=small -O2 \
 	$(COMMON_WARN) -Ikernel/include
-KERNEL_LDFLAGS := -T kernel/linker.ld -nostdlib -z max-page-size=0x1000
+KERNEL_LDFLAGS := -T kernel/linker.ld -nostdlib -z max-page-size=0x1000 -z noexecstack
+
+USER_CFLAGS := -std=c17 -ffreestanding -fno-builtin -fno-stack-protector -fno-pic \
+	-fno-pie -mno-red-zone -mno-mmx -mno-sse -mno-sse2 \
+	-fno-asynchronous-unwind-tables -fno-unwind-tables -mcmodel=large -O2 $(COMMON_WARN) -Ishared
+USER_DEMO_ELF := $(BUILD)/user/demo.elf
+USER_DEMO_BIN := $(BUILD)/user/demo.bin
 
 KERNEL_C_SRCS := \
 	kernel/arch/x86_64/gdt.c \
@@ -46,6 +52,8 @@ KERNEL_C_SRCS := \
 	kernel/memory/pmm.c \
 	kernel/memory/kheap.c \
 	kernel/memory/vmm.c \
+	kernel/scheduler/sched.c \
+	kernel/syscalls/syscall.c \
 	kernel/interrupts/idt.c \
 	kernel/drivers/pit.c \
 	kernel/drivers/keyboard.c \
@@ -53,9 +61,12 @@ KERNEL_C_SRCS := \
 	kernel/drivers/framebuffer.c
 KERNEL_S_SRCS := \
 	kernel/arch/x86_64/arch.S \
-	kernel/arch/x86_64/isr.S
+	kernel/arch/x86_64/isr.S \
+	kernel/scheduler/switch.S \
+	kernel/syscalls/syscall_entry.S
 KERNEL_OBJS := $(patsubst %.c,$(BUILD)/obj/%.o,$(KERNEL_C_SRCS)) \
-	$(patsubst %.S,$(BUILD)/obj/%.o,$(KERNEL_S_SRCS))
+	$(patsubst %.S,$(BUILD)/obj/%.o,$(KERNEL_S_SRCS)) \
+	$(BUILD)/obj/user_demo_blob.o
 
 .PHONY: all image kernel bootloader yef run test test-yef test-all clean check-tools
 
@@ -75,6 +86,24 @@ $(BUILD)/BOOTX64.EFI: boot/uefi/boot.c boot/uefi/efi.h shared/bootinfo.h shared/
 	$(MINGW_CC) $(BOOT_CFLAGS) $(BOOT_LDFLAGS) -o $@ boot/uefi/boot.c
 
 bootloader: $(BUILD)/BOOTX64.EFI
+
+# Native ring-3 test program: flat binary embedded in the kernel image.
+$(BUILD)/user/demo.o: user/demo.c shared/yee_syscall.h
+	@mkdir -p $(dir $@)
+	$(CC) $(USER_CFLAGS) -c $< -o $@
+
+$(USER_DEMO_ELF): $(BUILD)/user/demo.o user/linker.ld
+	$(LD) -T user/linker.ld -nostdlib --build-id=none -z max-page-size=0x1000 -o $@ $<
+
+$(USER_DEMO_BIN): $(USER_DEMO_ELF)
+	$(OBJCOPY) -O binary $< $@
+
+$(BUILD)/obj/user_demo_blob.o: $(USER_DEMO_BIN)
+	@mkdir -p $(dir $@)
+	$(OBJCOPY) -I binary -O elf64-x86-64 -B i386:x86-64 \
+		--redefine-sym _binary_build_user_demo_bin_start=yee_user_app_start \
+		--redefine-sym _binary_build_user_demo_bin_end=yee_user_app_end \
+		--redefine-sym _binary_build_user_demo_bin_size=yee_user_app_size $< $@
 
 $(BUILD)/kernel.elf: $(KERNEL_OBJS) kernel/linker.ld
 	$(LD) $(KERNEL_LDFLAGS) -o $@ $(KERNEL_OBJS)

@@ -1,6 +1,6 @@
 # YEE Executable Format (YEF) 1.0-draft
 
-Status: **draft for YeeYeeOS 0.1.0 Developer Preview**
+Status: **draft introduced with YeeYeeOS 0.1.0 Developer Preview; host tool version 0.1.0 (unchanged in 0.2.0)**
 Owner: YeeYeeOS project (proprietary specification)
 Host implementation: `yef/tools/yef.c` (`yef 0.1.0`)
 
@@ -8,10 +8,11 @@ YEF is the native container format for YeeYeeOS applications. Files use the
 `.yee` extension. YEF is an original format and is not a renamed PE, ELF,
 Mach-O, or other existing executable container.
 
-> 0.1.0 scope: the format and host packager/validator exist. The kernel-side
-> loader, user-mode execution, dependency resolution, capability enforcement,
-> and signature verification do **not** exist yet. Do not treat unsigned YEF
-> files as trusted applications.
+> Status in YeeYeeOS 0.2.0: the format and host packager/validator exist. The
+> kernel-side YEF loader, dependency resolution, capability enforcement, and
+> signature verification do **not** exist yet. YeeYeeOS 0.2.0 adds ring-3 user
+> mode and runs an embedded native test program, but it does not load or run
+> YEF files. Do not treat unsigned YEF files as trusted applications.
 
 ## 1. Conventions
 

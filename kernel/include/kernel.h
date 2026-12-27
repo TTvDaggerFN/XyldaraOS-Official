@@ -6,8 +6,9 @@
 #include <stddef.h>
 #include <stdarg.h>
 #include "../../shared/bootinfo.h"
+#include "../../shared/yee_syscall.h"
 
-#define YEE_VERSION_STRING "0.1.0"
+#define YEE_VERSION_STRING "0.2.0"
 #define YEE_CODENAME       "Down South"
 #define YEE_PAGE_SIZE      4096ULL
 
@@ -23,6 +24,13 @@ typedef int64_t  i64;
 #define ARRAY_SIZE(a) (sizeof(a) / sizeof((a)[0]))
 #define PACKED __attribute__((packed))
 #define NORETURN __attribute__((noreturn))
+
+/* Page-table entry flags used by the user address-space code. */
+#define YEE_PTE_PRESENT  0x001ULL
+#define YEE_PTE_WRITE    0x002ULL
+#define YEE_PTE_USER     0x004ULL
+#define YEE_PTE_PS       0x080ULL
+#define YEE_PTE_NX       (1ULL << 63)
 
 /* Interrupt frame built by kernel/arch/x86_64/isr.S. */
 typedef struct {
@@ -81,6 +89,12 @@ extern BootInfo g_bootinfo;
 int vmm_init_identity(void);
 u64 vmm_cr3(void);
 u64 vmm_identity_bytes(void);
+u64 vmm_current_cr3(void);
+void vmm_load_cr3(u64 cr3);
+u64 *vmm_create_user_address_space(void);
+void vmm_destroy_user_address_space(u64 *pml4);
+int vmm_map_page(u64 *pml4, u64 va, u64 pa, u64 flags);
+int vmm_user_range_ok(u64 *pml4, u64 va, u64 len, int write);
 
 /* drivers/pit.c */
 void pit_init(void);
@@ -116,6 +130,7 @@ int kheap_self_test(void);
 
 /* arch/x86_64/gdt.c */
 void gdt_init(void);
+void tss_set_rsp0(u64 rsp);
 
 /* interrupts/idt.c */
 void idt_init(void);
@@ -130,10 +145,38 @@ void cpu_detect(void);
 const char *cpu_vendor(void);
 const char *cpu_brand(void);
 int cpu_has_long_mode(void);
+int cpu_has_nx(void);
+int cpu_has_syscall(void);
+int cpu_nx_active(void);
+
+/* scheduler/sched.c */
+void sched_init(void);
+int sched_spawn_user(const char *name, const u8 *image, u64 image_size);
+void sched_yield(void);
+void sched_timer_irq(Registers *regs);
+void sched_user_fault(Registers *regs) NORETURN;
+void sched_exit_current(int status) NORETURN;
+void sched_wait_users(void);
+int sched_reap_zombies(void);
+u64 sched_current_pid(void);
+u64 *sched_current_pml4(void);
+u64 sched_spawned_total(void);
+u64 sched_exited_total(void);
+u64 sched_fault_total(void);
+void sched_enter_first(void) NORETURN;
+void context_switch(u64 *old_rsp, u64 new_rsp);
+void task_start_asm(void);
+void user_enter(u64 rip, u64 rsp) NORETURN;
+
+/* syscalls/syscall.c */
+void syscall_init(void);
+void syscall_set_kstack_top(u64 top);
+extern void syscall_entry(void);
 
 /* arch assembly entry points */
 void gdt_load(void *gdtr);
 void idt_load(void *idtr);
 extern void isr_stub_table(void);
+extern u8 kernel_stack_top[];
 
 #endif /* YEE_KERNEL_H */

@@ -13,7 +13,9 @@ advice.
 
 The font header retains its original attribution and public-domain notice. It
 is the only third-party source or data embedded in the YeeYeeOS build outputs at
-0.1.0. It is not claimed as YeeYeeOS ownership.
+0.2.0. The ring-3 demo (`user/demo.c`, `user/linker.ld`), scheduler, syscall
+layer, and shared syscall header are original YeeYeeOS code, not third-party
+components. The font is not claimed as YeeYeeOS ownership.
 
 ## Host build and test tools (not distributed inside YeeYeeOS)
 
@@ -22,8 +24,8 @@ are not linked into `BOOTX64.EFI`, `kernel.elf`, the FAT boot image, or the ISO.
 
 | Tool / package | Version tested | License (upstream) | Role |
 | --- | --- | --- | --- |
-| GCC | 13.3.0 | GPL-3.0-or-later with GCC Runtime Library Exception | Kernel and host tools |
-| GNU binutils (ld, as) | 2.42 | GPL-3.0-or-later | ELF assembly, link, object inspection |
+| GCC | 13.3.0 | GPL-3.0-or-later with GCC Runtime Library Exception | Kernel, ring-3 demo, and host tools |
+| GNU binutils (ld, as, objcopy) | 2.42 | GPL-3.0-or-later | ELF assembly, linking, object inspection, user blob conversion |
 | mingw-w64 GCC | 13.2.0 | GPL-3.0-or-later with runtime exception; mingw-w64 runtime ZPL-2.1 | Compiles UEFI PE32+ bootloader |
 | GNU Make | host version | GPL-3.0-or-later | Build automation |
 | dosfstools (`mkfs.fat`) | 4.2 | GPL-2.0-or-later | Creates FAT12 boot image |
@@ -42,8 +44,9 @@ The bootloader was written against public specifications:
 
 - UEFI Specification 2.x (GUIDs, protocol layouts, memory types, GOP, Simple
   File System, Loaded Image, memory map, configuration table).
-- Intel 64 and IA-32 Architectures Software Developer's Manuals (x86-64
-  exception/interrupt frames, GDT/IDT, 4-level paging, 2 MiB pages).
+- Intel 64 and IA-32 Architectures Software Developer's Manuals and the AMD64
+  Architecture Programmer's Manuals (x86-64 exception/interrupt frames, GDT/IDT,
+  4-level paging, 2 MiB pages, TSS/IST, SYSCALL/SYSRET, NX, CR0.WP).
 - ACPI Specification (RSDP signature and configuration table GUID lookup only;
   AML is not parsed yet).
 - FIPS 180-4 for SHA-256 in the YEF host tool.

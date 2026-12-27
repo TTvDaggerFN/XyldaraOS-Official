@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: LicenseRef-YeeYeeOS-Proprietary
-"""Automated QEMU + OVMF boot, shell, framebuffer, and panic test for YeeYeeOS."""
+"""Automated QEMU + OVMF boot, shell, ring-3 scheduler, framebuffer, and panic test."""
 from __future__ import annotations
 
 import argparse
@@ -120,10 +120,13 @@ class QemuSession:
         if self.proc is not None and self.proc.poll() is None:
             self.proc.terminate()
             try:
-                self.proc.wait(timeout=3)
+                self.proc.wait(timeout=6)
             except subprocess.TimeoutExpired:
                 self.proc.kill()
-                self.proc.wait(timeout=3)
+                try:
+                    self.proc.wait(timeout=6)
+                except subprocess.TimeoutExpired:
+                    pass
         if self._log_file is not None:
             self._log_file.close()
             self._log_file = None
@@ -240,10 +243,14 @@ def run_test(args: argparse.Namespace) -> int:
               f"{splash_png.stat().st_size} bytes")
 
         ok = q.wait_for("YEEYEEOS_BOOT_OK", 20.0)
+        if ok:
+            # The serial marker is written character by character; wait for the
+            # rest of the BOOT_OK line before matching its fields.
+            q.wait_for("mode=1280x800 ticks=", 2.0)
         tx = q.serial_text()
         check("Kernel hands off and reports BOOT_OK", ok)
         m = re.search(r"YEEYEEOS_BOOT_OK version=([0-9.]+) codename=(\S+) arch=x86-64 mode=(\d+x\d+)", tx)
-        check("BOOT_OK reports version 0.1.0 and 1280x800", bool(m and m.group(1) == "0.1.0" and m.group(3) == "1280x800"),
+        check("BOOT_OK reports version 0.2.0 and 1280x800", bool(m and m.group(1) == "0.2.0" and m.group(3) == "1280x800"),
               m.group(0) if m else "no match")
         check("BootInfo copied from UEFI loader", "[KERNEL] BootInfo copied" in tx)
         check("Private page tables active", "Private 4 GiB identity page tables active" in tx)
@@ -252,6 +259,8 @@ def run_test(args: argparse.Namespace) -> int:
         check("Kernel heap self-test passes", "self-test: PASS" in tx)
         check("PIT delivers timer interrupts", bool(re.search(r"PIT ticks after IRQ test: ([1-9]\d*)", tx)))
         check("Bootloader log shows config load", "config loaded: kernel=EFI\\YEEYEE\\kernel.elf" in tx)
+        check("TSS, syscall MSRs and scheduler initialise",
+              "TSS/IST, syscall MSRs and scheduler ready (syscall=yes nx=yes)" in tx)
 
         time.sleep(0.35)
         kernel_png = q.capture("kernel-console", shots)
@@ -284,6 +293,52 @@ def run_test(args: argparse.Namespace) -> int:
         shell_png = q.capture("kernel-shell", shots)
         check("Shell session screendump captured", shell_png.is_file() and shell_png.stat().st_size > 10000,
               f"{shell_png.stat().st_size} bytes")
+
+        # Ring-3 process, syscall, scheduler and fault-isolation demo.
+        serial_pos = len(q.serial_text())
+        q.send_text("user")
+        ok = q.wait_for("YEEYEEOS_PROC_DONE spawned=4 exited=2 faults=2", 25.0, start=serial_pos)
+        tx_user = q.serial_text()[serial_pos:]
+        check("Ring-3 user demo completes", ok and "YEEYEEOS_PROC_DONE spawned=4 exited=2 faults=2" in tx_user)
+
+        step_lines = [(int(a), int(b), int(c)) for a, b, c in
+                      re.findall(r"YEEYEEOS_USER pid=(\d+) step=(\d+) tick=(\d+)", tx_user)]
+        steps_ok = len(step_lines) == 10 and all(
+            any(p == pid and st == step for p, st, _ in step_lines)
+            for pid in (1, 2) for step in range(5)
+        )
+        check("User write/getpid/ticks/exit syscalls work",
+              steps_ok and "YEEYEEOS_USER pid=1 exit" in tx_user and "YEEYEEOS_USER pid=2 exit" in tx_user,
+              f"{len(step_lines)} step reports")
+        seq = [p for p, _, _ in step_lines]
+        transitions = sum(1 for a, b in zip(seq, seq[1:]) if a != b)
+        check("PIT timer preempts ring-3 processes (interleaved steps)", transitions >= 4,
+              f"{transitions} pid transitions across {len(seq)} steps")
+        check("Syscall pointer and number validation",
+              "YEEYEEOS_USER pid=1 badptr=rejected" in tx_user
+              and "YEEYEEOS_USER pid=1 badcall=rejected" in tx_user)
+        check("User write to RX code page faults only that process",
+              "YEEYEEOS_USER pid=3 fault-test" in tx_user
+              and bool(re.search(r"YEEYEEOS_PROC_FAULT pid=3 vector=14 [^\n]*error=0x7\b", tx_user))
+              and "fault-test-survived" not in tx_user)
+        check("NX stack blocks code execution and kills only that process",
+              "YEEYEEOS_USER pid=4 nx-test" in tx_user
+              and bool(re.search(r"YEEYEEOS_PROC_FAULT pid=4 vector=14 [^\n]*error=0x15\b", tx_user))
+              and "nx-test-survived" not in tx_user)
+        check("Healthy user processes exit cleanly after sibling faults",
+              "YEEYEEOS_PROC_EXIT pid=1 status=0" in tx_user
+              and "YEEYEEOS_PROC_EXIT pid=2 status=0" in tx_user
+              and "YEEYEEOS_KERNEL_PANIC" not in tx_user)
+
+        time.sleep(0.25)
+        proc_png = q.capture("kernel-processes", shots)
+        check("Kernel process scheduler screendump captured",
+              proc_png.is_file() and proc_png.stat().st_size > 10000, f"{proc_png.stat().st_size} bytes")
+
+        serial_pos = len(q.serial_text())
+        q.send_text("echo scheduler alive")
+        ok = q.wait_for("\nscheduler alive\n", 5.0, start=serial_pos)
+        check("Shell resumes after user demo", ok and "yee> echo scheduler alive" in q.serial_text()[serial_pos:])
 
         # Exception path: UD2 must enter the #UD handler and halt with a panic report.
         serial_pos = len(q.serial_text())
@@ -320,7 +375,7 @@ def run_test(args: argparse.Namespace) -> int:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--iso", default=str(ROOT / "build/YeeYeeOS-0.1.0-devpreview-x86_64.iso"))
+    parser.add_argument("--iso", default=str(ROOT / "build/YeeYeeOS-0.2.0-devpreview-x86_64.iso"))
     parser.add_argument("--artifacts", default=str(ROOT / "build/test-artifacts"))
     parser.add_argument("--keep", action="store_true", help="keep existing artifacts directory")
     return run_test(parser.parse_args())

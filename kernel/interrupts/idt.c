@@ -21,10 +21,10 @@ typedef struct PACKED {
 static IdtEntry g_idt[256] __attribute__((aligned(16)));
 static Idtr g_idtr;
 
-static void idt_set_gate(int vector, u64 handler) {
+static void idt_set_gate(int vector, u64 handler, u8 ist) {
     g_idt[vector].offset_low = (u16)(handler & 0xFFFFu);
     g_idt[vector].selector = 0x08u;
-    g_idt[vector].ist = 0u;
+    g_idt[vector].ist = ist;
     g_idt[vector].type_attr = 0x8Eu; /* present, ring 0, 64-bit interrupt gate */
     g_idt[vector].offset_mid = (u16)((handler >> 16) & 0xFFFFu);
     g_idt[vector].offset_high = (u32)((handler >> 32) & 0xFFFFFFFFu);
@@ -37,7 +37,8 @@ void idt_init(void) {
 
     memset(g_idt, 0, sizeof(g_idt));
     for (i = 0; i < 48; i++) {
-        idt_set_gate(i, stubs[i]);
+        /* Double fault uses IST1 so a bad kernel stack cannot hide the panic. */
+        idt_set_gate(i, stubs[i], (u8)(i == 8 ? 1 : 0));
     }
     g_idtr.limit = (u16)(sizeof(g_idt) - 1u);
     g_idtr.base = (u64)(uintptr_t)&g_idt[0];
@@ -81,6 +82,10 @@ void isr_dispatch(Registers *regs) {
     u64 vector = regs->vector;
 
     if (vector < 32u) {
+        /* Exceptions from ring 3 kill only the current user process. */
+        if ((regs->cs & 3u) == 3u) {
+            sched_user_fault(regs);
+        }
         panic_exception(regs);
     }
     if (vector < 48u) {
@@ -91,5 +96,8 @@ void isr_dispatch(Registers *regs) {
             keyboard_irq();
         }
         pic_send_eoi(irq);
+        if (irq == 0u) {
+            sched_timer_irq(regs);
+        }
     }
 }

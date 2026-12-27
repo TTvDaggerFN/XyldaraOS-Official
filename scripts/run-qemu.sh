@@ -4,7 +4,7 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-ISO="${1:-$ROOT/build/YeeYeeOS-0.1.0-devpreview-x86_64.iso}"
+ISO="${1:-$ROOT/build/YeeYeeOS-0.2.0-devpreview-x86_64.iso}"
 
 if [[ -f "${YEE_TOOLCHAIN_ENV:-$HOME/toolchain/env.sh}" ]]; then
     # Optional sandbox toolchain used by CI; normal systems do not need it.

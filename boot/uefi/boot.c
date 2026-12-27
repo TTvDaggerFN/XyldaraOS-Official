@@ -2,7 +2,7 @@
 /*
  * YeeYeeOS UEFI bootloader.
  *
- * Responsibilities for 0.1.0:
+ * Responsibilities for 0.2.0:
  *   - acquire UEFI GOP framebuffer and display the YeeYeeOS identity
  *   - read boot.cfg and the kernel ELF from the boot volume
  *   - validate and load ELF64 PT_LOAD segments at their physical addresses
@@ -19,7 +19,7 @@
 #include "../../shared/yeedraw.h"
 #include "efi.h"
 
-#define BOOTLOADER_VERSION "0.1.0"
+#define BOOTLOADER_VERSION "0.2.0"
 #define MEMORY_MAP_CAPACITY 768u
 #define CONFIG_BUFFER_SIZE 2048u
 #define MAX_KERNEL_FILE_SIZE (16u * 1024u * 1024u)
@@ -159,7 +159,7 @@ static void draw_error_screen(const char *title, const char *detail, uint32_t co
     yee_fill_rect(&s, 0, 0, w, 14, YEE_C_RED);
     yee_emblem(&s, cx, h * 26 / 100, h / 10, YEE_C_CHARCOAL);
     yee_text_center(&s, cx, h * 42 / 100, title, YEE_C_RED, 4);
-    yee_text_center(&s, cx, h * 42 / 100 + 66, "YEEYEEOS BOOTLOADER 0.1.0", YEE_C_MUTED, 2);
+    yee_text_center(&s, cx, h * 42 / 100 + 66, "YEEYEEOS BOOTLOADER 0.2.0", YEE_C_MUTED, 2);
     {
         char line[160];
         yee_format(line, sizeof(line), "ERROR CODE 0x%08x", (unsigned)code);
@@ -219,7 +219,7 @@ static void draw_splash(int active_stage) {
     yee_fill_rect(&s, 0, 58, w, 3, YEE_C_GREEN);
     yee_emblem(&s, 40, 29, 17, YEE_C_CHARCOAL);
     yee_text(&s, 68, 21, "YEEYEEOS", YEE_C_WHITE, 2);
-    yee_text_right(&s, w - 32, 21, "UEFI BOOT // 0.1.0", YEE_C_MUTED, 2);
+    yee_text_right(&s, w - 32, 21, "UEFI BOOT // 0.2.0", YEE_C_MUTED, 2);
 
     /* Identity block. */
     radius = h * 9 / 100;
@@ -233,7 +233,7 @@ static void draw_splash(int active_stage) {
     sub_y = title_y + title_h + 12;
     yee_text_center(&s, cx, sub_y, "DOWN SOUTH", YEE_C_GREEN, 2);
     tag_y = sub_y + 26;
-    yee_text_center(&s, cx, tag_y, "DEVELOPER PREVIEW 0.1.0 // X86-64 // UEFI", YEE_C_MUTED, 2);
+    yee_text_center(&s, cx, tag_y, "DEVELOPER PREVIEW 0.2.0 // X86-64 // UEFI", YEE_C_MUTED, 2);
 
     /* Progress panel. */
     panel_w = w - 160;
@@ -766,7 +766,7 @@ EFI_STATUS EFIAPI efi_main(EFI_HANDLE ImageHandle, EFI_SYSTEM_TABLE *SystemTable
     g_have_screen = 0;
 
     serial_puts("\n");
-    serial_puts("YEEYEEOS UEFI BOOTLOADER 0.1.0 (DOWN SOUTH)\n");
+    serial_puts("YEEYEEOS UEFI BOOTLOADER 0.2.0 (DOWN SOUTH)\n");
     serial_puts("Copyright (c) 2026 TTvDaggerFN. Proprietary YeeYeeOS component.\n");
     boot_logf("[BOOT] image=0x%llx system_table=0x%llx\n",
               (unsigned long long)(uintptr_t)ImageHandle,

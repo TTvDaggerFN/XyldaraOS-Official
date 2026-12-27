@@ -33,15 +33,19 @@ visibility does not make the original code open source.
   authored for the YeeYeeOS project. Third-party code is kept separate and
   attributed.
 - **Third-party dependency inventory:** [THIRD_PARTY.md](../THIRD_PARTY.md).
-- **Software bill of materials (SBOM), 0.1.0:** the source inventory consists
-  of the files in this repository plus the public-domain font above. Build
-  outputs contain YeeYeeOS original code and the font. Host tool versions used
-  for the tested build are listed in `documentation/BUILD.md`.
-- **Release provenance:** release artifacts are built from tagged source with
-  the documented toolchain. Build/test evidence for 0.1.0 is recorded in
-  `PROJECT_STATUS.md`. Release signing infrastructure and reproducible image
-  packaging are not yet implemented; no release artifact is claimed to be
-  signed or bit-reproducible as an ISO.
+- **Software bill of materials (SBOM), 0.2.0:** the source inventory consists
+  of the files in this repository plus the public-domain font above. That
+  includes the 0.2.0 ring-3 demo (`user/`), scheduler, syscall layer, and
+  `shared/yee_syscall.h`, which are original YeeYeeOS code. Build outputs
+  contain YeeYeeOS original code and the font. Host tool versions used for the
+  tested build are listed in `documentation/BUILD.md`.
+- **Release provenance:** local artifacts are built from the verified source
+  tree with the documented toolchain and a fixed `SOURCE_DATE_EPOCH`. Two clean
+  0.2.0 builds produced identical SHA-256 digests for the bootloader, kernel,
+  user demo binary, FAT boot image, and ISO; the hashes and test evidence are in
+  `PROJECT_STATUS.md`. No artifact has been pushed, tagged, or published yet.
+  Release signing infrastructure (and YEF image signing) is not implemented; no
+  artifact is claimed to be signed.
 
 ## Rules for adding code
 

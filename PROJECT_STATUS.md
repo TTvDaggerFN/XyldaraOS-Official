@@ -1,316 +1,198 @@
 # YeeYeeOS Project Status
 
-**Last updated:** 2026-12-27
-**Version:** 0.1.0 Developer Preview
-**Codename:** Down South
-**Stage:** Phase 1 bootable foundation is working in QEMU + OVMF. Phase 2 (full kernel) has not started.
+**Last verified:** 2026-12-27 (QEMU 8.2.2 + OVMF 2024.02, KVM)
+**Current milestone:** 0.2.0 Developer Preview — kernel expansion: ring-3 user mode, syscalls, processes, preemptive scheduler
+**Previous milestone:** 0.1.0 Developer Preview — bootable foundation (local commit `5069b76`)
 
-This file reports only work that exists in the source tree and only results that
-were observed. Everything else is listed as not implemented, unverified, or a
-known limitation.
+This page reports what was built and observed, not what is planned. For plans, see
+[documentation/ROADMAP.md](documentation/ROADMAP.md).
 
-## 1. Summary
+## Verification summary
 
-YeeYeeOS now boots from a real UEFI ISO under QEMU with OVMF and runs its own
-kernel: a custom PE32+ UEFI bootloader loads an ELF64 kernel at `0x100000`,
-hands over a `BootInfo v1` structure, and the kernel initialises its own page
-tables, physical page allocator, 128 KiB heap, GDT, IDT, PIC, PIT, PS/2
-keyboard, serial port, and framebuffer console with a diagnostic shell.
+| Check | Result | Evidence |
+| --- | --- | --- |
+| Clean build twice, compare hashes | **PASS** — all artifacts identical | Reproducible rebuild on 2026-12-27 |
+| `make test` (QEMU + OVMF + KVM, 1280x800) | **PASS — 29/29 checks in 14.38 s** | [boot-test-results.json](documentation/test-evidence/boot-test-results.json) |
+| `make test-yef` | **PASS — 17/17 checks** | [yef-test-results.json](documentation/test-evidence/yef-test-results.json) |
+| Screendump review | **PASS** — 5 real QEMU screendumps reviewed | [documentation/screenshots/](documentation/screenshots) |
+| Ring-3 demo serial log | Confirmed in final run | [serial-0.2.0.log](documentation/test-evidence/serial-0.2.0.log) |
 
-The YEF 1.0-draft executable container format is specified and a host
-packager/validator tool exists with SHA-256 integrity checks.
+Final boot test checks cover: UEFI splash and screendump, BOOT_OK version 0.2.0
+and 1280x800, BootInfo handoff, private page tables, CPUID, PMM self-test, heap
+self-test, PIT interrupts, config load, TSS/syscall/scheduler initialisation,
+console screendump, keyboard input and shell `help`, `mem`, `echo`, `status`, shell
+screendump, ring-3 demo completion, user syscalls, timer preemption, syscall
+validation, RX and NX fault isolation, clean exits after sibling faults, process
+screendump, shell resume, and the #UD panic path with screendump.
 
-There is **no desktop, no YeeYeeFS, no YEF loader, no user mode, no network,
-no storage driver, no antivirus, no compatibility layer, no Store, no installer,
-and no update system** yet. No physical PC has been tested.
+## Artifacts (reproducible build)
 
-## 2. Build status
+Two clean builds with `SOURCE_DATE_EPOCH=1767225600` produced the same SHA-256
+values for every artifact:
 
-**Result:** PASS. `make clean && make all` exits 0 with no warnings under
-`-Wall -Wextra -Werror`.
-
-**Reproducibility:** PASS. Two clean builds on the same toolchain, with the
-default `SOURCE_DATE_EPOCH=1767225600` (2026-01-01T00:00:00Z), produced
-byte-identical outputs for all four image artifacts:
-
-- `kernel.elf` (GNU ld, no build-id)
-- `BOOTX64.EFI` (linked with `-Wl,--no-insert-timestamp`, PE TimeDateStamp 0)
-- `efiboot.img` (`mkfs.fat --invariant`, mtools with `SOURCE_DATE_EPOCH`)
-- `YeeYeeOS-0.1.0-devpreview-x86_64.iso` (xorriso with fixed
-  `--modification-date` and `--set_all_file_dates`)
-
-Note: reproducibility is verified for the documented toolchain versions only.
-A different compiler, binutils, mtools, dosfstools, or xorriso version can
-produce different bytes.
-
-### Tested artifacts (0.1.0, 2026-12-27)
-
-| Artifact | Size (bytes) | SHA-256 |
+| Artifact | Size | SHA-256 |
 | --- | ---: | --- |
-| `build/YeeYeeOS-0.1.0-devpreview-x86_64.iso` | 4,571,136 | `c05f5bfb6eacbc4e8d531f7a234d9ce4b750446092ee67e657dca3d065ebeebc` |
-| `build/efiboot.img` | 4,194,304 | `447f6ecc768c99961c9321bcd6bee3d4e11fec4869ebe99d712079b76ac19f10` |
-| `build/kernel.elf` | 64,952 | `d03a5e8704d85ecd4e3cfdff5ef24d00faa6007ed3ead9c8477758f2e2c829c3` |
-| `build/BOOTX64.EFI` | 23,161 | `27e89e3f5fe7cf1501ec88821084df710c6d4dae7a831a4cc2d49475fdebe658` |
-| `build/yef` (host tool) | 34,112 | `5eaf8fa31851eb5c1653dc5cbfaf60ba0d223021a2f0d28dba8482d237f7d11b` |
+| `build/BOOTX64.EFI` | 23,161 | `c22a159316d9ec887ed882d903d4e35b4a5dec3ebf059648154bb8be6d19e77e` |
+| `build/kernel.elf` | 76,656 | `25e6c9f0c4a2549ba004651a64dce632ac4b47857515527d835273cf1b20f440` |
+| `build/efiboot.img` | 4,194,304 | `e33489fb32e1b4c40f2c8554b6303b4b97a35928094fe9689187ceec68b7c651` |
+| `build/YeeYeeOS-0.2.0-devpreview-x86_64.iso` | 4,571,136 | `aa6dc2336c8dcae6b219af77caa6122be3af059bf1f76c39a977825f47e0a800` |
+| `build/user/demo.bin` | 1,341 | `782df4295c2f0059044d596365aecf1563bdd0f52b1bb2c9c202ac988df82cee` |
+| `build/yef` (tool 0.1.0) | 34,112 | `5eaf8fa31851eb5c1653dc5cbfaf60ba0d223021a2f0d28dba8482d237f7d11b` |
 
-Host toolchain used (Ubuntu 24.04.5 LTS, x86-64): GCC 13.3.0, binutils 2.42,
-mingw-w64 GCC 13.2 (`x86_64-w64-mingw32-gcc-posix`), GNU Make, dosfstools 4.2,
-mtools 4.0.43, xorriso 1.5.6, QEMU 8.2.2, OVMF 2024.02, Python 3. See
-`documentation/BUILD.md`.
+The build logs contain no compiler or linker warnings after adding
+`-Wl,-z,noexecstack` to the kernel link flags.
 
-## 3. Test results
+## What changed since 0.1.0
 
-### 3.1 QEMU + OVMF boot/shell/panic test
+- **User mode and address spaces**: `vmm_create_user_address_space`,
+  `vmm_destroy_user_address_space`, `vmm_map_page`, and `vmm_user_range_ok`.
+  Each user process has a PML4 that shares the supervisor-only 4 GiB kernel
+  identity map and adds a private user region at `0x0000008000000000` (512 GiB).
+  Code pages are RX, stack pages are RW/NX, and a guard page below the stack is
+  left unmapped. The demo image is 1,341 bytes; its code page starts at
+  `0x8000000000`, and the stack sits just below `0x8000200000`.
+- **GDT, TSS, and CPU features** (`kernel/arch/x86_64/gdt.c`, `cpu.c`): new GDT
+  selectors, 64-bit TSS, `ltr`, RSP0 per task, IST1 for vector 8, EFER.NXE, and
+  CR0.WP. `cpu_has_nx()` and `cpu_has_syscall()` gate the 0.2.0 features.
+- **Syscalls** (`kernel/syscalls/`): `SYSCALL`/`SYSRET` MSR setup, assembly
+  entry/exit, dispatcher, and the five calls in `shared/yee_syscall.h`.
+- **Scheduler** (`kernel/scheduler/`): a task table with 8 slots (task 0 is the
+  kernel shell, up to 7 user processes), spawn/exit/fault/reap paths, assembly
+  context switch, first-entry `iretq` into ring 3, and PIT-driven preemption of
+  ring-3 code with a 2-tick (20 ms) round-robin slice.
+- **User demo** (`user/demo.c`, `user/linker.ld`): freestanding ring-3 program
+  linked at `0x8000000000`, built with `-mcmodel=large -mno-sse -mno-mmx` and
+  no writable sections; embedded into the kernel as a flat binary object.
+- **Shell and UI**: `user` command, ring-3/syscall readiness log lines, version
+  strings and titles updated to 0.2.0, sidebar ring-3 status line.
+- **Tests**: `tests/boot_test.py` now has 29 checks and exercises the demo.
+- **Version bump** from 0.1.0 to 0.2.0 in kernel, bootloader, config, script,
+  Makefile, and UI text. The YEF host tool and YEF spec version remain 0.1.0.
 
-Command: `make test` (`python3 tests/boot_test.py --iso build/YeeYeeOS-0.1.0-devpreview-x86_64.iso`)
-Environment: QEMU 8.2.2 `q35`, 256 MiB RAM, 1 vCPU, KVM, stdvga, OVMF 2024.02
-(OVMF_CODE_4M.fd + fresh OVMF_VARS_4M.fd), no NIC.
+## Feature status
 
-**Result: 19/19 checks passed, 0 failures, 10.82 s total.** Time from launch to
-`YEEYEE_SPLASH_READY` was 4.39 s (includes QEMU/OVMF start-up).
-
-Checks (all PASS):
-
-1. UEFI bootloader reaches splash (4.39 s)
-2. UEFI splash screendump captured (14,230 bytes)
-3. Kernel hands off and reports BOOT_OK
-4. BOOT_OK reports version 0.1.0 and 1280x800
-5. BootInfo copied from UEFI loader
-6. Private page tables active
-7. CPU identification works
-8. PMM self-test passes
-9. Kernel heap self-test passes
-10. PIT delivers timer interrupts
-11. Bootloader log shows config load
-12. Kernel console screendump captured (25,344 bytes)
-13. Keyboard input reaches shell: `help`
-14. Shell command: `mem`
-15. Shell command: `echo`
-16. Shell command: `status`
-17. Shell session screendump captured (29,857 bytes)
-18. UD2 triggers exception #6 panic handler
-19. Kernel panic screendump captured (12,906 bytes)
-
-Observed boot facts from the serial log and shell (`mem`, `status`):
-
-- `YEEYEEOS_BOOT_OK version=0.1.0 codename=Down_South arch=x86-64 mode=1280x800 ticks=6`
-- BootInfo copied: 312 bytes; kernel loaded: 64,952-byte ELF, base `0x100000`,
-  span `0x5a000`
-- GOP framebuffer: 1280x800, pitch 5120, format 1 (BGRX), base `0x80000000`,
-  size `0x3e8000`
-- UEFI memory map: 122 entries × 48-byte descriptors; ACPI RSDP at `0xfb7e014`
-- Private page tables: CR3 `0x147000`, 4 GiB identity map
-- PMM: 249 MiB tracked, 63,944 pages tracked, 63,694 free before heap init;
-  self-test PASS; after 32-page heap allocation shell reported 63,662 free,
-  282 used
-- Kernel heap: 128 KiB, 0 KiB used after self-test, self-test PASS
-- PIT: 100 Hz; 341 ticks (3.7 s) at the `status` command in the shell screenshot
-- Shell boot flags: `0x1ff` (framebuffer, config, kernel, memmap, rsdp,
-  exited_bs, pmm_test, heap_test, interrupts)
-- Panic: `YEEYEEOS_KERNEL_PANIC vector=6 name=INVALID OPCODE rip=0x1094cf error=0x0`
-
-Evidence files (copied from `build/test-artifacts/`):
-
-- `documentation/test-evidence/serial-0.1.0.log`
-- `documentation/test-evidence/boot-test-results.json`
-- `documentation/screenshots/boot-splash.png`
-- `documentation/screenshots/kernel-console.png`
-- `documentation/screenshots/kernel-shell.png`
-- `documentation/screenshots/kernel-panic.png`
-
-The screenshots were reviewed after the last UI change (word-wrapped console
-lines and check-mark status markers).
-
-### 3.2 YEF host tool tests
-
-Command: `make test-yef` (`python3 tests/yef_test.py`)
-
-**Result: 17/17 checks passed, 0 failures.** Checks cover:
-
-- `yef version` prints 0.1.0
-- `yef create` succeeds (512-byte, 2-section unsigned developer image)
-- Reproducible YEF output with fixed `SOURCE_DATE_EPOCH`
-- Header magic, 160-byte header size, x86-64 architecture id `0x8664`
-- Default flags `0x0002` (developer-unsigned)
-- No PE (`MZ`) or ELF magic in the image
-- `yef verify` accepts the valid developer image with integrity OK
-- `yef inspect` lists `.text`, `.rsrc`, manifest, and integrity
-- SHA-256 content digest matches Python `hashlib` and the documented test
-  vector `43ac112c83459e7c064b746287756fed64becf00aa2bd773773d368241a8bc46`
-- `yef extract` recovers code, resource, and manifest bytes exactly
-- Tampered payload is rejected (digest mismatch)
-- Truncated image is rejected
-- Nonzero section-table offset is rejected
-- Wrong architecture is rejected
-- Signed flag is refused while the signature verifier is absent
-- Entry point outside code is rejected by `create`
-- Manifest missing required keys is rejected
-
-Evidence: `documentation/test-evidence/yef-test-results.json`.
-
-## 4. Completed work and evidence
-
-| Item | Status | Evidence |
+| Area | Status | Notes / limits |
 | --- | --- | --- |
-| Original UEFI bootloader (GOP, config, ELF load, memory map, RSDP, splash) | Verified in QEMU/OVMF | Boot test checks 1–4, 11; `boot/uefi/boot.c` |
-| Original kernel entry and handoff (`BootInfo v1`) | Verified | Boot test check 5; `boot/uefi/boot.c`, `shared/bootinfo.h`, `kernel/arch/x86_64/arch.S` |
-| Private 4-level page tables, 4 GiB identity map, 2 MiB pages | Verified | Boot test check 6; `kernel/memory/vmm.c` |
-| Physical page allocator (bitmap, low 4 GiB) + self-test | Verified | Boot test check 8; `kernel/memory/pmm.c` |
-| Kernel heap (128 KiB, first-fit/coalescing) + self-test | Verified | Boot test check 9; `kernel/memory/kheap.c` |
-| GDT, IDT, PIC remap, exception stubs and panic screen | Verified (panic via UD2) | Boot test checks 18–19; `kernel/arch/x86_64/`, `kernel/interrupts/idt.c`, `kernel/core/panic.c` |
-| PIT 100 Hz timer | Verified | Boot test check 10; `kernel/drivers/pit.c` |
-| PS/2 keyboard, US layout, shell input | Verified | Boot test checks 13–16; `kernel/drivers/keyboard.c` |
-| COM1 serial logging | Verified | `serial-0.1.0.log` |
-| Framebuffer console UI (status panel, log, prompt, clock, panic) | Verified at 1280x800 | Boot test checks 2, 12, 17, 19 and screenshots |
-| Diagnostic shell commands: `help`, `about`, `status`, `mem`, `heap`, `cpu`, `fb`, `ticks`, `clear`, `echo`, `reboot`, `halt`, `panic` | Implemented; `help`, `mem`, `echo`, `status`, `panic` verified automatically; others need manual QA | `kernel/core/shell.c` |
-| YEF 1.0-draft specification | Written | `yef/specification/YEF-1.0-draft.md` |
-| YEF host tool: create, inspect, verify, extract, SHA-256 integrity | Verified on host | `yef/tools/yef.c`, 17/17 YEF checks |
-| FAT12 El Torito ISO build and QEMU launcher | Verified | `Makefile`, `scripts/run-qemu.sh`, boot test |
-| Reproducible clean builds (same toolchain + epoch) | Verified by two clean builds | Artifact hashes above |
-| Documentation set and test evidence | Written | `README.md`, `documentation/`, `THIRD_PARTY.md`, this file |
+| UEFI bootloader + handoff | **Works** | Custom PE32+ loader, FAT12 El Torito ISO, GOP splash, BootInfo v1. Verified only under QEMU/OVMF. Unsigned; no Secure Boot. |
+| Kernel core and console UI | **Works** | Kernel log, panic report, 1280x800 console, PS/2 keyboard, shell. |
+| Physical memory + kernel heap | **Works** | 249 MiB low-4 GiB RAM tracked (63,944 pages; boot free 63,691). 128 KiB heap; self-tests pass. After the demo and reap, 63,659 pages are free, matching the post-heap baseline. |
+| Ring-3 user mode + VMM | **Works (demo scope)** | Four processes in the demo; valid syscalls, bad pointer, unknown syscall, RX write, NX execution, and clean exit observed. User programs come only from the single embedded image; no ELF/YEF loader. |
+| System calls | **Works (5 calls)** | `exit`, `write`, `yield`, `getpid`, `ticks`. `write` limited to 256 bytes with page-table validation. No file descriptors, `read`, `mmap`, or `fork`. |
+| TSS / IST | **Installed** | RSP0 updated on every user entry; IST1 stack prepared for double fault (vector 8); I/O bitmap base set past the TSS so ring-3 port I/O is denied. The double-fault path was not triggered in QA. |
+| Preemptive scheduler | **Works (single CPU)** | Round-robin, 2-tick slice, 8 slots, PIT preempts ring-3 only. In the final run: 9 PID transitions across 10 step reports. No priorities, blocking queues, kernel preemption, kernel threads, or IPC. |
+| User fault isolation | **Works** | RX write: `vector=14 ... error=0x7`; NX stack: `vector=14 ... error=0x15`; each kills only the faulting PID. Other exceptions from ring 3 also kill the current process. |
+| Kernel fault handling | **Works** | UD2 in the shell triggers vector 6 panic and halts. IST1 double-fault delivery is untested. |
+| Shell | **Works** | `user`, `help`, `echo`, `status`, `mem` are in the automated test. `about`, `heap`, `cpu`, `fb`, `ticks`, `clear`, `reboot`, `halt`, `panic` exist but are not all automated. |
+| YEF tool (0.1.0) | **Works** | 17/17 host tests. Create/inspect/verify/extract. No signature verification; signed images are refused. No in-OS loader. |
+| Reproducible builds | **Works** | Two clean rebuilds matched. |
+| Desktop, YeeYeeFS, YEF loader, Defender, Bridge, Store, installer, recovery, networking | **Not started** | Do not expect these in 0.2.0. |
 
-## 5. Programme feature matrix
+### Observed demo evidence (final automated run)
 
-| Required subsystem | 0.1.0 status | Notes |
-| --- | --- | --- |
-| UEFI boot & diagnostics | Partial — working in QEMU/OVMF | No Secure Boot, recovery environment, or physical hardware validation |
-| Original kernel: core, memory, interrupts | Partial | Entry, logging, panic, bootstrap VMM, PMM, heap, GDT/IDT, PIC, PIT done; no APIC, SMP, full VMM/address spaces |
-| Process/thread scheduler, syscalls, IPC | Not implemented | No ring 3, TSS, processes, threads, scheduler, syscalls, or IPC |
-| HAL / drivers | Partial | Serial, PS/2 keyboard, PIT, GOP framebuffer only; no PCI, ACPI AML, storage, USB, Ethernet, mouse, audio, Wi-Fi, GPU |
-| YeeYeeFS | Not implemented | Boot media is a FAT12 image read by UEFI firmware; kernel has no filesystem |
-| YeeYee Desktop | Not implemented | Kernel console is a diagnostic UI, not a desktop |
-| YEF native applications (`.yee`) | Partial — host container tool only | No in-kernel loader, no `.yee` apps, no signature verification |
-| YeeYee SDK | Not implemented | Only YEF host tool exists |
-| YeeYee Defender | Not implemented | No scanner, real-time protection, quarantine, or test framework |
-| YeeYee Bridge (Windows) | Not implemented | No Wine integration or PE loader |
-| YeeYee Bridge (Linux) | Not implemented | No ELF loader beyond the boot kernel, no Linux syscall layer |
-| YeeYee Store | Not implemented | — |
-| Security and user management | Not implemented | No accounts, permissions, privilege separation, audit log, or sandboxing |
-| Networking | Not implemented | No network device or stack |
-| Update system | Not implemented | — |
-| Installer and recovery | Not implemented | Bootable ISO only; it is not an installer |
-| Hardware compatibility database | Started | `documentation/HARDWARE_COMPATIBILITY.md` lists only verified QEMU/OVMF platform |
+```text
+YEEYEEOS_PROC_DEMO_START image=1341 bytes pids=1,2,3,4
+[SYSCALL] pid=1 unknown syscall 99
+YEEYEEOS_USER pid=1 badptr=rejected
+YEEYEEOS_USER pid=1 badcall=rejected
+YEEYEEOS_USER pid=3 fault-test
+YEEYEEOS_PROC_FAULT pid=3 vector=14 rip=0x8000000296 cr2=0x8000000000 error=0x7
+YEEYEEOS_USER pid=4 nx-test
+YEEYEEOS_PROC_FAULT pid=4 vector=14 rip=0x80001fff60 cr2=0x80001fff60 error=0x15
+YEEYEEOS_USER pid=2 step=0 tick=532
+YEEYEEOS_USER pid=1 step=0 tick=541
+YEEYEEOS_USER pid=2 step=1 tick=592
+YEEYEEOS_USER pid=1 step=1 tick=601
+...
+YEEYEEOS_PROC_EXIT pid=2 status=0 ticks=759
+YEEYEEOS_PROC_EXIT pid=1 status=0 ticks=762
+YEEYEEOS_PROC_DONE spawned=4 exited=2 faults=2 free_pages=63659
+```
 
-The requested future directories (`hal/`, `system/`, `defender/`, `bridge/`,
-`graphics/`, `desktop/`, `sdk/`, `store/`, `installer/`, `recovery/`,
-`yef/parser/`, `yef/loader/`) are **not present yet**. They are reserved for
-the phases that implement real code there; empty placeholders would not add
-functionality and could suggest unsupported features. Current separation is
-`boot/`, `shared/`, `kernel/`, `yef/specification/`, `yef/tools/`, `tests/`,
-`scripts/`, `documentation/`.
+The boot log also confirms
+`[KERNEL] TSS/IST, syscall MSRs and scheduler ready (syscall=yes nx=yes)`;
+the prior PMM report showed 63,691 free pages before the heap and user demo.
+After the shell reaps the four processes, the serial log shows the shell prompt
+accepting `echo scheduler alive`, and the later `panic` test still panics with
+vector 6.
 
-## 6. Known bugs and limitations
+## Known limitations in 0.2.0
 
-- **UI verified only at 1280x800.** The bootloader can also select modes down
-  to 800x600 (preferring <= 1280x800, then <= 1920x1080), but the console layout
-  has not been visually verified at 1024x768, 800x600, or larger modes and may
-  clip or crowd text there.
-- **Shell commands not all covered by automation.** `about`, `heap`, `cpu`,
-  `fb`, `ticks`, `clear`, `reboot`, and `halt` are implemented but not exercised
-  by `boot_test.py`. `reboot` (port 0xCF9) and `halt` in particular need manual
-  VM verification.
-- **High resolution/mode support is minimal.** Only 32 bpp linear GOP modes are
-  supported; BltOnly modes are rejected. There is no mode-setting beyond
-  `SetMode` at boot, no multi-monitor support, and no scaling.
-- **Memory limits.** Only the low 4 GiB are tracked and mapped. A framebuffer
-  or kernel above 4 GiB is rejected. RAM above 4 GiB is ignored. The heap is a
-  single 128 KiB PMM run that never grows or returns pages to PMM. The heap and
-  PMM have no locking because SMP is not supported.
-- **Page tables are flat RWX.** No NX, read-only data, guard pages, KASLR, or
-  cache-attribute controls. See `documentation/SECURITY.md`.
-- **Interrupt model.** Legacy 8259 PIC and PIT only; no APIC/IOAPIC/MSI, no
-  TSS/IST, no recovery from faults inside exception handlers (triple fault
-  resets).
-- **Input limits.** PS/2 keyboard only (no USB HID, mouse, or touchpad), US
-  layout only, no LED updates. Shell input is limited to 118 characters.
-- **Console log ring is fixed at 96 lines × 140 bytes.** Long output overwrites
-  the oldest lines. Word wrapping now breaks at spaces (reviewed in the shell
-  screenshot, where a long `help` line moves `uptime` to the next line).
-- **Timing.** PIT uses the nominal 1,193,182 Hz input; no TSC calibration, RTC,
-  or wall-clock time. Uptime is tick-derived and wraps at 64 bits.
-- **YEF tool limits.** Host validation limit is 64 MiB per file, with a 16 MiB
-  code payload limit in `create`. `image_type = 2` (shared library) is accepted
-  but still requires a code section. Relocation entries are not defined in
-  1.0-draft. `extract` writes the first code section and first resource section.
-  Signed images cannot be verified or extracted (exit code 3).
-- **YEF default timestamp.** Without `SOURCE_DATE_EPOCH`, `yef create` writes
-  timestamp 0; with it set, the timestamp is that epoch. The Makefile's default
-  epoch affects only image/ISO metadata and sub-tool invocations, not a manual
-  `yef` invocation unless the variable is exported in that shell.
-- **Boot delay.** The bootloader waits 800 ms on the splash before handoff;
-  QEMU + OVMF startup dominates the 4.39 s time-to-splash in the test.
+**Process and scheduler limits**
 
-## 7. Security issues
+- Single CPU only. There is no SMP, APIC, or per-CPU state; only the PIT (IRQ0)
+  drives preemption.
+- The timer preempts **only ring-3 code**. Kernel code (including the shell task
+  and the syscall handler) runs to completion between explicit scheduling
+  points. There is no kernel preemption and no locking beyond short
+  interrupt-disable sections.
+- Fixed round-robin with a 2-tick slice, no priorities, no fairness accounting,
+  no sleeping/blocking wait queues, and no general kernel threads. Task 0 is the
+  shell; user processes are run only by the `user` command, which blocks the
+  shell until all four finish.
+- At most 7 user processes (8 task slots). `sched_spawn_user` rejects further
+  spawns. Address space and stacks are fixed at 2 MiB of user virtual space per
+  process.
+- No `fork`, `exec`, `waitpid`, signals, IPC, shared memory, or per-process file
+  descriptors. Exit status is recorded and logged but not returned to a parent.
+- `YEEYEEOS_PROC_DONE` counters (`spawned`, `exited`, `faults`) and PIDs are
+  cumulative since boot. Running `user` a second time prints `spawned=8 ...` and
+  uses PIDs 5–8; the automated test runs `user` once per boot.
+- No x87/SSE/AVX state is saved across a context switch. The demo is compiled
+  with `-mno-sse -mno-mmx` and uses only integer registers. Any future user
+  program using SSE would corrupt state at preemption until FXSAVE/XSAVE is
+  implemented. Kernel code also uses no FPU/SIMD.
 
-Full model and backlog: `documentation/SECURITY.md`. Summary of current gaps:
+**Memory and user-mode limits**
 
-1. No user mode or privilege separation; the shell is ring 0.
-2. Identity map is writable and executable for all low 4 GiB; no NX/W^X,
-   read-only rodata, stack canary, KASLR, or heap hardening.
-3. Unsigned boot chain: no UEFI Secure Boot integration, no authenticated kernel
-   loading, no measured boot, no recovery/rollback protection.
-4. YEF signatures are specified but not implemented; signed images are refused
-   rather than trusted. SHA-256 integrity is not authentication.
-5. Framebuffer MMIO is mapped write-back; acceptable for the QEMU test, not
-   validated for physical hardware.
-6. No networking exists, so there is no remote network attack surface in this
-   release, but there is also no firewall, TLS, or authenticated update path.
-7. No fuzzing yet for the bootloader ELF/config parsers, kernel BootInfo/map
-   handling, or YEF parser.
+- User code is a single embedded flat binary (max 64 KiB enforced by the
+  kernel). There is no ELF loader, YEF loader, relocations, shared libraries,
+  or demand paging. The entire image must fit in its fixed user code region.
+- No user heap, `brk`, `mmap`, stack growth, ASLR, COW, swap, or guard for
+  arbitrary user pointers beyond page-table validation. User page fault handling
+  never repairs a mapping; faults in ring 3 always terminate the process.
+- The kernel identity map (low 4 GiB) is supervisor-only in user page tables
+  but remains RWX in the kernel page tables. CR0.WP and EFER.NXE are enabled, so
+  kernel writes to read-only pages fault and NX is enforced where supported.
+- SMEP/SMAP are not enabled. The syscall dispatcher validates user buffers by
+  walking page tables before touching them in supervisor mode.
+- No KASLR, stack canary, or CFI. PMM tracks only the low 4 GiB; RAM above
+  4 GiB is unused. The heap is a fixed 128 KiB region.
+- No FPU/SSE initialization or save area for user tasks (see above).
 
-Run 0.1.0 only in a VM or controlled test environment.
+**Platform and security limits**
 
-## 8. Unsupported or unverified hardware
+- QEMU/OVMF with 256 MiB RAM and a single CPU is the only tested platform.
+  Physical PCs, other firmware, 4K/5K displays, HiDPI, and non-Intel CPUs are
+  untested. ACPI is used only to locate the RSDP; no AML interpreter.
+- No storage drivers, filesystem, network stack, USB, PCI enumeration, APIC,
+  or power management. `reboot` requests a platform reset through the
+  keyboard controller; shutdown is a CPU halt.
+- Boot chain is unsigned; no Secure Boot, TPM, measured boot, or update system.
+- YEF signatures remain unimplemented; the in-OS loader does not exist.
 
-Detailed database: `documentation/HARDWARE_COMPATIBILITY.md`. In short:
+**Interface limits**
 
-- **Verified:** QEMU q35, KVM, 256 MiB, 1 vCPU, OVMF 2024.02, stdvga
-  1280x800x32 GOP framebuffer, PS/2 keyboard, PIT, COM1. The test host CPU is
-  an Intel Xeon E-2386G.
-- **Not verified:** any physical PC or laptop, AMD CPUs, other UEFI firmware,
-  QEMU TCG (no KVM), Secure Boot, other display modes/devices.
-- **Not implemented:** APIC, ACPI AML, PCI/PCIe, SATA/AHCI, NVMe, USB storage
-  and HID, Ethernet, Wi-Fi, Bluetooth, audio, mouse, GPU acceleration,
-  multi-monitor, power management, UEFI runtime services.
+- The shell is a kernel-mode diagnostic console, not a desktop.
+- `write` outputs to COM1 serial only and caps each call at 256 bytes.
+- `user` output goes to COM1; the framebuffer console shows only the shell's
+  start/done summary lines.
+- The automated test runs under KVM. QEMU's software emulation (TCG) was not
+  timed, and reproducible builds verify bytes, not timing behaviour.
 
-## 9. Outstanding dependencies and decisions
+## Next milestone (0.3.0 proposal)
 
-- **Host packages:** `build-essential`, `gcc-mingw-w64-x86-64`, `dosfstools`,
-  `mtools`, `xorriso`, `qemu-system-x86`, `ovmf`, `python3`. No third-party
-  Python packages, no network access at build time.
-- **Embedded third-party code:** only the public-domain 8x8 font
-  `shared/font8x8_basic.h` (see `THIRD_PARTY.md`).
-- **Open decisions for later phases:**
-  - Choose a vetted Ed25519 implementation and license for YEF and update
-    signing; no home-grown cryptography.
-  - Secure Boot key management and boot-chain signing approach.
-  - Physical UEFI test hardware for the hardware compatibility database.
-  - Cache-attribute strategy for MMIO (PAT vs page attributes vs MTRR).
-  - Legal/technical review before any Wine-based Bridge component is imported.
-  - YeeYeeFS on-disk design, YeeYee Desktop design language, and SDK runtime ABI.
-- **No external blocker** prevents starting the 0.2.0 kernel work in QEMU/OVMF.
+The next sensible step is an **application platform**: a real ELF64 user program
+loader plus `fork`/`exec`/`waitpid`, blocking wait queues, FXSAVE/XSAVE context
+switching, kernel threads with priority scheduling, and IPC (pipes or message
+queues). SMEP/SMAP and a user-copy helper belong in the same milestone. A later
+milestone can add storage, YeeYeeFS, and an in-OS YEF loader. See
+[documentation/ROADMAP.md](documentation/ROADMAP.md).
 
-## 10. Next milestone — 0.2.0 kernel expansion
+## Publishing status
 
-Planned in this order (not yet implemented):
-
-1. TSS + IST, per-process PML4, kernel/user page permissions (NX, read-only
-   rodata, W^X, user guard page).
-2. `syscall`/`sysret` entry, validated syscall dispatch, user pointer checks,
-   minimal syscall set (`exit`, `write`, `yield`, `mmap`/`munmap`, time).
-3. Kernel process/thread objects, context switch, preemptive priority scheduler,
-   wait queues, idle thread; ring-3 smoke test.
-4. IPC primitives: message channels, shared-memory handles, events.
-5. ACPI table parsing and APIC timer support with PIC/PIT fallback retained.
-6. Consolidate boot hardening (cache attributes, loader edge-case tests,
-   attempt and document a physical UEFI machine boot).
-
-**Exit criteria for 0.2.0:** a ring-3 program built as a kernel test payload can
-run, make syscalls, be preempted, and be terminated without compromising kernel
-memory; automated QEMU/OVMF tests cover scheduler, syscall validation, and
-memory protection; all earlier 0.1.0 tests still pass.
-
-Beyond 0.2.0: see `documentation/ROADMAP.md` (graphics/desktop at 0.3.0,
-native YEF ecosystem at 0.4.0, security at 0.5.0, compatibility at 0.6.0/0.7.0,
-installer/recovery at 0.8.0, stabilization at 0.9.0, 1.0.0 only when all are
-implemented and documented with evidence).
+Local git history has 0.1.0 in commit `5069b76`; 0.2.0 is committed on the
+working branch after the verification above. The public repository
+`TTvDaggerFN/YeeYeeOS` still has only a placeholder `README.md` on `main`.
+Publishing needs a GitHub token with **Contents: Read and write** saved as the
+project secret `GITHUB_TOKEN`; none is available in this workspace yet, so no
+push, tag, or release was made.

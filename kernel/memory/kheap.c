@@ -2,7 +2,7 @@
 /*
  * Small first-fit kernel heap for phase 1. The heap owns a fixed run of
  * pages from the physical allocator and coalesces adjacent free blocks.
- * Single-core only (no locking yet); SMP is not supported in 0.1.0.
+ * Single-core only (no locking yet); SMP is not supported in 0.2.0.
  */
 #include "kernel.h"
 

@@ -20,14 +20,15 @@ static void cmd_help(void) {
     klog("  echo    - print text (echo <text>)");
     klog("  reboot  - request a platform reset");
     klog("  halt    - stop the CPU");
+    klog("  user    - run ring-3 scheduler demo");
     klog("  panic   - trigger UD2 diagnostic (QA only)");
 }
 
 static void cmd_about(void) {
-    klog("YeeYeeOS 0.1.0 Developer Preview");
+    klog("YeeYeeOS 0.2.0 Developer Preview");
     klog("Codename: Down South");
     klog("Architecture: x86-64, UEFI, original YeeYee kernel");
-    klog("Kernel: modular monolithic, phase 1 bootable foundation");
+    klog("Kernel: modular monolithic, ring-3 processes and timer scheduler");
     klog("Built different. Built independent. Built to last.");
 }
 
@@ -86,7 +87,7 @@ static void cmd_cpu(void) {
     klog("vendor: %s", cpu_vendor());
     klog("brand: %s", cpu_brand());
     klog("long mode: %s", cpu_has_long_mode() ? "yes" : "no");
-    klog("SMP: not supported in 0.1.0 (single bootstrap CPU)");
+    klog("SMP: not supported in 0.2.0 (single bootstrap CPU)");
 }
 
 static void cmd_fb(void) {
@@ -106,6 +107,37 @@ static void cmd_ticks(void) {
          (unsigned long long)ticks, (unsigned long long)hz,
          (unsigned long long)(ticks / hz),
          (unsigned long long)((ticks * 10ULL / hz) % 10ULL));
+}
+
+extern u8 yee_user_app_start[];
+extern u8 yee_user_app_end[];
+
+static void cmd_user(void) {
+    u64 image_size = (u64)(uintptr_t)yee_user_app_end - (u64)(uintptr_t)yee_user_app_start;
+    int p1, p2, p3, p4;
+
+    p1 = sched_spawn_user("user-a", yee_user_app_start, image_size);
+    p2 = sched_spawn_user("user-b", yee_user_app_start, image_size);
+    p3 = sched_spawn_user("user-fault", yee_user_app_start, image_size);
+    p4 = sched_spawn_user("user-nx", yee_user_app_start, image_size);
+    if (p1 < 0 || p2 < 0 || p3 < 0 || p4 < 0) {
+        klog("USER DEMO: spawn failed (%d,%d,%d,%d)", p1, p2, p3, p4);
+        return;
+    }
+    kprintf("YEEYEEOS_PROC_DEMO_START image=%llu bytes pids=%d,%d,%d,%d\n",
+            (unsigned long long)image_size, p1, p2, p3, p4);
+    klog("USER DEMO: 4 ring-3 processes running");
+    sched_wait_users();
+    sched_reap_zombies();
+    klog("USER DEMO: done spawned=%llu exited=%llu faults=%llu",
+         (unsigned long long)sched_spawned_total(),
+         (unsigned long long)sched_exited_total(),
+         (unsigned long long)sched_fault_total());
+    kprintf("YEEYEEOS_PROC_DONE spawned=%llu exited=%llu faults=%llu free_pages=%llu\n",
+            (unsigned long long)sched_spawned_total(),
+            (unsigned long long)sched_exited_total(),
+            (unsigned long long)sched_fault_total(),
+            (unsigned long long)pmm_free_pages_count());
 }
 
 static void execute_command(char *line) {
@@ -160,6 +192,8 @@ static void execute_command(char *line) {
             cli();
             hlt();
         }
+    } else if (strcmp(cmd, "user") == 0) {
+        cmd_user();
     } else if (strcmp(cmd, "panic") == 0) {
         klog("QA diagnostic: executing UD2 (exception #6) now.");
         __asm__ volatile("ud2");

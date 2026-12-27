@@ -1,23 +1,23 @@
-# YeeYeeOS Build Guide
+# YeeYeeOS Build Guide (0.2.0 Developer Preview)
 
 ## Tested host toolchain
 
-The 0.1.0 build was verified on Ubuntu 24.04.5 LTS (x86-64) with:
+The 0.2.0 build and tests were verified on Ubuntu 24.04.5 LTS (x86-64) with:
 
 | Component | Version / package |
 | --- | --- |
-| C compiler for kernel and host tools | GCC 13.3.0 (`gcc`) |
-| Binutils / GAS / ELF linker | GNU binutils 2.42 (`ld`, `as`) |
+| C compiler for kernel, user demo, and host tools | GCC 13.3.0 (`gcc`) |
+| Binutils / GAS / ELF linker | GNU binutils 2.42 (`ld`, `as`, `objcopy`) |
 | PE compiler for the UEFI loader | mingw-w64 GCC 13.2 (`gcc-mingw-w64-x86-64`, binary `x86_64-w64-mingw32-gcc-posix`) |
 | Make | GNU Make |
 | FAT boot image | `dosfstools` 4.2 (`mkfs.fat`), `mtools` 4.0.43 (`mmd`, `mcopy`, `mdir`) |
 | ISO creation | `xorriso` 1.5.6 |
-| Emulator | QEMU 8.2.2 (`qemu-system-x86_64`) |
+| Emulator | QEMU 8.2.2 (`qemu-system-x86_64`) with KVM |
 | Firmware | OVMF 2024.02 (`OVMF_CODE_4M.fd`, `OVMF_VARS_4M.fd`) |
 | Test harness | Python 3 (standard library only) |
 
-Assembly is currently written for the GNU assembler (`.S` files with GAS
-syntax). NASM is not required by the 0.1.0 build.
+Assembly is written for the GNU assembler (`.S` files with GAS syntax). NASM is
+not required.
 
 Install on Ubuntu 24.04:
 
@@ -42,21 +42,26 @@ toolchain path via standard environment variables (`OVMF_DIR`, `OVMF_CODE`,
 
 ```text
 build/BOOTX64.EFI                              UEFI PE32+ bootloader
-build/kernel.elf                               ELF64 kernel at 0x100000
+build/kernel.elf                               ELF64 kernel at 0x100000 (with user demo embedded)
 build/efiboot.img                              4 MiB FAT12 El Torito boot image
-build/YeeYeeOS-0.1.0-devpreview-x86_64.iso     UEFI bootable ISO
-build/yef                                      YEF host packager/validator
+build/YeeYeeOS-0.2.0-devpreview-x86_64.iso     UEFI bootable ISO
+build/user/demo.o                              Ring-3 demo, relocatable ELF64 object
+build/user/demo.elf                            Ring-3 demo linked at 0x8000000000
+build/user/demo.bin                            Flat binary embedded in the kernel (1,341 bytes)
+build/obj/user_demo_blob.o                     Binary blob object with yee_user_app_* symbols
+build/yef                                      YEF host packager/validator (tool 0.1.0)
 ```
 
 Commands:
 
 ```bash
+make                # same as make image
 make bootloader     # build/BOOTX64.EFI
-make kernel         # build/kernel.elf
+make kernel         # build/kernel.elf (builds the user demo first)
 make yef            # build/yef
-make image          # build the boot image and ISO
-make test           # QEMU + OVMF automated boot/shell/panic test
-make test-yef       # host YEF tests
+make image          # boot image and ISO
+make test           # QEMU + OVMF automated boot/shell/scheduler/panic test (29 checks)
+make test-yef       # host YEF tests (17 checks)
 make test-all       # both test suites
 make run            # interactive QEMU window and COM1 in the terminal
 make clean          # remove build/ and iso_root/
@@ -73,40 +78,68 @@ x86_64-w64-mingw32-gcc-posix -std=c17 -ffreestanding -fno-stack-protector
   -o build/BOOTX64.EFI boot/uefi/boot.c
 ```
 
-Kernel (`kernel/`):
+Kernel (`kernel/`, `shared/`):
 
 ```text
 gcc -std=c17 -ffreestanding -fno-stack-protector -fno-pic -fno-pie -fno-builtin
   -mno-red-zone -mno-mmx -mno-sse -mno-sse2 -mcmodel=small -O2 -Wall -Wextra -Werror
   -Ikernel/include -c <source> -o <object>
-ld -T kernel/linker.ld -nostdlib -z max-page-size=0x1000 -o build/kernel.elf <objects>
+ld -T kernel/linker.ld -nostdlib -z max-page-size=0x1000 -z noexecstack
+  -o build/kernel.elf <objects>
 ```
 
-The kernel uses the host x86-64 GCC in freestanding mode. Because the build
-host and target are both x86-64 and no hosted runtime is linked, this is a
-freestanding target build; a separate `x86_64-elf` GCC toolchain is not
-required for 0.1.0. The UEFI loader requires a PE-capable compiler, hence the
-mingw-w64 cross compiler.
+Kernel objects include the new scheduler and syscall sources plus
+`kernel/scheduler/switch.S`, `kernel/syscalls/syscall_entry.S`, and the embedded
+user blob `build/obj/user_demo_blob.o`.
+
+Ring-3 demo (`user/demo.c`, linked by `user/linker.ld`):
+
+```text
+gcc -std=c17 -ffreestanding -fno-builtin -fno-stack-protector -fno-pic -fno-pie
+  -mno-red-zone -mno-mmx -mno-sse -mno-sse2 -fno-asynchronous-unwind-tables
+  -fno-unwind-tables -mcmodel=large -O2 -Wall -Wextra -Werror -Ishared
+  -c user/demo.c -o build/user/demo.o
+ld -T user/linker.ld -nostdlib --build-id=none -z max-page-size=0x1000
+  -o build/user/demo.elf build/user/demo.o
+objcopy -O binary build/user/demo.elf build/user/demo.bin
+objcopy -I binary -O elf64-x86-64 -B i386:x86-64
+  --redefine-sym _binary_build_user_demo_bin_start=yee_user_app_start
+  --redefine-sym _binary_build_user_demo_bin_end=yee_user_app_end
+  --redefine-sym _binary_build_user_demo_bin_size=yee_user_app_size
+  build/user/demo.bin build/obj/user_demo_blob.o
+```
+
+`-mcmodel=large` is required because the demo is linked at 512 GiB
+(`0x8000000000`), outside the range of the small code model. `user/linker.ld`
+asserts that `.data` and `.bss` are empty: the kernel maps the image read-only,
+so the demo keeps all state on its stack or in registers. SSE/MMX are disabled
+because 0.2.0 does not yet save floating-point state across context switches.
+
+The repo still uses the host x86-64 GCC in freestanding mode. Because the build
+host and target are both x86-64 and no hosted runtime is linked, a separate
+`x86_64-elf` GCC toolchain is not required. The UEFI loader needs a PE-capable
+compiler, hence mingw-w64.
 
 ### Boot image layout
 
 1. `truncate -s 4M build/efiboot.img`
 2. `mkfs.fat --invariant -F 12 -n YEEYEEEFI build/efiboot.img`
-3. Copy `EFI/BOOT/BOOTX64.EFI`, `EFI/YEEYEE/kernel.elf`, and
+3. Copy `EFI/BOOT/BOOTX64.EFI`, `EFI/YEEYEE/kernel.elf` (76,656 bytes), and
    `EFI/YEEYEE/boot.cfg` into the FAT image with `mmd`/`mcopy`.
 4. Put `efiboot.img` in the ISO root and create an El Torito UEFI boot record
    with `xorriso -as mkisofs ... -eltorito-platform efi -eltorito-boot
    efiboot.img -no-emul-boot`.
 
 The FAT image is required: OVMF's SimpleFileSystem driver mounts the El Torito
-image as a FAT volume and reads the kernel through UEFI file protocols.
+image as a FAT volume and reads the kernel through UEFI file protocols. The user
+demo is not a file on the FAT image; it is linked inside `kernel.elf`.
 
 ## Running under QEMU
 
 ```bash
 make run
 # or, explicitly:
-./scripts/run-qemu.sh build/YeeYeeOS-0.1.0-devpreview-x86_64.iso
+./scripts/run-qemu.sh build/YeeYeeOS-0.2.0-devpreview-x86_64.iso
 ```
 
 The script selects KVM when `/dev/kvm` is readable and writable, otherwise QEMU
@@ -122,9 +155,22 @@ make test
 
 The test launches `qemu-system-x86_64` with a Unix monitor socket and a serial
 log file, waits for boot markers, takes `screendump` images, sends PS/2 keys
-through the monitor (`sendkey`), and checks both serial output and PNG capture.
-Artifacts are written to `build/test-artifacts/` (serial log, QEMU log,
-screenshots, and `test-results.json`).
+through the monitor (`sendkey`), and checks serial output and PNG captures. For
+the 0.2.0 demo it sends `user`, waits for
+`YEEYEEOS_PROC_DONE spawned=4 exited=2 faults=2`, parses the ten
+`YEEYEEOS_USER pid=... step=... tick=...` step lines, checks at least four PID
+transitions (timer preemption), checks the fault and rejection markers, sends
+`echo scheduler alive` to prove the shell resumes, then runs the `panic` test.
+
+On a host with `/dev/kvm` the test runs with `-accel kvm -cpu host`; otherwise it
+falls back to `-accel tcg -cpu qemu64`. The recorded 0.2.0 evidence (29/29
+checks in 14.38 s) used KVM. TCG was not timed for 0.2.0 and the NX fault test
+needs a CPU model that reports NX.
+
+Artifacts are written to `build/test-artifacts/`: `serial.log`, `qemu.log`,
+`test-results.json`, and `screenshots/{boot-splash,kernel-console,kernel-shell,
+kernel-processes,kernel-panic}.png`. Copies of the reviewed 0.2.0 evidence are
+in `documentation/test-evidence/` and `documentation/screenshots/`.
 
 ## Reproducibility
 
@@ -133,12 +179,15 @@ screenshots, and `test-results.json`).
   environment to select another fixed epoch.
 - The bootloader link uses `-Wl,--no-insert-timestamp` (PE TimeDateStamp 0).
   Kernel and bootloader sources contain no `__DATE__`/`__TIME__` macros.
+- The user demo link uses `--build-id=none`; its flat binary is embedded with
+  `objcopy -I binary`. The blob object's symbol names are fixed.
 - `mkfs.fat --invariant` fixes the FAT volume ID and time fields; `mcopy`/`mmd`
   use `SOURCE_DATE_EPOCH`; `xorriso` receives `--modification-date` and
   `--set_all_file_dates` derived from the same epoch.
-- Rebuilding the ISO with the same toolchain and epoch produces identical
-  SHA-256 digests for `kernel.elf`, `BOOTX64.EFI`, `efiboot.img`, and the ISO.
-  The exact digests of the tested build are recorded in `PROJECT_STATUS.md`.
+- Two clean `make clean && make all` builds on 2026-12-27 produced identical
+  SHA-256 digests for `BOOTX64.EFI`, `kernel.elf`, `efiboot.img`, the ISO, and
+  `user/demo.bin`. The exact digests of the tested build are recorded in
+  `PROJECT_STATUS.md`.
 - YEF containers are deterministic: the default build timestamp is `0`, and
   `SOURCE_DATE_EPOCH` sets a fixed timestamp. `tests/yef_test.py` verifies that
   two identical invocations produce byte-identical `.yee` files.
@@ -146,12 +195,16 @@ screenshots, and `test-results.json`).
 ## Debugging
 
 - Serial log: `build/test-artifacts/serial.log` after a test run, or COM1 output
-  from `make run`.
+  from `make run`. Useful 0.2.0 markers:
+  - `[KERNEL] TSS/IST, syscall MSRs and scheduler ready (syscall=yes nx=yes)`
+  - `[PROC] spawned pid=...`
+  - `YEEYEEOS_PROC_FAULT ...`, `YEEYEEOS_PROC_EXIT ...`, `YEEYEEOS_PROC_DONE ...`
+  - `[SYSCALL] pid=... unknown syscall ...`
 - QEMU monitor: the test run uses `build/test-artifacts/run/monitor.sock`
   (launch manually with `-monitor unix:...` if needed).
-- Add `-s -S` to a manual QEMU invocation to wait for a GDB stub; the kernel
-  ELF symbols are in `build/kernel.elf`. GDB is not required for the automated
-  tests in 0.1.0.
+- Add `-s -S` to a manual QEMU invocation to wait for a GDB stub; kernel symbols
+  are in `build/kernel.elf` and the user demo has symbols in
+  `build/user/demo.elf`. GDB is not required for the automated tests.
 - Bootloader diagnostics use COM1 at 115200 8N1 and are emitted before, during,
   and after `ExitBootServices`.
 
@@ -163,7 +216,18 @@ screenshots, and `test-results.json`).
 - **QEMU fails to find OVMF**: install `ovmf` or set `OVMF_DIR` to a directory
   containing `OVMF_CODE_4M.fd` and `OVMF_VARS_4M.fd`.
 - **OVMF drops to the UEFI Shell**: the bootable ISO must contain a FAT boot
-  image. The current Makefile builds it; raw PE El Torito entries are not
-  mountable by OVMF's simple file system driver.
+  image. The Makefile builds it; raw PE El Torito entries are not mountable by
+  OVMF's simple file system driver.
 - **`efi-e1000e.rom` missing on minimal toolchains**: the run script and test
-  use `-nic none`; no NIC is needed in phase 1.
+  use `-nic none`; no NIC is needed.
+- **NX stack test fails or the CPU lacks SYSCALL/NX**: use a CPU model that
+  supports long mode with NX and SYSCALL/SYSRET (`-cpu host` with KVM on the
+  tested Intel host, or another model that reports both). The boot log prints
+  `syscall=yes nx=yes` when the features are available.
+- **Slow QEMU shutdown after a test**: the shell's `panic` test halts the guest
+  with interrupts disabled. The harness sends SIGTERM and then SIGKILL if needed;
+  a shutdown delay on a busy host does not mean a test failure. Check the
+  `PASS`/`FAIL` lines and `test-results.json`.
+- **`user` run twice in one boot**: the demo counters are cumulative. The second
+  run prints `spawned=8 exited=4 faults=4` and uses PIDs 5–8; use a fresh boot
+  for the exact automated-test markers.

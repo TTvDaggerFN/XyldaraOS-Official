@@ -28,7 +28,7 @@ void kernel_main(BootInfo *raw) {
     BootInfo tmp;
 
     serial_init();
-    kprintf("\n[KERNEL] YeeYeeOS 0.1.0 (Down South) kernel starting\n");
+    kprintf("\n[KERNEL] YeeYeeOS 0.2.0 (Down South) kernel starting\n");
 
     if (raw == (BootInfo *)0) {
         init_failure("BootInfo pointer is null");
@@ -94,6 +94,10 @@ void kernel_main(BootInfo *raw) {
     kprintf("[KERNEL] Kernel heap: %llu KiB, self-test: %s\n",
             (unsigned long long)(kheap_capacity() >> 10), heap_test ? "PASS" : "FAIL");
 
+    sched_init();
+    kprintf("[KERNEL] TSS/IST, syscall MSRs and scheduler ready (syscall=%s nx=%s)\n",
+            cpu_has_syscall() ? "yes" : "no", cpu_nx_active() ? "yes" : "no");
+
     pic_remap();
     pit_init();
     keyboard_init();
@@ -107,7 +111,7 @@ void kernel_main(BootInfo *raw) {
     kprintf("[KERNEL] PIC remapped; PIT ticks after IRQ test: %llu\n",
             (unsigned long long)pit_ticks());
 
-    klog("YEEYEEOS 0.1.0 // DOWN SOUTH");
+    klog("YEEYEEOS 0.2.0 // DOWN SOUTH");
     klog("[OK] BootInfo copied: %u bytes", (unsigned)g_bootinfo.size);
     klog("[OK] Private page tables: 4 GiB identity");
     klog("[OK] UEFI framebuffer %ux%u", (unsigned)g_bootinfo.fb_width,
@@ -117,6 +121,7 @@ void kernel_main(BootInfo *raw) {
     klog("[%s] PMM alloc/write/free self-test", pmm_test ? "OK" : "FAIL");
     klog("[%s] Kernel heap %u KB self-test", heap_test ? "OK" : "FAIL",
          (unsigned)(kheap_capacity() >> 10));
+    klog("[OK] Ring-3, syscalls and scheduler ready");
     klog("[%s] PIC + PIT 100 Hz timer", (g_bootinfo.boot_flags & YEE_BF_INTERRUPTS) ? "OK" : "FAIL");
     klog("[OK] PS/2 keyboard IRQ1 online");
     klog("[%s] ACPI RSDP at 0x%llx", (g_bootinfo.boot_flags & YEE_BF_RSDP) ? "OK" : "--",

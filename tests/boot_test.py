@@ -258,7 +258,7 @@ def run_test(args: argparse.Namespace) -> int:
         check("CPU identification works", "[KERNEL] CPU:" in tx)
         check("PMM self-test passes", "PMM alloc/write/free self-test: PASS" in tx)
         check("Kernel heap self-test passes", "self-test: PASS" in tx)
-        check("PIT delivers timer interrupts", bool(re.search(r"PIT ticks after IRQ test: ([1-9]\d*)", tx)))
+        check("System timer delivers interrupts", bool(re.search(r"timer ticks after IRQ test: ([1-9]\d*)", tx)))
         check("Bootloader log shows config load", "config loaded: kernel=EFI\\YEEYEE\\kernel.elf" in tx)
         check("TSS, syscall MSRs and scheduler initialise",
               "TSS/IST, syscall MSRs and scheduler ready (syscall=yes nx=yes)" in tx)

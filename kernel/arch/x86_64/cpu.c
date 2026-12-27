@@ -19,6 +19,8 @@ static int g_has_xsave;
 static int g_xsave_active;
 static int g_has_avx;
 static int g_avx_active;
+static int g_has_apic;
+static u8 g_initial_apic_id;
 
 static void cpuid(u32 leaf, u32 subleaf, u32 *a, u32 *b, u32 *c, u32 *d) {
     __asm__ volatile("cpuid"
@@ -108,6 +110,8 @@ void cpu_detect(void) {
     g_xsave_active = 0;
     g_has_avx = 0;
     g_avx_active = 0;
+    g_has_apic = 0;
+    g_initial_apic_id = 0;
     {
         u32 leaf1_ecx = 0;
 
@@ -115,6 +119,8 @@ void cpu_detect(void) {
             cpuid(1u, 0u, &a, &b, &c, &d);
             leaf1_ecx = c;
             g_has_sse = (int)((d >> 25) & 1u);
+            g_has_apic = (int)((d >> 9) & 1u);
+            g_initial_apic_id = (u8)((b >> 24) & 0xFFu);
             if ((d & ((1u << 24) | (1u << 25))) == ((1u << 24) | (1u << 25))) {
                 g_fpu_active = 1;
             }
@@ -240,4 +246,12 @@ int cpu_has_avx(void) {
 
 int cpu_avx_active(void) {
     return g_avx_active;
+}
+
+int cpu_has_apic(void) {
+    return g_has_apic;
+}
+
+u8 cpu_initial_apic_id(void) {
+    return g_initial_apic_id;
 }

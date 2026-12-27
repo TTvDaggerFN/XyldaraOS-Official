@@ -10,12 +10,13 @@ untested component is **not** claimed compatible.
 | Item | Value | Status | Evidence |
 | --- | --- | --- | --- |
 | Machine model | QEMU `q35` (`qemu-system-x86_64` 8.2.2), `-m 256M -smp 1`, KVM on Intel Xeon E-2386G host | Verified | `documentation/test-evidence/boot-test-results.json` |
-| Firmware | OVMF 2024.02, `OVMF_CODE_4M.fd` + fresh `OVMF_VARS_4M.fd` | Verified | Boot test 48/48 checks; hardening test 10/10 checks |
+| Firmware | OVMF 2024.02, `OVMF_CODE_4M.fd` + fresh `OVMF_VARS_4M.fd` | Verified | Boot test 48/48 checks; APIC test 5/5 checks; hardening test 10/10 checks |
 | Boot media | El Torito CD-ROM containing 4 MiB FAT12 `efiboot.img` | Verified | OVMF loads `BOOTX64.EFI`, `boot.cfg`, `kernel.elf` |
 | CPU mode and features | x86-64 long mode; CPUID reports SYSCALL/SYSRET, NX, FXSR/SSE, XSAVE/AVX, SMEP, and SMAP; EFER.NXE and CR0.WP enabled; CR0.EM/TS cleared; CR4.OSFXSR/OSXMMEXCPT, OSXSAVE, SMEP, and SMAP enabled; XCR0 = x87\|SSE\|AVX (AVX-512 off) | Verified | `syscall=yes nx=yes` and `YEEYEEOS_CPU_STATE fpu=xsave sse=on smep=on smap=on avx=on` in `serial-0.3.0.log` |
 | Display | QEMU stdvga, GOP 1280x800x32, linear framebuffer at `0x80000000`, format 1 (BGRX), pitch 5120 | Verified | Serial log + screendumps |
-| RAM | 256 MiB configured; 249 MiB tracked in low 4 GiB (63,944 pages). 289 pages used at PMM report; the 4 KiB W^X split uses 2,048 page-table pages (8 MiB) and the 128 KiB heap uses 32 pages; 61,575 free after the user demo is reaped (2,369 used) | Verified | `mem` command, serial log |
-| Timer, sleep, and preemption | 8253/8254 PIT, IRQ0, 100 Hz nominal; priority scheduler with aging; PIT-tick sleep; idle and kworker kernel tasks | Verified | 8 PID transitions across 10 user step reports; step ticks 599–825; `sleep=ok`; `kworker loops=11` in `sched` |
+| RAM | 256 MiB configured; 249 MiB tracked in low 4 GiB (63,944 pages). 290 pages used at PMM report; the 4 KiB W^X split uses 2,048 page-table pages (8 MiB) and the 128 KiB heap uses 32 pages; 61,574 free after the user demo is reaped (2,370 used) | Verified | `mem` command, serial log |
+| Timer, sleep, and preemption | LAPIC periodic timer, vector 32, 100 Hz calibrated against 5 PIT ticks (PIT IRQ0 fallback kept); priority scheduler with aging; system-tick sleep; idle and kworker kernel tasks | Verified | 8 PID transitions across 10 user step reports; step ticks 605–830; `sleep=ok`; `kworker loops=11` in `sched`; `ticks` 121→186 |
+| Interrupt controller | ACPI MADT parser (RSDP → XSDT/RSDT → MADT, signature/checksum/length checks); LAPIC at `0xfee00000` (xAPIC MMIO); IOAPIC at `0xfec00000`, GSI base 0; keyboard routed GSI1 → vector 33; 8259 PIC masked; PIC/PIT fallback kept | Verified in QEMU q35 | 5/5 APIC checks; MADT at `0xfb78000` via XSDT `0xfb7d0e8`, 1 enabled CPU, 5 overrides; 3,124,384 LAPIC counts over 5 PIT ticks = 624,876 counts/tick; `YEEYEEOS_ACPI`, `YEEYEEOS_INTERRUPTS`, `apic` markers in `apic-serial-0.3.0.log` |
 | Ring-3 user mode and lifecycle | 6 spawned user processes + fork child PID 7; RX image, RW/NX stack with guard page, `brk` heap; per-task XSAVE state; pipes, message queue, `fork`/`exec` of static ELF64 child, `waitpid` status 7 | Verified | Demo markers in `serial-0.3.0.log`; `pipe=ok`, `msg=ok`, `exec=ok`, `waitpid=ok status=7`, `brk=ok`, `prio=ok`, `sleep=ok` |
 | CPU state and stack isolation | XSAVE/XRSTOR areas save x87/SSE/AVX YMM state (FXSAVE fallback); XMM0/XMM1 and YMM2 survive preemption and yield; `copy_from_user`/`copy_to_user` under SMAP; compiler stack canary active; canary failure fault-injected | Verified | SSE/AVX markers, successful copies with `smap=on`, `[KERNEL] Stack canary: active`, hardening canary panic |
 | Kernel W^X and stack guard pages | 4 GiB identity map split to 4 KiB pages; text RX, rodata R/NX, data/BSS and other supervisor RAM RW/NX; unmapped 4 KiB guards below shell, idle, kworker, IST1, and user kernel stacks | Verified | `hardening` status, 10/10 hardening checks; guard write error `0x2`, text/rodata write `0x3`, NX data execute `0x11` |
@@ -24,9 +25,9 @@ untested component is **not** claimed compatible.
 | IPC | 8 pipes x 256 bytes; 8 message queues (keys 1..8, 4 x 64-byte messages); blocking read/write; per-task 16-entry fd table | Verified | `pipe=ok`, `msg=ok`, `TASK_BLOCK pid=1 wait=pipe-read` |
 | ELF64 loader | Strict static x86-64 ET_EXEC loader (64 KiB image window, <=8 phdrs, <=16 pages), malformed-header self-test | Verified for embedded child ELF and header self-test | `ELF64 loader self-test: PASS`, `PROC_EXEC pid=7`, `exec=ok` |
 | TSS / IST | 64-bit TSS loaded, RSP0 per task, IST1 stack for vector 8 with unmapped guard page, ring-3 I/O denied by I/O map base | Installed; IST1 guard fault-injected, double-fault path not triggered | Boot log; `fault ist` #PF CR2 guard; no double-fault test |
-| Keyboard | PS/2 keyboard, IRQ1, scan code set 1 (QEMU `sendkey` input) | Verified | Shell commands and user `read` (`hi` → `read=ok line=hi`) via IRQ1 |
+| Keyboard | PS/2 keyboard via IOAPIC GSI1 → vector 33 in APIC mode (PIC IRQ1 fallback), scan code set 1 (QEMU `sendkey` input) | Verified | Shell commands and user `read` (`hi` → `read=ok line=hi`) through the IOAPIC route |
 | Serial | COM1, 115200 8N1 output | Verified | All test assertions and user `write` output read from COM1 log |
-| ACPI | RSDP table pointer located through UEFI configuration table (`0xfb7e014` in test) | Verified pointer only | Serial log; AML not parsed |
+| ACPI | RSDP located through the UEFI configuration table (`0xfb7e014` in test); RSDP checksum, RSDT/XSDT, and MADT parsed (MADT `0xfb78000` via XSDT `0xfb7d0e8`: 1 enabled CPU, 1 IOAPIC, 5 interrupt overrides) | Verified for RSDP/XSDT/MADT | Serial log and APIC suite; no AML (DSDT/SSDT) or MCFG parsing |
 | PCI inventory | Legacy configuration mechanism #1 (`0xCF8`/`0xCFC`), bus/slot/function scan; QEMU q35: 5 devices (host bridge `8086:29c0`, stdvga `1234:1111`, ISA bridge `8086:2918`, SATA `8086:2922`, SMBus `8086:2930`) | Verified read-only inventory | `YEEYEEOS_PCI` markers and `hw` command output in `serial-0.3.0.log`; no BAR/MMIO mapping or driver binding |
 | Exception path | Kernel `UD2` vector 6 panic; ring-3 page faults; stack canary panic handler; guard/W^X/canary fault injection | Verified | Panic and user-fault tests in `boot_test.py`; hardening fault tests in `hardening_test.py` |
 
@@ -48,9 +49,10 @@ untested component is **not** claimed compatible.
 | KASLR / ASLR, huge-page identity maps | Not implemented | Kernel linked at fixed `0x100000`; 4 GiB identity map uses 4 KiB pages (2,048 page-table pages, 8 MiB) |
 | Guard overflow beyond one page / allocation rollback faults | Not tested | Each stack has one 4 KiB guard page; rollback paths are not fault-injected |
 | Secure Boot / shim / key enrolment | Not implemented | Images are unsigned |
-| APIC / IOAPIC / x2APIC / MSI | Not implemented | Uses legacy 8259 PIC and PIT; single CPU only |
-| SMP / multiple CPUs | Not implemented | Scheduler is single-CPU; extra CPUs are not started |
-| ACPI AML, MADT, MCFG, DSDT, shutdown | Not implemented | Only RSDP pointer is saved |
+| MADT/APIC failure fallback | Implemented, not exercised on the tested host | QEMU q35 exposes MADT, LAPIC, and IOAPIC; fallback keeps PIC/PIT if LAPIC start, calibration, or the post-switch tick check fails |
+| APIC / IOAPIC / x2APIC / MSI | Partially implemented | xAPIC LAPIC timer + one IOAPIC GSI1 keyboard route verified; x2APIC disabled (xAPIC MMIO used); no MSI/MSI-X; MADT records up to 4 IOAPICs but only the matching first route is used |
+| SMP / multiple CPUs | Not implemented | Scheduler is single-CPU; MADT enabled CPU count (1 in QEMU) is recorded, but extra CPUs are not started |
+| ACPI AML (DSDT/SSDT), MCFG/PCIe ECAM, shutdown/power management | Not implemented | RSDP → RSDT/XSDT → MADT parsing exists (table above); no AML interpreter, MCFG, or power management |
 | PCI / PCIe resource assignment and drivers | Not implemented | Read-only legacy config #1 inventory exists (table above); no PCIe ECAM, BAR/MMIO mapping, MSI/MSI-X, bus mastering, or device drivers |
 | SATA / AHCI | Not implemented | Boot uses firmware file protocols only |
 | NVMe | Not implemented | — |
@@ -76,6 +78,9 @@ untested component is **not** claimed compatible.
   NX the NX-stack test fails; without XSAVE/AVX the demo falls back to FXSAVE
   and logs `avx=skip`; without SMEP/SMAP the hardening check reports `off` and
   the QA suite expects `on` on its KVM target.
+- ACPI MADT with a local APIC and IOAPIC is required for the verified APIC
+  path; without a valid MADT/APIC the kernel falls back to 8259 PIC/PIT, but
+  that fallback path was not exercised by the 0.3.0 tests on QEMU q35.
 - At least 64 MiB RAM is needed by the kernel's low-memory bitmap/static
   structures and 128 KiB heap; 256 MiB is the tested configuration. Each user
   process needs its image pages (up to 16 pages), 4 stack pages, page-table

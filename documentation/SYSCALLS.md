@@ -33,7 +33,7 @@ YeeYeeOS uses the x86-64 `syscall` instruction:
 | 1 | `YEE_SYS_WRITE` | `long write(long fd, const void *buf, size_t len)` | Bytes written, or `-1` |
 | 2 | `YEE_SYS_YIELD` | `long yield(void)` | `0` |
 | 3 | `YEE_SYS_GETPID` | `long getpid(void)` | Current PID (>= 1 for user tasks) |
-| 4 | `YEE_SYS_TICKS` | `long ticks(void)` | PIT ticks since boot |
+| 4 | `YEE_SYS_TICKS` | `long ticks(void)` | 100 Hz system ticks since boot (LAPIC timer, or PIT fallback) |
 | 5 | `YEE_SYS_READ` | `long read(long fd, void *buf, size_t len)` | Bytes read, `0` on pipe EOF, or `-1` |
 | 6 | `YEE_SYS_SETPRIO` | `long setprio(int prio)` | `0` or `-1` |
 | 7 | `YEE_SYS_SLEEP` | `long sleep(unsigned long ticks)` | `0` or `-1` |
@@ -59,7 +59,8 @@ process.
 - `yield` marks the caller ready and lets the priority scheduler pick the next
   task. The slot's 2-tick slice resets.
 - `getpid` returns the user PID (PIDs start at 1; pid 0 is the kernel shell).
-- `ticks` returns the 64-bit PIT counter (100 Hz nominal).
+- `ticks` returns the 64-bit 100 Hz system tick counter (LAPIC timer, or PIT
+  fallback).
 
 ### Read and write (descriptor table)
 
@@ -90,8 +91,9 @@ through `fork` occupy the lowest free slots.
 - `setprio` accepts 1..9 for the calling user task; 0 and values above 9 return
   `-1`. Default user priority is 5. Effective priority = base priority +
   min(waiting_ticks / 4, 5); idle is always 0. Ties are resolved round-robin.
-- `sleep(ticks)` accepts 0..60000. The task enters `TASK_SLEEPING` until the PIT
-  tick reaches `now + ticks`; `0` reschedules once. Larger values return `-1`.
+- `sleep(ticks)` accepts 0..60000. The task enters `TASK_SLEEPING` until the
+  100 Hz system tick reaches `now + ticks`; `0` reschedules once. Larger values
+  return `-1`.
 
 ### Fork, exec, waitpid
 
@@ -175,6 +177,9 @@ break unchanged. `YEE_USER_HEAP_START = YEE_USER_BASE + 64 KiB`,
 | Marker | Meaning |
 | --- | --- |
 | `YEEYEEOS_CPU_STATE fpu=xsave sse=on smep=on smap=on avx=on` | Active CPU state at boot (FXSAVE fallback prints `fpu=fxsave ... avx=off`) |
+| `YEEYEEOS_ACPI madt=0x... root=xsdt@0x... cpus=... bsp_apic=... bsp_listed=... local_apic=0x... ioapics=... ioapic0=0x... overrides=...` | ACPI RSDP/RSDT/XSDT/MADT parsed; QEMU q35 reports MADT `0xfb78000`, XSDT `0xfb7d0e8`, 1 CPU, 1 IOAPIC, 5 overrides |
+| `YEEYEEOS_INTERRUPTS mode=apic timer=lapic hz=100 vector=32 keyboard_gsi=1 keyboard_vector=33 lapic=0x... ioapic=0x...` | Active interrupt path at boot (fallback prints `mode=pic timer=pit`) |
+| `YEEYEEOS_APIC ...` | `apic` shell command: ACPI MADT, LAPIC timer calibration, IOAPIC keyboard route, and fallback status |
 | `[KERNEL] Stack canary: active (global guard, stack-protector-strong)` | Compiler stack protection and guard initialized |
 | `[KERNEL] Kernel W^X active: text=RX rodata=R-NX data=RW-NX; shell + IST stack guards unmapped` | Kernel image permission split and shell/IST guard pages applied |
 | `YEEYEEOS_HARDENING_SELFTEST result=PASS` | Boot W^X and kernel-stack guard self-test passed |
@@ -198,7 +203,7 @@ break unchanged. `YEE_USER_HEAP_START = YEE_USER_BASE + 64 KiB`,
 | `YEEYEEOS_USER pid=6 brk=ok` / `brkguard=rejected` / `prio=ok` / `sleep=ok` | Heap guard, priority, and sleep checks |
 | `YEEYEEOS_USER pid=1 badptr=rejected` / `badcall=rejected` / `badread=rejected` / `badfd=rejected` | Negative syscall checks |
 | `YEEYEEOS_USER pid=5 read=ok line=hi` | Blocking console read delivered input |
-| `YEEYEEOS_USER pid=<1|2> step=<0..4> tick=<n>` | Syscall-driven step with PIT tick |
+| `YEEYEEOS_USER pid=<1|2> step=<0..4> tick=<n>` | Syscall-driven step with 100 Hz system tick |
 | `YEEYEEOS_USER pid=<1|2> sse=ok` / `avx=ok` | XMM0/1 and YMM2 values survived preemption/yield |
 | `YEEYEEOS_PROC_FAULT pid=<n> vector=<v> rip=0x<r> cr2=0x<a> error=0x<e>` | Ring-3 fault (PIDs 3 RX write `0x7`, 4 NX `0x15`) |
 | `YEEYEEOS_PROC_EXIT pid=<n> status=<s> ticks=<n>` | Clean exit (`pid=7 status=7`; healthy PIDs 1,2,5,6 status 0) |

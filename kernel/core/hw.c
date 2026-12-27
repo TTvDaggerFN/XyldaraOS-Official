@@ -53,6 +53,17 @@ void hw_print_report(void) {
     } else {
         klog("ACPI RSDP: not found");
     }
+    {
+        const AcpiInfo *acpi = acpi_info();
+        if (acpi->madt_found) {
+            klog("ACPI MADT: 0x%llx, %u CPU(s), %u IOAPIC(s), %u override(s)",
+                 (unsigned long long)acpi->madt_addr,
+                 (unsigned)acpi->enabled_cpus, (unsigned)acpi->ioapic_count,
+                 (unsigned)acpi->override_count);
+        } else {
+            klog("ACPI MADT: not found");
+        }
+    }
     klog("PCI DEVICES: %d%s", count, pci_was_truncated() ? " (scan limit reached)" : "");
     for (i = 0; i < count; i++) {
         const PciDevice *dev = pci_device_at(i);

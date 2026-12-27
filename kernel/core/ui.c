@@ -120,7 +120,7 @@ static void draw_left_panel(void) {
     UiLayout *l = &g_l;
     static const char *labels[8] = {
         "FRAMEBUFFER", "KERNEL ENTRY", "GDT + IDT", "PHYSICAL MEM",
-        "PMM TEST", "KERNEL HEAP", "PIT + KEYBOARD", "ACPI RSDP"
+        "PMM TEST", "KERNEL HEAP", "LAPIC + IOAPIC", "ACPI MADT"
     };
     char values[8][20];
     int scale = l->left_scale;
@@ -152,7 +152,8 @@ static void draw_left_panel(void) {
                (g_bootinfo.boot_flags & YEE_BF_HEAP_TEST) ? "PASS" : "FAIL");
     yee_format(values[6], sizeof(values[6]), "%llu HZ", (unsigned long long)pit_hz());
     yee_format(values[7], sizeof(values[7]), "%s",
-               (g_bootinfo.boot_flags & YEE_BF_RSDP) ? "FOUND" : "NONE");
+               acpi_madt_ready() ? "READY" :
+               ((g_bootinfo.boot_flags & YEE_BF_RSDP) ? "RSDP" : "NONE"));
 
     for (i = 0; i < 8; i++) {
         int my = row_y + (scale == 2 ? 3 : 1);
@@ -161,6 +162,7 @@ static void draw_left_panel(void) {
         if (i == 4) row_ok = (g_bootinfo.boot_flags & YEE_BF_PMM_TEST) != 0u;
         if (i == 5) row_ok = (g_bootinfo.boot_flags & YEE_BF_HEAP_TEST) != 0u;
         if (i == 6) row_ok = (g_bootinfo.boot_flags & YEE_BF_INTERRUPTS) != 0u;
+        if (i == 7) row_ok = acpi_madt_ready() != 0;
         marker = row_ok ? YEE_C_GREEN : YEE_C_RED;
         if (scale == 2) {
             yee_fill_rect(s, l->left_x + 20, my, 10, 10, marker);

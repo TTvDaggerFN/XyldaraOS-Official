@@ -12,8 +12,8 @@ release is 0.2.0 and is not changed by this OS milestone.
 
 | Area | Result | Evidence |
 | --- | --- | --- |
-| `make test` (QEMU + OVMF + KVM, 1280x800) | **PASS — 48/48 boot checks in 15.13 s; 10/10 hardening checks in 35.7 s** | [boot-test-results.json](documentation/test-evidence/boot-test-results.json), [hardening-test-results.json](documentation/test-evidence/hardening-test-results.json) |
-| Serial logs | Confirmed in final run; workspace artifacts ignored by `*.log` | `documentation/test-evidence/serial-0.3.0.log`, `documentation/test-evidence/hardening-serial-0.3.0.log` |
+| `make test` (QEMU + OVMF + KVM, 1280x800) | **PASS — 48/48 boot checks in 15.19 s; 5/5 APIC checks in 5.79 s; 10/10 hardening checks in 37.15 s** | [boot-test-results.json](documentation/test-evidence/boot-test-results.json), [apic-test-results.json](documentation/test-evidence/apic-test-results.json), [hardening-test-results.json](documentation/test-evidence/hardening-test-results.json) |
+| Serial logs | Confirmed in final run; workspace artifacts ignored by `*.log` | `documentation/test-evidence/serial-0.3.0.log`, `documentation/test-evidence/apic-serial-0.3.0.log`, `documentation/test-evidence/hardening-serial-0.3.0.log` |
 | Build reproducibility | **PASS — two clean builds and the tested image have identical SHA-256 hashes** | Clean build 1, clean build 2, and tested ISO compared on 2026-12-27; hashes below |
 | Host YEF tool tests | **PASS — 17/17** (from the previous step; YEF tool unchanged) | `tests/yef_test.py` |
 | QEMU/OVMF with KVM | Verified | Boot test, shell, scheduler, fork/exec, IPC, faults, panic |
@@ -21,7 +21,7 @@ release is 0.2.0 and is not changed by this OS milestone.
 | Physical UEFI PC | **Not tested** | No physical hardware was available |
 
 The boot test covers: UEFI splash and screendump, BOOT_OK version 0.3.0,
-BootInfo/PMM/heap/PIT/CPU-state checks, ELF64 malformed-header self-test,
+BootInfo/PMM/heap/system-timer/CPU-state checks, ELF64 malformed-header self-test,
 scheduler priority-aging self-test, IPC init, stack canary active, hardware
 inventory, idle/kworker threads, keyboard/shell commands (`help`, `mem`, `echo`,
 `status`, `hw`, `sched`), the ring-3 demo (10 steps, 8 PID transitions, SSE/AVX
@@ -30,21 +30,31 @@ fork/exec of a static ELF64 child, pipe and message-queue IPC, waitpid with exit
 status 7, `brk` growth and guard rejection, `setprio`, `sleep`, RX/NX fault
 isolation, shell resume after the demo, and the UD2 panic path.
 
+The APIC suite (`tests/apic_test.py`) boots one fresh QEMU session and checks five
+results: `YEEYEEOS_ACPI` reports MADT `0xfb78000` via XSDT `0xfb7d0e8` with 1
+enabled CPU, BSP APIC 0, LAPIC `0xfee00000`, 1 IOAPIC `0xfec00000`, and 5 IRQ
+overrides; `YEEYEEOS_INTERRUPTS` reports `mode=apic timer=lapic hz=100
+vector=32 keyboard_gsi=1 keyboard_vector=33`; the `apic` shell command reports
+3,124,384 LAPIC calibration counts over 5 PIT ticks (624,876 counts/tick at
+100 Hz); the `ticks` command advances 121 → 186 (65 ticks, hz=100) between two
+reads; and `status` reports `interrupts: mode=apic timer=lapic`. Evidence: 5/5
+checks in 5.79 s.
+
 The hardening suite (`tests/hardening_test.py`) boots one status session and
 seven fault-injection sessions. It checks the boot hardening self-test, the
 `hardening` status output, and panics for: writes to the shell stack guard, IST1
 guard, and allocated user kernel-stack guard (#PF error `0x2`, CR2 = guard);
 writes to RX text and R/NX rodata (error `0x3`); execution of RW/NX kernel data
 (error `0x11`); and a real local-buffer overflow caught by `__stack_chk_fail`
-(`kernel stack canary corrupted`). Evidence: 10/10 checks in 35.7 s.
+(`kernel stack canary corrupted`). Evidence: 10/10 checks in 37.15 s.
 
 ## Build artifacts and hashes (tested release)
 
 | Artifact | Bytes | SHA-256 |
 | --- | ---: | --- |
-| `build/kernel.elf` | 117,792 | `1d01793a795f883826fe18412ccfee9d4f90ff948ac2cd69f835582243531505` |
-| `build/efiboot.img` | 4,194,304 | `5fe9cf37598c4339b89c83b229b1667973ed0f6b23a87a1e8510b84ec69baf37` |
-| `build/YeeYeeOS-0.3.0-devpreview-x86_64.iso` | 4,571,136 | `e3a33d3f3918411a6f3b731260e2c7834ae2c535ff6d0d3a11907e54c2c05ca0` |
+| `build/kernel.elf` | 123,504 | `fb5b1cd7c5589334ea7688b1f9b0771f5a4dd125ca47647274874818c2a722ac` |
+| `build/efiboot.img` | 4,194,304 | `c97c971f4ff81daf586f4030f19d369ff54cbbc4eb4d187e2263c4c66d55b739` |
+| `build/YeeYeeOS-0.3.0-devpreview-x86_64.iso` | 4,571,136 | `93433fec809b06ec595ec98f03b4704f3e0e3a2a05701b005093e44cd962ff89` |
 | `build/user/demo.bin` | 3,864 | `cf621e9fcb8537f9759c63e4da6a546bfd07ed1abbe73efe3f83a2ffcb265b66` |
 | `build/user/child.elf` | 5,104 | `4d5c87ae926bb2872d3892fe18159312bdb0ef6a3c9003f7df72e232e3fa471e` |
 | `build/BOOTX64.EFI` | 23,161 | `8c887489d077667a64896c6b16d5a0dd2a07e4f7f35937d464f48bb85e0ac80f` |
@@ -54,9 +64,24 @@ writes to RX text and R/NX rodata (error `0x3`); execution of RW/NX kernel data
 
 - **Boot and kernel foundation (from 0.1.0/0.2.0):** UEFI loader, versioned
   BootInfo, private 4 GiB identity page tables (now split into 4 KiB pages with
-  W^X), PMM, 128 KiB kernel heap, GDT/TSS with guarded IST1, IDT, 8259 PIC,
-  100 Hz PIT, PS/2 keyboard, COM1 serial, framebuffer, panic screen, read-only
-  PCI inventory and `hw`.
+  W^X), PMM, 128 KiB kernel heap, GDT/TSS with guarded IST1, IDT, ACPI MADT
+  parser, 100 Hz LAPIC timer, IOAPIC keyboard route, 8259 PIC/PIT fallback,
+  PS/2 keyboard, COM1 serial, framebuffer, panic screen, read-only PCI
+  inventory and `hw`.
+- **Platform interrupts (`kernel/drivers/acpi.c`, `apic.c`):** the parser checks
+  RSDP/RSDT/XSDT/MADT signatures and checksums, validates table lengths against
+  the 4 GiB identity map, and records enabled CPUs, BSP APIC ID, LAPIC base
+  (including the type-5 override), IOAPICs, and IRQ source overrides. The LAPIC
+  timer is calibrated against five PIT ticks while the legacy PIC is still
+  active and LINT0 remains ExtINT. After calibration the kernel routes IOAPIC
+  GSI1 to vector 33 for the PS/2 keyboard, masks the 8259 PIC, and runs the
+  periodic LAPIC timer at 100 Hz on vector 32; the `apic` shell command reports
+  the state. Startup, calibration, or a three-tick post-switch check failure
+  falls back to PIC/PIT. Observed: MADT `0xfb78000` via XSDT `0xfb7d0e8`, 1
+  enabled CPU, 1 IOAPIC at `0xfec00000` (GSI base 0), 5 IRQ overrides, LAPIC
+  `0xfee00000`; 3,124,384 counts over 5 PIT ticks → 624,876 counts/tick; system
+  ticks 121 → 186 between two `ticks` reads at 100 Hz. Single bootstrap CPU
+  only; SMP is not started.
 - **CPU state and isolation:** CPUID-gated FXSR/SSE, XSAVE/AVX, SMEP and SMAP.
   The tested host reports `YEEYEEOS_CPU_STATE fpu=xsave sse=on smep=on smap=on
   avx=on`. CR4.OSXSAVE and XCR0 = x87|SSE|AVX are enabled (AVX-512 stays off).
@@ -78,9 +103,9 @@ writes to RX text and R/NX rodata (error `0x3`); execution of RW/NX kernel data
   allocated 16 KiB user kernel stack (one extra page; guard PTE restored before
   PMM free). Boot logs `YEEYEEOS_HARDENING_SELFTEST result=PASS`. Shell commands
   `hardening` (status) and `fault <stack|ist|kstack|text|rodata|nx|canary>`
-  (QA) are present. Fault cases in the final run: shell guard CR2 `0x170000`,
-  IST1 guard `0x119000`, allocated kstack guard `0xa9a000` (error `0x2`);
-  text `0x100000` and rodata `0x112000` (error `0x3`); NX data `0x12b290`
+  (QA) are present. Fault cases in the final run: shell guard CR2 `0x171000`,
+  IST1 guard `0x11a000`, allocated kstack guard `0xa9b000` (error `0x2`);
+  text `0x100000` and rodata `0x113000` (error `0x3`); NX data `0x12c290`
   (error `0x11`); canary overflow → `YEEYEEOS_STACK_GUARD_FAIL` + software
   panic. The allocated kstack guard address is dynamic and varies by boot.
 - **Scheduler:** single-CPU preemptive priority scheduler with aging (2-tick
@@ -113,7 +138,8 @@ writes to RX text and R/NX rodata (error `0x3`); execution of RW/NX kernel data
   blocking send/receive. `TASK_BLOCKED_IPC` waiters wake when data, space, EOF,
   or message state changes.
 - **Wait states and timers:** separate console, IPC, child-wait, and sleep wait
-  states; PIT tick wakes sleepers (`sleep(ticks)`); a dedicated idle task runs
+  states; the 100 Hz system tick wakes sleepers (`sleep(ticks)`) via the LAPIC
+  timer (or PIT fallback); a dedicated idle task runs
   `sti; hlt` when no other task is runnable. General priority aging wakes waiting
   user tasks. No kernel preemption; kernel tasks reschedule at explicit waits.
 - **16 system calls (0..15):** `exit`, `write`, `read`, `yield`, `getpid`,
@@ -129,24 +155,27 @@ writes to RX text and R/NX rodata (error `0x3`); execution of RW/NX kernel data
   - PID 6: `brk` growth + guard rejection, `setprio` 8/0, 5-tick sleep.
   - Child PID 7: static ELF64 program; logs `exec=ok`, writes `hello-pipe` to
     fd 4, sends `hello-msg` on key 1, exits status 7.
-- **Observed final-run values:** PMM tracked 63,944 pages (249 MiB); 63,655
-  pages free at PMM report (289 used, including 8 more kernel-image pages).
+- **Observed final-run values:** PMM tracked 63,944 pages (249 MiB); 63,654
+  pages free at PMM report (290 used, including 8 more kernel-image pages).
   The W^X split allocates 2,048 page-table pages and the 128 KiB heap uses 32
-  pages; after demo and shell reap 61,575 pages are free (2,369 used). 10 step
-  reports, 8 PID transitions, step ticks 599–825. 7 spawned, 5 exited, 2
-  faults. Hardening suite: 10/10 checks; `hardening` reports text=RX,
-  rodata=R-NX, data=RW-NX, nx=active, and all guards unmapped.
+  pages; after demo and shell reap 61,574 pages are free (2,370 used). 10 step
+  reports, 8 PID transitions, step ticks 605–830. 7 spawned, 5 exited, 2
+  faults, kworker loops=11. APIC suite: 5/5 checks. Hardening suite: 10/10
+  checks; `hardening` reports text=RX, rodata=R-NX, data=RW-NX, nx=active, and
+  all guards unmapped.
 - **Documentation and evidence:** this file, README, ARCHITECTURE, BUILD,
   SYSCALLS, SECURITY, HARDWARE_COMPATIBILITY, ROADMAP, fresh
   `documentation/test-evidence/boot-test-results.json`,
-  `hardening-test-results.json`, local serial logs, and five fresh screendumps.
+  `apic-test-results.json`, `hardening-test-results.json`, local serial logs,
+  and five fresh screendumps.
 
 ## Not built or not verified in 0.3.0 (honest gaps)
 
 The 0.3.0 roadmap also listed platform and other advanced items. Kernel stack
-and IST guard pages, kernel W^X, and the guard/W^X/canary fault-injection tests
-are now implemented and verified. The items below are **not** implemented or
-not verified, so 0.3.0 is not a complete closure of every roadmap bullet:
+and IST guard pages, kernel W^X, the guard/W^X/canary fault-injection tests,
+ACPI MADT parsing, the LAPIC timer, and IOAPIC keyboard routing are now
+implemented and verified. The items below are **not** implemented or not
+verified, so 0.3.0 is not a complete closure of every roadmap bullet:
 
 - **KASLR / ASLR, huge-page identity mappings, demand paging, swap:** not
   implemented. The kernel is linked at fixed `0x100000`; the 4 GiB identity map
@@ -154,9 +183,12 @@ not verified, so 0.3.0 is not a complete closure of every roadmap bullet:
 - **W^X without CPU NX:** CR0.WP always blocks writes to RX text and read-only
   rodata, but on a CPU without NX support the NX bit cannot make data pages
   non-executable. The tested KVM host has NX active.
-- **APIC / IOAPIC / LAPIC timer / ACPI MADT / SMP:** not implemented. The kernel
-  still uses the 8259 PIC and PIT on the single bootstrap CPU. Only the ACPI RSDP
-  pointer is saved; no MADT/MCFG/AML parsing.
+- **SMP, x2APIC, MSI, multi-IOAPIC routing, ACPI AML/MCFG:** not implemented.
+  The kernel runs on the single bootstrap CPU. MADT parsing records enabled
+  CPUs (1 in QEMU) and up to 4 IOAPICs/16 overrides, but only one IOAPIC and
+  the GSI1 keyboard route are used. The LAPIC runs in xAPIC MMIO mode with
+  x2APIC disabled; there is no AP startup, spinlock, or per-CPU state. ACPI AML
+  (DSDT/SSDT), MCFG/PCIe ECAM, and power management are not parsed.
 - **AVX-512 / XSAVE compaction / other XCR0 states:** not enabled or saved.
 - **FXSAVE fallback runtime path:** implemented but not exercised because the
   KVM host supports XSAVE/AVX.
@@ -185,9 +217,9 @@ not verified, so 0.3.0 is not a complete closure of every roadmap bullet:
 ## Reproducible build
 
 `make clean && make image yef` was run twice on 2026-12-27 with
-`SOURCE_DATE_EPOCH=1767225600` after the hardening changes. Both clean builds
-and the tested ISO produced identical hashes for `kernel.elf`, `efiboot.img`,
-the ISO, `demo.bin`, `child.elf`, `BOOTX64.EFI`, and `yef`.
+`SOURCE_DATE_EPOCH=1767225600` after the ACPI MADT/LAPIC/IOAPIC changes. Both
+clean builds and the tested ISO produced identical hashes for `kernel.elf`,
+`efiboot.img`, the ISO, `demo.bin`, `child.elf`, `BOOTX64.EFI`, and `yef`.
 
 ## Version and publishing status
 
@@ -195,9 +227,11 @@ the ISO, `demo.bin`, `child.elf`, `BOOTX64.EFI`, and `yef`.
   configuration, UI header/footer, shell `about`, and docs.
 - YeeYee AI remains **0.2.0** in `YeeYeeAI/`.
 - The 0.3.0 release is commit `584540d` on branch
-  `freebuff/8207515a5ea64b463d6ad46a`. The kernel-hardening update follows it on
-  the same branch and is published on `main` of the public repository
-  [TTvDaggerFN/YeeYeeOS](https://github.com/TTvDaggerFN/YeeYeeOS).
+  `freebuff/8207515a5ea64b463d6ad46a`; the kernel-hardening update is published
+  on `main` (`4625390`) of the public repository
+  [TTvDaggerFN/YeeYeeOS](https://github.com/TTvDaggerFN/YeeYeeOS). The ACPI
+  MADT/LAPIC/IOAPIC increment follows it on the same branch and is published on
+  `main`.
 - Prior local commits: `c794a26` (XSAVE/AVX), `c9ee068` (CPU-state hardening +
   blocking read), `c3cb8e2` (YeeYee AI 0.2.0), `04dae96` (hardware discovery),
   `5638370` (OS 0.2.0), `5069b76` (OS 0.1.0).

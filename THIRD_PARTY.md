@@ -70,7 +70,7 @@ The bootloader was written against public specifications:
 - Intel 64 and IA-32 Architectures Software Developer's Manuals and the AMD64
   Architecture Programmer's Manuals (x86-64 exception/interrupt frames, GDT/IDT,
   4-level paging, 2 MiB pages, TSS/IST, SYSCALL/SYSRET, NX, CR0.WP).
-- ACPI Specification (RSDP signature and configuration table GUID lookup only;
+- ACPI Specification (RSDP signature, RSDT/XSDT, and MADT structure parsing;
   AML is not parsed yet).
 - FIPS 180-4 for SHA-256 in the YEF host tool.
 

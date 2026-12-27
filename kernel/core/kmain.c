@@ -106,6 +106,7 @@ void kernel_main(BootInfo *raw) {
     hw_emit_serial_inventory();
 
     hardening_init();
+    acpi_init();
 
     kheap_init();
     heap_test = kheap_self_test();
@@ -136,15 +137,67 @@ void kernel_main(BootInfo *raw) {
     pic_remap();
     pit_init();
     keyboard_init();
-    interrupts_enable();
-    for (i = 0; i < 10000 && pit_ticks() < 3u; i++) {
-        hlt();
+    {
+        int calibrating = 0;
+        int ticks_ok = 0;
+
+        if (acpi_madt_ready() && apic_timer_calibrate_start() == 0) {
+            calibrating = 1;
+        } else if (acpi_madt_ready()) {
+            kprintf("[KERNEL] LAPIC start failed; using PIC/PIT fallback\n");
+        }
+        interrupts_enable();
+        if (calibrating) {
+            u64 start_ticks = pit_ticks();
+            u64 elapsed_ticks;
+            u64 flags;
+            int lapic_running = 0;
+
+            for (i = 0; i < 20000 && pit_ticks() < start_ticks + 5u; i++) {
+                hlt();
+            }
+            elapsed_ticks = pit_ticks() - start_ticks;
+            flags = irq_save();
+            if (elapsed_ticks >= 5u &&
+                apic_timer_calibrate_finish(elapsed_ticks) == 0) {
+                u64 base_ticks = pit_ticks();
+                u64 spin;
+                irq_restore(flags);
+                /* Busy-wait with interrupts enabled: a broken LAPIC timer
+                 * cannot hang hlt with the legacy PIC already masked. */
+                for (spin = 0; spin < 400000000ULL &&
+                     pit_ticks() < base_ticks + 3u; spin++) {
+                    __asm__ volatile("pause");
+                }
+                if (pit_ticks() >= base_ticks + 3u) {
+                    lapic_running = 1;
+                } else {
+                    interrupts_disable();
+                    apic_fallback_to_pic();
+                    kprintf("[KERNEL] LAPIC timer timeout; using PIC/PIT fallback\n");
+                    interrupts_enable();
+                }
+            } else {
+                apic_timer_abort();
+                irq_restore(flags);
+                kprintf("[KERNEL] LAPIC calibration failed; using PIC/PIT fallback\n");
+            }
+            ticks_ok = lapic_running;
+        }
+        if (!ticks_ok) {
+            u64 wait_start = pit_ticks();
+            for (i = 0; i < 20000 && pit_ticks() < wait_start + 3u; i++) {
+                hlt();
+            }
+            ticks_ok = pit_ticks() >= wait_start + 3u;
+        }
+        if (ticks_ok) {
+            g_bootinfo.boot_flags |= YEE_BF_INTERRUPTS;
+        }
+        kprintf("[KERNEL] Timer source: %s; timer ticks after IRQ test: %llu\n",
+                apic_timer_source(), (unsigned long long)pit_ticks());
+        apic_print_boot_status();
     }
-    if (pit_ticks() >= 3u) {
-        g_bootinfo.boot_flags |= YEE_BF_INTERRUPTS;
-    }
-    kprintf("[KERNEL] PIC remapped; PIT ticks after IRQ test: %llu\n",
-            (unsigned long long)pit_ticks());
 
     klog("YEEYEEOS 0.3.0 // DOWN SOUTH");
     klog("[OK] BootInfo copied: %u bytes", (unsigned)g_bootinfo.size);
@@ -159,11 +212,18 @@ void kernel_main(BootInfo *raw) {
     klog("[OK] Ring-3, syscalls and scheduler ready");
     klog("[OK] Kernel stack canary active");
     klog("[OK] Kernel W^X and stack guard pages active");
-    klog("[%s] PIC + PIT 100 Hz timer", (g_bootinfo.boot_flags & YEE_BF_INTERRUPTS) ? "OK" : "FAIL");
-    klog("[OK] PS/2 keyboard IRQ1 online");
+    klog("[%s] %s %llu Hz timer", (g_bootinfo.boot_flags & YEE_BF_INTERRUPTS) ? "OK" : "FAIL",
+         apic_mode_active() ? "LAPIC timer + IOAPIC" : "PIC + PIT",
+         (unsigned long long)pit_hz());
+    klog("[OK] PS/2 keyboard IRQ online (%s)",
+         apic_mode_active() ? "IOAPIC GSI1" : "PIC IRQ1");
     klog("[OK] PCI inventory: %d device(s)", pci_device_count());
     klog("[%s] ACPI RSDP at 0x%llx", (g_bootinfo.boot_flags & YEE_BF_RSDP) ? "OK" : "--",
          (unsigned long long)g_bootinfo.rsdp_addr);
+    klog("[%s] ACPI MADT: %u CPU(s), %u IOAPIC(s); LAPIC 0x%llx",
+         acpi_madt_ready() ? "OK" : "--", (unsigned)acpi_info()->enabled_cpus,
+         (unsigned)acpi_info()->ioapic_count,
+         (unsigned long long)acpi_info()->local_apic_base);
     if (g_bootinfo.cmdline[0] != '\0') {
         klog("[OK] Command line: %s", g_bootinfo.cmdline);
     }

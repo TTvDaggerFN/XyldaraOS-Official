@@ -71,6 +71,11 @@ void pic_remap(void) {
     outb(0xA1, 0xFF); io_wait();
 }
 
+void pic_mask_all(void) {
+    outb(0x21, 0xFF); io_wait();
+    outb(0xA1, 0xFF); io_wait();
+}
+
 void pic_send_eoi(u8 irq) {
     if (irq >= 8u) {
         outb(0xA0, 0x20);
@@ -90,6 +95,20 @@ void isr_dispatch(Registers *regs) {
     }
     if (vector < 48u) {
         u8 irq = (u8)(vector - 32u);
+        if (apic_mode_active()) {
+            if (irq == 0u) {
+                timer_tick();
+                apic_send_eoi();
+                sched_timer_irq(regs);
+            } else if (irq == 1u) {
+                keyboard_irq();
+                apic_send_eoi();
+            } else if (irq != 15u) {
+                /* Vector 47 is the LAPIC spurious vector; it needs no EOI. */
+                apic_send_eoi();
+            }
+            return;
+        }
         if (irq == 0u) {
             pit_irq();
         } else if (irq == 1u) {

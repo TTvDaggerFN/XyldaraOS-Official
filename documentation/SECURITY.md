@@ -71,13 +71,17 @@ YeeYeeOS is secure against a determined attacker.
   allocated guarded kernel stacks. Interrupts are disabled during
   scheduler and syscall critical sections (single CPU). User faults kill only the
   faulting task; RX write and NX execution are tested.
-- **QA coverage:** 48 QEMU boot checks plus 10 QEMU hardening checks. The boot
-  suite covers malformed ELF headers, priority aging, negative pointer/call/fd
-  checks, `brk` rejection, user fault isolation, and the UD2 panic path. The
-  hardening suite checks `hardening` status and injects faults on the shell
-  stack guard, IST1 guard, allocated user kernel-stack guard, RX text write,
-  R/NX rodata write, RW/NX data execute, and a real stack-canary overflow. See
-  [test-evidence/boot-test-results.json](test-evidence/boot-test-results.json)
+- **QA coverage:** 48 QEMU boot checks, 5 QEMU APIC checks, and 10 QEMU
+  hardening checks. The boot suite covers malformed ELF headers, priority
+  aging, negative pointer/call/fd checks, `brk` rejection, user fault
+  isolation, and the UD2 panic path. The APIC suite checks MADT parsing, active
+  LAPIC/IOAPIC routing, keyboard input through IOAPIC GSI1, and timer ticks at
+  100 Hz. The hardening suite checks `hardening` status and injects faults on
+  the shell stack guard, IST1 guard, allocated user kernel-stack guard, RX text
+  write, R/NX rodata write, RW/NX data execute, and a real stack-canary
+  overflow. See
+  [test-evidence/boot-test-results.json](test-evidence/boot-test-results.json),
+  [test-evidence/apic-test-results.json](test-evidence/apic-test-results.json),
   and
   [test-evidence/hardening-test-results.json](test-evidence/hardening-test-results.json).
 
@@ -101,8 +105,11 @@ YeeYeeOS is secure against a determined attacker.
   fixed layout (`0x100000`). W^X NX enforcement requires CPU NX support; on a CPU
   without NX, text/rodata write protection still applies, but data pages cannot
   be made non-executable.
-- **APIC/IOAPIC/SMP are not implemented.** Single CPU, legacy PIC/PIT, no
-  spinlocks; not safe for multiple CPUs.
+- **SMP and multi-CPU safety are not implemented.** The APIC path uses one
+  bootstrap CPU with a LAPIC timer and one IOAPIC keyboard route; x2APIC, MSI,
+  spinlocks, and per-CPU state are absent, and kernel critical sections rely on
+  disabling interrupts on the single CPU. The PIC/PIT fallback path is kept,
+  but it was not exercised on the tested host.
 - **IPC and lifecycle limits:** no shared memory, no signals, no timeouts, no
   nonblocking console input, no `open`, no fd duplication, no copy-on-write
   fork, `exec` only for embedded program id 1. Message queues persist without
@@ -126,12 +133,13 @@ YeeYeeOS is secure against a determined attacker.
    (RX text, read-only NX rodata, RW/NX data), checked copies, XSAVE/AVX state
    switching, disabled AVX-512, compiler stack canary, strict ELF64 header
    checks, negative syscall tests, fault isolation, reaping, kernel stack and
-   IST guard pages, and fault-injection tests for guard writes, W^X violations,
-   and a real stack-canary overflow.
+   IST guard pages, ACPI MADT parsing, LAPIC timer calibration, IOAPIC keyboard
+   routing with PIC/PIT fallback, and fault-injection tests for guard writes,
+   W^X violations, and a real stack-canary overflow.
 2. **Next:** fault-injection tests for allocation rollback paths; malformed ELF
    corpus/fuzzer; KASLR study/PIC work; huge-page identity-map optimization.
-3. **Platform:** ACPI MADT, LAPIC timer/IOAPIC, spinlocks, per-CPU state, SMP
-   bring-up; then evaluate kernel preemption.
+3. **Platform:** spinlocks, per-CPU state, SMP bring-up, x2APIC/MSI, and ACPI
+   AML/MCFG; then evaluate kernel preemption.
 4. **IPC/lifecycle:** COW fork, signals, timeouts, shared memory with explicit
    ownership, fd duplication, path-based `exec` with validated filesystem.
 5. **0.5.0 product security:** YeeYee Defender, updates/signing, permissions as

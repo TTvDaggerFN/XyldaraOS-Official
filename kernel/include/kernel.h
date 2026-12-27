@@ -154,11 +154,65 @@ int vmm_identity_mapped(u64 va);
 int elf64_load_user_image(const u8 *data, u64 size, u64 **pml4_out, u64 *entry_out);
 int elf64_self_test(void);
 
-/* drivers/pit.c */
+/* drivers/pit.c: PIT fallback and shared 100 Hz system tick counter. */
 void pit_init(void);
 void pit_irq(void);
+void timer_tick(void);
 u64 pit_ticks(void);
 u64 pit_hz(void);
+
+/* drivers/acpi.c: ACPI RSDP/RSDT/XSDT/MADT discovery. */
+#define ACPI_MAX_IOAPICS 4
+#define ACPI_MAX_OVERRIDES 16
+typedef struct {
+    u8 id;
+    u64 base;
+    u32 gsi_base;
+} AcpiIoApic;
+typedef struct {
+    u8 bus;
+    u8 source_irq;
+    u32 gsi;
+    u16 flags;
+} AcpiIrqOverride;
+typedef struct {
+    int rsdp_valid;
+    int madt_found;
+    u64 rsdp_addr;
+    u64 root_addr;
+    int root_is_xsdt;
+    u64 madt_addr;
+    u32 madt_length;
+    u64 local_apic_base;
+    u32 madt_flags;
+    u32 enabled_cpus;
+    u8 bsp_apic_id;
+    int bsp_listed;
+    u32 ioapic_count;
+    AcpiIoApic ioapics[ACPI_MAX_IOAPICS];
+    u32 override_count;
+    AcpiIrqOverride overrides[ACPI_MAX_OVERRIDES];
+} AcpiInfo;
+int acpi_init(void);
+const AcpiInfo *acpi_info(void);
+int acpi_madt_ready(void);
+int acpi_irq_route(int irq, u32 *gsi, u16 *flags);
+int acpi_ioapic_for_gsi(u32 gsi, u64 *base, u8 *id, u32 *gsi_base);
+
+/* drivers/apic.c: LAPIC timer and IOAPIC keyboard routing. */
+int apic_timer_calibrate_start(void);
+int apic_timer_calibrate_finish(u64 pit_elapsed_ticks);
+void apic_timer_abort(void);
+void apic_fallback_to_pic(void);
+int apic_mode_active(void);
+void apic_send_eoi(void);
+const char *apic_timer_source(void);
+u64 apic_lapic_base(void);
+u64 apic_ioapic_base(void);
+u32 apic_timer_per_tick(void);
+u32 apic_keyboard_gsi(void);
+void apic_print_status(void);
+void apic_print_boot_status(void);
 
 /* drivers/keyboard.c */
 void keyboard_init(void);
@@ -196,6 +250,7 @@ void idt_init(void);
 void interrupts_enable(void);
 void interrupts_disable(void);
 void pic_remap(void);
+void pic_mask_all(void);
 void pic_send_eoi(u8 irq);
 void isr_dispatch(Registers *regs);
 
@@ -217,6 +272,8 @@ int cpu_has_xsave(void);
 int cpu_xsave_active(void);
 int cpu_has_avx(void);
 int cpu_avx_active(void);
+int cpu_has_apic(void);
+u8 cpu_initial_apic_id(void);
 
 /* ipc/ipc.c */
 void ipc_init(void);

@@ -62,7 +62,8 @@ make bootloader     # build/BOOTX64.EFI
 make kernel         # build/kernel.elf (builds the user demo first)
 make yef            # build/yef
 make image          # boot image and ISO
-make test           # QEMU + OVMF boot/process checks (48) and hardening fault-injection checks (10)
+make test           # QEMU + OVMF boot/process checks (48), APIC checks (5), and hardening checks (10)
+make test-apic      # QEMU + OVMF ACPI MADT / LAPIC / IOAPIC checks only (5)
 make test-hardening # QEMU + OVMF hardening fault-injection checks only (10)
 make test-yef       # host YEF tests (17 checks)
 make test-all       # make test + make test-yef
@@ -183,17 +184,25 @@ PIDs 1, 2, 5, and 6, sends `echo scheduler alive` to prove the shell resumes,
 then runs the `panic` test. The `sched` shell command checks kworker loop count
 and task/priority listing.
 
+`make test` also runs `tests/apic_test.py`. It boots one fresh QEMU session with
+the same ISO and checks five results: the `YEEYEEOS_ACPI` MADT marker (enabled
+CPU, LAPIC, IOAPIC, overrides, BSP APIC ID), the `YEEYEEOS_INTERRUPTS` active
+APIC/timer marker, the `apic` shell command output, two `ticks` reads advancing
+at 100 Hz, and `status` reporting `interrupts: mode=apic timer=lapic`. The
+recorded result is 5/5 APIC checks in 5.79 s.
+
 `make test` then runs `tests/hardening_test.py`, which boots eight fresh QEMU
 sessions with the same ISO: one `hardening` status session and seven single-shot
 fault-injection sessions (`fault stack`, `ist`, `kstack`, `text`, `rodata`,
 `nx`, `canary`). It checks the guard CR2/error (`0x2`), RX/R-NX write error
 (`0x3`), NX execute error (`0x11`), or canary software panic, and checks that
 each probe did not survive. The recorded result is 10/10 hardening checks in
-35.7 s, in addition to 48/48 boot checks.
+37.15 s, in addition to 48/48 boot checks in 15.19 s.
 
 On a host with `/dev/kvm` the test runs with `-accel kvm -cpu host`; otherwise it
 falls back to `-accel tcg -cpu qemu64`. The recorded evidence (48/48 boot checks
-in 15.13 s and 10/10 hardening checks in 35.7 s) used KVM with a host CPU that
+in 15.19 s, 5/5 APIC checks in 5.79 s, and 10/10 hardening checks in 37.15 s)
+used KVM with a host CPU that
 reports SSE/FXSR, XSAVE/AVX, SMEP, SMAP, SYSCALL, and NX. TCG was not timed for
 0.3.0; the NX fault tests, the W^X guard checks, and the CPU-state hardening
 check require a CPU model that reports those features (the CPU-state check
@@ -201,12 +210,14 @@ expects `fpu=xsave sse=on smep=on smap=on avx=on` and the demo's `avx=ok`
 markers; on a CPU without XSAVE/AVX the kernel falls back to FXSAVE and the demo
 logs `avx=skip`).
 
-Boot-suite artifacts are written to `build/test-artifacts/`: `serial.log`,
-`qemu.log`, `test-results.json`, and `screenshots/{boot-splash,kernel-console,
-kernel-shell,kernel-processes,kernel-panic}.png`. Hardening artifacts are
-written to `build/hardening-artifacts/`: per-session subdirectories with
-`serial.log`, `qemu.log`, and `test-results.json`. Copies of the reviewed 0.3.0
-evidence are in `documentation/test-evidence/` (`boot-test-results.json`,
+Boot-suite artifacts are written to `build/test-artifacts/`: `run/serial.log`,
+`run/qemu.log`, `test-results.json`, and `screenshots/{boot-splash,kernel-console,
+kernel-shell,kernel-processes,kernel-panic}.png`. APIC artifacts are written
+to `build/apic-artifacts/`: `serial.log`, `qemu.log`, and `test-results.json`.
+Hardening artifacts are written to `build/hardening-artifacts/`: per-session
+subdirectories with `serial.log`, `qemu.log`, and `test-results.json`. Copies of
+the reviewed 0.3.0 evidence are in `documentation/test-evidence/`
+(`boot-test-results.json`, `apic-test-results.json`,
 `hardening-test-results.json`, plus local `*.log` serial files ignored by Git)
 and `documentation/screenshots/`.
 

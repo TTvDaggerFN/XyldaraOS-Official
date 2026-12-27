@@ -46,10 +46,14 @@ own storage and verifies the magic and version before using it.
 4. GDT + TSS + guarded IST1, IDT stubs and 256-entry IDT.
 5. PMM init/self-test, boot serial hardware-inventory markers.
 6. Kernel hardening: split the identity map to 4 KiB pages with W^X, clear the
-   shell and IST1 guard pages.
+   shell and IST1 guard pages. Parse the ACPI RSDP → RSDT/XSDT → MADT and emit
+   `YEEYEEOS_ACPI`.
 7. Kernel heap (128 KiB) self-test; IPC and scheduler init (clear idle/kworker
    guard pages); hardening self-test.
-8. PIC remap, PIT at 100 Hz, PS/2 keyboard, enable interrupts.
+8. PIC remap, PIT at 100 Hz, PS/2 keyboard. With MADT/LAPIC/IOAPIC present,
+   calibrate the LAPIC timer against five PIT ticks while LINT0 stays ExtINT,
+   route IOAPIC GSI1 to vector 33, mask the 8259 PIC, and start the 100 Hz
+   periodic LAPIC timer on vector 32; otherwise keep PIC/PIT. Enable interrupts.
 9. Shell task 0 becomes the running task.
 
 There is no dynamic kernel module loader. Every kernel component is linked into
@@ -96,13 +100,39 @@ uniform `Registers` frame. Dispatch rules:
   next runnable task. The faulting process is never resumed.
 - Kernel-mode exception: panic with vector, name, RIP, error code, CS, RFLAGS,
   and registers; print the report to serial and the framebuffer and halt.
-- IRQ0 (PIT IRQ, after PIC EOI): `sched_timer_irq(regs)`.
-- IRQ1 (PS/2 keyboard): push bytes into the keyboard queue and wake console
-  readers via `sched_console_input()`.
+- APIC mode (`mode=apic`): vector 32 is the periodic LAPIC timer (`timer_tick()`,
+  LAPIC EOI, then `sched_timer_irq(regs)`); vector 33 is the IOAPIC keyboard
+  (`keyboard_irq()`, LAPIC EOI); vector 47 is the LAPIC spurious vector and is
+  ignored without EOI.
+- PIC fallback mode: IRQ0 (PIT, after PIC EOI) calls `pit_irq()` then
+  `sched_timer_irq(regs)`; IRQ1 (PS/2 keyboard) pushes bytes into the keyboard
+  queue and wakes console readers via `sched_console_input()`.
+
+### ACPI MADT, LAPIC, and IOAPIC (`acpi.c`, `apic.c`)
+
+`acpi_init()` validates the RSDP signature and checksums, selects the XSDT or
+RSDT, validates each table checksum and length against the 4 GiB identity map,
+and parses MADT entries for enabled processor local APICs, the LAPIC base
+(including the type-5 64-bit override), I/O APICs, and interrupt source
+overrides. The result is kept in `AcpiInfo` (`acpi_info()`), and
+`YEEYEEOS_ACPI` records it at boot.
+
+`apic_timer_calibrate_start()` enables the LAPIC through `IA32_APIC_BASE`,
+confirms the LAPIC ID matches CPUID's initial APIC ID, masks unused LVT inputs,
+keeps LINT0 in ExtINT mode so legacy PIC interrupts still pass, and starts an
+unmasked one-shot LAPIC count at maximum initial value (no interrupt can arrive
+during the 50 ms calibration window). After five PIT ticks,
+`apic_timer_calibrate_finish()` reads the current count, divides by the elapsed
+PIT ticks, masks all IOAPIC entries, routes keyboard IRQ1 (via any MADT
+override, usually GSI1) to vector 33 for the bootstrap LAPIC, masks the 8259
+PIC, and starts the periodic LAPIC timer on vector 32. If startup, calibration,
+or the three-tick post-switch check fails, the PIC/PIT path stays active. SMP is
+not started; only the bootstrap CPU is used.
 
 ### CPU state and isolation (`cpu.c`, `uaccess.c`, `sched.c`)
 
-- CPUID leaf 1 detects FXSR/SSE, XSAVE, and AVX; leaf 7 detects SMEP/SMAP;
+- CPUID leaf 1 detects APIC, FXSR/SSE, XSAVE, and AVX and records the initial
+  APIC ID; leaf 7 detects SMEP/SMAP;
   leaf 0xD checks that XCR0 supports x87, SSE, and AVX. The kernel clears
   CR0.EM/TS, sets CR0.MP, enables CR4.OSFXSR and OSXMMEXCPT, and sets
   CR4.OSXSAVE and XCR0 = 0x7 (x87, SSE, AVX; AVX-512 stays disabled) when
@@ -242,7 +272,8 @@ switching, `switch_to()` sets:
   `fxsave64`/`fxrstor64` when XSAVE is unavailable,
 - CR3 to the kernel PML4 for task 0 or the user PML4 for a user task.
 
-The PIT IRQ fires at 100 Hz. After EOI, `sched_timer_irq(regs)` checks that the
+The 100 Hz system timer IRQ (LAPIC timer vector 32, or PIT IRQ0 fallback) fires.
+After EOI, `sched_timer_irq(regs)` checks that the
 interrupted CS is ring 3 and that the current task is a running user task. It
 decrements the current task's 2-tick (20 ms) slice; at zero it calls
 `sched_reschedule()`, which round-robins among `READY` tasks starting after the
@@ -361,7 +392,13 @@ loader. All user output goes to COM1.
 - `serial.c`: COM1, 115200 8N1; kernel log mirror and user `write` output.
 - `framebuffer.c`: GOP linear framebuffer (1280x800, 32-bit format 1 tested),
   clipping, fills, and 8x8 glyph drawing.
-- `pit.c`: 8259 remap, PIT channel 0 at 100 Hz, tick counter.
+- `pit.c`: PIT fallback (channel 0 at 100 Hz) and the shared 100 Hz system tick
+  counter (`timer_tick()`, `pit_ticks()`, `pit_hz()`).
+- `acpi.c`: RSDP → RSDT/XSDT → MADT parser with signature, checksum, and length
+  validation; records enabled CPUs, LAPIC base, IOAPICs, and IRQ overrides.
+- `apic.c`: LAPIC MMIO setup, five-PIT-tick timer calibration, periodic 100 Hz
+  LAPIC timer on vector 32, IOAPIC GSI1 keyboard route on vector 33, LAPIC EOI,
+  and fallback to 8259 PIC/PIT. Single bootstrap CPU only.
 - `pci.c`: read-only PCI configuration mechanism #1 access through ports
   `0xCF8`/`0xCFC`. Scans buses 0–255, slots 0–31, and functions 0–7 (all 8 only
   when the multifunction bit is set), storing up to 64 entries with
@@ -371,13 +408,13 @@ loader. All user output goes to COM1.
   data. Used at boot and by the shell `hw` command; emits `YEEYEEOS_HW_BEGIN`,
   `YEEYEEOS_HW ...`, `YEEYEEOS_PCI ...`, and `YEEYEEOS_HW_END devices=N` serial
   markers.
-- `keyboard.c`: PS/2 IRQ1 scancode set 1 translator with Shift/Caps and a
-  bounded 128-byte queue. `keyboard_getchar` disables interrupts around dequeue.
+- `keyboard.c`: PS/2 keyboard scancode set 1 translator (IOAPIC GSI1 vector 33
+  in APIC mode, PIC IRQ1 fallback) with Shift/Caps and a bounded 128-byte queue. `keyboard_getchar` disables interrupts around dequeue.
   `keyboard_push` calls `sched_console_input()` to wake blocked console readers;
   the shell line editor and user `read(0, ...)` both consume this queue.
 - `ui.c` / `shell.c`: fixed layout with boot status panel, console log panel,
   and input line. Commands: `help`, `about`, `status`, `mem`, `heap`, `cpu`,
-  `hw`, `fb`, `ticks`, `clear`, `echo`, `reboot`, `halt`, `user`, `sched`,
+  `apic`, `hw`, `fb`, `ticks`, `clear`, `echo`, `reboot`, `halt`, `user`, `sched`,
   `hardening`, `fault`, `panic`.
 
 The shell is kernel task 0 and runs in ring 0. It is a diagnostic console, not a
@@ -388,7 +425,8 @@ user UI.
 - **Scheduler (`kernel/scheduler/sched.c`):** 12 fixed slots (shell 0, idle 1,
 kworker 2, user 3..11). Effective priority = base + min(waiting ticks/4, 5),
 idle always 0; ties round-robin; 2-tick slice; user wait states for console,
-IPC, child wait, and sleep. Idle runs `sti; hlt`; kworker sleeps on PIT ticks.
+IPC, child wait, and sleep. Idle runs `sti; hlt`; kworker sleeps on 100 Hz
+system ticks (LAPIC timer, or PIT fallback).
 Kernel tasks are not preempted. The shell blocks in `TASK_BLOCKED_CONSOLE` while
 waiting for input (when no user task exists) so idle/kworker can run. `sched`
 lists tasks, priorities, states, and kworker loops.
@@ -422,8 +460,8 @@ writes, NX execution, and canary overflow.
 ## What is deliberately absent
 
 The following are not part of 0.3.0 and should not be inferred from this
-document: APIC/IOAPIC/LAPIC timer/ACPI MADT/SMP, KASLR/ASLR, AVX-512 or other
-XCR0 state, XSAVE compaction, huge-page identity mappings, shared memory,
+document: SMP, spinlocks/per-CPU state, x2APIC, MSI, multi-IOAPIC routing, ACPI
+AML/MCFG/DSDT, KASLR/ASLR, AVX-512 or other XCR0 state, XSAVE compaction, huge-page identity mappings, shared memory,
 signals, timeouts, nonblocking/line-edited console input, fd duplication,
 path-based `exec`/argv/env, dynamic linking, in-OS YEF loading, copy-on-write
 fork, continuous fuzzing, allocation-rollback fault injection, framebuffer

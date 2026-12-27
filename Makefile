@@ -64,6 +64,8 @@ KERNEL_C_SRCS := \
 	kernel/syscalls/syscall.c \
 	kernel/interrupts/idt.c \
 	kernel/drivers/pit.c \
+	kernel/drivers/acpi.c \
+	kernel/drivers/apic.c \
 	kernel/drivers/keyboard.c \
 	kernel/drivers/serial.c \
 	kernel/drivers/framebuffer.c \
@@ -78,7 +80,7 @@ KERNEL_OBJS := $(patsubst %.c,$(BUILD)/obj/%.o,$(KERNEL_C_SRCS)) \
 	$(BUILD)/obj/user_demo_blob.o \
 	$(BUILD)/obj/user_child_elf_blob.o
 
-.PHONY: all image kernel bootloader yef run test test-hardening test-yef test-all clean check-tools
+.PHONY: all image kernel bootloader yef run test test-apic test-hardening test-yef test-all clean check-tools
 
 all: image
 
@@ -176,7 +178,11 @@ run: image
 
 test: image
 	python3 tests/boot_test.py --iso "$(ISO)"
+	python3 tests/apic_test.py --iso "$(ISO)"
 	python3 tests/hardening_test.py --iso "$(ISO)"
+
+test-apic: image
+	python3 tests/apic_test.py --iso "$(ISO)"
 
 test-hardening: image
 	python3 tests/hardening_test.py --iso "$(ISO)"

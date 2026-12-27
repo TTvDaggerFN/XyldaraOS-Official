@@ -18,8 +18,12 @@ void pit_init(void) {
     outb(0x40, (u8)(divisor >> 8));
 }
 
-void pit_irq(void) {
+void timer_tick(void) {
     g_ticks++;
+}
+
+void pit_irq(void) {
+    timer_tick();
 }
 
 u64 pit_ticks(void) {

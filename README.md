@@ -24,9 +24,12 @@ This repository contains two proprietary products developed by YeeYeeDevelopment
   on XSAVE/AVX, SMEP/SMAP, PCI/ACPI inventory, and blocking console input.
   Kernel hardening adds unmapped guard pages for every kernel stack and the IST
   stack, kernel W^X (RX text, read-only NX rodata, RW/NX data), and fault-injection
-  tests for guards, W^X, and the canary. The automated QEMU tests pass
-  **48/48 boot checks and 10/10 hardening checks**; platform/SMP and other
-  items remain open (see [PROJECT_STATUS.md](PROJECT_STATUS.md)).
+  tests for guards, W^X, and the canary. The platform-interrupt increment parses
+  ACPI MADT (RSDP → RSDT/XSDT → MADT), calibrates a 100 Hz LAPIC timer, and
+  routes the PS/2 keyboard through the IOAPIC, with 8259 PIC/PIT fallback. The
+  automated QEMU tests pass **48/48 boot checks, 5/5 APIC checks, and 10/10
+  hardening checks**; SMP and other items remain open (see
+  [PROJECT_STATUS.md](PROJECT_STATUS.md)).
 
 ---
 
@@ -72,8 +75,10 @@ otherwise:
   unmapped guard page. Dynamic guard mappings are restored before the physical
   page returns to the PMM.
 - **CPU, TSS, and interrupts**: new GDT with ring-3 selectors, a 64-bit TSS with
-  the RSP0 kernel stack and guarded IST1 double-fault stack, 256-entry IDT, 8259 PIC,
-  100 Hz PIT, `SYSCALL`/`SYSRET` MSRs, EFER.NXE, CR0.WP, and a panic screen.
+  the RSP0 kernel stack and guarded IST1 double-fault stack, 256-entry IDT, ACPI
+  MADT parser, 100 Hz LAPIC timer (calibrated from five PIT ticks), IOAPIC
+  keyboard route (GSI1 to vector 33), 8259 PIC/PIT fallback, `SYSCALL`/`SYSRET`
+  MSRs, EFER.NXE, CR0.WP, and a panic screen.
   When CPUID reports them, the kernel enables FXSR/SSE (CR0.EM/TS cleared,
   CR4.OSFXSR/OSXMMEXCPT set), XSAVE/AVX (CR4.OSXSAVE, XCR0 = x87|SSE|AVX), SMEP
   (CR4.SMEP), and SMAP (CR4.SMAP). The boot log reports
@@ -81,8 +86,8 @@ otherwise:
   host; CPUs without XSAVE/AVX fall back to FXSAVE.
 - **Scheduler**: single-CPU preemptive priority scheduler with aging (+1 per 4
   waiting ticks, cap +5; 2-tick slice; 12 slots: shell, idle, kworker, 9 user).
-  Built-in idle and kworker kernel threads; the kworker sleeps on PIT ticks and
-  logs `YEEYEEOS_KTHREAD name=kworker ready`. Separate wait states for console,
+  Built-in idle and kworker kernel threads; the kworker sleeps on 100 Hz system
+  ticks and logs `YEEYEEOS_KTHREAD name=kworker ready`. Separate wait states for console,
   IPC, child wait, and sleep. The `sched` shell command lists tasks, priorities,
   states, and kworker loops. Kernel tasks are not preempted; critical sections
   disable interrupts on the single CPU. Each task has a 64-byte-aligned
@@ -129,6 +134,16 @@ otherwise:
   plus CPU, RAM, framebuffer, and ACPI RSDP facts. Boot and `hw` emit
   `YEEYEEOS_HW_*` / `YEEYEEOS_PCI` serial markers. QEMU q35 reports 5 PCI devices.
   This is inventory only, not a driver framework.
+- **Platform-interrupt increment** (`acpi.c`, `apic.c`, `apic` command): the
+  ACPI parser validates the RSDP, walks RSDT/XSDT, and parses MADT checksums and
+  lengths for enabled CPUs, the LAPIC base, IOAPICs, and IRQ source overrides.
+  On QEMU q35 it finds 1 CPU, 1 IOAPIC, 5 overrides, LAPIC `0xfee00000`, and
+  IOAPIC `0xfec00000`. The LAPIC periodic timer runs at 100 Hz (vector 32) and
+  the keyboard uses IOAPIC GSI1 to vector 33. The PIC is masked in APIC mode;
+  the timer is calibrated against five PIT ticks while LINT0 stays ExtINT. A
+  failed LAPIC start, calibration, or timer check falls back to PIC/PIT. Single
+  bootstrap CPU only; `apic` emits `YEEYEEOS_APIC`, and boot emits
+  `YEEYEEOS_ACPI` and `YEEYEEOS_INTERRUPTS`.
 - **CPU-state hardening increment**: CPUID leaf 1/7 and 0xD checks; per-task
   XSAVE/XRSTOR areas (FXSAVE fallback) for x87, SSE, and AVX YMM state;
   CR4.OSXSAVE and XCR0 = x87|SSE|AVX when supported; SMEP and SMAP enabled when
@@ -150,8 +165,8 @@ otherwise:
   Signatures are specified but **not yet verified**; signed images are refused
   by `yef verify`. There is no in-OS YEF loader yet.
 - **Build and QA**: reproducible source build with Make, a FAT12 El Torito boot
-  image inside an ISO, 48 automated QEMU/OVMF boot checks, 10 QEMU/OVMF
-  hardening fault-injection checks, and 17 host YEF checks.
+  image inside an ISO, 48 automated QEMU/OVMF boot checks, 5 QEMU/OVMF APIC
+  checks, 10 QEMU/OVMF hardening fault-injection checks, and 17 host YEF checks.
 
 ## Not built yet
 
@@ -160,7 +175,9 @@ Do not expect these in 0.3.0:
 - YeeYee Desktop, compositor, window manager, and `.yee` application loading
 - YeeYeeFS, block devices, SATA/NVMe/USB storage, partitions, installer, recovery
 - KASLR/ASLR, demand paging, swap, kernel preemption, huge-page identity mappings
-- APIC/IOAPIC/LAPIC timer, ACPI MADT/AML, SMP, spinlocks, multi-CPU safety
+- SMP, spinlocks, per-CPU state, x2APIC, MSI, multi-IOAPIC routing, ACPI
+  AML/DSDT/MCFG, and power management (only the single-CPU MADT/LAPIC/IOAPIC
+  path is implemented)
 - AVX-512, XSAVE compaction, or other XCR0 states (x87/SSE/AVX YMM0-15 only)
 - General kernel-thread creation API (only built-in idle and kworker tasks)
 - Timeouts, signals, nonblocking or line-edited input, shared memory, fd

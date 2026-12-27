@@ -14,6 +14,7 @@ static void cmd_help(void) {
     klog("  mem     - physical memory diagnostics");
     klog("  heap    - kernel heap diagnostics");
     klog("  cpu     - CPU vendor, brand and long mode");
+    klog("  apic    - show ACPI MADT, LAPIC timer and IOAPIC status");
     klog("  hw      - hardware inventory (CPU, RAM, framebuffer, PCI)");
     klog("  fb      - framebuffer information");
     klog("  ticks   - timer ticks and approximated uptime");
@@ -55,6 +56,8 @@ static void cmd_status(void) {
          (unsigned long long)kheap_used(), (unsigned long long)kheap_alloc_count());
     klog("  ticks=%llu at %llu Hz",
          (unsigned long long)pit_ticks(), (unsigned long long)pit_hz());
+    klog("  interrupts: mode=%s timer=%s",
+         apic_mode_active() ? "apic" : "pic", apic_timer_source());
 }
 
 static void cmd_mem(void) {
@@ -185,6 +188,8 @@ static void execute_command(char *line) {
         cmd_heap();
     } else if (strcmp(cmd, "cpu") == 0) {
         cmd_cpu();
+    } else if (strcmp(cmd, "apic") == 0) {
+        apic_print_status();
     } else if (strcmp(cmd, "hw") == 0) {
         cmd_hw();
     } else if (strcmp(cmd, "fb") == 0) {

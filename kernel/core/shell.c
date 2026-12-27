@@ -24,7 +24,7 @@ static void cmd_help(void) {
     klog("  reboot  - request a platform reset");
     klog("  halt    - stop the CPU");
     klog("  user    - run ring-3 scheduler demo");
-    klog("  sched   - show scheduler tasks and priorities");
+    klog("  sched   - show scheduler tasks, priorities and per-CPU stats");
     klog("  hardening - show kernel W^X and stack guard status");
     klog("  fault   - inject a kernel fault (QA: fault <stack|ist|kstack|text|rodata|nx|canary>)");
     klog("  panic   - trigger UD2 diagnostic (QA only)");
@@ -137,12 +137,16 @@ static void cmd_user(void) {
     u64 image_size = (u64)(uintptr_t)yee_user_app_end - (u64)(uintptr_t)yee_user_app_start;
     int p1, p2, p3, p4, p5, p6;
 
+    /* Keep APs from picking the first process until all six PIDs exist, so
+     * the demo's role-by-PID mapping stays deterministic on every CPU. */
+    sched_begin_user_batch();
     p1 = sched_spawn_user("user-a", yee_user_app_start, image_size);
     p2 = sched_spawn_user("user-b", yee_user_app_start, image_size);
     p3 = sched_spawn_user("user-fault", yee_user_app_start, image_size);
     p4 = sched_spawn_user("user-nx", yee_user_app_start, image_size);
     p5 = sched_spawn_user("user-read", yee_user_app_start, image_size);
     p6 = sched_spawn_user("user-life", yee_user_app_start, image_size);
+    sched_end_user_batch();
     if (p1 < 0 || p2 < 0 || p3 < 0 || p4 < 0 || p5 < 0 || p6 < 0) {
         klog("USER DEMO: spawn failed (%d,%d,%d,%d,%d,%d)", p1, p2, p3, p4, p5, p6);
         return;

@@ -28,9 +28,12 @@ context_switch:
 
 .global task_start_asm
 .type task_start_asm, @function
-/* Entered through context_switch's "ret" for a brand-new user task. */
+/* Entered through context_switch's "ret" for a brand-new user task. The
+ * scheduler lock is held across the switch, so release it before entering
+ * ring 3. */
 task_start_asm:
     xorl %ebp, %ebp
+    call sched_release_sched_lock
     call sched_enter_first
     ud2
 .size task_start_asm, .-task_start_asm

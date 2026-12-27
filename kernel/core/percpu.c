@@ -8,17 +8,25 @@
  * MADT-listed CPUs get offline slots at boot. smp.c starts them with
  * INIT/SIPI; each AP installs its own GS pointer, its own TSS (TR 0x28) and
  * guarded IST1 stack, runs its own LAPIC timer, and marks its slot online
- * before idling with interrupts enabled. Cross-CPU IPIs increment the
- * per-CPU IPI counter and TLB acknowledgement sequence. The scheduler is
- * still single-CPU. The kernel reserves the GS base; user-mode GS/TLS is not
- * supported.
+ * before entering the scheduler idle loop. Each CPU records its current task
+ * slot, its syscall kernel-stack top (read by syscall_entry.S through GS),
+ * user dispatch count, and last dispatched pid. The kernel reserves the GS
+ * base; user-mode GS/TLS is not supported.
  */
 #include "kernel.h"
 #include "io.h"
 
 #define MSR_GS_BASE 0xC0000101u
 
+_Static_assert(__builtin_offsetof(CpuState, self) == 0u, "GS self offset");
+_Static_assert(__builtin_offsetof(CpuState, syscall_kstack_top) == 16u,
+               "syscall kstack offset (syscall_entry.S)");
+_Static_assert(__builtin_offsetof(CpuState, syscall_tmp_rsp) == 24u,
+               "syscall tmp rsp offset (syscall_entry.S)");
+_Static_assert(sizeof(CpuState) == 128u, "CpuState stride");
+
 static CpuState g_cpus[PERCPU_MAX_CPUS] __attribute__((aligned(64)));
+static u64 g_idle_stack_top[PERCPU_MAX_CPUS];
 
 void percpu_init_bsp(u64 kernel_stack_top) {
     CpuState *c = &g_cpus[0];
@@ -27,6 +35,9 @@ void percpu_init_bsp(u64 kernel_stack_top) {
     memset(g_cpus, 0, sizeof(g_cpus));
     c->self = (u64)(uintptr_t)c;
     c->kernel_stack_top = kernel_stack_top;
+    c->syscall_kstack_top = kernel_stack_top;
+    c->current_slot = 0u;
+    g_idle_stack_top[0] = kernel_stack_top;
     c->cpu_id = 0u;
     c->apic_id = (u32)cpu_initial_apic_id();
     c->present = 1u;
@@ -148,6 +159,9 @@ int percpu_init_ap(u32 cpu_id, u64 kernel_stack_top, u32 tss_selector) {
     if (percpu_current() != c) return -1;
     if (percpu_current_id() != cpu_id) return -1;
     c->kernel_stack_top = kernel_stack_top;
+    c->syscall_kstack_top = kernel_stack_top;
+    c->current_slot = PERCPU_SLOT_NONE;
+    g_idle_stack_top[cpu_id] = kernel_stack_top;
     c->tss_selector = tss_selector & 0xFFFFu;
     __asm__ volatile("" ::: "memory");
     __atomic_store_n(&c->online, 1u, __ATOMIC_RELEASE);
@@ -155,7 +169,24 @@ int percpu_init_ap(u32 cpu_id, u64 kernel_stack_top, u32 tss_selector) {
 }
 
 void percpu_set_kernel_stack(u64 top) {
-    percpu_current()->kernel_stack_top = top;
+    CpuState *c = percpu_current();
+    c->kernel_stack_top = top;
+    c->syscall_kstack_top = top;
+}
+
+void percpu_set_current_slot(int slot) {
+    CpuState *c = percpu_current();
+    c->current_slot = (slot < 0) ? (u64)PERCPU_SLOT_NONE : (u64)(u32)slot;
+}
+
+int percpu_current_slot(void) {
+    u64 slot = percpu_current()->current_slot;
+    return (slot == (u64)PERCPU_SLOT_NONE) ? -1 : (int)slot;
+}
+
+u64 percpu_idle_stack_top(u32 cpu_id) {
+    if (cpu_id >= PERCPU_MAX_CPUS) return 0u;
+    return g_idle_stack_top[cpu_id];
 }
 
 void percpu_note_irq(void) {
@@ -172,6 +203,13 @@ void percpu_note_context_switch(u64 next_stack_top) {
     CpuState *c = percpu_current();
     __atomic_fetch_add(&c->context_switches, 1ULL, __ATOMIC_RELAXED);
     c->kernel_stack_top = next_stack_top;
+    c->syscall_kstack_top = next_stack_top;
+}
+
+void percpu_note_user_dispatch(u64 pid) {
+    CpuState *c = percpu_current();
+    c->user_dispatches++;
+    c->last_pid = pid;
 }
 
 void percpu_print_status(void) {
@@ -258,6 +296,9 @@ int percpu_self_test(void) {
     if (cur->cpu_id != 0u || !cur->present || !cur->online) return 0;
     if (cur->apic_id != (u32)cpu_initial_apic_id()) return 0;
     if (cur->kernel_stack_top == 0u) return 0;
+    if (cur->syscall_kstack_top != cur->kernel_stack_top) return 0;
+    if (cur->current_slot != 0u) return 0;
+    if (percpu_idle_stack_top(0u) != cur->kernel_stack_top) return 0;
     if (cur->tss_selector != 0x28u) return 0;
     if (percpu_find_cpu(cur->apic_id) != 0) return 0;
     if (base_online < 1u || base_present < 1u) return 0;

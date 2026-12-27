@@ -1,12 +1,18 @@
 /* SPDX-License-Identifier: LicenseRef-YeeYeeOS-Proprietary */
 /*
- * YeeYeeOS scheduler and process objects (0.3.0).
- * Single-CPU, preemptive priority scheduler with aging. Task slots:
+ * YeeYeeOS scheduler and process objects (0.3.0, multi-CPU scheduling).
+ * Priority scheduler with aging over 12 task slots:
  *   0 shell (kernel), 1 idle (kernel), 2 kworker (kernel), 3..11 user slots.
- * Timer preemption switches ring-3 tasks directly from the PIT IRQ path.
- * Kernel-mode tasks are not preempted; they reschedule at explicit waits
- * (idle, kworker sleep, syscalls, wait_users). Wait states are separate
- * channels: console, IPC (pipes/messages), child wait, and timer sleep.
+ * Kernel tasks stay on the bootstrap CPU. Every online CPU picks READY user
+ * tasks from the shared run queue, so idle APs pull work and user tasks can
+ * migrate at scheduling points. Kernel-mode code is not preempted; timer
+ * preemption switches ring-3 tasks directly from each CPU's vector 32 path.
+ *
+ * One global scheduler lock covers the task table, file descriptors, IPC
+ * state, and blocked-console wakeups. It is held across context switches and
+ * released by the task that runs next (or in its first-run entry when it is
+ * new). Resource allocation, page-table teardown, and guard-page changes run
+ * outside the lock so TLB shootdowns never wait on a CPU spinning for it.
  */
 #include "kernel.h"
 #include "io.h"
@@ -31,6 +37,7 @@
 
 enum {
     TASK_FREE = 0,
+    TASK_RESERVED,
     TASK_READY,
     TASK_RUNNING,
     TASK_BLOCKED,
@@ -38,7 +45,8 @@ enum {
     TASK_BLOCKED_IPC,
     TASK_BLOCKED_WAIT,
     TASK_SLEEPING,
-    TASK_ZOMBIE
+    TASK_ZOMBIE,
+    TASK_REAPING
 };
 
 enum {
@@ -74,6 +82,7 @@ typedef struct Task {
     u64 fault_vector;
     u64 fault_cr2;
     u32 slice;
+    int owner_cpu;
     FdSlot fds[YEE_FD_MAX];
 } Task;
 
@@ -81,6 +90,9 @@ static Task g_tasks[MAX_TASKS];
 /* One 64-byte-aligned XSAVE area per task (x87, SSE, and YMM state when AVX
  * is active; the first 512 bytes also form a valid FXSAVE fallback area). */
 static u8 g_fpu_state[MAX_TASKS][TASK_FPU_BYTES] __attribute__((aligned(TASK_FPU_ALIGN)));
+/* Idle context FPU save area for each application processor. */
+static u8 g_ap_idle_fpu[PERCPU_MAX_CPUS][TASK_FPU_BYTES]
+    __attribute__((aligned(TASK_FPU_ALIGN)));
 /* Static kernel stacks: page 0 of each region is an unmapped guard page; the
  * remaining four pages form the stack. User kernel stacks use the same layout
  * from pmm_alloc_pages() and restore the identity PTE before freeing. */
@@ -88,15 +100,30 @@ static u8 g_idle_stack_region[TASK_KSTACK_REGION_PAGES * YEE_PAGE_SIZE]
     __attribute__((aligned(4096)));
 static u8 g_kworker_stack_region[TASK_KSTACK_REGION_PAGES * YEE_PAGE_SIZE]
     __attribute__((aligned(4096)));
-static volatile int g_current;
+static u64 g_ap_idle_rsp[PERCPU_MAX_CPUS];
+static Spinlock g_sched_lock = SPINLOCK_INIT;
 static volatile int g_sched_active;
-static volatile u32 g_need_resched;
+static int g_ap_dispatch_hold;
 static u64 g_kernel_cr3;
 static int g_next_pid;
 static u64 g_spawned_total;
 static u64 g_exited_total;
 static u64 g_fault_total;
 static volatile u64 g_kworker_loops;
+
+u64 sched_lock_irqsave(void) {
+    return spin_lock_irqsave(&g_sched_lock);
+}
+
+void sched_unlock_irqrestore(u64 flags) {
+    spin_unlock_irqrestore(&g_sched_lock, flags);
+}
+
+/* First-run paths of new tasks call this because the CPU that switched to
+ * them holds g_sched_lock across the context switch. */
+void sched_release_sched_lock(void) {
+    spin_unlock(&g_sched_lock);
+}
 
 /* Build a clean save image: default x87 control word, empty x87 stack, default
  * MXCSR, zero XMM/YMM registers. On XSAVE hosts, XSTATE_BV marks x87, SSE and
@@ -145,28 +172,49 @@ static u64 effective_priority(int priority, u64 wait_ticks, int kind) {
     return (u64)priority + bonus;
 }
 
-/* Pick the highest effective-priority READY task, scanning round-robin from
- * the task after prev_i; ties go to the first task in that order. */
-static int pick_next(int prev_i) {
+/* Pick the highest effective-priority READY task for a CPU, scanning
+ * round-robin from the task after prev_i. CPU 0 may run kernel and user
+ * tasks; application processors pick only READY user tasks. */
+static int pick_next_locked(u32 cpu, int prev_i) {
     int k;
     int best = -1;
     u64 best_eff = 0;
 
-    for (k = 1; k <= MAX_TASKS; k++) {
-        int i = (prev_i + k) % MAX_TASKS;
-        Task *t = &g_tasks[i];
-        u64 eff;
-        if (t->state != TASK_READY) continue;
-        eff = effective_priority(t->priority, t->wait_ticks, t->kind);
-        if (best < 0 || eff > best_eff) {
-            best = i;
-            best_eff = eff;
+    if (cpu == 0u) {
+        for (k = 1; k <= MAX_TASKS; k++) {
+            int i = (prev_i + k + MAX_TASKS) % MAX_TASKS;
+            Task *t = &g_tasks[i];
+            u64 eff;
+            if (t->state != TASK_READY) continue;
+            eff = effective_priority(t->priority, t->wait_ticks, t->kind);
+            if (best < 0 || eff > best_eff) {
+                best = i;
+                best_eff = eff;
+            }
+        }
+    } else {
+        int count = MAX_TASKS - USER_SLOT_FIRST;
+        int start = (prev_i >= USER_SLOT_FIRST) ? prev_i : (USER_SLOT_FIRST - 1);
+        /* APs wait until the bootstrap CPU finishes a spawn batch, so all
+         * demo PIDs exist before any of them starts running. */
+        if (g_ap_dispatch_hold > 0) return -1;
+        for (k = 1; k <= count; k++) {
+            int i = USER_SLOT_FIRST + ((start - USER_SLOT_FIRST + k) % count);
+            Task *t = &g_tasks[i];
+            u64 eff;
+            if (!t->is_user || t->state != TASK_READY) continue;
+            eff = effective_priority(t->priority, t->wait_ticks, t->kind);
+            if (best < 0 || eff > best_eff) {
+                best = i;
+                best_eff = eff;
+            }
         }
     }
     return best;
 }
 
-static int user_exists(void) {
+/* Caller holds the scheduler lock. */
+static int user_exists_locked(void) {
     int i;
     for (i = USER_SLOT_FIRST; i < MAX_TASKS; i++) {
         Task *t = &g_tasks[i];
@@ -180,13 +228,15 @@ static int user_exists(void) {
     return 0;
 }
 
-static void maybe_wake_shell(void) {
-    if (g_tasks[SLOT_SHELL].state == TASK_BLOCKED && !user_exists()) {
+/* Caller holds the scheduler lock. */
+static void maybe_wake_shell_locked(void) {
+    if (g_tasks[SLOT_SHELL].state == TASK_BLOCKED && !user_exists_locked()) {
         g_tasks[SLOT_SHELL].state = TASK_READY;
     }
 }
 
-static void wake_parent(int child_pid, int parent_pid) {
+/* Caller holds the scheduler lock. */
+static void wake_parent_locked(int child_pid, int parent_pid) {
     int i;
     if (parent_pid == 0) return; /* shell reaps orphans after the demo */
     for (i = USER_SLOT_FIRST; i < MAX_TASKS; i++) {
@@ -198,50 +248,82 @@ static void wake_parent(int child_pid, int parent_pid) {
     }
 }
 
-static void switch_to(int prev_i, int next_i) {
-    Task *prev = &g_tasks[prev_i];
+/* Switch from prev_i to next_i. Called with g_sched_lock held and interrupts
+ * disabled; the task that runs next releases the lock (first-run entries call
+ * sched_release_sched_lock). prev_i == -1 is an AP idle context. */
+static void switch_to_locked(u32 cpu, int prev_i, int next_i) {
     Task *next = &g_tasks[next_i];
+    u64 *prev_rsp_slot;
+    u8 *prev_fpu;
 
     next->state = TASK_RUNNING;
     next->slice = TASK_SLICE_TICKS;
     next->wait_ticks = 0;
-    g_current = next_i;
-    g_need_resched = 0;
-
-    tss_set_rsp0(next->kstack_top);
-    syscall_set_kstack_top(next->kstack_top);
+    next->owner_cpu = (int)cpu;
+    percpu_set_current_slot(next_i);
+    gdt_set_rsp0_cpu(cpu, next->kstack_top);
     percpu_note_context_switch(next->kstack_top);
-    /* Save the outgoing task's x87/SSE/AVX state and load the incoming state. */
-    fpu_save(g_fpu_state[prev_i]);
+    if (next->is_user) {
+        percpu_note_user_dispatch((u64)(u32)next->pid);
+    }
+
+    if (prev_i >= 0) {
+        prev_rsp_slot = &g_tasks[prev_i].rsp;
+        prev_fpu = g_fpu_state[prev_i];
+    } else {
+        prev_rsp_slot = &g_ap_idle_rsp[cpu];
+        prev_fpu = g_ap_idle_fpu[cpu];
+    }
+    fpu_save(prev_fpu);
     fpu_restore(g_fpu_state[next_i]);
     vmm_load_cr3(next->is_user ? next->cr3 : g_kernel_cr3);
-    context_switch(&prev->rsp, next->rsp);
+    context_switch(prev_rsp_slot, next->rsp);
+    /* Resumed later: the switching CPU held g_sched_lock for us. */
+    spin_unlock(&g_sched_lock);
 }
 
-/* Reschedule the current task. Interrupts must be disabled. */
-static void sched_reschedule(void) {
-    int prev_i = g_current;
+/* Switch an AP from its current user task to its per-CPU idle context. Lock
+ * is held; the idle context releases it on resume. */
+static void switch_to_idle_locked(u32 cpu, int prev_i) {
     Task *prev = &g_tasks[prev_i];
-    int next_i;
+    u64 idle_top = percpu_idle_stack_top(cpu);
 
-    if (prev->state == TASK_RUNNING) {
-        prev->state = TASK_READY;
-        prev->slice = TASK_SLICE_TICKS;
-    }
-    next_i = pick_next(prev_i);
-    if (next_i < 0) panic("scheduler has no runnable task");
-    if (next_i == prev_i) {
-        prev->state = TASK_RUNNING;
-        prev->slice = TASK_SLICE_TICKS;
-        prev->wait_ticks = 0;
-        g_need_resched = 0;
-        return;
-    }
-    switch_to(prev_i, next_i);
+    percpu_set_current_slot(-1);
+    gdt_set_rsp0_cpu(cpu, idle_top);
+    percpu_note_context_switch(idle_top);
+    fpu_save(g_fpu_state[prev_i]);
+    fpu_restore(g_ap_idle_fpu[cpu]);
+    vmm_load_cr3(g_kernel_cr3);
+    context_switch(&prev->rsp, g_ap_idle_rsp[cpu]);
+    spin_unlock(&g_sched_lock);
 }
 
-/* Context frame for a brand-new kernel thread. The extra pad word keeps the
- * C entry function at the SysV stack alignment (RSP % 16 == 8 on entry). */
+/* prev_i must already be non-RUNNING (or -1 for AP idle). Picks and switches.
+ * Returns 1 if it switched (the lock has been released when this context is
+ * resumed), or 0 if nothing changed and the caller still holds the lock. */
+static int resched_locked(u32 cpu, int prev_i) {
+    int next = pick_next_locked(cpu, prev_i);
+
+    if (next < 0) {
+        if (prev_i >= 0) {
+            switch_to_idle_locked(cpu, prev_i);
+            return 1;
+        }
+        return 0;
+    }
+    if (next == prev_i) {
+        Task *t = &g_tasks[prev_i];
+        t->state = TASK_RUNNING;
+        t->slice = TASK_SLICE_TICKS;
+        t->wait_ticks = 0;
+        return 0;
+    }
+    switch_to_locked(cpu, prev_i, next);
+    return 1;
+}
+
+/* Context frame for a brand-new kernel thread. The first instruction of each
+ * kernel entry releases the scheduler lock held across its first switch. */
 static u64 setup_kernel_context(u64 top, void (*entry)(void)) {
     u64 *sp = (u64 *)(uintptr_t)(top - 8u);
     *--sp = (u64)(uintptr_t)entry; /* return address */
@@ -255,7 +337,8 @@ static u64 setup_kernel_context(u64 top, void (*entry)(void)) {
 }
 
 /* Allocate one guard page plus TASK_KSTACK_PAGES stack pages. The returned
- * stack base is the page above the guard page. */
+ * stack base is the page above the guard page. Runs outside the scheduler
+ * lock because guard changes can trigger a TLB shootdown. */
 static int alloc_kstack_region(u64 *base_out, u64 *top_out) {
     u64 region = pmm_alloc_pages(TASK_KSTACK_REGION_PAGES);
     if (region == 0u) return -1;
@@ -278,6 +361,7 @@ static void free_kstack_region(u64 stack_base) {
 }
 
 static void idle_entry(void) {
+    sched_release_sched_lock();
     for (;;) {
         cli();
         sched_yield();
@@ -286,33 +370,54 @@ static void idle_entry(void) {
 }
 
 static void kworker_entry(void) {
+    sched_release_sched_lock();
     kprintf("YEEYEEOS_KTHREAD name=kworker ready\n");
     for (;;) {
-        g_kworker_loops++;
+        __atomic_fetch_add(&g_kworker_loops, 1ULL, __ATOMIC_RELAXED);
         sched_sleep_ticks(40u);
     }
 }
 
-static void close_all_fds(Task *t) {
+/* Caller holds the scheduler lock. */
+static void close_all_fds_locked(Task *t) {
     int i;
     for (i = 0; i < YEE_FD_MAX; i++) {
         if (t->fds[i].type == FD_PIPE_READ || t->fds[i].type == FD_PIPE_WRITE) {
-            ipc_fd_release(t->fds[i].type, t->fds[i].pipe_id);
+            ipc_fd_release_locked(t->fds[i].type, t->fds[i].pipe_id);
         }
         t->fds[i].type = FD_NONE;
         t->fds[i].pipe_id = 0;
     }
 }
 
-static void reap_slot(int i) {
+/* Turn a zombie slot into TASK_REAPING and return its resources so the caller
+ * can destroy them outside the lock (guard unmap triggers a TLB shootdown). */
+static void detach_zombie_locked(int i, int *pid_out, u64 *pml4_out,
+                                 u64 *kstack_base_out) {
     Task *t = &g_tasks[i];
-    if (t->pml4 != (u64 *)0) vmm_destroy_user_address_space(t->pml4);
-    free_kstack_region(t->kstack_base);
+    *pid_out = t->pid;
+    *pml4_out = (u64)(uintptr_t)t->pml4;
+    *kstack_base_out = t->kstack_base;
     memset(t, 0, sizeof(*t));
-    t->state = TASK_FREE;
+    t->state = TASK_REAPING;
 }
 
-static void wake_sleepers(void) {
+static void finish_reap(int i) {
+    u64 flags = sched_lock_irqsave();
+    memset(&g_tasks[i], 0, sizeof(Task));
+    g_tasks[i].state = TASK_FREE;
+    sched_unlock_irqrestore(flags);
+}
+
+static void teardown_task_resources(u64 pml4_addr, u64 kstack_base) {
+    if (pml4_addr != 0u) {
+        vmm_destroy_user_address_space((u64 *)(uintptr_t)pml4_addr);
+    }
+    free_kstack_region(kstack_base);
+}
+
+/* Caller holds the scheduler lock. */
+static void wake_sleepers_locked(void) {
     u64 now = pit_ticks();
     int i;
     for (i = 1; i < MAX_TASKS; i++) {
@@ -336,13 +441,17 @@ void sched_init(void) {
     for (int i = 0; i < MAX_TASKS; i++) {
         fpu_init_state(g_fpu_state[i]);
     }
+    for (int i = 0; i < PERCPU_MAX_CPUS; i++) {
+        fpu_init_state(g_ap_idle_fpu[i]);
+        g_ap_idle_rsp[i] = 0u;
+    }
     g_kernel_cr3 = vmm_current_cr3();
     g_next_pid = 1;
     g_spawned_total = 0;
     g_exited_total = 0;
     g_fault_total = 0;
     g_kworker_loops = 0;
-    g_need_resched = 0;
+    g_ap_dispatch_hold = 0;
 
     shell = &g_tasks[SLOT_SHELL];
     shell->state = TASK_RUNNING;
@@ -350,6 +459,7 @@ void sched_init(void) {
     shell->is_user = 0;
     shell->pid = 0;
     shell->priority = PRIO_SHELL;
+    shell->owner_cpu = 0;
     strncpy(shell->name, "shell", TASK_NAME_MAX - 1u);
     shell->kstack_top = (u64)(uintptr_t)&kernel_stack_top[0];
     shell->cr3 = g_kernel_cr3;
@@ -358,6 +468,7 @@ void sched_init(void) {
     idle = &g_tasks[SLOT_IDLE];
     idle->kind = KIND_IDLE;
     idle->priority = PRIO_IDLE;
+    idle->owner_cpu = -1;
     strncpy(idle->name, "idle", TASK_NAME_MAX - 1u);
     idle->kstack_base = idle_region + YEE_PAGE_SIZE;
     idle->kstack_top = idle_region + TASK_KSTACK_REGION_PAGES * YEE_PAGE_SIZE;
@@ -368,6 +479,7 @@ void sched_init(void) {
     kworker = &g_tasks[SLOT_KWORKER];
     kworker->kind = KIND_KWORKER;
     kworker->priority = PRIO_KWORKER;
+    kworker->owner_cpu = -1;
     strncpy(kworker->name, "kworker", TASK_NAME_MAX - 1u);
     kworker->kstack_base = kworker_region + YEE_PAGE_SIZE;
     kworker->kstack_top = kworker_region + TASK_KSTACK_REGION_PAGES * YEE_PAGE_SIZE;
@@ -375,39 +487,83 @@ void sched_init(void) {
     kworker->cr3 = g_kernel_cr3;
     kworker->state = TASK_READY;
 
-    g_current = SLOT_SHELL;
+    percpu_set_current_slot(SLOT_SHELL);
     tss_set_rsp0(shell->kstack_top);
-    syscall_set_kstack_top(shell->kstack_top);
     percpu_set_kernel_stack(shell->kstack_top);
     syscall_init();
     g_sched_active = 1;
 }
 
+/* Hold application processors off READY user tasks while the bootstrap CPU
+ * creates a batch of processes (currently the six-process user demo). */
+void sched_begin_user_batch(void) {
+    u64 flags = sched_lock_irqsave();
+    g_ap_dispatch_hold++;
+    sched_unlock_irqrestore(flags);
+}
+
+void sched_end_user_batch(void) {
+    u64 flags = sched_lock_irqsave();
+    if (g_ap_dispatch_hold > 0) g_ap_dispatch_hold--;
+    sched_unlock_irqrestore(flags);
+}
+
+/* AP idle loop: pull READY user tasks from the shared run queue, or halt with
+ * interrupts enabled until the AP's LAPIC timer or an IPI wakes this loop. */
+void sched_ap_start(void) {
+    u32 cpu = percpu_current_id();
+
+    if (cpu == 0u) panic("sched_ap_start called on bootstrap CPU");
+    for (;;) {
+        u64 flags = irq_save();
+        int next;
+
+        spin_lock(&g_sched_lock);
+        next = pick_next_locked(cpu, -1);
+        if (next < 0) {
+            spin_unlock(&g_sched_lock);
+            irq_restore(flags);
+            __asm__ volatile("sti\n\thlt\n\tcli" ::: "memory");
+            continue;
+        }
+        switch_to_locked(cpu, -1, next);
+        /* Resumed when this CPU has no runnable user task left. */
+        irq_restore(flags);
+    }
+}
+
 int sched_spawn_user(const char *name, const u8 *image, u64 image_size) {
     int slot = -1;
     int i;
+    int pid;
     u64 image_pages, page, *pml4 = (u64 *)0;
     u64 *sp;
+    u64 flags;
     Task task;
 
     if (!g_sched_active || !cpu_has_syscall()) return -1;
     if (image == (const u8 *)0 || image_size == 0u || image_size > YEE_USER_IMAGE_MAX) return -1;
 
+    flags = sched_lock_irqsave();
     for (i = USER_SLOT_FIRST; i < MAX_TASKS; i++) {
         if (g_tasks[i].state == TASK_FREE) {
             slot = i;
             break;
         }
     }
-    if (slot < 0) return -1;
+    if (slot < 0) {
+        sched_unlock_irqrestore(flags);
+        return -1;
+    }
+    g_tasks[slot].state = TASK_RESERVED;
+    pid = g_next_pid++;
+    sched_unlock_irqrestore(flags);
 
-    /* Never leak a previous task's FPU/SSE/AVX registers into a reused slot. */
-    fpu_init_state(g_fpu_state[slot]);
     memset(&task, 0, sizeof(task));
     image_pages = (image_size + YEE_PAGE_SIZE - 1ULL) >> 12;
 
     pml4 = vmm_create_user_address_space();
-    if (pml4 == (u64 *)0) return -1;
+    if (pml4 == (u64 *)0) goto fail;
 
     /* Image pages: present, user, read-only, executable (RX). */
     page = pmm_alloc_pages(image_pages);
@@ -455,12 +611,16 @@ int sched_spawn_user(const char *name, const u8 *image, u64 image_size) {
     *--sp = 0; /* r14 */
     *--sp = 0; /* r15 */
 
+    /* Never leak a previous task's FPU/SSE/AVX registers into a reused slot. */
+    fpu_init_state(g_fpu_state[slot]);
+
     task.state = TASK_READY;
     task.kind = KIND_USER;
     task.is_user = 1;
-    task.pid = g_next_pid++;
+    task.pid = pid;
     task.parent_pid = 0;
     task.priority = YEE_PRIO_DEFAULT;
+    task.owner_cpu = -1;
     strncpy(task.name, name != (const char *)0 ? name : "user", TASK_NAME_MAX - 1u);
     task.rsp = (u64)(uintptr_t)sp;
     task.cr3 = (u64)(uintptr_t)pml4;
@@ -475,8 +635,10 @@ int sched_spawn_user(const char *name, const u8 *image, u64 image_size) {
     task.fds[1].type = FD_CONSOLE_OUT;
     task.fds[2].type = FD_CONSOLE_OUT;
 
+    flags = sched_lock_irqsave();
     g_tasks[slot] = task;
     g_spawned_total++;
+    sched_unlock_irqrestore(flags);
     kprintf("[PROC] spawned pid=%d name=%s entry=0x%llx user_rsp=0x%llx kstack=0x%llx cr3=0x%llx\n",
             task.pid, task.name, (unsigned long long)task.entry,
             (unsigned long long)task.user_rsp, (unsigned long long)task.kstack_top,
@@ -486,107 +648,164 @@ int sched_spawn_user(const char *name, const u8 *image, u64 image_size) {
 fail:
     if (pml4 != (u64 *)0) vmm_destroy_user_address_space(pml4);
     free_kstack_region(task.kstack_base);
+    flags = sched_lock_irqsave();
+    memset(&g_tasks[slot], 0, sizeof(Task));
+    g_tasks[slot].state = TASK_FREE;
+    sched_unlock_irqrestore(flags);
     return -1;
 }
 
 void sched_yield(void) {
     u64 flags;
+    int cur_i;
+    u32 cpu;
+
+    if (!g_sched_active) return;
+    flags = sched_lock_irqsave();
+    cur_i = percpu_current_slot();
+    cpu = percpu_current_id();
+    if (cur_i < 0 || g_tasks[cur_i].state != TASK_RUNNING) {
+        sched_unlock_irqrestore(flags);
+        return;
+    }
+    g_tasks[cur_i].state = TASK_READY;
+    g_tasks[cur_i].slice = TASK_SLICE_TICKS;
+    if (resched_locked(cpu, cur_i)) {
+        irq_restore(flags);
+    } else {
+        sched_unlock_irqrestore(flags);
+    }
+}
+
+/* Called from each CPU's timer IRQ after EOI, with interrupts disabled. */
+void sched_timer_irq(Registers *regs) {
+    Task *cur;
+    int cur_i;
+    u32 cpu;
+    u64 flags;
 
     if (!g_sched_active) return;
     flags = irq_save();
-    if (g_tasks[g_current].state == TASK_RUNNING) {
-        g_need_resched = 1;
-        sched_reschedule();
+    spin_lock(&g_sched_lock);
+    cpu = percpu_current_id();
+    if (cpu == 0u) {
+        int i;
+        wake_sleepers_locked();
+        /* Age READY user tasks while they wait for any CPU. */
+        for (i = USER_SLOT_FIRST; i < MAX_TASKS; i++) {
+            Task *t = &g_tasks[i];
+            if (t->is_user && t->state == TASK_READY && t->wait_ticks < WAIT_TICKS_CAP) {
+                t->wait_ticks++;
+            }
+        }
     }
+    cur_i = percpu_current_slot();
+    if (cur_i < 0 || (regs->cs & 3u) != 3u) {
+        spin_unlock(&g_sched_lock);
+        irq_restore(flags);
+        return;
+    }
+    cur = &g_tasks[cur_i];
+    if (!cur->is_user || cur->state != TASK_RUNNING) {
+        spin_unlock(&g_sched_lock);
+        irq_restore(flags);
+        return;
+    }
+    if (cur->slice > 0u) cur->slice--;
+    if (cur->slice == 0u) {
+        cur->state = TASK_READY;
+        cur->slice = TASK_SLICE_TICKS;
+        if (resched_locked(cpu, cur_i)) {
+            irq_restore(flags);
+            return;
+        }
+    }
+    spin_unlock(&g_sched_lock);
     irq_restore(flags);
 }
 
-/* Called from the PIT IRQ handler after EOI, with interrupts disabled. */
-void sched_timer_irq(Registers *regs) {
-    Task *cur;
-    int i;
-
-    if (!g_sched_active) return;
-    wake_sleepers();
-    /* Age READY user tasks while they wait for the CPU. */
-    for (i = USER_SLOT_FIRST; i < MAX_TASKS; i++) {
-        Task *t = &g_tasks[i];
-        if (t->is_user && t->state == TASK_READY && t->wait_ticks < WAIT_TICKS_CAP) {
-            t->wait_ticks++;
-        }
-    }
-    if ((regs->cs & 3u) != 3u) return; /* do not preempt kernel-mode code */
-    cur = &g_tasks[g_current];
-    if (!cur->is_user || cur->state != TASK_RUNNING) return;
-    if (cur->slice > 0u) cur->slice--;
-    if (cur->slice == 0u) {
-        g_need_resched = 1;
-        sched_reschedule();
-    }
-}
-
-/* Sleep the current task for at least ticks PIT ticks. Works for user
- * syscalls and kernel threads. */
+/* Sleep the current task for at least ticks global (100 Hz) ticks. Works for
+ * user syscalls and kernel threads. */
 void sched_sleep_ticks(u64 ticks) {
     u64 flags;
+    int cur_i;
+    u32 cpu;
     Task *cur;
 
     if (!g_sched_active) return;
-    flags = irq_save();
-    cur = &g_tasks[g_current];
+    flags = sched_lock_irqsave();
+    cur_i = percpu_current_slot();
+    if (cur_i < 0) {
+        sched_unlock_irqrestore(flags);
+        return;
+    }
+    cur = &g_tasks[cur_i];
+    cpu = percpu_current_id();
     if (cur->state == TASK_RUNNING) {
         if (ticks == 0u) {
-            sched_reschedule();
+            cur->state = TASK_READY;
+            cur->slice = TASK_SLICE_TICKS;
         } else {
             cur->wake_tick = pit_ticks() + ticks;
             cur->state = TASK_SLEEPING;
-            sched_reschedule();
+        }
+        if (resched_locked(cpu, cur_i)) {
+            irq_restore(flags);
+            return;
         }
     }
-    irq_restore(flags);
+    sched_unlock_irqrestore(flags);
 }
 
-/* Block the current user task until keyboard input is queued. */
-void sched_block_on_console(void) {
-    int prev_i = g_current;
-    Task *prev = &g_tasks[prev_i];
-    int next_i;
-    u64 flags = irq_save();
+/* Block the current ring-3 task on console input. Caller holds the scheduler
+ * lock; the lock is released on resume after input wakes this task. */
+void sched_block_console_locked(void) {
+    int prev_i = percpu_current_slot();
+    Task *prev;
+    u32 cpu = percpu_current_id();
 
+    if (prev_i < 0) {
+        spin_unlock(&g_sched_lock);
+        return;
+    }
+    prev = &g_tasks[prev_i];
     if (!prev->is_user || prev->state != TASK_RUNNING) {
-        irq_restore(flags);
+        spin_unlock(&g_sched_lock);
         return;
     }
     prev->state = TASK_BLOCKED_CONSOLE;
     kprintf("YEEYEEOS_TASK_BLOCK pid=%d wait=console\n", prev->pid);
-    next_i = pick_next(prev_i);
-    if (next_i < 0) panic("Blocked user has no runnable task");
-    switch_to(prev_i, next_i);
-    irq_restore(flags);
+    if (!resched_locked(cpu, prev_i)) {
+        spin_unlock(&g_sched_lock);
+    }
 }
 
-/* Block the current user task on an IPC wait channel (pipe or message). */
-void sched_block_ipc(const char *wait) {
-    int prev_i = g_current;
-    Task *prev = &g_tasks[prev_i];
-    int next_i;
-    u64 flags = irq_save();
+/* Block the current ring-3 task on an IPC wait channel. Caller holds the
+ * scheduler lock; the lock is released on resume. */
+void sched_block_ipc_locked(const char *wait) {
+    int prev_i = percpu_current_slot();
+    Task *prev;
+    u32 cpu = percpu_current_id();
 
+    if (prev_i < 0) {
+        spin_unlock(&g_sched_lock);
+        return;
+    }
+    prev = &g_tasks[prev_i];
     if (!prev->is_user || prev->state != TASK_RUNNING) {
-        irq_restore(flags);
+        spin_unlock(&g_sched_lock);
         return;
     }
     prev->state = TASK_BLOCKED_IPC;
     kprintf("YEEYEEOS_TASK_BLOCK pid=%d wait=%s\n", prev->pid,
             wait != (const char *)0 ? wait : "ipc");
-    next_i = pick_next(prev_i);
-    if (next_i < 0) panic("Blocked IPC task has no runnable task");
-    switch_to(prev_i, next_i);
-    irq_restore(flags);
+    if (!resched_locked(cpu, prev_i)) {
+        spin_unlock(&g_sched_lock);
+    }
 }
 
-/* Called from keyboard_push() in IRQ context. */
-void sched_console_input(void) {
+/* Called from keyboard_push() with the scheduler lock held. */
+void sched_console_input_locked(void) {
     int i;
 
     if (!g_sched_active) return;
@@ -601,8 +820,9 @@ void sched_console_input(void) {
     }
 }
 
-/* Called by IPC when data, space, EOF, or a message changes state. */
-void sched_ipc_wake_all(void) {
+/* Called by IPC when data, space, EOF, or a message changes state. Caller
+ * holds the scheduler lock. */
+void sched_ipc_wake_all_locked(void) {
     int i;
     if (!g_sched_active) return;
     for (i = USER_SLOT_FIRST; i < MAX_TASKS; i++) {
@@ -613,86 +833,90 @@ void sched_ipc_wake_all(void) {
     }
 }
 
-/* Block the kernel shell task while it waits for a keyboard character. This
- * lets the idle and kworker tasks run while no user process needs the CPU. */
+/* Block the kernel shell task while it waits for a keyboard character. The
+ * queue check shares the scheduler lock, so a key that arrives in the window
+ * between keyboard_getchar() and this call is not lost. */
 void sched_shell_idle(void) {
-    u64 flags = irq_save();
+    u64 flags = sched_lock_irqsave();
     Task *shell = &g_tasks[SLOT_SHELL];
-    int next_i;
+    int cur_i = percpu_current_slot();
 
-    if (g_current != SLOT_SHELL || shell->state != TASK_RUNNING) {
-        irq_restore(flags);
+    if (cur_i != SLOT_SHELL || shell->state != TASK_RUNNING ||
+        keyboard_has_input_locked()) {
+        sched_unlock_irqrestore(flags);
         return;
     }
     shell->state = TASK_BLOCKED_CONSOLE;
-    next_i = pick_next(SLOT_SHELL);
-    if (next_i < 0) {
-        shell->state = TASK_RUNNING;
+    if (resched_locked(0u, SLOT_SHELL)) {
         irq_restore(flags);
         return;
     }
-    switch_to(SLOT_SHELL, next_i);
-    irq_restore(flags);
+    sched_unlock_irqrestore(flags);
 }
 
 void sched_wait_users(void) {
     for (;;) {
-        u64 flags = irq_save();
-        int next_i;
+        u64 flags = sched_lock_irqsave();
 
-        if (!user_exists()) {
+        if (!user_exists_locked()) {
             if (g_tasks[SLOT_SHELL].state == TASK_BLOCKED) {
                 g_tasks[SLOT_SHELL].state = TASK_RUNNING;
             }
-            irq_restore(flags);
+            sched_unlock_irqrestore(flags);
             return;
         }
-        next_i = pick_next(SLOT_SHELL);
-        if (next_i < 0) panic("scheduler has no runnable task");
         g_tasks[SLOT_SHELL].state = TASK_BLOCKED;
-        switch_to(SLOT_SHELL, next_i);
-        /* Resumed when all user processes are gone (zombies or freed). */
-        irq_restore(flags);
+        if (resched_locked(0u, SLOT_SHELL)) {
+            irq_restore(flags);
+        } else {
+            sched_unlock_irqrestore(flags);
+        }
     }
 }
 
 void sched_exit_current(int status) {
-    int prev_i = g_current;
-    Task *t = &g_tasks[prev_i];
-    int next_i;
+    u64 flags = sched_lock_irqsave();
+    int cur_i = percpu_current_slot();
+    Task *t;
+    u32 cpu = percpu_current_id();
 
-    (void)irq_save();
+    if (cur_i < 0) panic("Exit without a current task");
+    t = &g_tasks[cur_i];
     if (!t->is_user) {
+        sched_unlock_irqrestore(flags);
         kprintf("[PROC] non-user task requested exit\n");
         for (;;) {
             cli();
             hlt();
         }
     }
-    close_all_fds(t);
+    close_all_fds_locked(t);
     t->state = TASK_ZOMBIE;
     t->exit_status = status;
     g_exited_total++;
     kprintf("YEEYEEOS_PROC_EXIT pid=%d status=%d ticks=%llu\n",
             t->pid, status, (unsigned long long)pit_ticks());
-    wake_parent(t->pid, t->parent_pid);
-    maybe_wake_shell();
-    next_i = pick_next(prev_i);
-    if (next_i < 0) panic("User exit with no runnable task");
-    switch_to(prev_i, next_i);
+    wake_parent_locked(t->pid, t->parent_pid);
+    maybe_wake_shell_locked();
+    if (!resched_locked(cpu, cur_i)) {
+        spin_unlock(&g_sched_lock);
+    }
     panic("Zombie process resumed");
 }
 
 void sched_user_fault(Registers *regs) {
-    int prev_i = g_current;
-    Task *t = &g_tasks[prev_i];
-    int next_i;
-    u64 cr2;
+    u64 cr2 = (regs->vector == 14u) ? read_cr2() : 0u;
+    u64 flags = sched_lock_irqsave();
+    int cur_i = percpu_current_slot();
+    Task *t;
+    u32 cpu = percpu_current_id();
 
-    (void)irq_save();
-    if (!t->is_user) panic_exception(regs);
-    cr2 = (regs->vector == 14u) ? read_cr2() : 0u;
-    close_all_fds(t);
+    if (cur_i < 0 || !g_tasks[cur_i].is_user) {
+        sched_unlock_irqrestore(flags);
+        panic_exception(regs);
+    }
+    t = &g_tasks[cur_i];
+    close_all_fds_locked(t);
     t->state = TASK_ZOMBIE;
     t->faulted = 1;
     t->exit_status = -1;
@@ -703,25 +927,39 @@ void sched_user_fault(Registers *regs) {
             t->pid, (unsigned long long)regs->vector,
             (unsigned long long)regs->rip, (unsigned long long)cr2,
             (unsigned long long)regs->error_code);
-    wake_parent(t->pid, t->parent_pid);
-    maybe_wake_shell();
-    next_i = pick_next(prev_i);
-    if (next_i < 0) panic("User fault with no runnable task");
-    switch_to(prev_i, next_i);
+    wake_parent_locked(t->pid, t->parent_pid);
+    maybe_wake_shell_locked();
+    if (!resched_locked(cpu, cur_i)) {
+        spin_unlock(&g_sched_lock);
+    }
     panic("Faulted process resumed");
 }
 
 int sched_reap_zombies(void) {
-    int i, reaped = 0;
-    u64 flags = irq_save();
+    int reaped = 0;
 
-    for (i = USER_SLOT_FIRST; i < MAX_TASKS; i++) {
-        Task *t = &g_tasks[i];
-        if (t->state != TASK_ZOMBIE) continue;
-        reap_slot(i);
+    for (;;) {
+        u64 flags = sched_lock_irqsave();
+        int i, found = -1, pid = 0;
+        u64 pml4_addr = 0, kstack_base = 0;
+
+        for (i = USER_SLOT_FIRST; i < MAX_TASKS; i++) {
+            if (g_tasks[i].state == TASK_ZOMBIE) {
+                found = i;
+                break;
+            }
+        }
+        if (found < 0) {
+            sched_unlock_irqrestore(flags);
+            break;
+        }
+        detach_zombie_locked(found, &pid, &pml4_addr, &kstack_base);
+        sched_unlock_irqrestore(flags);
+        (void)pid;
+        teardown_task_resources(pml4_addr, kstack_base);
+        finish_reap(found);
         reaped++;
     }
-    irq_restore(flags);
     return reaped;
 }
 
@@ -772,12 +1010,13 @@ void sched_fault_inject_kstack_guard(void) {
 }
 
 u64 sched_kworker_loops(void) {
-    return g_kworker_loops;
+    return __atomic_load_n(&g_kworker_loops, __ATOMIC_RELAXED);
 }
 
 static const char *state_name(int state) {
     switch (state) {
     case TASK_FREE: return "free";
+    case TASK_RESERVED: return "reserved";
     case TASK_READY: return "ready";
     case TASK_RUNNING: return "running";
     case TASK_BLOCKED: return "blocked";
@@ -786,202 +1025,295 @@ static const char *state_name(int state) {
     case TASK_BLOCKED_WAIT: return "wait";
     case TASK_SLEEPING: return "sleep";
     case TASK_ZOMBIE: return "zombie";
+    case TASK_REAPING: return "reaping";
     default: return "unknown";
     }
 }
 
 void sched_print_tasks(void) {
+    Task snap[MAX_TASKS];
+    u64 flags = sched_lock_irqsave();
     int i;
-    klog("SCHEDULER (single CPU, priority + aging)");
-    klog("  shell: prio=%d state=%s", g_tasks[SLOT_SHELL].priority,
-         state_name(g_tasks[SLOT_SHELL].state));
-    klog("  idle: prio=%d state=%s", PRIO_IDLE, state_name(g_tasks[SLOT_IDLE].state));
+
+    memcpy(snap, g_tasks, sizeof(snap));
+    sched_unlock_irqrestore(flags);
+
+    klog("SCHEDULER (multi-CPU, priority + aging)");
+    klog("  shell: prio=%d state=%s", snap[SLOT_SHELL].priority,
+         state_name(snap[SLOT_SHELL].state));
+    klog("  idle: prio=%d state=%s", PRIO_IDLE, state_name(snap[SLOT_IDLE].state));
     klog("  kworker: prio=%d loops=%llu state=%s", PRIO_KWORKER,
-         (unsigned long long)g_kworker_loops, state_name(g_tasks[SLOT_KWORKER].state));
+         (unsigned long long)sched_kworker_loops(), state_name(snap[SLOT_KWORKER].state));
     for (i = USER_SLOT_FIRST; i < MAX_TASKS; i++) {
-        Task *t = &g_tasks[i];
+        Task *t = &snap[i];
         if (!t->is_user || t->state == TASK_FREE) continue;
-        klog("  pid=%d %s prio=%d state=%s parent=%d heap=%llu",
+        klog("  pid=%d %s prio=%d state=%s parent=%d heap=%llu cpu=%d",
              t->pid, t->name, t->priority, state_name(t->state), t->parent_pid,
-             (unsigned long long)(t->heap_end - t->heap_start));
+             (unsigned long long)(t->heap_end - t->heap_start), t->owner_cpu);
+    }
+    for (i = 0; i < (int)PERCPU_MAX_CPUS; i++) {
+        CpuState *c = percpu_state((u32)i);
+        u64 switches, dispatches, last_pid;
+        if (c == (CpuState *)0 || !c->present) continue;
+        switches = __atomic_load_n(&c->context_switches, __ATOMIC_RELAXED);
+        dispatches = __atomic_load_n(&c->user_dispatches, __ATOMIC_RELAXED);
+        last_pid = __atomic_load_n(&c->last_pid, __ATOMIC_RELAXED);
+        klog("  cpu%u: switches=%llu user_dispatches=%llu last_pid=%llu",
+             (unsigned)i, (unsigned long long)switches,
+             (unsigned long long)dispatches, (unsigned long long)last_pid);
+        kprintf("YEEYEEOS_SCHED cpu=%u switches=%llu user_dispatches=%llu last_pid=%llu\n",
+                (unsigned)i, (unsigned long long)switches,
+                (unsigned long long)dispatches, (unsigned long long)last_pid);
     }
 }
 
 /* fork(): clone the caller's address space, file descriptors, priority, heap
  * window, and live FPU/SSE/AVX state. The child resumes the same syscall
- * return path with RAX = 0; the parent returns the child PID. */
+ * return path with RAX = 0; the parent returns the child PID. Address-space
+ * clone and guarded-stack allocation run outside the scheduler lock. */
 long sched_fork_current(const SyscallFrame *frame) {
-    int parent_i = g_current;
-    Task *parent = &g_tasks[parent_i];
+    int slot = -1, i, pid, parent_pid;
     Task nt;
-    int slot = -1, i;
-    u64 cr3, kstack_base = 0, kstack_top = 0;
-    SyscallFrame *cf;
+    u64 cr3 = 0, kstack_base = 0, kstack_top = 0;
+    u64 *parent_pml4;
     u64 *sp;
+    SyscallFrame *cf;
     u64 flags;
 
-    if (frame == (const SyscallFrame *)0) return -1;
-    flags = irq_save();
-    if (!parent->is_user || parent->state != TASK_RUNNING) {
-        irq_restore(flags);
-        return -1;
-    }
-    for (i = USER_SLOT_FIRST; i < MAX_TASKS; i++) {
-        if (g_tasks[i].state == TASK_FREE) {
-            slot = i;
-            break;
-        }
-    }
-    if (slot < 0) {
-        irq_restore(flags);
-        return -1;
-    }
-    cr3 = vmm_clone_user_address_space(parent->pml4);
-    if (cr3 == 0u) {
-        irq_restore(flags);
-        return -1;
-    }
-    if (alloc_kstack_region(&kstack_base, &kstack_top) != 0) {
-        vmm_destroy_user_address_space((u64 *)(uintptr_t)cr3);
-        irq_restore(flags);
-        return -1;
-    }
-
+    if (frame == (const SyscallFrame *)0 || !g_sched_active) return -1;
     memset(&nt, 0, sizeof(nt));
-    nt.state = TASK_READY;
-    nt.kind = KIND_USER;
-    nt.is_user = 1;
-    nt.pid = g_next_pid++;
-    nt.parent_pid = parent->pid;
-    nt.priority = parent->priority;
-    strncpy(nt.name, parent->name, TASK_NAME_MAX - 1u);
-    nt.kstack_base = kstack_base;
-    nt.kstack_top = kstack_top;
-    nt.cr3 = cr3;
-    nt.pml4 = (u64 *)(uintptr_t)cr3;
-    nt.entry = parent->entry;
-    nt.user_rsp = parent->user_rsp;
-    nt.heap_start = parent->heap_start;
-    nt.heap_end = parent->heap_end;
-    nt.slice = TASK_SLICE_TICKS;
-    memcpy(nt.fds, parent->fds, sizeof(nt.fds));
-    for (i = 0; i < YEE_FD_MAX; i++) {
-        if (nt.fds[i].type == FD_PIPE_READ || nt.fds[i].type == FD_PIPE_WRITE) {
-            ipc_fd_ref(nt.fds[i].type, nt.fds[i].pipe_id);
+    flags = sched_lock_irqsave();
+    {
+        int cur_i = percpu_current_slot();
+        Task *parent;
+        if (cur_i < 0 || !g_tasks[cur_i].is_user ||
+            g_tasks[cur_i].state != TASK_RUNNING) {
+            sched_unlock_irqrestore(flags);
+            return -1;
         }
+        for (i = USER_SLOT_FIRST; i < MAX_TASKS; i++) {
+            if (g_tasks[i].state == TASK_FREE) {
+                slot = i;
+                break;
+            }
+        }
+        if (slot < 0) {
+            sched_unlock_irqrestore(flags);
+            return -1;
+        }
+        g_tasks[slot].state = TASK_RESERVED;
+        pid = g_next_pid++;
+        parent = &g_tasks[cur_i];
+        parent_pid = parent->pid;
+        parent_pml4 = parent->pml4;
+        nt.kind = KIND_USER;
+        nt.is_user = 1;
+        nt.pid = pid;
+        nt.parent_pid = parent_pid;
+        nt.priority = parent->priority;
+        nt.entry = parent->entry;
+        nt.user_rsp = parent->user_rsp;
+        nt.heap_start = parent->heap_start;
+        nt.heap_end = parent->heap_end;
+        nt.slice = TASK_SLICE_TICKS;
+        nt.owner_cpu = -1;
+        strncpy(nt.name, parent->name, TASK_NAME_MAX - 1u);
+        memcpy(nt.fds, parent->fds, sizeof(nt.fds));
     }
+    sched_unlock_irqrestore(flags);
+
+    cr3 = vmm_clone_user_address_space(parent_pml4);
+    if (cr3 == 0u) goto fail;
+    if (alloc_kstack_region(&kstack_base, &kstack_top) != 0) goto fail;
 
     /* Child kernel stack: a copy of the syscall frame with RAX = 0 sits at the
-     * top, with a context frame below it that returns through syscall_ret_frame. */
-    cf = (SyscallFrame *)(uintptr_t)(nt.kstack_top - sizeof(SyscallFrame));
+     * top, with a context frame below it that returns through syscall_ret_first
+     * (which releases the scheduler lock held across the first switch). */
+    cf = (SyscallFrame *)(uintptr_t)(kstack_top - sizeof(SyscallFrame));
     memcpy(cf, frame, sizeof(SyscallFrame));
     cf->rax = 0;
     sp = (u64 *)(uintptr_t)cf;
-    *--sp = (u64)(uintptr_t)&syscall_ret_frame; /* return address */
+    *--sp = (u64)(uintptr_t)&syscall_ret_first; /* return address */
     *--sp = 0; /* rbp */
     *--sp = 0; /* rbx */
     *--sp = 0; /* r12 */
     *--sp = 0; /* r13 */
     *--sp = 0; /* r14 */
     *--sp = 0; /* r15 */
+
+    nt.state = TASK_READY;
+    nt.kstack_base = kstack_base;
+    nt.kstack_top = kstack_top;
     nt.rsp = (u64)(uintptr_t)sp;
+    nt.cr3 = cr3;
+    nt.pml4 = (u64 *)(uintptr_t)cr3;
 
     /* Save the caller's live registers as the child's initial FPU image. */
     fpu_init_state(g_fpu_state[slot]);
     fpu_save(g_fpu_state[slot]);
 
+    flags = sched_lock_irqsave();
+    for (i = 0; i < YEE_FD_MAX; i++) {
+        if (nt.fds[i].type == FD_PIPE_READ || nt.fds[i].type == FD_PIPE_WRITE) {
+            ipc_fd_ref_locked(nt.fds[i].type, nt.fds[i].pipe_id);
+        }
+    }
     g_tasks[slot] = nt;
     g_spawned_total++;
-    kprintf("YEEYEEOS_PROC_FORK parent=%d pid=%d\n", parent->pid, nt.pid);
-    irq_restore(flags);
-    return nt.pid;
+    sched_unlock_irqrestore(flags);
+    kprintf("YEEYEEOS_PROC_FORK parent=%d pid=%d\n", parent_pid, pid);
+    return pid;
+
+fail:
+    if (kstack_base != 0u) free_kstack_region(kstack_base);
+    if (cr3 != 0u) vmm_destroy_user_address_space((u64 *)(uintptr_t)cr3);
+    flags = sched_lock_irqsave();
+    memset(&g_tasks[slot], 0, sizeof(Task));
+    g_tasks[slot].state = TASK_FREE;
+    sched_unlock_irqrestore(flags);
+    return -1;
 }
 
 long sched_setprio_current(int prio) {
-    Task *t = &g_tasks[g_current];
-    if (!t->is_user || prio < YEE_PRIO_MIN || prio > YEE_PRIO_MAX) return -1;
+    u64 flags;
+    int cur_i;
+    Task *t;
+
+    if (prio < YEE_PRIO_MIN || prio > YEE_PRIO_MAX) return -1;
+    flags = sched_lock_irqsave();
+    cur_i = percpu_current_slot();
+    if (cur_i < 0 || !g_tasks[cur_i].is_user) {
+        sched_unlock_irqrestore(flags);
+        return -1;
+    }
+    t = &g_tasks[cur_i];
     t->priority = prio;
+    sched_unlock_irqrestore(flags);
     return 0;
 }
 
 long sched_waitpid_current(long pid, int *status_out) {
-    u64 flags = irq_save();
-    int me = g_current;
-    int my_pid = g_tasks[me].pid;
-
-    if (!g_tasks[me].is_user || pid == 0 || pid < -1) {
-        irq_restore(flags);
-        return -1;
-    }
+    if (pid == 0 || pid < -1) return -1;
     for (;;) {
-        int i;
+        u64 flags = sched_lock_irqsave();
+        int me = percpu_current_slot();
+        int my_pid;
         int found = 0;
+        int zombie = -1;
+        int child_pid = 0, status = 0;
+        u64 pml4_addr = 0, kstack_base = 0;
+        int i;
+
+        if (me < 0 || !g_tasks[me].is_user) {
+            sched_unlock_irqrestore(flags);
+            return -1;
+        }
+        my_pid = g_tasks[me].pid;
         for (i = USER_SLOT_FIRST; i < MAX_TASKS; i++) {
             Task *t = &g_tasks[i];
-            if (!t->is_user || t->state == TASK_FREE || t->parent_pid != my_pid) continue;
+            if (!t->is_user) continue;
+            if (t->state == TASK_FREE || t->state == TASK_RESERVED ||
+                t->state == TASK_REAPING) {
+                continue;
+            }
+            if (t->parent_pid != my_pid) continue;
             if (pid > 0 && (long)t->pid != pid) continue;
             found = 1;
             if (t->state == TASK_ZOMBIE) {
-                int child_pid = t->pid;
-                if (status_out != (int *)0) *status_out = t->exit_status;
-                reap_slot(i);
-                irq_restore(flags);
-                return (long)child_pid;
+                zombie = i;
+                status = t->exit_status;
+                detach_zombie_locked(i, &child_pid, &pml4_addr, &kstack_base);
+                break;
             }
         }
+        if (zombie >= 0) {
+            sched_unlock_irqrestore(flags);
+            teardown_task_resources(pml4_addr, kstack_base);
+            finish_reap(zombie);
+            if (status_out != (int *)0) *status_out = status;
+            return (long)child_pid;
+        }
         if (!found) {
-            irq_restore(flags);
+            sched_unlock_irqrestore(flags);
             return -1;
         }
         g_tasks[me].state = TASK_BLOCKED_WAIT;
         g_tasks[me].wait_pid = (int)pid;
-        sched_reschedule();
+        if (resched_locked(percpu_current_id(), me)) {
+            irq_restore(flags);
+        } else {
+            sched_unlock_irqrestore(flags);
+        }
     }
 }
 
 /* exec(program_id): load a static ELF64 image and replace the caller's address
  * space. Returns 0 with the new RIP/RSP for the syscall return path. */
 long sched_exec_current(const u8 *elf, u64 size, u64 *entry_out, u64 *rsp_out) {
-    Task *cur = &g_tasks[g_current];
+    int cur_i = percpu_current_slot();
     u64 *new_pml4 = (u64 *)0;
     u64 entry = 0;
     u64 *old_pml4;
     u64 flags;
+    int pid;
 
-    if (!cur->is_user) return -1;
+    if (cur_i < 0 || !g_tasks[cur_i].is_user) return -1;
     if (elf64_load_user_image(elf, size, &new_pml4, &entry) != 0) return -1;
-    flags = irq_save();
-    old_pml4 = cur->pml4;
-    cur->pml4 = new_pml4;
-    cur->cr3 = (u64)(uintptr_t)new_pml4;
-    cur->entry = entry;
-    cur->user_rsp = YEE_USER_STACK_TOP - 8ULL;
-    cur->heap_start = YEE_USER_HEAP_START;
-    cur->heap_end = YEE_USER_HEAP_START;
-    cur->wait_ticks = 0;
-    fpu_init_state(g_fpu_state[g_current]);
-    vmm_load_cr3(cur->cr3);
-    fpu_restore(g_fpu_state[g_current]);
+    flags = sched_lock_irqsave();
+    {
+        Task *cur = &g_tasks[cur_i];
+        old_pml4 = cur->pml4;
+        cur->pml4 = new_pml4;
+        cur->cr3 = (u64)(uintptr_t)new_pml4;
+        cur->entry = entry;
+        cur->user_rsp = YEE_USER_STACK_TOP - 8ULL;
+        cur->heap_start = YEE_USER_HEAP_START;
+        cur->heap_end = YEE_USER_HEAP_START;
+        cur->wait_ticks = 0;
+        fpu_init_state(g_fpu_state[cur_i]);
+        vmm_load_cr3(cur->cr3);
+        fpu_restore(g_fpu_state[cur_i]);
+        pid = cur->pid;
+    }
+    sched_unlock_irqrestore(flags);
     vmm_destroy_user_address_space(old_pml4);
     if (entry_out != (u64 *)0) *entry_out = entry;
-    if (rsp_out != (u64 *)0) *rsp_out = cur->user_rsp;
-    kprintf("YEEYEEOS_PROC_EXEC pid=%d entry=0x%llx\n", cur->pid,
+    if (rsp_out != (u64 *)0) *rsp_out = YEE_USER_STACK_TOP - 8ULL;
+    kprintf("YEEYEEOS_PROC_EXEC pid=%d entry=0x%llx\n", pid,
             (unsigned long long)entry);
-    irq_restore(flags);
     return 0;
 }
 
 /* brk(addr): grow or shrink the per-process heap. Page-granular, RW/NX. */
 u64 sched_brk_current(u64 addr) {
-    Task *cur = &g_tasks[g_current];
-    u64 new_end, va, flags;
+    u64 flags;
+    int cur_i;
+    Task *cur;
+    u64 new_end, va;
 
-    if (!cur->is_user) return 0u;
-    if (addr == 0u) return cur->heap_end;
-    if (addr < YEE_USER_HEAP_START || addr > YEE_USER_HEAP_LIMIT) return cur->heap_end;
+    flags = sched_lock_irqsave();
+    cur_i = percpu_current_slot();
+    if (cur_i < 0 || !g_tasks[cur_i].is_user) {
+        sched_unlock_irqrestore(flags);
+        return 0u;
+    }
+    cur = &g_tasks[cur_i];
+    if (addr == 0u) {
+        u64 end = cur->heap_end;
+        sched_unlock_irqrestore(flags);
+        return end;
+    }
+    if (addr < YEE_USER_HEAP_START || addr > YEE_USER_HEAP_LIMIT) {
+        u64 end = cur->heap_end;
+        sched_unlock_irqrestore(flags);
+        return end;
+    }
     new_end = (addr + 0xFFFULL) & ~0xFFFULL;
-    if (new_end > YEE_USER_HEAP_LIMIT) return cur->heap_end;
-    flags = irq_save();
+    if (new_end > YEE_USER_HEAP_LIMIT) {
+        u64 end = cur->heap_end;
+        sched_unlock_irqrestore(flags);
+        return end;
+    }
     if (new_end > cur->heap_end) {
         u64 old_end = cur->heap_end;
         for (va = old_end; va < new_end; va += 0x1000ULL) {
@@ -994,8 +1326,11 @@ u64 sched_brk_current(u64 addr) {
                 for (u64 undo = old_end; undo < va; undo += 0x1000ULL) {
                     (void)vmm_unmap_page(cur->pml4, undo);
                 }
-                irq_restore(flags);
-                return cur->heap_end;
+                {
+                    u64 end = cur->heap_end;
+                    sched_unlock_irqrestore(flags);
+                    return end;
+                }
             }
         }
         cur->heap_end = new_end;
@@ -1005,13 +1340,20 @@ u64 sched_brk_current(u64 addr) {
         }
         cur->heap_end = new_end;
     }
-    irq_restore(flags);
-    return cur->heap_end;
+    {
+        u64 end = cur->heap_end;
+        sched_unlock_irqrestore(flags);
+        return end;
+    }
 }
 
+/* File-descriptor helpers require the scheduler lock to be held. */
 int sched_fd_install_current(u8 type, u8 pipe_id) {
-    Task *t = &g_tasks[g_current];
+    int cur_i = percpu_current_slot();
+    Task *t;
     int i;
+    if (cur_i < 0) return -1;
+    t = &g_tasks[cur_i];
     if (!t->is_user) return -1;
     for (i = 0; i < YEE_FD_MAX; i++) {
         if (t->fds[i].type == FD_NONE) {
@@ -1024,7 +1366,10 @@ int sched_fd_install_current(u8 type, u8 pipe_id) {
 }
 
 int sched_fd_get_current(int fd, FdSlot *out) {
-    Task *t = &g_tasks[g_current];
+    int cur_i = percpu_current_slot();
+    Task *t;
+    if (cur_i < 0) return -1;
+    t = &g_tasks[cur_i];
     if (out == (FdSlot *)0 || !t->is_user || fd < 0 || fd >= YEE_FD_MAX) return -1;
     if (t->fds[fd].type == FD_NONE) return -1;
     *out = t->fds[fd];
@@ -1038,39 +1383,57 @@ int sched_fd_take_current(int fd, FdSlot *out) {
 }
 
 void sched_fd_clear_current(int fd) {
-    Task *t = &g_tasks[g_current];
+    int cur_i = percpu_current_slot();
+    Task *t;
+    if (cur_i < 0) return;
+    t = &g_tasks[cur_i];
     if (!t->is_user || fd < 0 || fd >= YEE_FD_MAX) return;
     t->fds[fd].type = FD_NONE;
     t->fds[fd].pipe_id = 0;
 }
 
+/* First entry into ring 3 for a brand-new user task. The scheduler lock was
+ * released by task_start_asm; the switcher already set the per-CPU stack. */
 void sched_enter_first(void) {
-    Task *t = &g_tasks[g_current];
-
-    tss_set_rsp0(t->kstack_top);
-    syscall_set_kstack_top(t->kstack_top);
-    percpu_set_kernel_stack(t->kstack_top);
+    int cur_i = percpu_current_slot();
+    Task *t;
+    if (cur_i < 0) panic("sched_enter_first without a task");
+    t = &g_tasks[cur_i];
+    gdt_set_rsp0_cpu(percpu_current_id(), t->kstack_top);
     vmm_load_cr3(t->cr3);
     user_enter(t->entry, t->user_rsp);
     panic("user_enter returned");
 }
 
 u64 sched_current_pid(void) {
-    return (u64)g_tasks[g_current].pid;
+    int cur_i = percpu_current_slot();
+    if (cur_i < 0) return 0u;
+    return (u64)g_tasks[cur_i].pid;
 }
 
 u64 *sched_current_pml4(void) {
-    return g_tasks[g_current].pml4;
+    int cur_i = percpu_current_slot();
+    if (cur_i < 0) return (u64 *)0;
+    return g_tasks[cur_i].pml4;
 }
 
 u64 sched_spawned_total(void) {
-    return g_spawned_total;
+    u64 flags = sched_lock_irqsave();
+    u64 value = g_spawned_total;
+    sched_unlock_irqrestore(flags);
+    return value;
 }
 
 u64 sched_exited_total(void) {
-    return g_exited_total;
+    u64 flags = sched_lock_irqsave();
+    u64 value = g_exited_total;
+    sched_unlock_irqrestore(flags);
+    return value;
 }
 
 u64 sched_fault_total(void) {
-    return g_fault_total;
+    u64 flags = sched_lock_irqsave();
+    u64 value = g_fault_total;
+    sched_unlock_irqrestore(flags);
+    return value;
 }

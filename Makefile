@@ -207,6 +207,7 @@ test: image
 	python3 tests/smp_test.py --iso "$(ISO)"
 	python3 tests/apirq_test.py --iso "$(ISO)"
 	python3 tests/ipi_test.py --iso "$(ISO)"
+	python3 tests/smp_sched_test.py --iso "$(ISO)"
 	python3 tests/hardening_test.py --iso "$(ISO)"
 
 test-apic: image
@@ -223,6 +224,9 @@ test-apirq: image
 
 test-ipi: image
 	python3 tests/ipi_test.py --iso "$(ISO)"
+
+test-smp-sched: image
+	python3 tests/smp_sched_test.py --iso "$(ISO)"
 
 test-hardening: image
 	python3 tests/hardening_test.py --iso "$(ISO)"

@@ -3,8 +3,12 @@
  * Kernel IPC: byte pipes and small blocking message queues (0.3.0).
  * Pipes live in a fixed pool and are reached through per-task file
  * descriptors. Message queues are keyed 1..YEE_MSG_KEY_MAX and persist until
- * the kernel restarts. Waiters block in TASK_BLOCKED_IPC and are re-queued by
- * sched_ipc_wake_all() when data, space, EOF, or a message becomes available.
+ * the kernel restarts. Waiters block in TASK_BLOCKED_IPC.
+ *
+ * All pipe, queue, and descriptor state is protected by the scheduler lock:
+ * the same lock makes "check condition, mark TASK_BLOCKED_IPC, switch" atomic
+ * across CPUs, and wakeups re-queue waiters under that lock. Functions with a
+ * _locked suffix require the scheduler lock to be held by the caller.
  */
 #include "kernel.h"
 #include "io.h"
@@ -46,7 +50,7 @@ void ipc_init(void) {
     memset(g_queues, 0, sizeof(g_queues));
 }
 
-static int pipe_alloc(void) {
+static int pipe_alloc_locked(void) {
     int i;
     for (i = 0; i < PIPE_POOL; i++) {
         if (!g_pipes[i].used) {
@@ -58,7 +62,7 @@ static int pipe_alloc(void) {
     return -1;
 }
 
-static void pipe_try_free(int id) {
+static void pipe_try_free_locked(int id) {
     Pipe *p;
     if (id < 0 || id >= PIPE_POOL) return;
     p = &g_pipes[id];
@@ -70,28 +74,36 @@ static void pipe_try_free(int id) {
 
 /* Create pipe endpoints in the current task. Returns 0 or -1. */
 long ipc_pipe_current(void) {
-    int id = pipe_alloc();
+    u64 flags = sched_lock_irqsave();
+    int id = pipe_alloc_locked();
     int rd, wr;
 
-    if (id < 0) return -1;
+    if (id < 0) {
+        sched_unlock_irqrestore(flags);
+        return -1;
+    }
     g_pipes[id].readers = 1;
     g_pipes[id].writers = 1;
     rd = sched_fd_install_current(FD_PIPE_READ, (u8)id);
     if (rd < 0) {
-        pipe_try_free(id);
+        pipe_try_free_locked(id);
+        sched_unlock_irqrestore(flags);
         return -1;
     }
     wr = sched_fd_install_current(FD_PIPE_WRITE, (u8)id);
     if (wr < 0) {
         sched_fd_clear_current(rd);
         g_pipes[id].readers = 0;
-        pipe_try_free(id);
+        pipe_try_free_locked(id);
+        sched_unlock_irqrestore(flags);
         return -1;
     }
+    sched_unlock_irqrestore(flags);
     return ((long)rd << 32) | (long)(u32)wr;
 }
 
-void ipc_fd_ref(u8 type, u8 pipe_id) {
+/* Caller holds the scheduler lock. */
+void ipc_fd_ref_locked(u8 type, u8 pipe_id) {
     Pipe *p;
     if (pipe_id >= PIPE_POOL) return;
     p = &g_pipes[pipe_id];
@@ -100,15 +112,16 @@ void ipc_fd_ref(u8 type, u8 pipe_id) {
     else if (type == FD_PIPE_WRITE) p->writers++;
 }
 
-void ipc_fd_release(u8 type, u8 pipe_id) {
+/* Caller holds the scheduler lock. */
+void ipc_fd_release_locked(u8 type, u8 pipe_id) {
     Pipe *p;
     if (pipe_id >= PIPE_POOL) return;
     p = &g_pipes[pipe_id];
     if (!p->used) return;
     if (type == FD_PIPE_READ && p->readers > 0) p->readers--;
     else if (type == FD_PIPE_WRITE && p->writers > 0) p->writers--;
-    sched_ipc_wake_all();
-    pipe_try_free((int)pipe_id);
+    sched_ipc_wake_all_locked();
+    pipe_try_free_locked((int)pipe_id);
 }
 
 /* Blocking pipe write. Copies as much as possible; returns total bytes or -1
@@ -119,27 +132,32 @@ long ipc_pipe_write(u8 pipe_id, const u8 *buf, u64 len) {
 
     if (pipe_id >= PIPE_POOL) return -1;
     p = &g_pipes[pipe_id];
-    if (!p->used) return -1;
-    while (done < len) {
-        u64 flags;
-        if (p->readers == 0) {
+    for (;;) {
+        u64 flags = sched_lock_irqsave();
+
+        if (!p->used) {
+            sched_unlock_irqrestore(flags);
             return done > 0 ? (long)done : -1;
         }
-        flags = irq_save();
+        if (p->readers == 0) {
+            sched_unlock_irqrestore(flags);
+            return done > 0 ? (long)done : -1;
+        }
         if (p->count < PIPE_BUF_SIZE) {
             while (done < len && p->count < PIPE_BUF_SIZE) {
                 p->buf[p->head] = buf[done++];
                 p->head = (p->head + 1u) % PIPE_BUF_SIZE;
                 p->count++;
             }
-            irq_restore(flags);
-            sched_ipc_wake_all();
+            sched_ipc_wake_all_locked();
+            sched_unlock_irqrestore(flags);
+            if (done >= len) return (long)done;
             continue;
         }
+        /* Lock is released on resume after another task drains the pipe. */
+        sched_block_ipc_locked("pipe-write");
         irq_restore(flags);
-        sched_block_ipc("pipe-write");
     }
-    return (long)done;
 }
 
 /* Blocking pipe read. Returns 0 on EOF after all buffered bytes are read. */
@@ -149,28 +167,35 @@ long ipc_pipe_read(u8 pipe_id, u8 *buf, u64 len) {
 
     if (pipe_id >= PIPE_POOL || len == 0u) return len == 0u ? 0 : -1;
     p = &g_pipes[pipe_id];
-    if (!p->used) return -1;
     for (;;) {
-        u64 flags;
+        u64 flags = sched_lock_irqsave();
+
+        if (!p->used) {
+            sched_unlock_irqrestore(flags);
+            return -1;
+        }
         if (p->count > 0u) {
-            flags = irq_save();
             while (n < len && p->count > 0u) {
                 buf[n++] = p->buf[p->tail];
                 p->tail = (p->tail + 1u) % PIPE_BUF_SIZE;
                 p->count--;
             }
-            irq_restore(flags);
-            sched_ipc_wake_all();
+            sched_ipc_wake_all_locked();
+            sched_unlock_irqrestore(flags);
             return (long)n;
         }
-        if (p->writers == 0) return 0;
-        sched_block_ipc("pipe-read");
+        if (p->writers == 0) {
+            sched_unlock_irqrestore(flags);
+            return 0;
+        }
+        sched_block_ipc_locked("pipe-read");
+        irq_restore(flags);
     }
 }
 
 /* Message queues: key is 1..YEE_MSG_KEY_MAX. Send blocks while all slots are
- * full; receive blocks while the queue is empty. */
-static MsgQueue *queue_for_key(long key, int create) {
+ * full; receive blocks while the queue is empty. Caller holds the lock. */
+static MsgQueue *queue_for_key_locked(long key, int create) {
     MsgQueue *q;
     if (key < YEE_MSG_KEY_MIN || key > YEE_MSG_KEY_MAX) return (MsgQueue *)0;
     q = &g_queues[key - 1];
@@ -182,48 +207,60 @@ static MsgQueue *queue_for_key(long key, int create) {
 }
 
 long ipc_msg_send(long key, const u8 *buf, u64 len) {
-    MsgQueue *q = queue_for_key(key, 1);
+    MsgQueue *q;
     Msg *m;
 
-    if (q == (MsgQueue *)0 || len == 0u || len > MSG_MAX_BYTES) return -1;
+    if (len == 0u || len > MSG_MAX_BYTES) return -1;
     for (;;) {
-        u64 flags = irq_save();
+        u64 flags = sched_lock_irqsave();
+
+        q = queue_for_key_locked(key, 1);
+        if (q == (MsgQueue *)0) {
+            sched_unlock_irqrestore(flags);
+            return -1;
+        }
         if (q->count < MSG_SLOTS) {
             m = &q->slots[q->head];
             m->len = (u32)len;
             memcpy(m->data, buf, (size_t)len);
             q->head = (q->head + 1u) % MSG_SLOTS;
             q->count++;
-            irq_restore(flags);
-            sched_ipc_wake_all();
+            sched_ipc_wake_all_locked();
+            sched_unlock_irqrestore(flags);
             return (long)len;
         }
+        sched_block_ipc_locked("msg-send");
         irq_restore(flags);
-        sched_block_ipc("msg-send");
     }
 }
 
 long ipc_msg_recv(long key, u8 *buf, u64 len) {
-    MsgQueue *q = queue_for_key(key, 0);
+    MsgQueue *q;
     Msg *m;
     u64 copy;
     u32 msg_len;
 
-    if (q == (MsgQueue *)0 || len == 0u) return -1;
+    if (len == 0u) return -1;
     for (;;) {
-        u64 flags;
+        u64 flags = sched_lock_irqsave();
+
+        q = queue_for_key_locked(key, 0);
+        if (q == (MsgQueue *)0) {
+            sched_unlock_irqrestore(flags);
+            return -1;
+        }
         if (q->count > 0u) {
-            flags = irq_save();
             m = &q->slots[q->tail];
             msg_len = m->len;
             copy = msg_len < len ? (u64)msg_len : len;
             memcpy(buf, m->data, (size_t)copy);
             q->tail = (q->tail + 1u) % MSG_SLOTS;
             q->count--;
-            irq_restore(flags);
-            sched_ipc_wake_all();
+            sched_ipc_wake_all_locked();
+            sched_unlock_irqrestore(flags);
             return (long)copy;
         }
-        sched_block_ipc("msg-recv");
+        sched_block_ipc_locked("msg-recv");
+        irq_restore(flags);
     }
 }

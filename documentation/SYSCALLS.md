@@ -20,8 +20,10 @@ YeeYeeOS uses the x86-64 `syscall` instruction:
   kernel handles a call. A call yields the CPU by `yield`, `exit`, faulting,
   `sleep`, a blocking `read`, `waitpid`, or blocking IPC.
 - The kernel uses `IA32_GS_BASE` for per-CPU state and does not swap GS on
-  `syscall`/`sysret`. User-mode GS base is reserved; user programs must not use
-  GS-based TLS yet.
+  `syscall`/`sysret`. Entry reads the per-CPU syscall kernel-stack top and
+  temporary user RSP through `%gs` (offsets 16/24), so the same syscall stub
+  works on CPU0 and on every AP running ring-3 tasks. User-mode GS base is
+  reserved; user programs must not use GS-based TLS yet.
 - There is no `errno`. Failures return `-1`; most calls do not report partial
   success except pipe read/write as described below.
 - A user helper header is at [`user/sdk/yee_user.h`](../user/sdk/yee_user.h).
@@ -93,7 +95,8 @@ through `fork` occupy the lowest free slots.
 
 - `setprio` accepts 1..9 for the calling user task; 0 and values above 9 return
   `-1`. Default user priority is 5. Effective priority = base priority +
-  min(waiting_ticks / 4, 5); idle is always 0. Ties are resolved round-robin.
+  min(waiting_ticks / 4, 5); idle is always 0. Ties are resolved round-robin
+  across the shared run queue; a READY user task may run on CPU0 or any AP.
 - `sleep(ticks)` accepts 0..60000. The task enters `TASK_SLEEPING` until the
   100 Hz system tick reaches `now + ticks`; `0` reschedules once. Larger values
   return `-1`.
@@ -186,11 +189,12 @@ break unchanged. `YEE_USER_HEAP_START = YEE_USER_BASE + 64 KiB`,
 | `YEEYEEOS_PERCPU_SELFTEST result=PASS` | Boot per-CPU state self-test passed (`%gs:0` self pointer, BSP fields, slot lifecycle) |
 | `YEEYEEOS_SPINLOCK_SELFTEST result=PASS` | Boot spinlock self-test passed (trylock, owner, irqsave, timer-IRQ contention) |
 | `YEEYEEOS_SPINLOCK_CONTENTION busy=... acquired=... checks=...` | Timer-IRQ probe observed the lock held (`busy`) then acquired (`acquired`); `checks = busy + acquired` |
-| `YEEYEEOS_PERCPU present=... online=... max=16 gs_base=0x... current=0` | `percpu` command summary; on `-smp 2`: present=2, online=2, GS base `0x150340`; `-smp 4`: present=4, online=4 |
-| `YEEYEEOS_PERCPU_CPU id=... apic=... online=... stack_top=0x... irqs=... switches=... timer_ticks=... tss=0x... ist1=0x... ist1_guard=...` | One `percpu` line per slot with per-CPU timer ticks, loaded TSS selector, IST1 stack top, and guard state; on `-smp 2` CPU0 (APIC 0, stack `0x1a6000`, IST1 `0x140000`) and CPU1 (APIC 1, stack `0xac4000`, IST1 `0x121000`, zero switches) are online and service timer IRQs; on `-smp 4` CPU0–3 are online with distinct stacks and IST1 stacks |
+| `YEEYEEOS_PERCPU present=... online=... max=16 gs_base=0x... current=0` | `percpu` command summary; on `-smp 2`: present=2, online=2, GS base `0x1513c0`; `-smp 4`: present=4, online=4 |
+| `YEEYEEOS_PERCPU_CPU id=... apic=... online=... stack_top=0x... irqs=... switches=... timer_ticks=... tss=0x... ist1=0x... ist1_guard=... ipis=... tlb_seq=...` | One `percpu` line per slot with per-CPU timer ticks, loaded TSS selector, IST1 stack top, guard state, IPI count, and TLB sequence; on `-smp 2` CPU0 (APIC 0, stack `0x1b8000`, IST1 `0x141000`) and CPU1 (APIC 1, stack `0xad6000`, IST1 `0x122000`, zero switches before user tasks exist) are online and service timer IRQs; on `-smp 4` CPU0–3 are online with distinct stacks and IST1 stacks |
+| `YEEYEEOS_SCHED cpu=... switches=... user_dispatches=... last_pid=...` | One `sched` line per CPU; APs show non-zero `user_dispatches` and `switches` after the `user` demo. `sched` also prints `SCHEDULER (multi-CPU, priority + aging)` and task lines with `cpu=` |
 | `YEEYEEOS_AP_TRAMPOLINE addr=0x8000 param=0x9000 vector=0x08 size=139` | BSP copied the 139-byte AP trampoline to reserved low page `0x8000` (RX) and uses params at `0x9000` (RW/NX) with SIPI vector `0x08` |
-| `YEEYEEOS_AP_ONLINE cpu=... apic=... stack_top=0x... guard=unmapped online_by=ap tss=0x28 ist1=0x... ist1_guard=unmapped timer=32 hz=100` | An AP entered long mode, loaded its own GDT/TSS (`ltr 0x28`) and shared IDT, verified CPUID APIC ID and `%gs:0` slot, started its own LAPIC timer on vector 32, marked its own slot online, and entered its interrupt-enabled idle loop; its 4-page stack has an unmapped guard and its own 4 KiB IST1 stack has an unmapped guard |
-| `YEEYEEOS_AP_TIMER cpu=... vector=32 hz=100 irqs=... timer_ticks=... switches=0` | BSP observed the AP service its own periodic timer IRQs in the idle loop without context switches |
+| `YEEYEEOS_AP_ONLINE cpu=... apic=... stack_top=0x... guard=unmapped online_by=ap tss=0x28 ist1=0x... ist1_guard=unmapped timer=32 hz=100` | An AP entered long mode, applied CPU features, loaded its own GDT/TSS (`ltr 0x28`), shared IDT, and SYSCALL MSRs, verified CPUID APIC ID and `%gs:0` slot, started its own LAPIC timer on vector 32, marked its own slot online, and entered `sched_ap_start()` (pull loop, `sti; hlt` when idle); its 4-page stack has an unmapped guard and its own 4 KiB IST1 stack has an unmapped guard |
+| `YEEYEEOS_AP_TIMER cpu=... vector=32 hz=100 irqs=... timer_ticks=... switches=0` | BSP observed the AP service its own periodic timer IRQs during boot before any user task exists (no context switches yet) |
 | `YEEYEEOS_SMP_SELFTEST result=PASS present=... online=... aps_started=... ap_timers=...` | AP startup/timer self-test passed (`-smp 2`: present=2 online=2 aps_started=1 ap_timers=1; `-smp 4`: present=4 online=4 aps_started=3 ap_timers=3; `-smp 1`: present=1 online=1 aps_started=0 ap_timers=0) |
 | `[KERNEL] Stack canary: active (global guard, stack-protector-strong)` | Compiler stack protection and guard initialized |
 | `[KERNEL] Kernel W^X active: text=RX rodata=R-NX data=RW-NX; shell + IST stack guards unmapped` | Kernel image permission split and shell/IST guard pages applied |
@@ -230,11 +234,15 @@ break unchanged. `YEE_USER_HEAP_START = YEE_USER_BASE + 64 KiB`,
 - `read`/`write` cap at 256 bytes; console input has no line editing or echo.
 - Pipes are limited to 8 objects of 256 bytes; message queues to 8 keys x 4
   slots x 64 bytes.
-- Kernel tasks are not preempted; most critical sections disable interrupts on
-  the bootstrap CPU. INIT/SIPI AP startup, per-AP TSS/IST1, and per-AP LAPIC
-  timers exist (`-smp 2` and `-smp 4`: each AP online in its per-CPU slot,
-  servicing its own timer IRQs and vector 48 TLB shootdown IPIs in an
-  interrupt-enabled idle loop) but APs do not run scheduler tasks or syscalls,
-  and the scheduler remains single-CPU.
+- User tasks and their syscalls run on any online CPU: APs pull READY ring-3
+  tasks from the shared run queue and use per-CPU TSS RSP0, syscall stacks, and
+  FPU state. One global IRQ-safe scheduler lock (`g_sched_lock`) covers task/
+  fd/IPC-state/keyboard/console state and is held across context switches,
+  with leaf locks for serial, log, PMM, heap, and IPC pools. Kernel tasks
+  (shell, idle, kworker) stay pinned to CPU0, which owns the system tick and
+  keyboard; kernel tasks are not preempted. There is no reschedule/call IPI
+  (idle APs wake on their own ≤10 ms timer tick to pull work) and no cross-CPU
+  kernel preemption; sustained cross-CPU stress beyond the tested suites is
+  unverified.
   User GS/TLS is reserved and unsupported (no `swapgs`). The numeric ABI is a
   0.3.0 preview and may change.

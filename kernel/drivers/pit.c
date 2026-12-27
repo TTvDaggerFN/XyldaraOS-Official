@@ -22,9 +22,9 @@ void pit_init(void) {
 }
 
 void timer_tick(void) {
-    spin_lock(&g_tick_lock);
+    u64 flags = spin_lock_irqsave(&g_tick_lock);
     g_ticks++;
-    spin_unlock(&g_tick_lock);
+    spin_unlock_irqrestore(&g_tick_lock, flags);
 }
 
 void pit_irq(void) {

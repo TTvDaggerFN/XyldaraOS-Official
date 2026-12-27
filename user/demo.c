@@ -149,6 +149,9 @@ static void lifecycle_check(long pid) {
     }
     child = sys_call(YEE_SYS_FORK, 0, 0, 0);
     if (child == 0) {
+        /* Child: sleep briefly so the parent reaches its empty-pipe read and
+         * blocks deterministically before the pipe data is produced. */
+        sys_call(YEE_SYS_SLEEP, 2, 0, 0);
         /* Child: close the pipe read end, replace the image, keep fd 4. */
         sys_call(YEE_SYS_CLOSE, fds[0], 0, 0);
         sys_call(YEE_SYS_EXEC, 1, 0, 0);

@@ -28,6 +28,7 @@ static u64 g_reserved_kernel_start;
 static u64 g_reserved_kernel_end;
 static u64 g_reserved_fb_start;
 static u64 g_reserved_fb_end;
+static Spinlock g_pmm_lock = SPINLOCK_INIT;
 
 static inline int bit_test(u64 page) {
     return (int)((g_bitmap[page >> 3] >> (page & 7u)) & 1u);
@@ -126,9 +127,12 @@ void pmm_init(BootInfo *bi) {
 
 u64 pmm_alloc_pages(u64 count) {
     u64 page = 1u;
+    u64 flags = spin_lock_irqsave(&g_pmm_lock);
 
-    if (count == 0u || count > g_max_page) return 0u;
-    if (count > g_free_pages) return 0u;
+    if (count == 0u || count > g_max_page || count > g_free_pages) {
+        spin_unlock_irqrestore(&g_pmm_lock, flags);
+        return 0u;
+    }
 
     while (page + count <= g_max_page) {
         u64 run = 0;
@@ -141,10 +145,12 @@ u64 pmm_alloc_pages(u64 count) {
                 bit_set(page + i);
             }
             g_free_pages -= count;
+            spin_unlock_irqrestore(&g_pmm_lock, flags);
             return page * YEE_PAGE_SIZE;
         }
         page += run + 1u;
     }
+    spin_unlock_irqrestore(&g_pmm_lock, flags);
     return 0u;
 }
 
@@ -154,11 +160,15 @@ u64 pmm_alloc_page(void) {
 
 void pmm_free_pages(u64 addr, u64 count) {
     u64 first, i;
+    u64 flags;
 
     if (count == 0u || (addr & (YEE_PAGE_SIZE - 1ULL)) != 0u) return;
+    flags = spin_lock_irqsave(&g_pmm_lock);
     first = addr >> 12;
-    if (first == 0u || first >= g_max_page) return;
-    if (first + count > g_max_page) return;
+    if (first == 0u || first >= g_max_page || first + count > g_max_page) {
+        spin_unlock_irqrestore(&g_pmm_lock, flags);
+        return;
+    }
 
     for (i = 0; i < count; i++) {
         u64 page = first + i;
@@ -169,6 +179,7 @@ void pmm_free_pages(u64 addr, u64 count) {
             g_free_pages++;
         }
     }
+    spin_unlock_irqrestore(&g_pmm_lock, flags);
 }
 
 void pmm_free_page(u64 addr) {
@@ -176,11 +187,17 @@ void pmm_free_page(u64 addr) {
 }
 
 u64 pmm_free_pages_count(void) {
-    return g_free_pages;
+    u64 flags = spin_lock_irqsave(&g_pmm_lock);
+    u64 count = g_free_pages;
+    spin_unlock_irqrestore(&g_pmm_lock, flags);
+    return count;
 }
 
 u64 pmm_tracked_pages(void) {
-    return g_tracked_pages;
+    u64 flags = spin_lock_irqsave(&g_pmm_lock);
+    u64 count = g_tracked_pages;
+    spin_unlock_irqrestore(&g_pmm_lock, flags);
+    return count;
 }
 
 u64 pmm_usable_bytes(void) {

@@ -11,12 +11,12 @@ YeeYeeOS is secure against a determined attacker.
   validated by the kernel.
 - Kernel code, the bootloader, and the embedded user demo/child images are
   trusted. The bootloader is unsigned; Secure Boot is not supported.
-- Single-user, single-CPU-scheduling preview. There is no login, user account,
+- Single-user, multi-CPU-scheduling preview. There is no login, user account,
   permission system, MAC, or sandbox beyond ring-3 page protections and syscall
-  checks. INIT/SIPI AP startup exists and each AP runs its own LAPIC timer and
-  handles vector 48 TLB shootdown IPIs in an interrupt-enabled idle loop, but
-  only the bootstrap CPU runs scheduler tasks, the system tick, and the
-  keyboard.
+  checks. INIT/SIPI AP startup exists; each AP runs its own LAPIC timer, handles
+  vector 48 TLB shootdown IPIs, and pulls READY ring-3 user tasks from the
+  shared run queue. Kernel tasks (shell, idle, kworker) stay on CPU0, which also
+  owns the system tick and keyboard.
 
 ## Controls implemented
 
@@ -46,39 +46,55 @@ YeeYeeOS is secure against a determined attacker.
   x87|SSE|AVX (AVX-512 disabled). Per-task 4096-byte, 64-byte-aligned XSAVE areas
   are reset on spawn (`XSTATE_BV=0x7`, zero registers) and saved/restored with
   XSAVE64/XRSTOR64 (FXSAVE/FXRSTOR fallback). `fork` copies the live FPU image to
-  the child; `exec` resets it. Kernel C code is compiled `-mno-sse -mno-mmx`.
+  the child; `exec` resets it. `cpu_enable_ap_features()` applies the same
+  CR0/CR4/XCR0/EFER feature settings on every AP and `syscall_init()` loads
+  SYSCALL MSRs there. Kernel C code is compiled `-mno-sse -mno-mmx`.
 - **Stack canary:** kernel compiled with `-fstack-protector-strong` and
   `-mstack-protector-guard=global`. `arch.S` seeds `__stack_chk_guard` with RDTSC
   mixed with a constant before the first C frame. `__stack_chk_fail` logs
   `YEEYEEOS_STACK_GUARD_FAIL` and panics. The canary runtime file is compiled
   without stack-protector instrumentation. A fault-injection probe overflows a
   local 16-byte buffer and confirms `__stack_chk_fail` panics.
-- **SMP and AP startup (APs service own LAPIC timer; scheduler single-CPU):**
-  test-and-set spinlocks with owner diagnostics and IRQ-safe variants exist; the
-  100 Hz tick counter is protected by `g_tick_lock`, and a boot probe observes
-  real timer-IRQ contention on the bootstrap CPU. Per-CPU state is anchored
-  through `IA32_GS_BASE` with a `%gs:0` self pointer and per-CPU IRQ,
-  context-switch, timer-tick, IPI-count, and TLB-acknowledgement fields, plus
-  the loaded TSS selector (`-smp 2` and `-smp 4` see all present CPUs online). The BSP copies a 139-byte
-  trampoline to reserved low page `0x8000`, maps it RX (read-only; no writable
-  alias), stores parameters and a temp GDT in RW/NX page `0x9000`, and sends
-  LAPIC INIT + SIPI to each offline MADT AP. Each AP gets 4 stack pages plus an
-  unmapped guard page and an 8 KiB per-AP GDT/TSS/IST1 region (4 KiB unmapped
-  guard plus 4 KiB IST1 stack), enters long mode, loads the shared IDT, its own
-  GDT and 64-bit TSS (`ltr 0x28`), enables its own LAPIC periodic timer (vector
-  32 at the calibrated per-tick count) after confirming LAPIC ID equals CPUID,
-  verifies its CPUID APIC ID and `%gs:0` self pointer, marks its own slot online,
-  and loops in `sti; hlt`. Vector 32 on an AP only increments its own per-CPU
-  counters and sends its own LAPIC EOI; it does not call `timer_tick()` or the
-  scheduler. Vector 48 is a fixed-delivery LAPIC IPI used for TLB shootdowns
-  (after shared kernel guard-page changes) and for the cross-CPU spinlock
-  probe; each handler runs `invlpg`, records the request sequence, increments
+- **SMP and AP startup (multi-CPU scheduling with per-CPU syscall/TSS state):**
+  test-and-set spinlocks with owner diagnostics and IRQ-safe variants protect
+  the 100 Hz tick counter (`g_tick_lock`), the shared scheduler/task/fd/IPC/
+  keyboard/console state (`g_sched_lock`), serial and log output, the PMM
+  bitmap/quotes, the kernel heap, the pipe/message pools, and the IPI/TLB
+  request path; boot probes observe real timer-IRQ and cross-CPU contention.
+  Per-CPU state is anchored through `IA32_GS_BASE` with a `%gs:0` self pointer
+  (108 bytes of fields, 128-byte stride, 64-byte aligned): per-CPU IRQ,
+  context-switch, timer-tick, IPI-count, TLB-acknowledgement, user-dispatch,
+  and last-PID fields, current task slot, syscall kernel-stack top and
+  temporary user RSP at offsets 16/24 (read by `syscall_entry.S` through `%gs`),
+  and the loaded TSS selector (`-smp 2` and `-smp 4` see all present CPUs
+  online). The BSP copies a 139-byte trampoline to reserved low page `0x8000`,
+  maps it RX (read-only; no writable alias), stores parameters and a temp GDT in
+  RW/NX page `0x9000`, and sends LAPIC INIT + SIPI to each offline MADT AP. Each
+  AP gets 4 stack pages plus an unmapped guard page and an 8 KiB per-AP
+  GDT/TSS/IST1 region (4 KiB unmapped guard plus 4 KiB IST1 stack), enters long
+  mode, applies CPU features, loads the shared IDT, its own GDT and 64-bit TSS
+  (`ltr 0x28`), enables its own LAPIC periodic timer (vector 32 at the
+  calibrated per-tick count) after confirming LAPIC ID equals CPUID, loads
+  SYSCALL MSRs, verifies its CPUID APIC ID and `%gs:0` self pointer, marks its
+  own slot online, and enters `sched_ap_start()`: it idles in `sti; hlt` when no
+  READY user task exists and pulls ring-3 tasks from the shared run queue.
+  Vector 32 on every CPU increments that CPU's counters, sends its LAPIC EOI,
+  and calls `sched_timer_irq(regs)`; only CPU0 advances the system tick, wakes
+  sleepers, and ages waiters, while an AP timer can preempt its current ring-3
+  task at slice end. Every context switch updates that CPU's TSS RSP0 and
+  syscall stack top to the target task's kernel stack. Vector 48 is a
+  fixed-delivery LAPIC IPI used for TLB shootdowns (after shared kernel
+  guard-page changes) and the cross-CPU spinlock probe; any CPU can initiate a
+  shootdown, CPUs waiting for the IPI lock keep interrupts enabled so they can
+  answer, each handler runs `invlpg`, records the request sequence, increments
   its own IPI count, and sends EOI. A boot IPI barrier
-  (`YEEYEEOS_SMP_IPI_SELFTEST`) and a real cross-CPU contention probe (BSP
-  holds a lock while AP IPI handlers fail trylock, then all acquire it after
-  release; `YEEYEEOS_SPINLOCK_XCPU_CONTENTION`) verify the path. The kernel
-  reserves GS base in ring 0 and ring 3; user-mode GS/TLS is unsupported. Most
-  kernel structures are not yet SMP-safe.
+  (`YEEYEEOS_SMP_IPI_SELFTEST`), a real cross-CPU contention probe
+  (`YEEYEEOS_SPINLOCK_XCPU_CONTENTION`), and the `-smp 4` scheduler suite verify
+  AP task execution, per-CPU syscall stacks, and SMP locking. The kernel
+  reserves GS base in ring 0 and ring 3; user-mode GS/TLS is unsupported.
+  Limits: one global scheduler lock is held across context switches; kernel
+  tasks stay pinned to CPU0; there is no reschedule IPI or cross-CPU kernel
+  preemption.
 - **Process lifecycle:** `fork` clones pages, fds (with pipe refcounts),
   priority, heap bounds, and FPU state; failure paths free allocations. `exec`
   validates ELF64 strictly before switching CR3 and frees the old address space
@@ -104,17 +120,19 @@ YeeYeeOS is secure against a determined attacker.
   size and caps; idle/kworker use static guarded stacks, user tasks use
   allocated guarded kernel stacks, and each started AP uses a 4-page stack plus
   an unmapped guard page and a static 8 KiB GDT/TSS/IST1 region with an unmapped
-  IST1 guard. Most scheduler and syscall critical sections disable interrupts on
-  the bootstrap CPU; started APs only service their own LAPIC timer and vector
-  48 IPIs, and update their own per-CPU counters atomically, without touching
-  shared scheduler, heap, VMM, or IPC structures. The tick counter and the IPI
-  request path have spinlocks, while scheduler, heap, VMM, and IPC are not
-  SMP-safe yet. User faults kill the faulting task only; RX write and NX
-  execution are tested.
+  IST1 guard. `g_sched_lock` protects the task table, descriptor tables, IPC
+  blocking state, keyboard queue, console waits, and context switches; spawn
+  and fork reserve a slot/PID under the lock and do PMM/VMM/guard work outside
+  it, and reaping detaches zombies under the lock and tears down outside it.
+  Leaf locks protect serial, log, PMM, heap, and IPC data; context switches
+  release the scheduler lock on the next task's entry path. User faults kill
+  the faulting task only; RX write and NX execution are tested. Limits: the
+  scheduler lock serializes scheduling and blocking syscalls across CPUs,
+  kernel tasks are pinned to CPU0, and there is no cross-CPU kernel preemption.
 - **QA coverage:** 48 QEMU boot checks, 5 QEMU APIC checks, 5 QEMU per-CPU
   checks (`-smp 2`), 5 QEMU AP startup checks (`-smp 2`), 5 QEMU AP interrupt
-  checks (`-smp 4`), 5 QEMU IPI checks (`-smp 4`), and 10 QEMU hardening
-  checks. The boot suite covers malformed ELF headers, priority aging, negative
+  checks (`-smp 4`), 5 QEMU IPI checks (`-smp 4`), 5 QEMU SMP scheduler checks
+  (`-smp 4`), and 10 QEMU hardening checks. The boot suite covers malformed ELF headers, priority aging, negative
   pointer/call/fd checks, `brk` rejection, user fault isolation, the
   spinlock/per-CPU self-tests, the single-CPU SMP self-test and single-CPU
   IPI/XCPU skip markers, and the UD2 panic path. The APIC suite checks MADT
@@ -131,10 +149,18 @@ YeeYeeOS is secure against a determined attacker.
   scheduler switches, `hardening` reporting `ap_ist1=unmapped`, and `status`.
   The IPI suite boots four CPUs, checks the boot IPI barrier and cross-CPU
   spinlock contention markers, per-AP IPI counts and shared TLB sequence,
-  runs the ring-3 user demo with all APs online and verifies that TLB
-  shootdowns advance the shared sequence and every AP's IPI count while AP
-  context switches stay zero, and checks `hardening` and `status`. The
-  hardening suite checks `hardening` status and injects faults on the shell
+  runs the ring-3 user demo with all APs online and verifies that 14 TLB
+  shootdowns advance the shared sequence to 21 and deliver 42 IPIs in total
+  (AP deltas +14/+13/+14, BSP +1), and that during idle AP context switches
+  (frozen at 3/11/2), AP IPI counts, and stacks stay fixed while AP timer IRQs
+  advance; it also checks `hardening` and `status`. The SMP scheduler suite
+  boots four CPUs, checks zero AP switches/dispatches at baseline, runs the
+  ring-3 demo and verifies the blocking pipe read, faults, SSE/AVX, and all
+  demo markers, checks that APs dispatch user tasks (`user_dispatches=5/3/2`,
+  `switches=8/5/4`, last PIDs 5/1/2), that APs return to idle stacks with TSS
+  `0x28` and unmapped guards, and that during idle AP switches/dispatches and
+  IPIs freeze while AP timer ticks and BSP switching advance and the shell
+  responds. The hardening suite checks `hardening` status and injects faults on the shell
   stack guard, IST1 guard, allocated user kernel-stack guard, RX text write, R/NX
   rodata write, RW/NX data execute, and a real stack-canary overflow. See
   [test-evidence/boot-test-results.json](test-evidence/boot-test-results.json),
@@ -143,6 +169,7 @@ YeeYeeOS is secure against a determined attacker.
   [test-evidence/smp-test-results.json](test-evidence/smp-test-results.json),
   [test-evidence/apirq-test-results.json](test-evidence/apirq-test-results.json),
   [test-evidence/ipi-test-results.json](test-evidence/ipi-test-results.json),
+  [test-evidence/smp-sched-test-results.json](test-evidence/smp-sched-test-results.json),
   and
   [test-evidence/hardening-test-results.json](test-evidence/hardening-test-results.json).
 
@@ -166,24 +193,27 @@ YeeYeeOS is secure against a determined attacker.
   fixed layout (`0x100000`). W^X NX enforcement requires CPU NX support; on a CPU
   without NX, text/rodata write protection still applies, but data pages cannot
   be made non-executable.
-- **Multi-CPU scheduling and cross-CPU safety are not implemented.** INIT/SIPI
-  startup brings three APs online on QEMU `-smp 4` and one AP on `-smp 2`: each
-  AP enters long mode, loads its own GDT/TSS (`ltr 0x28`) with a guarded IST1
-  stack and the shared IDT, verifies APIC ID/GS, starts its own LAPIC periodic
-  timer, marks its per-CPU slot online, and idles in `sti; hlt`. Only the
-  bootstrap CPU schedules tasks and handles the system tick and keyboard; APs
-  do not execute tasks or ring-3 code. Vector 48 fixed IPIs carry TLB
-  shootdown requests initiated by the bootstrap CPU when shared kernel guard
-  PTEs change, and one boot-time cross-CPU spinlock contention probe runs via
-  those IPIs. Up to 16 slots are modeled, and only QEMU `-smp 2` and `-smp 4`
-  were tested. Most kernel data structures still rely on disabling interrupts
-  on the single CPU and are not SMP-safe. There is no sustained cross-CPU lock
-  or memory-ordering stress test, no AP reschedule/call IPI, no shootdown
-  range or AP-initiated shootdown, and AP exception/double-fault behavior is
-  not fault-injected. AP startup needs APIC mode, and x2APIC and MSI are
-  absent. The kernel reserves GS base in ring 0 and ring 3 and has no
-  `swapgs`; user-mode GS/TLS is unsupported. The PIC/PIT fallback path is
-  kept, but it was not exercised on the tested host.
+- **Multi-CPU scheduling exists with bounded cross-CPU safety.** INIT/SIPI
+  startup brings three APs online on QEMU `-smp 4` and one AP on `-smp 2`; each
+  AP enters long mode, applies CPU features, loads its own GDT/TSS (`ltr 0x28`)
+  with a guarded IST1 stack and the shared IDT, loads SYSCALL MSRs, verifies
+  APIC ID/GS, starts its own LAPIC periodic timer, marks its slot online, and
+  enters `sched_ap_start()`, which pulls READY ring-3 user tasks from the shared
+  run queue and idles in `sti; hlt` when none is ready. Ring-3 tasks run on APs
+  with per-CPU TSS RSP0, syscall stacks, and FPU state, and an AP timer can
+  preempt its task at slice end. Kernel tasks (shell, idle, kworker) remain
+  pinned to CPU0, which also owns the system tick, sleeper wakeups, aging, and
+  keyboard; there is no reschedule/call IPI (idle APs wake on their own ≤10 ms
+  timer tick to pull work) and no cross-CPU kernel preemption. One global
+  scheduler lock (`g_sched_lock`) is held across context switches, with leaf
+  spinlocks for serial, log, PMM, heap, IPC pools, and IPIs; sustained
+  cross-CPU lock/memory-ordering stress beyond the suites, VMM page-table
+  mutation stress, and AP exception/double-fault fault injection are not
+  covered. Up to 16 slots are modeled, and only QEMU `-smp 2` and `-smp 4` were
+  tested. AP startup needs APIC mode, and x2APIC/MSI are absent. The kernel
+  reserves GS base in ring 0 and ring 3 and has no `swapgs`; user-mode GS/TLS
+  is unsupported. The PIC/PIT fallback path is kept, but it was not exercised
+  on the tested host.
 - **IPC and lifecycle limits:** no shared memory, no signals, no timeouts, no
   nonblocking console input, no `open`, no fd duplication, no copy-on-write
   fork, `exec` only for embedded program id 1. Message queues persist without
@@ -213,18 +243,19 @@ YeeYeeOS is secure against a determined attacker.
    with a read-only RX trampoline, guarded AP stacks, per-AP GDT/TSS/IST1
    tables, per-AP LAPIC timer idle loops (up to 4 CPUs online on QEMU
    `-smp 4`), vector 48 IPI/TLB shootdown, and a boot-time cross-CPU spinlock
-   contention probe, and fault-injection tests for guard writes, W^X
-   violations, and a real stack-canary overflow. AP scheduling/task execution,
-   broader SMP-safe locking, and sustained cross-CPU lock stress are still
-   absent.
+   contention probe, per-CPU syscall/TSS state, multi-CPU scheduling of
+   ring-3 tasks on APs, and fault-injection tests for guard writes, W^X
+   violations, and a real stack-canary overflow. Kernel-task execution on APs,
+   a reschedule IPI, cross-CPU kernel preemption, and sustained cross-CPU
+   lock/memory-ordering stress are still absent.
 2. **Next:** fault-injection tests for allocation rollback paths; malformed ELF
    corpus/fuzzer; KASLR study/PIC work; huge-page identity-map optimization.
 3. **Platform:** INIT/SIPI AP startup, per-AP TSS/IST1, per-AP LAPIC
-   timer/idle loops, vector 48 IPI/TLB shootdown, and a cross-CPU spinlock
-   contention probe are done on QEMU `-smp 2` and `-smp 4`; next come AP task
-   scheduling and load balancing, broader spinlock coverage for kernel
-   structures, sustained cross-CPU lock stress, x2APIC/MSI, and ACPI
-   AML/MCFG; then evaluate kernel preemption.
+   timer/idle loops, vector 48 IPI/TLB shootdown, a cross-CPU spinlock
+   contention probe, and multi-CPU scheduling of ring-3 tasks are done on QEMU
+   `-smp 2` and `-smp 4`; next come a reschedule IPI, per-AP timer calibration,
+   broader lock coverage and sustained cross-CPU stress, x2APIC/MSI, and ACPI
+   AML/MCFG; then evaluate cross-CPU kernel preemption.
 4. **IPC/lifecycle:** COW fork, signals, timeouts, shared memory with explicit
    ownership, fd duplication, path-based `exec` with validated filesystem.
 5. **0.5.0 product security:** YeeYee Defender, updates/signing, permissions as

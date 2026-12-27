@@ -2,7 +2,8 @@
 /*
  * Small first-fit kernel heap for phase 1. The heap owns a fixed run of
  * pages from the physical allocator and coalesces adjacent free blocks.
- * Single-core only (no locking yet); SMP is not supported in 0.2.0.
+ * All heap operations take the leaf heap spinlock, so the heap is safe once
+ * application processors start running tasks.
  */
 #include "kernel.h"
 
@@ -20,6 +21,7 @@ typedef struct KHeapBlock {
 static KHeapBlock *g_head;
 static u64 g_heap_base;
 static u64 g_capacity;
+static Spinlock g_kheap_lock = SPINLOCK_INIT;
 
 static u64 align16(u64 value) {
     return (value + 15ULL) & ~15ULL;
@@ -44,11 +46,14 @@ void kheap_init(void) {
 void *kmalloc(size_t size) {
     KHeapBlock *block;
     u64 need;
+    void *result = (void *)0;
+    u64 flags;
 
     if (size == 0u || g_head == (KHeapBlock *)0) return (void *)0;
     need = align16((u64)size);
     if (need < (u64)size) return (void *)0;
 
+    flags = spin_lock_irqsave(&g_kheap_lock);
     for (block = g_head; block != (KHeapBlock *)0; block = block->next) {
         if (block->used == 0u && block->size >= need) {
             /* Split if the remainder can hold a header plus a 16-byte payload. */
@@ -63,23 +68,27 @@ void *kmalloc(size_t size) {
                 block->next = split;
             }
             block->used = 1u;
-            return (void *)(block + 1);
+            result = (void *)(block + 1);
+            break;
         }
     }
-    return (void *)0;
+    spin_unlock_irqrestore(&g_kheap_lock, flags);
+    return result;
 }
 
 void kfree(void *ptr) {
     KHeapBlock *block;
     u64 addr;
+    u64 flags;
 
     if (ptr == (void *)0 || g_head == (KHeapBlock *)0) return;
     addr = (u64)(uintptr_t)ptr;
     if (addr < g_heap_base + sizeof(KHeapBlock) || addr >= g_heap_base + g_capacity) return;
 
+    flags = spin_lock_irqsave(&g_kheap_lock);
     for (block = g_head; block != (KHeapBlock *)0; block = block->next) {
         if ((void *)(block + 1) == ptr) {
-            if (block->magic != KHEAP_BLOCK_MAGIC || block->used == 0u) return;
+            if (block->magic != KHEAP_BLOCK_MAGIC || block->used == 0u) break;
             block->used = 0u;
             /* Coalesce forward through adjacent free blocks. */
             while (block->next != (KHeapBlock *)0 && block->next->used == 0u) {
@@ -87,9 +96,10 @@ void kfree(void *ptr) {
                 block->size += sizeof(KHeapBlock) + next->size;
                 block->next = next->next;
             }
-            return;
+            break;
         }
     }
+    spin_unlock_irqrestore(&g_kheap_lock, flags);
 }
 
 u64 kheap_capacity(void) {
@@ -99,18 +109,22 @@ u64 kheap_capacity(void) {
 u64 kheap_used(void) {
     KHeapBlock *block;
     u64 used = 0;
+    u64 flags = spin_lock_irqsave(&g_kheap_lock);
     for (block = g_head; block != (KHeapBlock *)0; block = block->next) {
         if (block->used != 0u) used += block->size;
     }
+    spin_unlock_irqrestore(&g_kheap_lock, flags);
     return used;
 }
 
 u64 kheap_alloc_count(void) {
     KHeapBlock *block;
     u64 count = 0;
+    u64 flags = spin_lock_irqsave(&g_kheap_lock);
     for (block = g_head; block != (KHeapBlock *)0; block = block->next) {
         if (block->used != 0u) count++;
     }
+    spin_unlock_irqrestore(&g_kheap_lock, flags);
     return count;
 }
 

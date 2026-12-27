@@ -112,12 +112,12 @@ void isr_dispatch(Registers *regs) {
                     spinlock_irq_probe();
                     timer_tick();
                     apic_send_eoi();
-                    sched_timer_irq(regs);
                 } else {
-                    /* APs run only their own LAPIC timer and idle loop; the
-                     * system tick and scheduler stay on the bootstrap CPU. */
                     apic_send_eoi();
                 }
+                /* Every CPU slices its own ring-3 task; only the bootstrap
+                 * CPU advances sleepers and priority aging (global tick). */
+                sched_timer_irq(regs);
             } else if (irq == 1u) {
                 if (cpu == 0u) keyboard_irq();
                 apic_send_eoi();

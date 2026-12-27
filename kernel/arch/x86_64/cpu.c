@@ -44,6 +44,48 @@ u8 cpu_current_apic_id(void) {
     return (u8)((b >> 24) & 0xFFu);
 }
 
+/* Apply the BSP-verified feature state to the calling CPU. CR0, CR4, XCR0
+ * and EFER are per-CPU, so started APs call this before their first XSAVE or
+ * ring-3 entry. */
+static void cpu_enable_local_features(void) {
+    u64 cr0 = read_cr0();
+    u64 cr4 = read_cr4();
+
+    /* Clear EM/TS and set MP so x87/SSE instructions and FXSAVE work; keep WP. */
+    cr0 &= ~((1ULL << 2) | (1ULL << 3));
+    cr0 |= (1ULL << 1) | (1ULL << 16);
+    write_cr0(cr0);
+
+    if (g_nx_active) {
+        write_msr(YEE_MSR_EFER, read_msr(YEE_MSR_EFER) | (1ULL << 11));
+    }
+    if (g_fpu_active) {
+        cr4 |= (1ULL << 9) | (1ULL << 10); /* OSFXSR, OSXMMEXCPT */
+    }
+    if (g_xsave_active) {
+        cr4 |= (1ULL << 18); /* OSXSAVE */
+    }
+    if (g_smep_active) {
+        cr4 |= (1ULL << 20); /* SMEP */
+    }
+    if (g_smap_active) {
+        cr4 |= (1ULL << 21); /* SMAP */
+    }
+    write_cr4(cr4);
+    if (g_xsave_active) {
+        xsetbv(0u, 0x7ULL);
+    }
+    if (g_fpu_active) {
+        u32 mxcsr = 0x1F80u;
+        __asm__ volatile("fninit" ::: "memory");
+        __asm__ volatile("ldmxcsr %0" : : "m"(mxcsr));
+    }
+}
+
+void cpu_enable_ap_features(void) {
+    cpu_enable_local_features();
+}
+
 void cpu_detect(void) {
     u32 a, b, c, d;
     u32 max_basic;
@@ -149,48 +191,23 @@ void cpu_detect(void) {
         g_has_smap = (int)((b >> 20) & 1u);
     }
 
-    {
-        u64 cr0 = read_cr0();
-        u64 cr4 = read_cr4();
-
-        /* Clear EM/TS and set MP so x87/SSE instructions and FXSAVE work. */
-        cr0 &= ~((1ULL << 2) | (1ULL << 3));
-        cr0 |= (1ULL << 1);
-        write_cr0(cr0);
-
-        if (g_fpu_active) {
-            cr4 |= (1ULL << 9) | (1ULL << 10); /* OSFXSR, OSXMMEXCPT */
-        } else {
-            g_has_sse = 0;
-        }
-        if (g_has_xsave) {
-            cr4 |= (1ULL << 18); /* OSXSAVE */
-        }
-        if (g_has_smep) {
-            cr4 |= (1ULL << 20); /* SMEP */
-            g_smep_active = 1;
-        }
-        if (g_has_smap) {
-            cr4 |= (1ULL << 21); /* SMAP */
-            g_smap_active = 1;
-        }
+    /* Decide which optional features this boot will use, then enable them on
+     * the bootstrap CPU. APs apply the same decisions through
+     * cpu_enable_ap_features(). */
+    if (g_has_smep) g_smep_active = 1;
+    if (g_has_smap) g_smap_active = 1;
+    if (g_has_xsave) {
+        /* Probe XCR0 support for x87, SSE and AVX on the bootstrap CPU. */
+        u64 cr4 = read_cr4() | (1ULL << 18);
         write_cr4(cr4);
-        if (g_has_xsave) {
-            /* Enable x87, SSE and AVX state in XCR0; leave AVX-512 disabled. */
-            xsetbv(0u, 0x7ULL);
-            if ((xgetbv(0u) & 0x7ULL) == 0x7ULL) {
-                g_xsave_active = 1;
-                g_avx_active = 1;
-            }
-        }
-        if (g_fpu_active) {
-            __asm__ volatile("fninit" ::: "memory");
-            {
-                u32 mxcsr = 0x1F80u;
-                __asm__ volatile("ldmxcsr %0" : : "m"(mxcsr));
-            }
+        xsetbv(0u, 0x7ULL);
+        if ((xgetbv(0u) & 0x7ULL) == 0x7ULL) {
+            g_xsave_active = 1;
+            g_avx_active = 1;
         }
     }
+    if (g_fpu_active && !g_has_sse) g_fpu_active = 0;
+    cpu_enable_local_features();
 }
 
 const char *cpu_vendor(void) {

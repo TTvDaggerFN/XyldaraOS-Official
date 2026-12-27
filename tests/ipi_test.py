@@ -88,7 +88,7 @@ def run_test(args: argparse.Namespace) -> int:
         "Boot logs IPI barrier/self-test, cross-CPU spinlock contention, and 4 online CPUs",
         "percpu shows per-AP IPI counts, one shared TLB sequence, and unmapped guards",
         "User demo completes with all APs online and triggers TLB shootdowns",
-        "APs keep zero context switches and timer IRQs after the demo; TLB sequence advances",
+        "APs return to idle with frozen switches and IPIs while timer IRQs advance",
         "Hardening reports AP IST1 guards unmapped; status shows 4 online CPUs",
     ]
 
@@ -207,18 +207,23 @@ def run_test(args: argparse.Namespace) -> int:
                     for i in range(1, SMP_CPUS)
                 } if p1_cpus else {}
                 seq_delta = int(p2_cpus[0]["tlb_seq"]) - int(p1_cpus[0]["tlb_seq"]) if p1_cpus else -1
+                base_ipis = sum(int(p1_cpus[i]["ipis"]) for i in range(SMP_CPUS)) if p1_cpus else 0
+                now_ipis = sum(int(p2_cpus[i]["ipis"]) for i in range(SMP_CPUS))
+                delivery_delta = now_ipis - base_ipis
                 p2_ok = (
                     bool(p1_cpus)
                     and len(p2_seqs) == 1
                     and seq_delta >= 5
-                    and all(d >= 5 for d in ipi_deltas.values())
-                    and p2_cpus[0]["ipis"] == 0
+                    and delivery_delta == seq_delta * (SMP_CPUS - 1)
                     and all(p2_cpus[i]["online"] == 1 for i in range(SMP_CPUS))
+                    and all(p2_cpus[i]["ist1_guard"] == "unmapped" for i in range(SMP_CPUS))
+                    and all(p2_cpus[i]["stack"] == p1_cpus[i]["stack"] for i in range(1, SMP_CPUS))
                 )
                 p2_detail = (
                     f"user_done={demo_done}, seq +{seq_delta}, "
                     f"ap_ipi_deltas={[ipi_deltas[i] for i in range(1, SMP_CPUS)]}, "
-                    f"tlb_seq={p2_cpus[0]['tlb_seq']}"
+                    f"bsp_ipis={p2_cpus[0]['ipis']}, total_delivery=+{delivery_delta} "
+                    f"(expected +{seq_delta * (SMP_CPUS - 1)}), tlb_seq={p2_cpus[0]['tlb_seq']}"
                 )
             check(names[2], demo_ok and p2_ok, p2_detail)
 
@@ -235,7 +240,7 @@ def run_test(args: argparse.Namespace) -> int:
                     for i in range(1, SMP_CPUS)
                 )
                 ap_stable = all(
-                    p3_cpus[i]["switches"] == 0
+                    p3_cpus[i]["switches"] == p2_cpus[i]["switches"]
                     and p3_cpus[i]["stack"] == p2_cpus[i]["stack"]
                     and p3_cpus[i]["ist1"] == p2_cpus[i]["ist1"]
                     and p3_cpus[i]["ist1_guard"] == "unmapped"
@@ -247,13 +252,14 @@ def run_test(args: argparse.Namespace) -> int:
                     and p3_cpus[0]["tlb_seq"] == p2_cpus[0]["tlb_seq"]
                     and p3_cpus[0]["switches"] >= p2_cpus[0]["switches"]
                     and p3_cpus[0]["switches"] > 0
-                    and p3_cpus[0]["ipis"] == 0
+                    and p3_cpus[0]["ipis"] == p2_cpus[0]["ipis"]
                     and ap_ticks_ok
                     and ap_stable
                 )
                 p3_detail = (
                     f"ap_ticks +{[p3_cpus[i]['timer_ticks'] - p2_cpus[i]['timer_ticks'] for i in range(1, SMP_CPUS)]}, "
-                    f"ap_switches=0, ap_ipis frozen at {[p3_cpus[i]['ipis'] for i in range(1, SMP_CPUS)]}, "
+                    f"ap_switches frozen at {[p3_cpus[i]['switches'] for i in range(1, SMP_CPUS)]}, "
+                    f"ap_ipis frozen at {[p3_cpus[i]['ipis'] for i in range(1, SMP_CPUS)]}, "
                     f"bsp_switches {p2_cpus[0]['switches']} -> {p3_cpus[0]['switches']}"
                 )
             check(names[3], p3_ok, p3_detail)

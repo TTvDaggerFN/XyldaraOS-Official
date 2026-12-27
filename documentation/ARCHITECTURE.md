@@ -22,7 +22,7 @@ the source and from what has been run under QEMU + OVMF. Anything marked
 OVMF firmware
   -> El Torito EFI boot image (FAT12) -> \EFI\BOOT\BOOTX64.EFI  (PE32+, 23,161 bytes)
      -> GOP mode 1280x800, splash, boot.cfg (kernel path, cmdline, delay 800 ms)
-     -> read \EFI\YEEYEE\kernel.elf (134,840 bytes), validate ELF64, load at 0x100000
+     -> read \EFI\YEEYEE\kernel.elf (140,088 bytes), validate ELF64, load at 0x100000
      -> capture UEFI memory map (122 entries x 48 bytes), RSDP 0xfb7e014
      -> ExitBootServices, disable firmware W^X as needed, jump to entry 0x100000
         in long mode with the SysV ABI: RDI = BootInfo *, RSI = magic
@@ -60,8 +60,10 @@ own storage and verifies the magic and version before using it.
    for timer IRQs), then start MADT application processors with INIT/SIPI
    (`smp_start_aps()`), which prepares per-AP GDT/TSS/IST1 tables and waits for
    each AP's own LAPIC timer to deliver two IRQs; boot fails if any registered
-   CPU is not online or its timer does not tick.
-9. Shell task 0 becomes the running task.
+   CPU is not online or its timer does not tick. Each AP enables CPU features
+   and SYSCALL MSRs, then enters `sched_ap_start()`, its scheduler idle loop
+   that pulls READY ring-3 tasks from the shared run queue.
+9. Shell task 0 becomes the running task on CPU0.
 
 There is no dynamic kernel module loader. Every kernel component is linked into
 `kernel.elf`.
@@ -79,13 +81,15 @@ There is no dynamic kernel module loader. Every kernel component is linked into
 | `0x20` | Ring-3 code (`0x23` with RPL 3) |
 | `0x28` | 16-byte 64-bit available TSS descriptor |
 
-The bootstrap CPU's TSS holds RSP0 (the current task's kernel stack top), an
-IST1 stack pointer pointing to the top of one 4 KiB stack, and an I/O map base
-set to the TSS size so ring-3 port I/O is denied. `tss_set_rsp0()` is called on
-every task switch and at scheduler initialisation. `ltr` loads selector `0x28`.
-Each application processor gets its own GDT copy (same code/data selectors),
-its own 64-bit TSS (RSP0 = AP stack top; IST1 = top of its own 4 KiB stack,
-with the 4 KiB page below it unmapped), and runs `ltr 0x28`;
+Every CPU's TSS holds RSP0 (that CPU's current task kernel stack top), an IST1
+stack pointer pointing to the top of its own 4 KiB stack, and an I/O map base
+set to the TSS size so ring-3 port I/O is denied. `gdt_set_rsp0_cpu(cpu, top)`
+updates the current CPU's TSS on every task switch (and initialisation), so a
+ring-3 task on an AP enters the kernel on its own kernel stack. `ltr` loads
+selector `0x28` on each CPU. Each application processor gets its own GDT copy
+(same code/data selectors), its own 64-bit TSS (RSP0 = current task stack top
+when running, idle top otherwise; IST1 = top of its own 4 KiB stack, with the
+4 KiB page below it unmapped), and runs `ltr 0x28`;
 `gdt_prepare_ap()` builds the table and unmaps the guard on the BSP before
 SIPI, and `gdt_ap_install()` loads the AP's table. `gdt_ist_top_va()`,
 `gdt_ap_ist_guard_va()`, and `gdt_ap_ist_guards_ok()` report BSP/AP IST1 state;
@@ -104,6 +108,10 @@ RSP0/stack without a dedicated IST.
 - `LSTAR` points at `syscall_entry` (`kernel/syscalls/syscall_entry.S`).
 - `FMASK = 0x40700` clears IF, TF, DF, and AC on entry. Interrupts stay disabled
   inside the syscall handler; SYSRET restores user RFLAGS from R11.
+- `syscall_init()` loads these MSRs on CPU0 and again on every AP through
+  `cpu_enable_ap_features()`/`ap_entry_c()`. `syscall_entry.S` reads the
+  per-CPU syscall kernel-stack top and temporary user RSP through `%gs`
+  (offsets 16 and 24), so each CPU and task switches stacks correctly.
 
 ### IDT and exceptions (`kernel/interrupts/idt.c`)
 
@@ -117,18 +125,19 @@ uniform `Registers` frame. Dispatch rules:
   and registers; print the report to serial and the framebuffer and halt.
 - Every hardware IRQ vector `< 48` increments the current CPU's per-CPU IRQ
   counter (`percpu_note_irq()`) before dispatch.
-- APIC mode (`mode=apic`): vector 32 is the periodic LAPIC timer. It increments
-  the current CPU's `timer_ticks`; on the bootstrap CPU (`percpu_current_id()
-  == 0`) it runs `spinlock_irq_probe()`, `timer_tick()`, LAPIC EOI, then
-  `sched_timer_irq(regs)`. On an AP it only sends its own LAPIC EOI (the system
-  tick and scheduler stay on CPU0). Vector 33 is the IOAPIC keyboard on CPU0
+- APIC mode (`mode=apic`): vector 32 is the periodic LAPIC timer. On every CPU
+  it increments that CPU's `timer_ticks`, sends its LAPIC EOI, and calls
+  `sched_timer_irq(regs)`: CPU0 advances the system tick, wakes sleepers, and
+  ages waiters (`timer_tick()`), and any CPU preempts its current ring-3 task
+  when its 2-tick slice expires or returns to the AP pull loop. On CPU0 it also
+  runs `spinlock_irq_probe()`. Vector 33 is the IOAPIC keyboard on CPU0
   (`keyboard_irq()`, LAPIC EOI; an AP only sends EOI); vector 47 is the LAPIC
   spurious vector and is ignored without EOI.
 - PIC fallback mode (bootstrap CPU only): IRQ0 (PIT) runs
   `spinlock_irq_probe()`, increments `timer_ticks`, then `pit_irq()`, sends the
   PIC EOI, then calls `sched_timer_irq(regs)`; IRQ1 (PS/2 keyboard)
   pushes bytes into the keyboard queue and wakes console readers via
-  `sched_console_input()`.
+  `sched_console_input_locked()`.
 
 ### ACPI MADT, LAPIC, and IOAPIC (`acpi.c`, `apic.c`)
 
@@ -149,8 +158,9 @@ PIT ticks, masks all IOAPIC entries, routes keyboard IRQ1 (via any MADT
 override, usually GSI1) to vector 33 for the bootstrap LAPIC, masks the 8259
 PIC, and starts the periodic LAPIC timer on vector 32. If startup, calibration,
 or the three-tick post-switch check fails, the PIC/PIT path stays active. The
-bootstrap CPU runs the system timer, scheduler, and keyboard. Enabled MADT CPU
-APIC IDs are stored (up to 16), registered as per-CPU slots, and extra CPUs are
+bootstrap CPU owns the system tick (`timer_tick()`), sleeper wakeups, aging,
+and the keyboard; every CPU can schedule ring-3 tasks. Enabled MADT CPU APIC
+IDs are stored (up to 16), registered as per-CPU slots, and extra CPUs are
 started by `smp_start_aps()` after boot self-tests. Each started AP calls
 `apic_ap_start()`, which enables its own LAPIC (`IA32_APIC_BASE`, TPR 0, SVR
 vector 47), confirms LAPIC ID equals CPUID APIC ID, and starts its periodic
@@ -165,7 +175,11 @@ vector 32 timer with the calibrated per-tick count.
   before taking the lock and returns RFLAGS; `spin_unlock_irqrestore()` releases
   and restores them. The 100 Hz tick counter is protected by `g_tick_lock`:
   `timer_tick()` takes it from the timer IRQ path, `pit_ticks()` uses the
-  IRQ-safe read, and `pit_init()` resets the counter under the lock.
+  IRQ-safe read, and `pit_init()` resets the counter under the lock. Leaf
+  IRQ-safe locks protect serial output (`g_serial_lock`), the kernel log ring
+  (`g_log_lock`), the PMM bitmap and page counts (`g_pmm_lock`), and the kernel
+  heap (`g_kheap_lock`); `g_sched_lock` covers the shared scheduler/task/
+  descriptor/IPC-state/keyboard/console state (see Tasks and scheduler).
 - **Contention self-test:** with interrupts enabled and the timer online,
   `spinlock_self_test()` checks trylock failure while held, owner recording,
   IF save/restore, then holds a stack-local lock with interrupts enabled so the
@@ -185,13 +199,19 @@ vector 32 timer with the calibrated per-tick count.
   setup. The first field is `self`, so `percpu_current()` reads `%gs:0` to find
   the current `CpuState` without a global CPU index. Fields: `self`,
   `kernel_stack_top`, `irq_count`, `context_switches`, `timer_ticks`,
-  `ipi_count`, `tlb_seq`, `cpu_id`, `apic_id`, `present`, `online`,
-  `tss_selector` (80 bytes of fields; 128-byte stride, 64-byte aligned).
+  `syscall_kstack_top` (offset 16), `syscall_tmp_rsp` (offset 24), `current_slot`
+  (offset 32, `PERCPU_SLOT_NONE` when idle), `irq_count`, `context_switches`,
+  `timer_ticks`, `ipi_count`, `tlb_seq`, `user_dispatches`, `last_pid`, `cpu_id`,
+  `apic_id`, `present`, `online`, and `tss_selector` (108 bytes of fields;
+  128-byte stride, 64-byte aligned; `percpu.c` static-asserts the stride and
+  GS offsets used by `syscall_entry.S`).
   `percpu_note_irq()` and `percpu_note_timer_tick()` atomically increment
   `irq_count` and `timer_ticks` in interrupt dispatch; `percpu_note_context_switch()`
-  updates `kernel_stack_top` and increments `context_switches` in `switch_to()`;
-  scheduler init/first-entry paths also set the kernel stack top. Vector 48
-  IPIs atomically increment `ipi_count` and release-store `tlb_seq`.
+  updates `kernel_stack_top`, `syscall_kstack_top`, `current_slot`, and
+  increments `context_switches` in `switch_to()`; scheduler init/first-entry
+  paths also set the kernel stack top. `percpu_note_user_dispatch()` records
+  `user_dispatches` and `last_pid`. Vector 48 IPIs atomically increment
+  `ipi_count` and release-store `tlb_seq`.
 - **Slot lifecycle and MADT registration:** `percpu_prepare_cpu(apic_id)`
   returns an existing matching slot or allocates the first free slot as present
   and offline; `percpu_mark_online()`, `percpu_mark_offline()`,
@@ -209,11 +229,11 @@ vector 32 timer with the calibrated per-tick count.
   behavior, and (when a free slot exists) a synthetic APIC `0xFE` slot that is
   prepared, marked online/offline, and released.
 - **Limits:** there is no `swapgs`. The kernel reserves GS base in both ring 0
-  and ring 3, so user-mode GS/TLS is unsupported. Only the bootstrap CPU runs
-  scheduler tasks, the system tick, and the keyboard; each started AP runs only
-  its own LAPIC timer and `sti; hlt` idle loop. Most kernel structures still
-  rely on single-CPU interrupt-disable critical sections and are not yet
-  SMP-safe.
+  and ring 3, so user-mode GS/TLS is unsupported. CPU0 owns the system tick and
+  keyboard; every CPU runs scheduler code, and APs pull READY ring-3 tasks.
+  Kernel tasks stay pinned to CPU0; one global scheduler lock is held across
+  context switches, and there is no reschedule IPI or cross-CPU kernel
+  preemption. Sustained cross-CPU stress beyond the tested suites is unverified.
 
 ### AP startup (INIT/SIPI) (`smp.c`, `ap_trampoline.S`)
 
@@ -233,15 +253,19 @@ vector 32 timer with the calibrated per-tick count.
   EFER (LME/NXE) and sets CR0.PG|WP; far-jumps to 64-bit selector `0x18`; then
   loads RSP from the stack-top parameter, passes the CPU slot id and stack top,
   and jumps to `ap_entry64`. `ap_entry64` calls `ap_entry_c`, which loads the
-  shared IDT (`idt_init_ap()`), loads the AP's own GDT and runs `ltr 0x28`
+  shared IDT (`idt_init_ap()`), applies CPU state features
+  (`cpu_enable_ap_features()`), loads the AP's own GDT and runs `ltr 0x28`
   (`gdt_ap_install()`), enables the AP's own LAPIC periodic timer
-  (`apic_ap_start()`), calls `percpu_init_ap(cpu_id, stack_top, 0x28)`, and then
-  loops in `sti; hlt`.
-- **Per-AP GDT/TSS/IST1:** `gdt_prepare_ap(cpu_id, stack_top)` (BSP, before
+  (`apic_ap_start()`), loads SYSCALL MSRs (`syscall_init()`), calls
+  `percpu_init_ap(cpu_id, stack_top, 0x28)`, and then calls
+  `sched_ap_start()`: the AP idle loop that pulls READY user tasks from the
+  shared run queue and waits in `sti; hlt` when none is ready.
+- **  Per-AP GDT/TSS/IST1:** `gdt_prepare_ap(cpu_id, stack_top)` (BSP, before
   SIPI) fills a per-AP GDT copy with the same selectors (`0x08`, `0x10`, `0x18`,
-  `0x20`), a per-AP 64-bit TSS (RSP0 = AP stack top, IST1 = top of a static
-  4 KiB stack, I/O map base = TSS size), and unmaps the 4 KiB guard page below
-  that IST1 stack. Per-AP tables live in static arrays for up to 16 slots.
+  `0x20`), a per-AP 64-bit TSS (initial RSP0 = AP idle stack top, IST1 = top of
+  a static 4 KiB stack, I/O map base = TSS size), and unmaps the 4 KiB guard
+  page below that IST1 stack. `gdt_set_rsp0_cpu()` updates the running CPU's
+  TSS RSP0 to the current task's kernel stack top on every context switch. Per-AP tables live in static arrays for up to 16 slots.
   `gdt_ap_install()` loads the table and executes `ltr 0x28`, returning the
   selector read back with `str`. `gdt_ist_top_va()`, `gdt_ap_ist_guard_va()`,
   and `gdt_ap_ist_guards_ok()` expose IST1 stack/guard state; `hardening`
@@ -251,8 +275,10 @@ vector 32 timer with the calibrated per-tick count.
   equals CPUID leaf 1's initial APIC ID, sets TPR 0, SVR = `0x100 | 47`, masks
   LINT0/LINT1/error, sets timer divide-by-16, and starts a periodic vector 32
   timer with the BSP-calibrated `g_timer_per_tick` count. After `sti`, each
-  timer IRQ increments the AP's `irq_count`/`timer_ticks` and writes its LAPIC
-  EOI; the scheduler/system tick stay on CPU0.
+  timer IRQ increments the AP's `irq_count`/`timer_ticks`, writes its LAPIC EOI,
+  and calls `sched_timer_irq(regs)`; only CPU0 calls `timer_tick()` (system
+  tick, sleeper wakeups, aging), while the AP timer can preempt its current
+  ring-3 task at slice end or return to the AP pull loop.
 - **Per-CPU verification:** `percpu_init_ap()` reads the APIC ID through CPUID
   leaf 1, loads `IA32_GS_BASE` with its slot, checks `%gs:0` equals that slot
   and the slot's CPU/APIC IDs match, records the stack top and TSS selector,
@@ -286,28 +312,31 @@ vector 32 timer with the calibrated per-tick count.
   48 to every other online CPU, and waits (pause loop, 200,000,000 iterations
   per target) until each target's `tlb_seq` is at least the new sequence; it
   records the same sequence in the issuing CPU's `tlb_seq`. Timeout panics with
-  `TLB shootdown timeout`. `smp_ipi_barrier()` uses address 0 for lock-probe
-  barriers. On any CPU, `smp_ipi_irq()` loads the sequence and address, runs
-  `invlpg`, calls `spinlock_irq_probe()`, atomically increments `ipi_count`,
-  release-stores `tlb_seq`, and sends LAPIC EOI; vector 48 does not increment
-  `irq_count`. `vmm_guard_page()` and `vmm_unguard_page()` call
+  `TLB shootdown timeout`. Any CPU can initiate a shootdown; while waiting for
+  `g_ipi_lock`, a CPU spins with `spin_trylock` plus `sti`/`pause`/`cli` so it
+  can still answer IPIs, and no shootdown runs under `g_sched_lock`.
+  `smp_ipi_barrier()` uses address 0 for lock-probe barriers. On any CPU,
+  `smp_ipi_irq()` loads the sequence and address, runs `invlpg`, calls
+  `spinlock_irq_probe()`, atomically increments `ipi_count`, release-stores
+  `tlb_seq`, and sends LAPIC EOI; vector 48 does not increment `irq_count`. `vmm_guard_page()` and `vmm_unguard_page()` call
   `smp_tlb_shootdown(va)` after their local `invlpg`; it is a no-op unless APIC
   mode is active and at least one AP is online. On `-smp 4`, the four guard
   unmaps during AP bring-up (AP2/AP3 stack and IST1 guards) produce sequences
   1–4, the self-test produces sequence 5 (`acked=3 ipis=3`), and the two
   contention barriers produce sequences 6–7; AP `ipis` are 7/5/3 and all CPUs
   share `tlb_seq=7`. The `-smp 4` IPI suite runs the `user` demo: 14 shootdowns
-  advance `tlb_seq` to 21 and AP `ipis` to 21/19/17 with AP switches still 0.
+  advance `tlb_seq` to 21 and deliver 42 IPIs in total (AP deltas +14/+13/+14,
+  BSP +1), after which AP switches are frozen at 3/11/2 during idle.
 - **Limits:** AP stacks are allocated per AP (4 pages plus an unmapped guard)
   and kept forever; each AP's 8 KiB GDT/TSS/IST1 static region is kept forever
-  (guard unmapped). APs run only their own LAPIC timer, vector 48 IPIs, and
-  `sti; hlt` idle loop; they do not run scheduler tasks, ring-3 code, or the
-  system tick. Only QEMU `-smp 2` and `-smp 4` are verified, though the loop
-  handles up to 16 slots. There is no per-AP timer calibration, no reschedule or
-  call IPI, no shootdown range, no AP-initiated shootdown, and no sustained
-  cross-CPU stress of shared kernel structures; the `vmm_guard_page()` 2 MiB
-  split path flushes only the local CR3 and is not used after AP startup; no
-  `swapgs`, and user GS/TLS remains unsupported.
+  (guard unmapped). APs run their own LAPIC timer, vector 48 IPIs, and the
+  scheduler pull loop, including ring-3 user tasks and their syscalls; CPU0
+  still owns the system tick and keyboard. Only QEMU `-smp 2` and `-smp 4` are
+  verified, though the loop handles up to 16 slots. There is no per-AP timer
+  calibration, no reschedule/call IPI, no cross-CPU kernel preemption, no
+  shootdown range, and no sustained cross-CPU stress beyond the suites; the
+  `vmm_guard_page()` 2 MiB split path flushes only the local CR3 and is not
+  used after AP startup; no `swapgs`, and user GS/TLS remains unsupported.
 
 ### CPU state and isolation (`cpu.c`, `uaccess.c`, `sched.c`)
 
@@ -331,7 +360,9 @@ vector 32 timer with the calibrated per-tick count.
   `copy_to_user(user_dst, src, len)`. Both validate the range with
   `vmm_user_range_ok()` (read or write) and use `stac`/`clac` around `memcpy`
   only when SMAP is active. `sys_write` uses `copy_from_user`; `sys_read` uses
-  `copy_to_user`.
+  `copy_to_user`. `cpu_enable_ap_features()` applies the same CR0/CR4/XCR0/EFER
+  enablement on each AP before it schedules user tasks; task FPU areas are
+  saved/restored with XSAVE64/XRSTOR64 on every CPU.
 
 ## Physical memory and virtual memory
 
@@ -339,9 +370,9 @@ vector 32 timer with the calibrated per-tick count.
 
 - `pmm.c`: bitmap allocator over the low 4 GiB described by the UEFI memory
   map. In the 256 MiB QEMU configuration it tracks 249 MiB (63,944 pages). Boot
-  reports 63,618 free pages at PMM report (326 used). The W^X split allocates
+  reports 63,600 free pages at PMM report (344 used). The W^X split allocates
   2,048 page-table pages (8 MiB) and the 128 KiB heap uses 32 pages; after the
-  demo and reap, 61,538 pages remain free (2,406 used).
+  demo and reap on `-smp 1`, 61,520 pages remain free (2,424 used).
 - `kheap.c`: single 128 KiB kernel heap for small kernel allocations, with its
   own self-test. It is reset to 0 bytes used after the test.
 
@@ -357,10 +388,12 @@ Only kernel text pages are executable. CR0.WP is always set; EFER.NXE is set
 when CPUID reports NX (active on the tested host).
 
 The shared identity map also holds the guard PTEs: one unmapped 4 KiB page
-below the shell stack, idle stack, kworker stack, IST1 stack, and every
-dynamically allocated user kernel stack. `vmm_guard_page()` clears the identity
-PTE (splitting a 2 MiB leaf first when needed) and `vmm_unguard_page()` restores
-RW/NX before a dynamic stack region returns to the PMM. `vmm_identity_flags()`
+below the shell stack, idle stack, kworker stack, BSP IST1 stack, every
+dynamically allocated user kernel stack, each AP stack, and each AP IST1 stack.
+`vmm_guard_page()` clears the identity PTE (splitting a 2 MiB leaf first when
+needed) and `vmm_unguard_page()` restores RW/NX before a dynamic stack region
+returns to the PMM; both flush every online CPU with a vector 48 TLB shootdown
+when APIC mode is active with an AP online. `vmm_identity_flags()`
 and `vmm_identity_mapped()` expose leaf state for the hardening self-test and
 shell status command.
 
@@ -410,87 +443,118 @@ CPU, and the NX fault test requires that feature.
 
 `MAX_TASKS` is 12. Slot 0 is the kernel shell, slots 1 and 2 are the idle and
 kworker kernel tasks, and slots 3–11 are user processes. A task record stores
-state (`FREE`, `READY`, `RUNNING`, `BLOCKED*`, `SLEEPING`, `ZOMBIE`), PID,
-name, kernel stack base/top, saved RSP, CR3/PML4, entry RIP, user RSP, exit
-status, fault metadata, and remaining slice. A parallel array holds one
-4096-byte, 64-byte-aligned XSAVE area per task slot (x87, SSE, and AVX YMM state
-when active; the first 512 bytes are also a valid FXSAVE image).
+state (`FREE`, `RESERVED`, `READY`, `RUNNING`, `BLOCKED*`, `SLEEPING`, `ZOMBIE`,
+`REAPING`), PID, name, kernel stack base/top, saved RSP, CR3/PML4, entry RIP,
+user RSP, exit status, fault metadata, and remaining slice. A parallel array
+holds one 4096-byte, 64-byte-aligned XSAVE area per task slot (x87, SSE, and
+AVX YMM state when active; the first 512 bytes are also a valid FXSAVE image).
+
+One global IRQ-safe `g_sched_lock` covers the task table, descriptor tables,
+IPC blocking state, keyboard queue, console wait coordination, and context
+switches. It is held across a context switch and released by the task that runs
+next. Per-CPU current-task slots live in `CpuState.current_slot`; CPU0 runs the
+kernel tasks, and every CPU may run a READY user task.
 
 Limits: 9 live user processes, 64 KiB image, 16 KiB user stack, and a 4-page
 (16 KiB) kernel stack plus a 4 KiB guard page per process. PIDs and the
-`spawned`/`exited`/`faults` counters are cumulative since boot.
+`spawned`/`exited`/`faults` counters are cumulative since boot. Kernel tasks
+(shell, idle, kworker) are pinned to CPU0; APs cannot choose them.
 
 ### Spawn
 
-`sched_spawn_user(name, image, image_size)` validates the image size, finds a
-free slot, resets the slot's XSAVE/FXSAVE area to the clean initial state, creates a
-user address space, maps image and stack pages, allocates a 5-page kernel-stack
+`sched_spawn_user(name, image, image_size)` validates the image size, reserves a
+free slot and PID under `g_sched_lock` (`RESERVED`), releases the lock, then
+resets the slot's XSAVE/FXSAVE area to the clean initial state, creates a user
+address space, maps image and stack pages, allocates a 5-page kernel-stack
 region (one unmapped guard page plus a zeroed 16 KiB stack), and builds an
 initial context:
 
 ```text
 context_switch pops: r15 r14 r13 r12 rbx rbp, then ret -> task_start_asm
-task_start_asm -> sched_enter_first() -> user_enter(entry, user_rsp)
+task_start_asm -> sched_release_sched_lock() -> sched_enter_first() -> user_enter(entry, user_rsp)
 user_enter: iretq to CS=0x23, SS=0x1B, RFLAGS=0x202, RIP=entry, RSP=user_rsp
 ```
 
-Resources are freed and the slot is reset in `sched_reap_zombies()` after the
-shell regains control; `free_kstack_region()` restores the guard page identity
-mapping before returning the five pages to the PMM. On any spawn failure the
-partially built address space and kernel stack are released.
+On spawn failure the reserved slot is released and the partially built address
+space/kernel stack is torn down outside the lock. Reaping uses the same
+pattern: `sched_reap_zombies()` / `waitpid` detach a zombie under the lock
+(`REAPING`), free its address space and kernel stack outside the lock, then
+mark the slot `FREE`. `free_kstack_region()` restores the guard page identity
+mapping (with a TLB shootdown when other CPUs are online) before returning the
+five pages to the PMM.
 
 ### Context switch and preemption
 
 `context_switch(old_rsp_slot, new_rsp)` saves the callee-saved registers and
 RSP, then restores the target's registers and returns into the target. Before
-switching, `switch_to()` sets:
+switching, `switch_to_locked()` (called with `g_sched_lock` held and interrupts
+disabled) sets:
 
-- the target's state to `RUNNING` and resets its slice to 2 ticks,
-- TSS RSP0 and `g_syscall_kstack_top` to the target's kernel stack top,
+- the target's state to `RUNNING`, resets its slice to 2 ticks, and records its
+  PID/slot in the running CPU's `CpuState` (`user_dispatches`, `last_pid`,
+  `current_slot`) via `percpu_note_user_dispatch()`/`percpu_note_context_switch()`,
+- that CPU's TSS RSP0 (`gdt_set_rsp0_cpu()`) and `CpuState.syscall_kstack_top`
+  to the target's kernel stack top (or the per-CPU idle stack top for an AP
+  idle context),
 - saves the outgoing task's x87/SSE/AVX state with `xsave64` (mask 0x7) and
   restores the incoming task's area with `xrstor64`, or uses
   `fxsave64`/`fxrstor64` when XSAVE is unavailable,
-- CR3 to the kernel PML4 for task 0 or the user PML4 for a user task.
+- CR3 to the kernel PML4 for kernel tasks or the user PML4 for a user task.
 
-The 100 Hz system timer IRQ (LAPIC timer vector 32, or PIT IRQ0 fallback) fires.
-After EOI, `sched_timer_irq(regs)` checks that the
-interrupted CS is ring 3 and that the current task is a running user task. It
-decrements the current task's 2-tick (20 ms) slice; at zero it calls
-`sched_reschedule()`, which round-robins among `READY` tasks starting after the
-current slot. Interrupted user state lives in the interrupt frame on that task's
-kernel stack, so the task resumes correctly when scheduled again.
+The new task releases `g_sched_lock` on entry: user spawns through
+`task_start_asm`, fork children through `syscall_ret_first`, kworker/idle entry
+paths directly, and existing resumable contexts inside `switch_to_locked()` on
+return. Idle APs switch through a per-CPU idle context (`sched_ap_start()`,
+`g_ap_idle_rsp`/`g_ap_idle_fpu`).
+
+The 100 Hz LAPIC timer (vector 32, or PIT IRQ0 fallback on CPU0) fires on every
+CPU. `sched_timer_irq(regs)` checks that the interrupted CS is ring 3 and that
+the current task is a running user task. It decrements the current task's
+2-tick (20 ms) slice; at zero it calls `sched_reschedule()`, which round-robins
+among `READY` user tasks starting after the current slot from the shared run
+queue. On CPU0 the timer IRQ also advances the system tick, wakes sleepers,
+and ages waiters. Interrupted user state lives in the interrupt frame on that
+task's kernel stack, so the task resumes correctly when scheduled again, on
+the same or another CPU.
 
 **Kernel-mode code is not preempted.** Timer interrupts still occur in kernel
 mode, but they return without rescheduling. Scheduling happens at explicit
-points: `yield`/`exit` syscalls, a blocking console `read`, a user fault, or the
-shell entering `sched_wait_users()`.
+points: `yield`/`exit` syscalls, a blocking console read or IPC call, a user
+fault, a user task's slice expiry on any CPU, or an AP waking from its idle
+loop.
 
 The shell runs `user` as follows:
 
-1. Spawn six processes from the same embedded image (PIDs 1..6).
-2. `sched_wait_users()` marks task 0 `BLOCKED` and switches to a runnable user
-   process. It is woken by `maybe_wake_shell()` when no runnable user task
-   remains (all exited or faulted, or only console readers are blocked).
+1. Spawn six processes from the same embedded image (PIDs 1..6) between
+   `sched_begin_user_batch()` and `sched_end_user_batch()`; APs may not pull
+   user tasks until the batch ends, so the PID-based roles are deterministic.
+2. `sched_wait_users()` marks task 0 `BLOCKED` and switches CPU0 to a runnable
+   user process; APs pull the other runnable user tasks from the shared queue.
+   The shell is woken by `maybe_wake_shell()` when no runnable user task remains
+   (all exited or faulted, or only console readers are blocked).
 3. If only console readers remain blocked, the shell task stays in
    `sched_wait_users()` in an idle loop with interrupts enabled (`sti; hlt`).
-   A keyboard IRQ wakes a reader (`sched_console_input`), and the shell switches
-   to it.
-4. `sched_reap_zombies()` frees all zombie address spaces and kernel stacks.
+   A keyboard IRQ wakes a reader (`sched_console_input_locked()`), and the
+   shell switches to it.
+4. `sched_reap_zombies()` detaches zombies under the lock, frees all zombie
+   address spaces and kernel stacks outside it, and resets the slots.
 5. The shell logs `YEEYEEOS_PROC_DONE` with cumulative counters and free pages.
 
-When a user task blocks in `read(0, ...)`, `sched_block_on_console()` switches
-to another ready user task, or wakes and switches to the waiting shell task if
-none is ready. Other reschedule paths fall back to task 0; if no runnable task
-exists, the kernel panics (`scheduler has no runnable task` or `Blocked user has
-no runnable task`).
+When a user task blocks in `read(0, ...)`, `sched_block_console_locked()` runs
+with `g_sched_lock` held, switches that CPU to another ready user task (or to
+an AP idle context / CPU0 kernel task if none is ready), and resumes on
+return. `sched_block_ipc_locked()` does the same for pipe/message waits. If no
+CPU has a runnable task when CPU0 must wait, the kernel panics (`scheduler has
+no runnable task` or `Blocked user has no runnable task`).
 
 ### Fault and exit paths
 
 - `sched_exit_current(status)` is called by `YEE_SYS_EXIT` with interrupts
-  disabled. It marks the task a zombie, records the status, logs
-  `YEEYEEOS_PROC_EXIT pid=... status=... ticks=...`, wakes the shell if no
-  runnable user task remains (even when a console reader is blocked), and
-  switches away. A zombie is never resumed.
+  disabled. Under `g_sched_lock` it closes/marks the task a zombie, records the
+  status, logs `YEEYEEOS_PROC_EXIT pid=... status=... ticks=...`, wakes the
+  shell if no runnable user task remains (even when a console reader is
+  blocked), and switches away; the next task on that CPU releases the lock. A
+  zombie is never resumed.
 - `sched_user_fault(regs)` records vector, CR2, and error code, increments the
   fault counter, logs `YEEYEEOS_PROC_FAULT`, marks the task a faulted zombie,
   wakes the shell when no runnable user task remains, and switches away. It
@@ -503,9 +567,10 @@ The user ABI is the standard x86-64 `syscall` convention: number in RAX,
 arguments in RDI, RSI, RDX, R10, R8, R9, result in RAX, `syscall` saves user RIP
 in RCX and RFLAGS in R11. On entry the stub:
 
-1. Saves the user RSP in `g_syscall_tmp_rsp`.
-2. Switches to `g_syscall_kstack_top` (current task's kernel stack, or the boot
-   kernel stack for the shell; always a fresh top on entry).
+1. Saves the user RSP through the per-CPU slot `%gs:24` (`syscall_tmp_rsp`).
+2. Switches to `%gs:16` (`syscall_kstack_top`, the current task's kernel stack
+   top on that CPU, or the per-CPU idle/boot stack when idle; always a fresh
+   top on entry).
 3. Pushes a 16-register `SyscallFrame` (r15, r14, r13, r12, rbp, rbx, rax, r8,
    r9, rdi, rsi, rdx, r10, rcx, r11, user RSP).
 4. Calls `syscall_dispatch(frame)`.
@@ -515,15 +580,21 @@ in RCX and RFLAGS in R11. On entry the stub:
 If a handler yields or exits, the task's kernel stack still holds the frame, so
 the call resumes correctly when the task is scheduled again. Interrupts stay
 disabled for the duration; `irq_save`/`irq_restore` inside scheduler functions
-preserve that state.
+preserve that state. Fork children start through `syscall_ret_first`, which
+releases `g_sched_lock` before popping the copied frame. File-descriptor
+lookups, close/pipe refcount updates, console reads, and IPC waits take
+`g_sched_lock`; pipe/message buffer operations take the IPC lock inside it;
+console output goes through the locked `serial_write_buf()`.
 
 Syscall numbers and semantics are in [SYSCALLS.md](SYSCALLS.md). Sixteen calls
 (0..15) exist: `exit`, `write`, `read`, `yield`, `getpid`, `ticks`, `setprio`,
 `sleep`, `fork`, `exec`, `waitpid`, `brk`, `pipe`, `close`, `msg_send`, and
-`msg_recv`. `fork` builds a child kernel context that returns through
-`syscall_ret_frame` with a copied frame (RAX=0); `exec` swaps CR3 and returns
-through the same frame with the ELF entry and fresh stack; blocking calls leave
-the frame on the task kernel stack and resume after wake. `write`/`read` dispatch
+`msg_recv`. `fork` reserves a slot/PID under the scheduler lock, builds the child's address
+space/kernel stack outside it, then marks the child READY; the child returns
+through `syscall_ret_first`/`syscall_ret_frame` with a copied frame (RAX=0).
+`exec` swaps CR3 and returns through the same frame with the ELF entry and fresh
+stack; blocking calls leave the frame on the task kernel stack and resume after
+wake. `write`/`read` dispatch
 through the 16-entry fd table to console or pipe objects, cap I/O at 256 bytes,
 and copy through the checked `copy_from_user`/`copy_to_user` helpers.
 
@@ -541,7 +612,7 @@ that the kernel enabled x87/SSE/AVX state. It is built with:
 -mno-red-zone -mno-mmx -mno-sse -mno-sse2 -mcmodel=large -O2
 ```
 
-The ELF is converted to a flat binary (`build/user/demo.bin`, 3,864 bytes), then
+The ELF is converted to a flat binary (`build/user/demo.bin`, 3,880 bytes), then
 to an ELF64 object with `objcopy -I binary`, exposing
 `yee_user_app_start/end/size`. The kernel links this object into `kernel.elf`
 and `shell.c` passes the symbol range to `sched_spawn_user()` six times. A
@@ -564,24 +635,34 @@ The demo runs six roles determined by the PID counter (not by arguments):
 The initial demo image is a flat binary; `exec(1)` loads the embedded child
 through the strict ELF64 loader (`kernel/memory/elf.c`) into a fresh address
 space. `fork` eagerly clones present user pages, fds, heap bounds, priority, and
-live FPU state. There is no path-based loader, argv/env, dynamic linking, or YEF
-loader. All user output goes to COM1.
+live FPU state. The child branch sleeps 2 ticks before writing the pipe, so the
+parent deterministically reaches its empty-pipe read and blocks (`TASK_BLOCK
+pid=1 wait=pipe-read`) before the data arrives, on any CPU. There is no
+path-based loader, argv/env, dynamic linking, or YEF loader. All user output
+goes to COM1.
 
 ## Console, shell, and drivers
 
-- `serial.c`: COM1, 115200 8N1; kernel log mirror and user `write` output.
+- `serial.c`: COM1, 115200 8N1; kernel log mirror and user `write` output,
+  serialized by `g_serial_lock`; `serial_write_buf()` lets syscalls write a
+  user buffer without holding the scheduler lock across the UART loop.
+- `log.c`: kernel log ring guarded by `g_log_lock`.
+- `pmm.c`: bitmap allocator and page counts guarded by `g_pmm_lock`;
+  `kheap.c`: kernel heap guarded by `g_kheap_lock`.
 - `framebuffer.c`: GOP linear framebuffer (1280x800, 32-bit format 1 tested),
   clipping, fills, and 8x8 glyph drawing.
 - `pit.c`: PIT fallback (channel 0 at 100 Hz) and the shared 100 Hz system tick
-  counter (`timer_tick()`, `pit_ticks()`, `pit_hz()`).
+  counter (`timer_tick()`, `pit_ticks()`, `pit_hz()`) protected by
+  `g_tick_lock`; only CPU0 advances it.
 - `acpi.c`: RSDP → RSDT/XSDT → MADT parser with signature, checksum, and length
   validation; records enabled CPUs, LAPIC base, IOAPICs, and IRQ overrides.
 - `apic.c`: LAPIC MMIO setup, five-PIT-tick timer calibration, periodic 100 Hz
   LAPIC timer on vector 32, IOAPIC GSI1 keyboard route on vector 33, LAPIC EOI,
-  and fallback to 8259 PIC/PIT. The bootstrap CPU runs the system timer,
-  scheduler, and keyboard; INIT/SIPI AP startup (`smp.c`) brings extra CPUs
-  online, and each AP enables its own LAPIC timer (`apic_ap_start()`) and idles
-  with interrupts enabled.
+  and fallback to 8259 PIC/PIT. CPU0 owns the system timer, sleeper wakeups,
+  aging, and keyboard; INIT/SIPI AP startup (`smp.c`) brings extra CPUs online,
+  each AP enables its own LAPIC timer (`apic_ap_start()`) and per-CPU features,
+  and enters `sched_ap_start()` to pull READY user tasks (its vector 32 also
+  calls `sched_timer_irq()`).
 - `pci.c`: read-only PCI configuration mechanism #1 access through ports
   `0xCF8`/`0xCFC`. Scans buses 0–255, slots 0–31, and functions 0–7 (all 8 only
   when the multifunction bit is set), storing up to 64 entries with
@@ -592,9 +673,12 @@ loader. All user output goes to COM1.
   `YEEYEEOS_HW ...`, `YEEYEEOS_PCI ...`, and `YEEYEEOS_HW_END devices=N` serial
   markers.
 - `keyboard.c`: PS/2 keyboard scancode set 1 translator (IOAPIC GSI1 vector 33
-  in APIC mode, PIC IRQ1 fallback) with Shift/Caps and a bounded 128-byte queue. `keyboard_getchar` disables interrupts around dequeue.
-  `keyboard_push` calls `sched_console_input()` to wake blocked console readers;
-  the shell line editor and user `read(0, ...)` both consume this queue.
+  in APIC mode, PIC IRQ1 fallback) with Shift/Caps and a bounded 128-byte queue.
+  The queue is protected by `g_sched_lock`; `keyboard_getchar_locked()` and
+  `keyboard_has_input_locked()` are used under that lock, and `keyboard_irq()` /
+  `keyboard_push` call `sched_console_input_locked()` to wake blocked console
+  readers. The shell line editor and user `read(0, ...)` both consume this
+  queue.
 - `ui.c` / `shell.c`: fixed layout with boot status panel, console log panel,
   and input line. Commands: `help`, `about`, `status`, `mem`, `heap`, `cpu`,
   `apic`, `hw`, `fb`, `ticks`, `clear`, `echo`, `reboot`, `halt`, `user`, `sched`,
@@ -608,11 +692,17 @@ user UI.
 - **Scheduler (`kernel/scheduler/sched.c`):** 12 fixed slots (shell 0, idle 1,
 kworker 2, user 3..11). Effective priority = base + min(waiting ticks/4, 5),
 idle always 0; ties round-robin; 2-tick slice; user wait states for console,
-IPC, child wait, and sleep. Idle runs `sti; hlt`; kworker sleeps on 100 Hz
-system ticks (LAPIC timer, or PIT fallback).
-Kernel tasks are not preempted. The shell blocks in `TASK_BLOCKED_CONSOLE` while
-waiting for input (when no user task exists) so idle/kworker can run. `sched`
-lists tasks, priorities, states, and kworker loops.
+IPC, child wait, and sleep. Kernel tasks stay pinned to CPU0; every AP runs the
+polling pull loop (`sched_ap_start()`), idles in `sti; hlt`, and takes READY
+user tasks from the shared run queue, with migration at scheduling points.
+`g_sched_lock` is held across context switches and released by the next task.
+Kernel tasks are not preempted; an AP timer can preempt its current ring-3
+task at slice end. CPU0 idle runs `sti; hlt`; kworker sleeps on 100 Hz system
+ticks (LAPIC timer, or PIT fallback). The shell blocks in `TASK_BLOCKED_CONSOLE`
+while waiting for input (when no user task exists) so idle/kworker can run.
+`sched` lists tasks, priorities, states, per-CPU switches/user_dispatches/
+last_pid, and kworker loops, and emits `YEEYEEOS_SCHED cpu=... switches=...
+user_dispatches=... last_pid=...` markers.
 - **Process lifecycle:** `fork` clones pages via `vmm_clone_user_address_space`,
 copies the SyscallFrame with RAX=0 to the child kernel stack, and returns via
 `syscall_ret_frame`; `exec(1)` uses `elf64_load_user_image`, swaps CR3, destroys
@@ -623,7 +713,10 @@ maps/unmaps zeroed RW/NX heap pages up to the stack guard page.
 console 0/1/2; 8 pipes of 256 bytes with reader/writer counts; 8 message queues
 (keys 1..8, 4 x 64-byte messages). Blocking IPC enters `TASK_BLOCKED_IPC`;
 `close` releases pipe descriptors; `fork` increments pipe refs; `exec` keeps fds;
-`exit`/faults close them all. `sched_ipc_wake_all()` wakes IPC waiters.
+`exit`/faults close them all. `sched_ipc_wake_all_locked()` and
+`sched_block_ipc_locked()` coordinate IPC waiters under `g_sched_lock`; pipe and
+message buffers use the IPC lock inside it, and `close_fd_local`/
+`ipc_fd_release_locked` drop pipe references under the scheduler lock.
 - **ELF64 loader (`kernel/memory/elf.c`):** strict static ET_EXEC x86-64 loader
 (64-byte header, 56-byte phdrs, <=8 phdrs, <=16 pages, <=64 KiB window, offset
 congruence, no overlap, entry in executable segment, zero-filled BSS, fresh
@@ -643,8 +736,8 @@ writes, NX execution, and canary overflow.
 ## What is deliberately absent
 
 The following are not part of 0.3.0 and should not be inferred from this
-document: multi-CPU scheduling and AP task execution, broader SMP-safe locking
-of kernel structures, x2APIC, MSI, multi-IOAPIC
+document: kernel-task execution on APs, a reschedule/call IPI, cross-CPU kernel
+preemption, sustained cross-CPU stress, x2APIC, MSI, multi-IOAPIC
 routing, ACPI AML/MCFG/DSDT, KASLR/ASLR, AVX-512 or other XCR0 state, XSAVE
 compaction, huge-page identity mappings, shared memory,
 signals, timeouts, nonblocking/line-edited console input, fd duplication,

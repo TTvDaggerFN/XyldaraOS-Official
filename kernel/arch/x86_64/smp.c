@@ -8,13 +8,15 @@
  * stack, its own GDT/TSS/IST1 table, an INIT IPI, a SIPI for vector 0x08,
  * and up to two SIPI attempts. The AP executes the trampoline, enters long
  * mode with the kernel PML4, loads the shared IDT, installs its own GDT/TSS
- * (TR selector 0x28) and GS-based CpuState, enables its own LAPIC periodic
- * timer (vector 32, calibrated 100 Hz), marks its own slot online, and then
- * idles with interrupts enabled. Vector 48 delivers fixed-delivery IPIs to
- * every other online CPU for TLB shootdowns after shared kernel guard-page
- * changes and for the cross-CPU spinlock contention self-test. The scheduler
- * and system tick remain single-CPU on the bootstrap CPU; APs never run
- * scheduler tasks.
+ * (TR selector 0x28) and GS-based CpuState, enables its own FPU/AVX/SMEP/SMAP
+ * state, its own SYSCALL MSRs, and its own LAPIC periodic timer (vector 32,
+ * calibrated 100 Hz), marks its own slot online, and enters the scheduler idle
+ * loop. Idle APs pull READY ring-3 tasks from the shared run queue; kernel
+ * tasks (shell, idle, kworker) stay on the bootstrap CPU. Vector 48 delivers
+ * fixed-delivery IPIs to every other online CPU for TLB shootdowns after
+ * shared kernel guard-page changes and for the cross-CPU spinlock contention
+ * self-test. The global system tick counter is still driven by the bootstrap
+ * CPU only; AP timers provide per-CPU slices and wake idle APs.
  */
 #include "kernel.h"
 #include "io.h"
@@ -269,14 +271,22 @@ u32 smp_online_ap_count(void) {
 
 /* Publish one IPI request (sequence number and address for invlpg), send a
  * fixed IPI to every other online CPU, and wait until each target acknowledges
- * the sequence. The issuing CPU records the same sequence after its own local
- * invalidation. Runs on the bootstrap CPU today. */
+ * the sequence. Any online CPU can issue a shootdown. The lock is taken with
+ * trylock while interrupts are enabled, so a CPU waiting for another CPU's
+ * shootdown can still answer that CPU's IPI instead of deadlocking. */
 static int smp_ipi_wait_all(u64 va) {
     u32 cur = percpu_current_id();
     u32 i;
-    u64 flags = spin_lock_irqsave(&g_ipi_lock);
-    u64 seq = __atomic_add_fetch(&g_ipi_seq, 1ULL, __ATOMIC_SEQ_CST);
+    u64 flags = irq_save();
+    u64 seq;
     u64 spin;
+
+    while (!spin_trylock(&g_ipi_lock)) {
+        sti();
+        __asm__ volatile("pause" ::: "memory");
+        cli();
+    }
+    seq = __atomic_add_fetch(&g_ipi_seq, 1ULL, __ATOMIC_SEQ_CST);
 
     __atomic_store_n(&g_ipi_va, va, __ATOMIC_SEQ_CST);
     __asm__ volatile("" ::: "memory");
@@ -289,7 +299,8 @@ static int smp_ipi_wait_all(u64 va) {
             continue;
         }
         if (apic_send_ipi(slot->apic_id, SMP_IPI_VECTOR) != 0) {
-            spin_unlock_irqrestore(&g_ipi_lock, flags);
+            spin_unlock(&g_ipi_lock);
+            irq_restore(flags);
             return -1;
         }
     }
@@ -310,12 +321,14 @@ static int smp_ipi_wait_all(u64 va) {
             __asm__ volatile("pause");
         }
         if (!acked) {
-            spin_unlock_irqrestore(&g_ipi_lock, flags);
+            spin_unlock(&g_ipi_lock);
+            irq_restore(flags);
             return -1;
         }
     }
     __atomic_store_n(&percpu_current()->tlb_seq, seq, __ATOMIC_RELEASE);
-    spin_unlock_irqrestore(&g_ipi_lock, flags);
+    spin_unlock(&g_ipi_lock);
+    irq_restore(flags);
     return 0;
 }
 
@@ -477,16 +490,13 @@ void ap_entry_c(u32 cpu_id, u64 stack_top) {
     idt_init_ap();
     tss = gdt_ap_install(cpu_id);
     if (tss < 0) goto park;
+    cpu_enable_ap_features();
     if (apic_ap_start() != 0) goto park;
+    syscall_init();
     if (percpu_init_ap(cpu_id, stack_top, (u32)tss) != 0) goto park;
 
-    /* Idle with interrupts enabled; the per-AP LAPIC timer and cross-CPU
-     * IPIs wake this loop and their handlers send EOI. No scheduler or
-     * system tick here. */
-    for (;;) {
-        sti();
-        hlt();
-    }
+    /* Enter the scheduler idle loop; no later return. */
+    sched_ap_start();
 
 park:
     cli();

@@ -35,12 +35,14 @@ static const char g_shift_map[128] = {
     [0x35] = '?'
 };
 
+/* Queue state and console-waiter wakeups share the scheduler lock, so a
+ * character cannot arrive between an empty check and a task blocking. */
 static void keyboard_push(char c) {
     unsigned next = (g_head + 1u) % KBD_QUEUE_SIZE;
     if (next == g_tail) return;
     g_queue[g_head] = c;
     g_head = next;
-    sched_console_input();
+    sched_console_input_locked();
 }
 
 static void handle_scancode(u8 code) {
@@ -104,21 +106,32 @@ void keyboard_init(void) {
 
 void keyboard_irq(void) {
     int guard = 32;
+    u64 flags = sched_lock_irqsave();
+
     while ((inb(0x64) & 0x01u) != 0u && guard-- > 0) {
         u8 code = inb(0x60);
         handle_scancode(code);
     }
+    sched_unlock_irqrestore(flags);
+}
+
+/* Caller holds the scheduler lock. */
+int keyboard_has_input_locked(void) {
+    return g_head != g_tail;
+}
+
+/* Caller holds the scheduler lock. */
+int keyboard_getchar_locked(void) {
+    char c;
+    if (g_head == g_tail) return -1;
+    c = g_queue[g_tail];
+    g_tail = (g_tail + 1u) % KBD_QUEUE_SIZE;
+    return (int)(unsigned char)c;
 }
 
 int keyboard_getchar(void) {
-    u64 flags = irq_save();
-    char c;
-    if (g_head == g_tail) {
-        irq_restore(flags);
-        return -1;
-    }
-    c = g_queue[g_tail];
-    g_tail = (g_tail + 1u) % KBD_QUEUE_SIZE;
-    irq_restore(flags);
-    return (int)(unsigned char)c;
+    u64 flags = sched_lock_irqsave();
+    int c = keyboard_getchar_locked();
+    sched_unlock_irqrestore(flags);
+    return c;
 }

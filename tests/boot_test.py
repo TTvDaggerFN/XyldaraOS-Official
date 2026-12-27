@@ -340,8 +340,9 @@ def run_test(args: argparse.Namespace) -> int:
         tx_sched = q.serial_text()[serial_pos:]
         loops_m = re.search(r"kworker: prio=2 loops=(\d+) state=", tx_sched)
         check("Shell command: sched shows priority scheduler and kworker loops",
-              ok and "SCHEDULER (single CPU, priority + aging)" in tx_sched
-              and "idle: prio=0" in tx_sched and bool(loops_m) and int(loops_m.group(1)) >= 1,
+              ok and "SCHEDULER (multi-CPU, priority + aging)" in tx_sched
+              and "idle: prio=0" in tx_sched and bool(loops_m) and int(loops_m.group(1)) >= 1
+              and "YEEYEEOS_SCHED cpu=0 switches=" in tx_sched,
               f"kworker loops={loops_m.group(1) if loops_m else 'missing'}")
 
         time.sleep(0.25)

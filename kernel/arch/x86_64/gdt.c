@@ -152,6 +152,16 @@ void tss_set_rsp0(u64 rsp) {
     g_tss.rsp0 = rsp;
 }
 
+/* Update the ring-0 stack pointer in the calling CPU's TSS. Each CPU has its
+ * own TSS, so a context switch on an AP must update that AP's TSS.rsp0. */
+void gdt_set_rsp0_cpu(u32 cpu_id, u64 rsp) {
+    if (cpu_id == 0u) {
+        g_tss.rsp0 = rsp;
+    } else if (cpu_id < PERCPU_MAX_CPUS) {
+        g_ap_tss[cpu_id].tss.rsp0 = rsp;
+    }
+}
+
 u64 gdt_ist_guard_va(void) {
     return (u64)(uintptr_t)&g_ist1_region[0];
 }

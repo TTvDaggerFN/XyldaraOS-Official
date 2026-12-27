@@ -3,14 +3,12 @@
  * YeeYeeOS system call dispatcher (0.3.0).
  * SyscallFrame is built by kernel/syscalls/syscall_entry.S and declared in
  * kernel.h. Interrupts are disabled on entry. Handlers validate every user
- * pointer and length before touching user memory or blocking.
+ * pointer and length before touching user memory or blocking. Syscalls can
+ * run concurrently on every online CPU; file-descriptor and IPC state is
+ * serialized by the scheduler lock.
  */
 #include "kernel.h"
 #include "io.h"
-
-/* Referenced by syscall_entry.S. */
-volatile u64 g_syscall_kstack_top;
-volatile u64 g_syscall_tmp_rsp;
 
 #define SYSCALL_IO_MAX 256u
 #define SYSCALL_MSG_MAX 64u
@@ -18,10 +16,6 @@ volatile u64 g_syscall_tmp_rsp;
 
 extern u8 yee_child_elf_start[];
 extern u8 yee_child_elf_end[];
-
-void syscall_set_kstack_top(u64 top) {
-    g_syscall_kstack_top = top;
-}
 
 void syscall_init(void) {
     if (!cpu_has_syscall()) {
@@ -39,24 +33,30 @@ void syscall_init(void) {
 
 static void close_fd_local(int fd) {
     FdSlot slot;
-    if (sched_fd_take_current(fd, &slot) != 0) return;
-    if (slot.type == FD_PIPE_READ || slot.type == FD_PIPE_WRITE) {
-        ipc_fd_release(slot.type, slot.pipe_id);
+    u64 flags = sched_lock_irqsave();
+    if (sched_fd_take_current(fd, &slot) == 0 &&
+        (slot.type == FD_PIPE_READ || slot.type == FD_PIPE_WRITE)) {
+        ipc_fd_release_locked(slot.type, slot.pipe_id);
     }
+    sched_unlock_irqrestore(flags);
 }
 
 static long sys_write(long fd, u64 user_ptr, u64 len) {
     u8 buf[SYSCALL_IO_MAX];
     FdSlot slot;
-    u64 i;
+    u64 flags;
+    int rc;
 
     if (len > (u64)SYSCALL_IO_MAX) return -1;
-    if (sched_fd_get_current((int)fd, &slot) != 0) return -1;
+    flags = sched_lock_irqsave();
+    rc = sched_fd_get_current((int)fd, &slot);
+    sched_unlock_irqrestore(flags);
+    if (rc != 0) return -1;
     if (len == 0u) return 0;
     if (slot.type != FD_CONSOLE_OUT && slot.type != FD_PIPE_WRITE) return -1;
     if (copy_from_user(buf, user_ptr, (size_t)len) != 0) return -1;
     if (slot.type == FD_CONSOLE_OUT) {
-        for (i = 0; i < len; i++) serial_putc((char)buf[i]);
+        serial_write_buf(buf, len);
         return (long)len;
     }
     return ipc_pipe_write(slot.pipe_id, buf, len);
@@ -71,10 +71,17 @@ static long sys_read(long fd, u64 user_ptr, u64 len) {
     u64 n = 0;
     long got;
     int c;
+    u64 flags;
+    u64 lflags;
 
     if (len == 0u) return 0;
     if (len > (u64)SYSCALL_IO_MAX) return -1;
-    if (sched_fd_get_current((int)fd, &slot) != 0) return -1;
+    flags = sched_lock_irqsave();
+    if (sched_fd_get_current((int)fd, &slot) != 0) {
+        sched_unlock_irqrestore(flags);
+        return -1;
+    }
+    sched_unlock_irqrestore(flags);
     if (slot.type != FD_CONSOLE_IN && slot.type != FD_PIPE_READ) return -1;
     if (!vmm_user_range_ok(sched_current_pml4(), user_ptr, len, 1)) return -1;
 
@@ -86,18 +93,25 @@ static long sys_read(long fd, u64 user_ptr, u64 len) {
     }
 
     for (;;) {
-        c = keyboard_getchar();
+        u64 lflags = sched_lock_irqsave();
+        c = keyboard_getchar_locked();
         if (c >= 0) {
+            sched_unlock_irqrestore(lflags);
             buf[n++] = (u8)c;
             break;
         }
-        sched_block_on_console();
+        /* Mark blocked and switch atomically with the queue check; returns
+         * with the scheduler lock released after this task is woken. */
+        sched_block_console_locked();
+        irq_restore(lflags);
     }
+    lflags = sched_lock_irqsave();
     while (n < len) {
-        c = keyboard_getchar();
+        c = keyboard_getchar_locked();
         if (c < 0) break;
         buf[n++] = (u8)c;
     }
+    sched_unlock_irqrestore(lflags);
     if (copy_to_user(user_ptr, buf, (size_t)n) != 0) return -1;
     return (long)n;
 }
@@ -121,11 +135,18 @@ static long sys_pipe(u64 user_ptr) {
 
 static long sys_close(long fd) {
     FdSlot slot;
+    u64 flags;
+
     if (fd < 3 || fd >= YEE_FD_MAX) return -1;
-    if (sched_fd_take_current((int)fd, &slot) != 0) return -1;
-    if (slot.type == FD_PIPE_READ || slot.type == FD_PIPE_WRITE) {
-        ipc_fd_release(slot.type, slot.pipe_id);
+    flags = sched_lock_irqsave();
+    if (sched_fd_take_current((int)fd, &slot) != 0) {
+        sched_unlock_irqrestore(flags);
+        return -1;
     }
+    if (slot.type == FD_PIPE_READ || slot.type == FD_PIPE_WRITE) {
+        ipc_fd_release_locked(slot.type, slot.pipe_id);
+    }
+    sched_unlock_irqrestore(flags);
     return 0;
 }
 

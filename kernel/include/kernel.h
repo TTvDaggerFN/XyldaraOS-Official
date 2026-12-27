@@ -34,14 +34,20 @@ typedef struct {
 #define SPINLOCK_INIT { 0u, SPINLOCK_NO_OWNER }
 
 #define PERCPU_MAX_CPUS 16
-typedef struct {
-    u64 self;
-    u64 kernel_stack_top;
+#define PERCPU_SLOT_NONE 0xFFu
+typedef struct __attribute__((aligned(64))) {
+    u64 self;                    /* 0 */
+    u64 kernel_stack_top;        /* 8 */
+    u64 syscall_kstack_top;      /* 16: must match syscall_entry.S */
+    u64 syscall_tmp_rsp;         /* 24: must match syscall_entry.S */
+    u64 current_slot;            /* 32: task slot or PERCPU_SLOT_NONE */
     u64 irq_count;
     u64 context_switches;
     u64 timer_ticks;
     u64 ipi_count;
     u64 tlb_seq;
+    u64 user_dispatches;
+    u64 last_pid;
     u32 cpu_id;
     u32 apic_id;
     u32 present;
@@ -126,6 +132,7 @@ void shell_run(void) NORETURN;
 void serial_init(void);
 void serial_putc(char c);
 void serial_write(const char *s);
+void serial_write_buf(const u8 *buf, u64 len);
 
 /* drivers/framebuffer.c */
 int fb_init(BootInfo *bi);
@@ -213,9 +220,13 @@ int percpu_release_cpu(u32 cpu_id);
 u32 percpu_present_count(void);
 u32 percpu_online_count(void);
 void percpu_set_kernel_stack(u64 top);
+void percpu_set_current_slot(int slot);
+int percpu_current_slot(void);
+u64 percpu_idle_stack_top(u32 cpu_id);
 void percpu_note_irq(void);
 void percpu_note_timer_tick(void);
 void percpu_note_context_switch(u64 next_stack_top);
+void percpu_note_user_dispatch(u64 pid);
 void percpu_print_status(void);
 int percpu_self_test(void);
 
@@ -290,10 +301,12 @@ u32 apic_keyboard_gsi(void);
 void apic_print_status(void);
 void apic_print_boot_status(void);
 
-/* drivers/keyboard.c */
+/* drivers/keyboard.c: queue access is serialized by the scheduler lock. */
 void keyboard_init(void);
 void keyboard_irq(void);
 int keyboard_getchar(void);
+int keyboard_getchar_locked(void);
+int keyboard_has_input_locked(void);
 
 /* memory/pmm.c */
 void pmm_init(BootInfo *bi);
@@ -322,6 +335,7 @@ void gdt_init_ap(void);
 int gdt_prepare_ap(u32 cpu_id, u64 stack_top);
 int gdt_ap_install(u32 cpu_id);
 void tss_set_rsp0(u64 rsp);
+void gdt_set_rsp0_cpu(u32 cpu_id, u64 rsp);
 u64 gdt_ist_guard_va(void);
 u64 gdt_ap_ist_guard_va(u32 cpu_id);
 u64 gdt_ist_top_va(u32 cpu_id);
@@ -339,6 +353,7 @@ void isr_dispatch(Registers *regs);
 
 /* arch/x86_64/cpu.c */
 void cpu_detect(void);
+void cpu_enable_ap_features(void);
 const char *cpu_vendor(void);
 const char *cpu_brand(void);
 int cpu_has_long_mode(void);
@@ -359,11 +374,11 @@ int cpu_has_apic(void);
 u8 cpu_initial_apic_id(void);
 u8 cpu_current_apic_id(void);
 
-/* ipc/ipc.c */
+/* ipc/ipc.c: all pipe/queue/fd operations run under the scheduler lock. */
 void ipc_init(void);
 long ipc_pipe_current(void);
-void ipc_fd_ref(u8 type, u8 pipe_id);
-void ipc_fd_release(u8 type, u8 pipe_id);
+void ipc_fd_ref_locked(u8 type, u8 pipe_id);
+void ipc_fd_release_locked(u8 type, u8 pipe_id);
 long ipc_pipe_write(u8 pipe_id, const u8 *buf, u64 len);
 long ipc_pipe_read(u8 pipe_id, u8 *buf, u64 len);
 long ipc_msg_send(long key, const u8 *buf, u64 len);
@@ -375,15 +390,23 @@ int hardening_self_test(void);
 void hardening_print(void);
 void hardening_fault(const char *name);
 
-/* scheduler/sched.c */
+/* scheduler/sched.c: global lock covering task table, fds, IPC and input wait
+ * coordination. Held across context switches and released by the task that
+ * runs next; new tasks release it in their entry path. */
+u64 sched_lock_irqsave(void);
+void sched_unlock_irqrestore(u64 flags);
+void sched_release_sched_lock(void);
 void sched_init(void);
+void sched_ap_start(void) NORETURN;
+void sched_begin_user_batch(void);
+void sched_end_user_batch(void);
 int sched_spawn_user(const char *name, const u8 *image, u64 image_size);
 void sched_yield(void);
 void sched_timer_irq(Registers *regs);
-void sched_block_on_console(void);
-void sched_console_input(void);
-void sched_block_ipc(const char *wait);
-void sched_ipc_wake_all(void);
+void sched_block_console_locked(void);
+void sched_console_input_locked(void);
+void sched_block_ipc_locked(const char *wait);
+void sched_ipc_wake_all_locked(void);
 void sched_shell_idle(void);
 void sched_sleep_ticks(u64 ticks);
 long sched_setprio_current(int prio);
@@ -391,6 +414,7 @@ long sched_fork_current(const SyscallFrame *frame);
 long sched_waitpid_current(long pid, int *status_out);
 long sched_exec_current(const u8 *elf, u64 size, u64 *entry_out, u64 *rsp_out);
 u64 sched_brk_current(u64 addr);
+/* File-descriptor helpers require the scheduler lock to be held. */
 int sched_fd_install_current(u8 type, u8 pipe_id);
 int sched_fd_get_current(int fd, FdSlot *out);
 int sched_fd_take_current(int fd, FdSlot *out);
@@ -420,9 +444,9 @@ int copy_to_user(u64 user_dst, const void *src, size_t len);
 
 /* syscalls/syscall.c */
 void syscall_init(void);
-void syscall_set_kstack_top(u64 top);
 extern void syscall_entry(void);
 extern void syscall_ret_frame(void);
+extern void syscall_ret_first(void);
 
 /* arch assembly entry points */
 void gdt_load(void *gdtr);

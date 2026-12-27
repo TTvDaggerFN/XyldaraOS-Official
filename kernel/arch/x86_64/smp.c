@@ -53,6 +53,7 @@ static int g_ap_trampoline_ready;
 static Spinlock g_ipi_lock = SPINLOCK_INIT;
 static volatile u64 g_ipi_seq;
 static volatile u64 g_ipi_va;
+static volatile u32 g_ipi_stress_iters;
 
 static void ap_write_bytes(u64 addr, const void *src, size_t len) {
     volatile u8 *dst = (volatile u8 *)(uintptr_t)addr;
@@ -291,7 +292,7 @@ u32 smp_online_ap_count(void) {
  * the sequence. Any online CPU can issue a shootdown. The lock is taken with
  * trylock while interrupts are enabled, so a CPU waiting for another CPU's
  * shootdown can still answer that CPU's IPI instead of deadlocking. */
-static int smp_ipi_wait_all(u64 va) {
+static int smp_ipi_wait_all_work(u64 va, u32 stress_iters) {
     u32 cur = percpu_current_id();
     u32 i;
     u64 flags = irq_save();
@@ -306,6 +307,7 @@ static int smp_ipi_wait_all(u64 va) {
     seq = __atomic_add_fetch(&g_ipi_seq, 1ULL, __ATOMIC_SEQ_CST);
 
     __atomic_store_n(&g_ipi_va, va, __ATOMIC_SEQ_CST);
+    __atomic_store_n(&g_ipi_stress_iters, stress_iters, __ATOMIC_SEQ_CST);
     __asm__ volatile("" ::: "memory");
     for (i = 0u; i < PERCPU_MAX_CPUS; i++) {
         CpuState *slot;
@@ -316,10 +318,16 @@ static int smp_ipi_wait_all(u64 va) {
             continue;
         }
         if (apic_send_ipi(slot->apic_id, SMP_IPI_VECTOR) != 0) {
+            __atomic_store_n(&g_ipi_stress_iters, 0u, __ATOMIC_SEQ_CST);
             spin_unlock(&g_ipi_lock);
             irq_restore(flags);
             return -1;
         }
+    }
+    /* Run the same work on the issuing CPU while the target CPUs execute it
+     * in their vector 48 handlers. The IPI lock stays held until all ack. */
+    if (stress_iters != 0u) {
+        smp_stress_worker(stress_iters);
     }
     for (i = 0u; i < PERCPU_MAX_CPUS; i++) {
         CpuState *slot;
@@ -338,15 +346,29 @@ static int smp_ipi_wait_all(u64 va) {
             __asm__ volatile("pause");
         }
         if (!acked) {
+            __atomic_store_n(&g_ipi_stress_iters, 0u, __ATOMIC_SEQ_CST);
             spin_unlock(&g_ipi_lock);
             irq_restore(flags);
             return -1;
         }
     }
+    __atomic_store_n(&g_ipi_stress_iters, 0u, __ATOMIC_SEQ_CST);
     __atomic_store_n(&percpu_current()->tlb_seq, seq, __ATOMIC_RELEASE);
     spin_unlock(&g_ipi_lock);
     irq_restore(flags);
     return 0;
+}
+
+static int smp_ipi_wait_all(u64 va) {
+    return smp_ipi_wait_all_work(va, 0u);
+}
+
+int smp_stress_ipi_all(u32 iters) {
+    if (smp_online_ap_count() == 0u) {
+        smp_stress_worker(iters);
+        return 0;
+    }
+    return smp_ipi_wait_all_work((u64)(uintptr_t)&g_ipi_seq, iters);
 }
 
 int smp_ipi_barrier(void) {
@@ -369,9 +391,11 @@ void smp_ipi_irq(void) {
     CpuState *c = percpu_current();
     u64 seq = __atomic_load_n(&g_ipi_seq, __ATOMIC_ACQUIRE);
     u64 va = __atomic_load_n(&g_ipi_va, __ATOMIC_ACQUIRE);
+    u32 stress_iters = __atomic_load_n(&g_ipi_stress_iters, __ATOMIC_ACQUIRE);
 
     invlpg(va);
     spinlock_irq_probe();
+    if (stress_iters != 0u) smp_stress_worker(stress_iters);
     __atomic_fetch_add(&c->ipi_count, 1ULL, __ATOMIC_RELAXED);
     __atomic_store_n(&c->tlb_seq, seq, __ATOMIC_RELEASE);
     apic_send_eoi();

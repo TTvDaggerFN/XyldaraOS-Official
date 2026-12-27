@@ -26,6 +26,7 @@ static void cmd_help(void) {
     klog("  user    - run ring-3 scheduler demo");
     klog("  sched   - show scheduler tasks, priorities and per-CPU stats");
     klog("  hardening - show kernel W^X and stack guard status");
+    klog("  stress  - run sustained cross-CPU lock, allocator, and TLB stress (QA)");
     klog("  fault   - inject a kernel fault (QA: fault <stack|ist|kstack|text|rodata|nx|canary>)");
     klog("  panic   - trigger UD2 diagnostic (QA only)");
 }
@@ -233,6 +234,8 @@ static void execute_command(char *line) {
         sched_print_tasks();
     } else if (strcmp(cmd, "hardening") == 0) {
         hardening_print();
+    } else if (strcmp(cmd, "stress") == 0) {
+        klog("SMP STRESS: %s", smp_stress_test() ? "PASS" : "FAIL");
     } else if (strcmp(cmd, "fault") == 0) {
         hardening_fault(arg);
     } else if (strcmp(cmd, "panic") == 0) {

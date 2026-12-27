@@ -252,6 +252,9 @@ void smp_tlb_shootdown(u64 va);
 void smp_ipi_irq(void);
 void smp_resched_irq(void);
 void smp_resched_ipi_idle_aps(void);
+int smp_stress_test(void);
+void smp_stress_worker(u32 iters);
+int smp_stress_ipi_all(u32 iters);
 void ap_entry_c(u32 cpu_id, u64 stack_top) NORETURN;
 extern void ap_entry64(void);
 

@@ -44,10 +44,13 @@ This repository contains two proprietary products developed by YeeYeeDevelopment
   console, keyboard, serial, and log paths. The reschedule-IPI increment adds
   vector 49 so scheduler wake paths wake idle APs at once instead of waiting
   for their next timer tick. The per-AP timer calibration increment gives each
-  AP its own measured LAPIC rate against the 100 Hz system tick. The automated
+  AP its own measured LAPIC rate against the 100 Hz system tick. The lock and
+  stress increment adds an IRQ-safe `g_vmm_lock` around shared identity-map
+  mutators and a `stress` shell command that runs sustained multi-CPU lock,
+  PMM, heap, and TLB-guard work through vector 48 IPIs. The automated
   QEMU tests pass **48/48 boot checks, 5/5 APIC checks, 5/5 per-CPU checks,
   6/6 AP startup checks, 6/6 AP interrupt checks, 5/5 IPI checks, 6/6 SMP
-  scheduler checks, and 10/10 hardening checks**; remaining multi-CPU limits and other items are
+  scheduler checks, 5/5 stress checks, and 10/10 hardening checks**; remaining multi-CPU limits and other items are
   listed in [PROJECT_STATUS.md](PROJECT_STATUS.md).
 
 ---
@@ -92,7 +95,8 @@ otherwise:
   plus all other supervisor RAM is RW/NX. Every kernel stack (shell, idle,
   kworker, per-user task stacks) and the IST1 double-fault stack has a 4 KiB
   unmapped guard page. Dynamic guard mappings are restored before the physical
-  page returns to the PMM.
+  page returns to the PMM. Shared identity-map guard/unguard, trampoline RX,
+  and W^X mutation paths take an IRQ-safe `g_vmm_lock`.
 - **CPU, TSS, and interrupts**: new GDT with ring-3 selectors, a 64-bit TSS with
   the RSP0 kernel stack and guarded IST1 double-fault stack, 256-entry IDT, ACPI
   MADT parser, test-and-set spinlocks, GS-based per-CPU state, 100 Hz LAPIC
@@ -100,8 +104,8 @@ otherwise:
   INIT/SIPI application-processor startup with a low-memory trampoline,
   per-AP GDT/TSS/IST1 tables, guarded AP stacks, per-AP LAPIC timers calibrated
   on each AP against the 100 Hz system tick with interrupt-enabled idle loops,
-  multi-CPU scheduling of READY ring-3 tasks,
-  per-CPU syscall stacks and TSS RSP0, vector 48 IPI/TLB shootdown, vector 49
+  multi-CPU scheduling of READY ring-3 tasks, an IRQ-safe shared-identity-map
+  lock (`g_vmm_lock`), per-CPU syscall stacks and TSS RSP0, vector 48 IPI/TLB shootdown, vector 49
   reschedule IPI for idle APs, IOAPIC
   keyboard route (GSI1 to vector 33), 8259 PIC/PIT fallback, `SYSCALL`/`SYSRET`
   MSRs, EFER.NXE, CR0.WP, and a panic screen.
@@ -226,7 +230,7 @@ otherwise:
   (APIC 0, stack `0x1ba000`, IST1 `0x143000`) and CPU1 (APIC 1, stack `0xad8000`,
   IST1 `0x124000`, zero switches before any user task exists) while both timers
   run; `YEEYEEOS_AP_TRAMPOLINE`, `YEEYEEOS_AP_ONLINE`, `YEEYEEOS_AP_CALIBRATION`
-  (`cpu=1 per_tick=620414 counts=6204149 ticks=10 bsp_per_tick=623107`),
+  (`cpu=1 per_tick=624423 counts=6244236 ticks=10 bsp_per_tick=628903`),
   `YEEYEEOS_AP_TIMER`, and `YEEYEEOS_SMP_SELFTEST result=PASS present=2
   online=2 aps_started=1 ap_timers=1` record the boot result. **Limits:** each
   AP calibrates against the shared 100 Hz system tick, not a per-AP PIT; idle
@@ -246,9 +250,9 @@ otherwise:
   result=PASS present=4 online=4 aps_started=3 ap_timers=3`: APIC 1–3 use
   stacks `0xad8000`, `0xadd000`, `0xae2000` and IST1 stacks `0x124000`,
   `0x126000`, `0x128000` (CPU0 stack `0x1ba000`, IST1 `0x143000`); each AP
-  calibrated its own rate (`per_tick=623981`/`626042`/`622893` vs BSP `625187`);
+  calibrated its own rate (`per_tick=624509`/`624544`/`624439` vs BSP `624605`);
   in the pre-demo AP interrupt suite each AP's timer ticks and IRQs advance by
-  166/165/165 over 0.6 s with `switches=0` while the BSP scheduler switches
+  141/141/140 over 0.6 s with `switches=0` while the BSP scheduler switches
   (17 → 38); `hardening` reports `ap_ist1=unmapped`. APs switch and run tasks once user
   tasks exist (see the multi-CPU scheduler increment below). **Limits:** no
   call IPI; only xAPIC mode is supported; user-mode GS/TLS is unsupported.
@@ -265,12 +269,15 @@ otherwise:
   per-CPU `ipis`, `tlb_seq`, `resched_ipis`, and `resched_wakes`: after boot
   APs 1–3 have `ipis=7/5/3` with `tlb_seq=7`; the `user` demo on `-smp 4`
   triggers 14 more shootdowns (`tlb_seq=21`, total delivery +42: AP deltas
-  +12/+14/+14, BSP +2, AP totals 19/19/17), after which AP switches are frozen
-  at 2/5/9, AP reschedule counters are 1/4/4, AP timer ticks advance by
-  134/135/135, and the BSP scheduler switches (63 → 82). Any CPU can initiate a shootdown; CPUs waiting for the IPI lock
+  +13/+14/+14, BSP +1, AP totals 20/19/17), after which AP switches are frozen
+  at 8/2/7, AP reschedule counters are 7/1/7, AP timer ticks advance by
+  136/134/135, and the BSP scheduler switches (64 → 84). Shared identity-map
+  mutation paths (`vmm_guard_page`, `vmm_unguard_page`, `vmm_make_identity_rx`,
+  `vmm_harden_kernel_image`) take an IRQ-safe `g_vmm_lock` (lock order:
+  `g_vmm_lock` → `g_ipi_lock` → `g_stress_lock`/`g_pmm_lock`/`g_kheap_lock`).
+  Any CPU can initiate a shootdown; CPUs waiting for the IPI lock
   keep interrupts enabled with a trylock/sti/pause/cli loop so they can still
-  answer. **Limits:** one address per request; no shootdown range or call IPI;
-  no sustained cross-CPU stress beyond the suites.
+  answer. **Limits:** one address per request; no shootdown range or call IPI.
 - **Multi-CPU scheduler increment** (`sched.c`, `switch.S`, `syscall_entry.S`,
   `syscall.c`, `ipc.c`, `keyboard.c`, `serial.c`, `log.c`, `pmm.c`, `kheap.c`,
   `smp.c`, `gdt.c`, `cpu.c`, `percpu.c`, `-smp 4` test): APs call
@@ -285,13 +292,30 @@ otherwise:
   paths send it to APs waiting in their idle loop, so new work is picked up at
   once instead of on the next timer tick. Idle APs count received reschedule
   IPIs and idle wakes in `CpuState`. On QEMU `-smp 4`, after the `user` demo
-  APs report `user_dispatches=3/1/4` (total 8), `switches=5/2/8`, last PIDs
-  1/2/5, `resched_ipis=2/1/8` with matching `resched_wakes=2/1/8` (BSP 0), and
+  APs report `user_dispatches=5/4/5` (total 14), `switches=8/5/7`, last PIDs
+  2/5/5, `resched_ipis=6/2/3` with matching `resched_wakes=6/2/3` (BSP 0), and
   return to their idle stacks with `tlb_seq=21`; over a 0.5 s idle interval AP
   switches/dispatches, IPIs, and reschedule counters stay frozen while AP timer
-  ticks advance by 132/131/132 and the BSP keeps switching (77 → 128).
+  ticks advance by 136/137/138 and the BSP keeps switching (73 → 123).
   **Limits:** kernel tasks stay pinned to CPU0; one global scheduler lock is
   held across context switches; no call IPI or cross-CPU kernel preemption.
+- **VMM lock coverage and cross-CPU stress increment** (`vmm.c`, `stress.c`,
+  `smp.c`, `shell.c`, `stress_test.py`, `-smp 4` test): an IRQ-safe
+  `g_vmm_lock` serializes the shared identity-map mutators (`vmm_guard_page`,
+  `vmm_unguard_page`, `vmm_make_identity_rx`, `vmm_harden_kernel_image`). The
+  `stress` shell command runs 32 rounds; in each round a vector 48 IPI makes
+  every online CPU run 24 worker iterations (shared spinlock increment,
+  page allocate/write/verify/free, 64-byte heap allocate/write/verify/free)
+  before acknowledging, then the BSP guards and unguards a scratch page twice.
+  On QEMU `-smp 4` the command reports `YEEYEEOS_SMP_STRESS result=PASS cpus=4
+  rounds=32 lock_ops=3072 pmm_ops=3072 heap_ops=3072 guard_ops=128 fail=0`;
+  the shared `tlb_seq` advances 7 → 167 (32 stress barriers + 128 guard
+  shootdowns), every AP receives 160 more IPIs, the BSP receives none, AP
+  switches stay 0, PMM free pages return to 61,479, and the heap returns to
+  0 KB in 0 blocks. `tests/stress_test.py` checks these values and that
+  hardening, `percpu`, and the shell stay healthy. **Limits:** bounded,
+  shell-triggered QA workload, not a continuous fuzzer; per-process page-table
+  mutations are not covered by `g_vmm_lock`.
 - **CPU-state hardening increment**: CPUID leaf 1/7 and 0xD checks; per-task
   XSAVE/XRSTOR areas (FXSAVE fallback) for x87, SSE, and AVX YMM state;
   CR4.OSXSAVE and XCR0 = x87|SSE|AVX when supported; SMEP and SMAP enabled when
@@ -314,10 +338,10 @@ otherwise:
   by `yef verify`. There is no in-OS YEF loader yet.
 - **Build and QA**: reproducible source build with Make, a FAT12 El Torito boot
   image inside an ISO, 48 automated QEMU/OVMF boot checks, 5 QEMU/OVMF APIC
-  checks, 5 QEMU/OVMF per-CPU checks and 6 QEMU/OVMF AP startup checks
-  (`-smp 2`), 6 QEMU/OVMF AP interrupt checks (`-smp 4`), 5 QEMU/OVMF IPI
-  checks (`-smp 4`), 6 QEMU/OVMF SMP scheduler checks (`-smp 4`), 10 QEMU/OVMF
-  hardening fault-injection checks, and 17 host YEF checks.
+  checks, 5 QEMU/OVMF per-CPU checks and 6 QEMU/OVMF AP startup   checks (`-smp 2`), 6 QEMU/OVMF AP interrupt checks (`-smp 4`), 5 QEMU/OVMF IPI
+  checks (`-smp 4`), 6 QEMU/OVMF SMP scheduler checks (`-smp 4`), 5 QEMU/OVMF
+  stress checks (`-smp 4`), 10 QEMU/OVMF hardening fault-injection checks, and
+  17 host YEF checks.
 
 ## Not built yet
 
@@ -329,9 +353,10 @@ Do not expect these in 0.3.0:
 - Remaining multi-CPU limits, x2APIC, MSI, multi-IOAPIC routing, ACPI
   AML/DSDT/MCFG, and power management (ring-3 user tasks now run on APs via
   the shared run queue with per-CPU syscall/TSS state; kernel tasks stay
-  pinned to CPU0, one global scheduler lock is held across switches, there is
-  no call IPI or cross-CPU kernel preemption, and user-mode GS/TLS is
-  unsupported)
+  pinned to CPU0, one global scheduler lock is held across switches, the
+  cross-CPU stress command is bounded and shell-triggered rather than
+  continuous, there is no call IPI or cross-CPU kernel preemption, and
+  user-mode GS/TLS is unsupported)
 - AVX-512, XSAVE compaction, or other XCR0 states (x87/SSE/AVX YMM0-15 only)
 - General kernel-thread creation API (only built-in idle and kworker tasks)
 - Timeouts, signals, nonblocking or line-edited input, shared memory, fd
@@ -389,7 +414,7 @@ Outputs:
 - `build/user/child.elf` — static ELF64 child program loaded by `exec(1)`
 - `build/yef` — host YEF packager/validator tool
 - `build/test-artifacts/` — boot suite serial/QEMU logs, screenshots, JSON results
-- `build/apic-artifacts/`, `build/percpu-artifacts/`, `build/smp-artifacts/`, `build/apirq-artifacts/`, `build/ipi-artifacts/`, and `build/smp-sched-artifacts/` — APIC, per-CPU, AP startup, AP interrupt, IPI/TLB shootdown, and SMP scheduler serial logs and JSON results
+- `build/apic-artifacts/`, `build/percpu-artifacts/`, `build/smp-artifacts/`, `build/apirq-artifacts/`, `build/ipi-artifacts/`, `build/smp-sched-artifacts/`, and `build/stress-artifacts/` — APIC, per-CPU, AP startup, AP interrupt, IPI/TLB shootdown, SMP scheduler, and stress serial logs and JSON results
 - `build/hardening-artifacts/` — per-case hardening serial logs and JSON results
 
 See [documentation/BUILD.md](documentation/BUILD.md) for details and tool versions.
@@ -401,7 +426,7 @@ boot/uefi/          Original UEFI bootloader and its minimal UEFI ABI header
 boot/boot.cfg       Bootloader configuration
 shared/             BootInfo and syscall contracts, drawing helpers, formatter, font
 kernel/arch/x86_64/ Entry assembly, GDT/TSS (per-AP TSS/IST1), CPUID/XSAVE/AVX/FXSAVE/SMEP/SMAP, stack canary seed, uaccess, AP trampoline and INIT/SIPI startup
-kernel/core/        Kernel main, log ring, panic, canary, spinlocks, per-CPU state, hardening, string runtime, UI, shell
+kernel/core/        Kernel main, log ring, panic, canary, spinlocks, stress self-test, per-CPU state, hardening, string runtime, UI, shell
 kernel/memory/      VMM, user address spaces, ELF64 loader, physical allocator, kernel heap
 kernel/ipc/         Pipes and keyed message queues
 kernel/interrupts/  IDT and PIC dispatch
@@ -411,7 +436,7 @@ kernel/drivers/     Serial, framebuffer, PIT, PS/2 keyboard, read-only PCI inven
 user/               Ring-3 demo, static ELF64 child, linker script, minimal SDK header
 yef/specification/  YEF 1.0-draft binary format specification
 yef/tools/          YEF create / inspect / verify / extract host tool
-tests/              Automated QEMU+OVMF boot/process, APIC, per-CPU, AP startup, AP interrupt, IPI/TLB, SMP scheduler, hardening fault-injection, and YEF tests
+tests/              Automated QEMU+OVMF boot/process, APIC, per-CPU, AP startup, AP interrupt, IPI/TLB, SMP scheduler, stress, hardening fault-injection, and YEF tests
 scripts/            QEMU launcher and toolchain check
 documentation/      Architecture, build, syscalls, security, licensing, hardware
 PROJECT_STATUS.md   Evidence-based status, limitations, and next milestone

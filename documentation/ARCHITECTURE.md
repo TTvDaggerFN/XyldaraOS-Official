@@ -22,7 +22,7 @@ the source and from what has been run under QEMU + OVMF. Anything marked
 OVMF firmware
   -> El Torito EFI boot image (FAT12) -> \EFI\BOOT\BOOTX64.EFI  (PE32+, 23,161 bytes)
      -> GOP mode 1280x800, splash, boot.cfg (kernel path, cmdline, delay 800 ms)
-     -> read \EFI\YEEYEE\kernel.elf (148,600 bytes), validate ELF64, load at 0x100000
+     -> read \EFI\YEEYEE\kernel.elf (149,056 bytes), validate ELF64, load at 0x100000
      -> capture UEFI memory map (122 entries x 48 bytes), RSDP 0xfb7e014
      -> ExitBootServices, disable firmware W^X as needed, jump to entry 0x100000
         in long mode with the SysV ABI: RDI = BootInfo *, RSI = magic
@@ -182,9 +182,14 @@ rate, counts, ticks, and success flag in its `CpuState` and logs
   `timer_tick()` takes it from the timer IRQ path, `pit_ticks()` uses the
   IRQ-safe read, and `pit_init()` resets the counter under the lock. Leaf
   IRQ-safe locks protect serial output (`g_serial_lock`), the kernel log ring
-  (`g_log_lock`), the PMM bitmap and page counts (`g_pmm_lock`), and the kernel
-  heap (`g_kheap_lock`); `g_sched_lock` covers the shared scheduler/task/
-  descriptor/IPC-state/keyboard/console state (see Tasks and scheduler).
+  (`g_log_lock`), the PMM bitmap and page counts (`g_pmm_lock`), the kernel
+  heap (`g_kheap_lock`), and the shared identity-map mutators (`g_vmm_lock`);
+  `g_sched_lock` covers the shared scheduler/task/descriptor/IPC-state/keyboard/
+  console state (see Tasks and scheduler). `g_vmm_lock` nests over `g_ipi_lock`
+  (TLB shootdown) and `g_pmm_lock` (2 MiB split allocation). During the `stress`
+  command, `g_ipi_lock` is held across the stress workers, which take
+  `g_stress_lock`, `g_pmm_lock`, and `g_kheap_lock`; lock order is
+  `g_vmm_lock` → `g_ipi_lock` → `g_stress_lock`/`g_pmm_lock`/`g_kheap_lock`.
 - **Contention self-test:** with interrupts enabled and the timer online,
   `spinlock_self_test()` checks trylock failure while held, owner recording,
   IF save/restore, then holds a stack-local lock with interrupts enabled so the
@@ -250,8 +255,11 @@ rate, counts, ticks, and success flag in its `CpuState` and logs
   context switches. Each AP calibrates its own LAPIC timer against the 100 Hz
   system tick. Wake paths send vector 49 reschedule IPIs to idle APs when user
   work becomes READY; the handler takes no locks and does not preempt a
-  running task. There is no call IPI or cross-CPU kernel preemption. Sustained
-  cross-CPU stress beyond the tested suites is unverified.
+  running task. There is no call IPI or cross-CPU kernel preemption. The
+  bounded `stress` shell command (32 rounds × 24 iterations per CPU, plus
+  guard/unguard cycles) exercises lock, PMM, heap, and TLB-shootdown paths on
+  every online CPU; it is not a continuous fuzzer, and per-process page-table
+  mutations are not covered by `g_vmm_lock`.
 
 ### AP startup (INIT/SIPI) (`smp.c`, `ap_trampoline.S`)
 
@@ -344,18 +352,27 @@ rate, counts, ticks, and success flag in its `CpuState` and logs
   `g_ipi_lock`, a CPU spins with `spin_trylock` plus `sti`/`pause`/`cli` so it
   can still answer IPIs, and no shootdown runs under `g_sched_lock`.
   `smp_ipi_barrier()` uses address 0 for lock-probe barriers. On any CPU,
-  `smp_ipi_irq()` loads the sequence and address, runs `invlpg`, calls
-  `spinlock_irq_probe()`, atomically increments `ipi_count`, release-stores
-  `tlb_seq`, and sends LAPIC EOI; vector 48 does not increment `irq_count`. `vmm_guard_page()` and `vmm_unguard_page()` call
-  `smp_tlb_shootdown(va)` after their local `invlpg`; it is a no-op unless APIC
-  mode is active and at least one AP is online. On `-smp 4`, the four guard
-  unmaps during AP bring-up (AP2/AP3 stack and IST1 guards) produce sequences
-  1–4, the self-test produces sequence 5 (`acked=3 ipis=3`), and the two
-  contention barriers produce sequences 6–7; AP `ipis` are 7/5/3 and all CPUs
-  share `tlb_seq=7`. The `-smp 4` IPI suite runs the `user` demo: 14 shootdowns
-  advance `tlb_seq` to 21 and deliver 42 IPIs in total (AP deltas +12/+14/+14,
-  BSP +2, AP totals 19/19/17), after which AP switches are frozen at 2/5/9
-  during idle.
+  `smp_ipi_irq()` loads the sequence, address, and stress iteration count, runs
+  `invlpg`, calls `spinlock_irq_probe()`, runs `smp_stress_worker()` when the
+  request carries stress work, atomically increments `ipi_count`, release-stores
+  `tlb_seq`, and sends LAPIC EOI; vector 48 does not increment `irq_count`.
+  `smp_ipi_wait_all_work(va, stress_iters)` holds `g_ipi_lock` (and interrupts
+  disabled) while sending the IPIs, running the worker on the issuing CPU when
+  `stress_iters != 0`, and waiting for all acknowledgements; plain shootdowns
+  call it with 0, and `smp_stress_ipi_all(iters)` passes a non-zero count (or
+  runs the worker directly when no AP is online). `vmm_guard_page()` and
+  `vmm_unguard_page()` hold the IRQ-safe `g_vmm_lock` across their local
+  `invlpg` and `smp_tlb_shootdown(va)`; `vmm_make_identity_rx()` and
+  `vmm_harden_kernel_image()` also take `g_vmm_lock`. Lock order is
+  `g_vmm_lock` → `g_ipi_lock` → `g_stress_lock`/`g_pmm_lock`/`g_kheap_lock`.
+  Shootdown is a no-op unless APIC mode is active and at least one AP is online.
+  On `-smp 4`, the four guard unmaps during AP bring-up (AP2/AP3 stack and IST1
+  guards) produce sequences 1–4, the self-test produces sequence 5 (`acked=3
+  ipis=3`), and the two contention barriers produce sequences 6–7; AP `ipis` are
+  7/5/3 and all CPUs share `tlb_seq=7`. The `-smp 4` IPI suite runs the `user`
+  demo: 14 shootdowns advance `tlb_seq` to 21 and deliver 42 IPIs in total (AP
+  deltas +13/+14/+14, BSP +1, AP totals 20/19/17), after which AP switches are
+  frozen at 8/2/7 during idle.
   **Reschedule IPI (vector 49):** `smp_resched_ipi_idle_aps()` runs under
   `g_sched_lock` from every wake path that makes a user task READY (spawn,
   fork, batch release, CPU0 sleeper wake, IPC/console wake, parent wake on
@@ -368,7 +385,23 @@ rate, counts, ticks, and success flag in its `CpuState` and logs
   `resched_wakes` when `idle_waiting` is set), sends LAPIC EOI, and returns to
   the pull loop, which picks READY work at once instead of waiting up to 10 ms
   for its timer tick. In the `-smp 4` SMP scheduler suite the demo leaves AP
-  `resched_ipis`/`resched_wakes` at 2/1/8 and 2/1/8 (BSP 0), frozen while idle.
+  `resched_ipis`/`resched_wakes` at 6/2/3 and 6/2/3 (BSP 0), frozen while idle.
+  **Cross-CPU stress (`kernel/core/stress.c`, `shell.c`):** the `stress` command
+  runs 32 rounds. Each round calls `smp_stress_ipi_all(24)`, which broadcasts
+  vector 48 with `g_ipi_stress_iters = 24`; the issuing BSP and every AP handler
+  each run 24 iterations of `smp_stress_worker()` before acknowledging. Each
+  iteration takes `g_stress_lock` and counts one lock operation, allocates a
+  PMM page, writes and verifies the first and last byte, frees it, then
+  allocates 64 bytes from the kernel heap, fills and verifies all 64 bytes, and
+  frees it. After each round the driver calls `vmm_guard_page(scratch)` and
+  `vmm_unguard_page(scratch)` twice, so each round adds 1 stress barrier and 4
+  guard shootdowns. On `-smp 4` (4 CPUs × 32 rounds × 24 iterations = 3,072):
+  `YEEYEEOS_SMP_STRESS result=PASS cpus=4 rounds=32 lock_ops=3072 pmm_ops=3072
+  heap_ops=3072 guard_ops=128 fail=0`, `tlb_seq` 7 → 167 (+160: 32 barriers +
+  128 guard shootdowns), AP IPI deltas +160 each, BSP delta 0, AP switches stay
+  0, PMM free pages return to 61,479, and heap usage returns to 0 KB in 0
+  blocks. `tests/stress_test.py` checks these values and hardening/`percpu`/shell
+  health.
 - **Limits:** AP stacks are allocated per AP (4 pages plus an unmapped guard)
   and kept forever; each AP's 8 KiB GDT/TSS/IST1 static region is kept forever
   (guard unmapped). APs run their own LAPIC timer, vector 48 and 49 IPIs, and
@@ -376,8 +409,10 @@ rate, counts, ticks, and success flag in its `CpuState` and logs
   still owns the system tick and keyboard. Only QEMU `-smp 2` and `-smp 4` are
   verified, though the loop handles up to 16 slots. Each AP calibrates its
   LAPIC timer against the shared 100 Hz system tick (not a per-AP PIT); there
-  is no call IPI, no cross-CPU kernel preemption, no
-  shootdown range, and no sustained cross-CPU stress beyond the suites; the
+  is no call IPI, no cross-CPU kernel preemption, and no
+  shootdown range; the `stress` command is a bounded shell-triggered QA
+  workload, not continuous stress/fuzzing, and per-process page-table mutations
+  are not covered by `g_vmm_lock`; the
   `vmm_guard_page()` 2 MiB split path flushes only the local CR3 and is not
   used after AP startup; no `swapgs`, and user GS/TLS remains unsupported.
 
@@ -413,9 +448,9 @@ rate, counts, ticks, and success flag in its `CpuState` and logs
 
 - `pmm.c`: bitmap allocator over the low 4 GiB described by the UEFI memory
   map. In the 256 MiB QEMU configuration it tracks 249 MiB (63,944 pages). Boot
-  reports 63,600 free pages at PMM report (344 used). The W^X split allocates
+  reports 63,598 free pages at PMM report (346 used). The W^X split allocates
   2,048 page-table pages (8 MiB) and the 128 KiB heap uses 32 pages; after the
-  demo and reap on `-smp 1`, 61,520 pages remain free (2,424 used).
+  demo and reap on `-smp 1`, 61,518 pages remain free (2,426 used).
 - `kheap.c`: single 128 KiB kernel heap for small kernel allocations, with its
   own self-test. It is reset to 0 bytes used after the test.
 
@@ -435,8 +470,12 @@ below the shell stack, idle stack, kworker stack, BSP IST1 stack, every
 dynamically allocated user kernel stack, each AP stack, and each AP IST1 stack.
 `vmm_guard_page()` clears the identity PTE (splitting a 2 MiB leaf first when
 needed) and `vmm_unguard_page()` restores RW/NX before a dynamic stack region
-returns to the PMM; both flush every online CPU with a vector 48 TLB shootdown
-when APIC mode is active with an AP online. `vmm_identity_flags()`
+returns to the PMM; both take the IRQ-safe `g_vmm_lock` across the PTE change
+and flush every online CPU with a vector 48 TLB shootdown when APIC mode is
+active with an AP online (lock order `g_vmm_lock` → `g_ipi_lock` → `g_pmm_lock`,
+with the 2 MiB split taking `g_pmm_lock` before the shootdown).
+`vmm_make_identity_rx()` and `vmm_harden_kernel_image()` also take `g_vmm_lock`.
+`vmm_identity_flags()`
 and `vmm_identity_mapped()` expose leaf state for the hardening self-test and
 shell status command.
 
@@ -729,7 +768,7 @@ goes to COM1.
 - `ui.c` / `shell.c`: fixed layout with boot status panel, console log panel,
   and input line. Commands: `help`, `about`, `status`, `mem`, `heap`, `cpu`,
   `apic`, `hw`, `fb`, `ticks`, `clear`, `echo`, `reboot`, `halt`, `user`, `sched`,
-  `hardening`, `fault`, `panic`.
+  `hardening`, `stress`, `fault`, `panic`.
 
 The shell is kernel task 0 and runs in ring 0. It is a diagnostic console, not a
 user UI.
@@ -774,6 +813,17 @@ message buffers use the IPC lock inside it, and `close_fd_local`/
 (64-byte header, 56-byte phdrs, <=8 phdrs, <=16 pages, <=64 KiB window, offset
 congruence, no overlap, entry in executable segment, zero-filled BSS, fresh
 RW/NX stack with guard). Header malformed self-test runs at boot.
+- **VMM lock and cross-CPU stress (`kernel/memory/vmm.c`, `kernel/core/stress.c`,
+  `kernel/arch/x86_64/smp.c`, `kernel/core/shell.c`):** an IRQ-safe `g_vmm_lock`
+  serializes the shared identity-map mutators (`vmm_guard_page`,
+  `vmm_unguard_page`, `vmm_make_identity_rx`, `vmm_harden_kernel_image`); lock
+  order is `g_vmm_lock` → `g_ipi_lock` → `g_stress_lock`/`g_pmm_lock`/
+  `g_kheap_lock`. The `stress` shell command runs 32 rounds of 24 worker
+  iterations per online CPU through vector 48 IPIs (shared spinlock, PMM page
+  allocate/write/verify/free, 64-byte heap allocate/write/verify/free) with two
+  guard/unguard cycles per round; `tests/stress_test.py` checks 5 results on
+  `-smp 4`, including exact operation counts, TLB sequence and AP IPI deltas,
+  and PMM/heap return to baseline.
 - **Stack canary (`kernel/core/canary.c`, `arch.S`):** kernel built with
 `-fstack-protector-strong -mstack-protector-guard=global`; guard seeded from
 RDTSC before the first C frame; `__stack_chk_fail` panics. `fault canary`
@@ -790,8 +840,8 @@ writes, NX execution, and canary overflow.
 
 The following are not part of 0.3.0 and should not be inferred from this
 document: kernel-task execution on APs, a call IPI, cross-CPU kernel
-preemption (vector 49 reschedule IPIs only wake idle APs), sustained cross-CPU
-stress, x2APIC, MSI, multi-IOAPIC
+preemption (vector 49 reschedule IPIs only wake idle APs), continuous cross-CPU
+stress/fuzzing (the bounded `stress` command exists), x2APIC, MSI, multi-IOAPIC
 routing, ACPI AML/MCFG/DSDT, KASLR/ASLR, AVX-512 or other XCR0 state, XSAVE
 compaction, huge-page identity mappings, shared memory,
 signals, timeouts, nonblocking/line-edited console input, fd duplication,

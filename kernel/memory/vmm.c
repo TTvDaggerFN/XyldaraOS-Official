@@ -15,6 +15,7 @@
 static u64 g_pml4[512] __attribute__((aligned(4096)));
 static u64 g_pdpt[512] __attribute__((aligned(4096)));
 static u64 g_pd[VMM_PD_TABLES][512] __attribute__((aligned(4096)));
+static Spinlock g_vmm_lock = SPINLOCK_INIT;
 
 extern u8 __text_start[], __text_end[];
 extern u8 __rodata_start[], __rodata_end[];
@@ -142,21 +143,33 @@ int vmm_guard_page(u64 va) {
     u64 nx = cpu_nx_active() ? YEE_PTE_NX : 0u;
     u64 i3, i2;
     u64 *pte;
+    u64 flags;
 
     if ((va & (YEE_PAGE_SIZE - 1ULL)) != 0u || va >= vmm_identity_bytes()) return -1;
+    flags = spin_lock_irqsave(&g_vmm_lock);
     i3 = (va >> 30) & 0x1FFULL;
     i2 = (va >> 21) & 0x1FFULL;
-    if ((g_pd[i3][i2] & YEE_PTE_PRESENT) == 0u) return -1;
+    if ((g_pd[i3][i2] & YEE_PTE_PRESENT) == 0u) {
+        spin_unlock_irqrestore(&g_vmm_lock, flags);
+        return -1;
+    }
     if ((g_pd[i3][i2] & YEE_PTE_PS) != 0u) {
-        if (split_2m(i3, i2, YEE_PTE_PRESENT | YEE_PTE_WRITE | nx) != 0) return -1;
+        if (split_2m(i3, i2, YEE_PTE_PRESENT | YEE_PTE_WRITE | nx) != 0) {
+            spin_unlock_irqrestore(&g_vmm_lock, flags);
+            return -1;
+        }
         write_cr3(read_cr3());
     }
     pte = identity_pt_entry(va);
-    if (pte == (u64 *)0) return -1;
+    if (pte == (u64 *)0) {
+        spin_unlock_irqrestore(&g_vmm_lock, flags);
+        return -1;
+    }
     *pte = 0u;
     invlpg(va);
     /* Flush the stale translation on every online CPU sharing this map. */
     smp_tlb_shootdown(va);
+    spin_unlock_irqrestore(&g_vmm_lock, flags);
     return 0;
 }
 
@@ -165,13 +178,19 @@ int vmm_guard_page(u64 va) {
 int vmm_unguard_page(u64 va) {
     u64 nx = cpu_nx_active() ? YEE_PTE_NX : 0u;
     u64 *pte;
+    u64 flags;
 
     if ((va & (YEE_PAGE_SIZE - 1ULL)) != 0u || va >= vmm_identity_bytes()) return -1;
+    flags = spin_lock_irqsave(&g_vmm_lock);
     pte = identity_pt_entry(va);
-    if (pte == (u64 *)0) return -1;
+    if (pte == (u64 *)0) {
+        spin_unlock_irqrestore(&g_vmm_lock, flags);
+        return -1;
+    }
     *pte = page_down(va) | YEE_PTE_PRESENT | YEE_PTE_WRITE | nx;
     invlpg(va);
     smp_tlb_shootdown(va);
+    spin_unlock_irqrestore(&g_vmm_lock, flags);
     return 0;
 }
 
@@ -180,12 +199,18 @@ int vmm_unguard_page(u64 va) {
  * mapping. */
 int vmm_make_identity_rx(u64 va) {
     u64 *pte;
+    u64 flags;
 
     if ((va & (YEE_PAGE_SIZE - 1ULL)) != 0u || va >= vmm_identity_bytes()) return -1;
+    flags = spin_lock_irqsave(&g_vmm_lock);
     pte = identity_pt_entry(va);
-    if (pte == (u64 *)0) return -1;
+    if (pte == (u64 *)0) {
+        spin_unlock_irqrestore(&g_vmm_lock, flags);
+        return -1;
+    }
     *pte = page_down(va) | YEE_PTE_PRESENT;
     invlpg(va);
+    spin_unlock_irqrestore(&g_vmm_lock, flags);
     return 0;
 }
 
@@ -204,8 +229,10 @@ int vmm_harden_kernel_image(void) {
     u64 bss_lo = page_down((u64)(uintptr_t)__bss_region_start);
     u64 bss_hi = page_up((u64)(uintptr_t)__bss_end);
     u64 i3, i2;
+    u64 flags;
 
     if (text_lo >= bss_hi || bss_hi > vmm_identity_bytes()) return -1;
+    flags = spin_lock_irqsave(&g_vmm_lock);
 
     /* Split all 2048 2 MiB identity regions. Regions touching the kernel image
      * start executable+write so the running text stays valid until the final
@@ -215,7 +242,10 @@ int vmm_harden_kernel_image(void) {
             u64 base = (i3 << 30) | (i2 << 21);
             int image = (base < bss_hi && base + 0x200000ULL > text_lo);
             u64 fill = image ? (YEE_PTE_PRESENT | YEE_PTE_WRITE) : default_flags;
-            if (split_2m(i3, i2, fill) != 0) return -1;
+            if (split_2m(i3, i2, fill) != 0) {
+                spin_unlock_irqrestore(&g_vmm_lock, flags);
+                return -1;
+            }
         }
     }
 
@@ -246,6 +276,7 @@ int vmm_harden_kernel_image(void) {
         }
     }
     write_cr3(read_cr3());
+    spin_unlock_irqrestore(&g_vmm_lock, flags);
     return 0;
 }
 

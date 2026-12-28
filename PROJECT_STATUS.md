@@ -861,8 +861,9 @@ the ISO, `ap_trampoline.bin`, `demo.bin`, `child.elf`, `BOOTX64.EFI`, and `yef`
   multi-CPU scheduling increment is `7a93974`, the reschedule-IPI increment is
   `056aab1`, the per-AP timer calibration increment is `dc91437`, the
   VMM-lock and cross-CPU stress increment is `5ef3a2d`, the kernel-task AP
-  dispatch increment is `a2dc0f2`, and the synchronous call-function IPI
-  increment is `0691243` (published on `main` on the same branch).
+  dispatch increment is `a2dc0f2`, the synchronous call-function IPI
+  increment is `0691243`, and the 0.4.0 desktop compositor preview increment
+  is `51c39dc` (published on `main` on the same branch).
 - Prior local commits: `5ef3a2d` (VMM lock + cross-CPU stress), `dc91437`
   (per-AP timer calibration), `056aab1`
   (reschedule IPI), `7a93974` (multi-CPU scheduling), `9d48c43` (per-AP

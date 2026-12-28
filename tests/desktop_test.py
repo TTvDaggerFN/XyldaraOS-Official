@@ -38,7 +38,8 @@ MOVE_RE = re.compile(
 )
 MOUSE_RE = re.compile(
     r"YEEYEEOS_DESKTOP_MOUSE x=(-?\d+) y=(-?\d+) dx=(-?\d+) dy=(-?\d+) buttons=(\d+) "
-    r"frame=(\d+) damage_rects=(\d+) flushed_pixels=(\d+) mouse_events=(\d+)"
+    r"frame=(\d+) damage_rects=(\d+) flushed_pixels=(\d+) mouse_events=(\d+) "
+    r"raw_dx=(-?\d+) raw_dy=(-?\d+) gain=(\d+) wheel=(-?\d+)"
 )
 CLICK_RE = re.compile(
     r"YEEYEEOS_DESKTOP_CLICK target=(\S+) x=(-?\d+) y=(-?\d+) title=(\d+) focus=(\w+) "
@@ -54,7 +55,8 @@ RESULT_RE = re.compile(
     r"free_before=(\d+) free_after=(\d+) pixcheck=(ok|fail) bad=(\d+) "
     r"mouse_events=(\d+) clicks=(\d+) drags=(\d+) minimizes=(\d+) maximizes=(\d+) "
     r"restores=(\d+) closes=(\d+) opens=(\d+) resizes=(\d+) "
-    r"raster_pixels=(\d+) rastercheck=(ok|fail)"
+    r"raster_pixels=(\d+) rastercheck=(ok|fail) wheels=(\d+) scrolls=(\d+) "
+    r"sides=(\d+) accel_events=(\d+) max_gain=(\d+)"
 )
 MINIMIZE_RE = re.compile(
     r"YEEYEEOS_DESKTOP_MINIMIZE window=(\w+) frame=(\d+) damage_rects=(\d+) "
@@ -79,6 +81,15 @@ OPEN_RE = re.compile(
 RESIZE_RE = re.compile(
     r"YEEYEEOS_DESKTOP_RESIZE window=(\w+) x=(-?\d+) y=(-?\d+) w=(\d+) h=(\d+) "
     r"dw=(-?\d+) dh=(-?\d+) frame=(\d+) damage_rects=(\d+) flushed_pixels=(\d+) resizes=(\d+)"
+)
+WHEEL_RE = re.compile(
+    r"YEEYEEOS_DESKTOP_WHEEL target=(\w+|none) scroll=(-?\d+) max_scroll=(\d+) "
+    r"delta=(-?\d+) frame=(\d+) damage_rects=(\d+) flushed_pixels=(\d+) "
+    r"wheels=(\d+) scrolls=(\d+)"
+)
+SIDE_RE = re.compile(
+    r"YEEYEEOS_DESKTOP_SIDE button=(back|forward) target=(\w+) frame=(\d+) "
+    r"damage_rects=(\d+) flushed_pixels=(\d+) sides=(\d+)"
 )
 
 FULL_PIXELS = 1280 * 800
@@ -199,6 +210,9 @@ def run_test(args: argparse.Namespace) -> int:
         "dock click reopens the closed Explorer window and restores its focus and pixels",
         "corner drag resizes Explorer with merged damage, restores old pixels, and ESC exits with PASS",
         "damage-region rasterization redraws only damaged rectangles and matches a full-scene redraw",
+        "mouse wheel scrolls the hovered Explorer list, clamps at both ends, and is ignored by non-scrollable windows",
+        "side buttons cycle focus backward and forward without clicking",
+        "cursor acceleration ramps inside a fast motion burst and resets after a pause",
     ]
 
     def fail_rest(reason: str) -> None:
@@ -435,6 +449,10 @@ def run_test(args: argparse.Namespace) -> int:
                     "drags": int(rm.group(15)),
                     "raster_pixels": int(rm.group(22)),
                     "rastercheck": rm.group(23),
+                    "wheels": int(rm.group(24)), "scrolls": int(rm.group(25)),
+                    "sides": int(rm.group(26)),
+                    "accel_events": int(rm.group(27)),
+                    "max_gain": int(rm.group(28)),
                 }
             console_ppm = artifacts / "desktop-console-after.ppm"
             cw, ch, console_px = capture_ppm(q, console_ppm)
@@ -466,6 +484,9 @@ def run_test(args: argparse.Namespace) -> int:
                 and result["raster_pixels"] == 1771604
                 and result["raster_pixels"] < result["frames"] * FULL_PIXELS
                 and result["rastercheck"] == "ok"
+                and result["wheels"] == 0 and result["scrolls"] == 0
+                and result["sides"] == 0 and result["accel_events"] == 0
+                and result["max_gain"] == 0
                 and cw == 1280 and ch == 800
                 and pixel(console_px, cw, 10, 50) == CHARCOAL
                 and shell_wait
@@ -782,6 +803,10 @@ def run_test(args: argparse.Namespace) -> int:
                     "drags": int(rm2.group(15)),
                     "raster_pixels": int(rm2.group(22)),
                     "rastercheck": rm2.group(23),
+                    "wheels": int(rm2.group(24)), "scrolls": int(rm2.group(25)),
+                    "sides": int(rm2.group(26)),
+                    "accel_events": int(rm2.group(27)),
+                    "max_gain": int(rm2.group(28)),
                 }
             console2_ppm = artifacts / "desktop-mouse-console-after.ppm"
             cw2, ch2, cpx2 = capture_ppm(q, console2_ppm)
@@ -819,6 +844,9 @@ def run_test(args: argparse.Namespace) -> int:
                 and result2["raster_pixels"] == 2443543
                 and result2["raster_pixels"] < result2["frames"] * FULL_PIXELS
                 and result2["rastercheck"] == "ok"
+                and result2["wheels"] == 0 and result2["scrolls"] == 0
+                and result2["sides"] == 0 and result2["accel_events"] == 0
+                and result2["max_gain"] == 1
                 and cw2 == 1280 and ch2 == 800
                 and pixel(cpx2, cw2, 10, 50) == CHARCOAL
                 and shell2_wait
@@ -1372,6 +1400,11 @@ def run_test(args: argparse.Namespace) -> int:
                     "resizes": int(ctl_rm3.group(21)),
                     "raster_pixels": int(ctl_rm3.group(22)),
                     "rastercheck": ctl_rm3.group(23),
+                    "wheels": int(ctl_rm3.group(24)),
+                    "scrolls": int(ctl_rm3.group(25)),
+                    "sides": int(ctl_rm3.group(26)),
+                    "accel_events": int(ctl_rm3.group(27)),
+                    "max_gain": int(ctl_rm3.group(28)),
                 }
             ctl_console_ppm = artifacts / "desktop-controls-console-after.ppm"
             ctl_c3w, ctl_c3h, ctl_console_px = capture_ppm(q, ctl_console_ppm)
@@ -1423,6 +1456,9 @@ def run_test(args: argparse.Namespace) -> int:
                 and ctl_result["raster_pixels"] == 4813792
                 and ctl_result["raster_pixels"] < ctl_result["frames"] * FULL_PIXELS
                 and ctl_result["rastercheck"] == "ok"
+                and ctl_result["wheels"] == 0 and ctl_result["scrolls"] == 0
+                and ctl_result["sides"] == 0 and ctl_result["accel_events"] == 0
+                and ctl_result["max_gain"] == 1
                 and ctl_c3w == 1280 and ctl_c3h == 800
                 and pixel(ctl_console_px, ctl_c3w, 10, 50) == CHARCOAL
                 and ctl_shell_wait
@@ -1477,6 +1513,431 @@ def run_test(args: argparse.Namespace) -> int:
                 f"pixels, rastercheck={result['rastercheck'] if result else 'missing'}"
                 f"/{result2['rastercheck'] if result2 else 'missing'}"
                 f"/{ctl_result['rastercheck'] if ctl_result else 'missing'}",
+            )
+            # Fourth session: mouse wheel scrolling, side-button focus steps,
+            # and burst cursor acceleration.
+            ptr_sp = len(q.serial_text())
+            q.send_text("desktop")
+            ptr_enter_wait = q.wait_for("YEEYEEOS_DESKTOP_ENTER", 8.0, start=ptr_sp)
+            ptr_frame_wait = q.wait_for("YEEYEEOS_DESKTOP_FRAME", 4.0, start=ptr_sp)
+            time.sleep(0.2)
+            ptr_tx = q.serial_text()[ptr_sp:]
+            ptr_em = ENTER_RE.search(ptr_tx)
+            ptr_fm = FRAME_RE.search(ptr_tx)
+            ptr_enter_ok = bool(
+                ptr_enter_wait and ptr_frame_wait and ptr_em and ptr_fm
+                and ptr_em.group(9) == "ready"
+                and ptr_fm.group(1) == "1" and ptr_fm.group(5) == "ok"
+            )
+            ptr_boot_protocol = "YEEYEEOS_MOUSE detected=1 protocol=imex" in q.serial_text()
+
+            def parse_mouse(m: re.Match[str]) -> dict[str, int]:
+                return {
+                    "x": int(m.group(1)), "y": int(m.group(2)),
+                    "dx": int(m.group(3)), "dy": int(m.group(4)),
+                    "buttons": int(m.group(5)), "frame": int(m.group(6)),
+                    "damage_rects": int(m.group(7)),
+                    "flushed_pixels": int(m.group(8)),
+                    "mouse_events": int(m.group(9)),
+                    "raw_dx": int(m.group(10)), "raw_dy": int(m.group(11)),
+                    "gain": int(m.group(12)), "wheel": int(m.group(13)),
+                }
+
+            def wait_mouse_event(pos: int, want_events: int,
+                                 timeout: float = 4.0) -> dict[str, int] | None:
+                deadline = time.monotonic() + timeout
+                while time.monotonic() < deadline:
+                    for m in MOUSE_RE.finditer(q.serial_text()[pos:]):
+                        if int(m.group(9)) == want_events:
+                            return parse_mouse(m)
+                    if not q.alive():
+                        return None
+                    time.sleep(0.01)
+                return None
+
+            def wheel_step(dz: int, timeout: float = 4.0) -> tuple[bool, dict[str, int] | None]:
+                pos = len(q.serial_text())
+                q.monitor(f"mouse_move 0 0 {dz}", settle=0.1)
+                ok = q.wait_for("YEEYEEOS_DESKTOP_WHEEL", timeout, start=pos)
+                time.sleep(0.08)
+                m = WHEEL_RE.search(q.serial_text()[pos:])
+                w = None
+                if m:
+                    w = {
+                        "target": m.group(1), "scroll": int(m.group(2)),
+                        "max_scroll": int(m.group(3)), "delta": int(m.group(4)),
+                        "frame": int(m.group(5)), "damage_rects": int(m.group(6)),
+                        "flushed_pixels": int(m.group(7)),
+                        "wheels": int(m.group(8)), "scrolls": int(m.group(9)),
+                    }
+                return ok, w
+
+            def qmp_btn(button: str, down: bool) -> None:
+                q.qmp("input-send-event", {"events": [
+                    {"type": "btn", "data": {"down": down, "button": button}}]})
+
+            # Move the cursor from (640,400) into the Explorer content area.
+            ptr_moves_ok = True
+            for cmd in ("mouse_move -127 50", "mouse_move -127 0", "mouse_move -86 0"):
+                step_ok, _ = send_mouse(cmd)
+                ptr_moves_ok = ptr_moves_ok and step_ok
+
+            # Wheel down 8 notches: 7 scroll changes, the 8th clamps at row 7.
+            wheel_down: list[dict[str, int] | None] = []
+            wheel_ok = True
+            for _ in range(8):
+                ok, w = wheel_step(-1)
+                wheel_ok = wheel_ok and ok
+                wheel_down.append(w)
+            wheel_scroll_ppm = artifacts / "desktop-wheel-scroll.ppm"
+            wheel_sw, wheel_sh, wheel_scroll_px = capture_ppm(q, wheel_scroll_ppm)
+            ppm_to_png(wheel_scroll_ppm, shots / "desktop-wheel-scroll.png")
+            # Wheel up 8 notches: back to row 0, then clamp with zero damage.
+            wheel_up: list[dict[str, int] | None] = []
+            for _ in range(8):
+                ok, w = wheel_step(1)
+                wheel_ok = wheel_ok and ok
+                wheel_up.append(w)
+            wheel_top_ppm = artifacts / "desktop-wheel-top.ppm"
+            wheel_tw, wheel_th, wheel_top_px = capture_ppm(q, wheel_top_ppm)
+            ppm_to_png(wheel_top_ppm, shots / "desktop-wheel-top.png")
+
+            # Move over the non-scrollable Settings window and turn the wheel.
+            ptr_settle_ok = True
+            for cmd in ("mouse_move 127 110", "mouse_move 127 0", "mouse_move 127 0",
+                        "mouse_move 127 0", "mouse_move 92 0"):
+                step_ok, _ = send_mouse(cmd)
+                ptr_settle_ok = ptr_settle_ok and step_ok
+            settings_wheel_ok, settings_wheel = wheel_step(-1)
+
+            wheel_ok = (
+                ptr_enter_ok and ptr_boot_protocol and ptr_moves_ok
+                and wheel_ok and ptr_settle_ok and settings_wheel_ok
+                and len(wheel_down) == 8 and len(wheel_up) == 8
+                and all(w is not None for w in wheel_down + wheel_up)
+                and wheel_down[0] is not None and wheel_up[0] is not None
+                and wheel_down[6] is not None and wheel_down[7] is not None
+                and wheel_up[6] is not None and wheel_up[7] is not None
+                and wheel_down[0]["target"] == "explorer"
+                and wheel_down[0]["scroll"] == 1 and wheel_down[0]["max_scroll"] == 7
+                and wheel_down[0]["delta"] == 1 and wheel_down[0]["frame"] == 5
+                and wheel_down[0]["damage_rects"] == 1
+                and wheel_down[0]["flushed_pixels"] == 132235
+                and wheel_down[0]["wheels"] == 1 and wheel_down[0]["scrolls"] == 1
+                and wheel_down[6]["scroll"] == 7 and wheel_down[6]["frame"] == 11
+                and wheel_down[6]["wheels"] == 7 and wheel_down[6]["scrolls"] == 7
+                and wheel_down[7]["scroll"] == 7 and wheel_down[7]["delta"] == 0
+                and wheel_down[7]["frame"] == 11
+                and wheel_down[7]["damage_rects"] == 0
+                and wheel_down[7]["flushed_pixels"] == 0
+                and wheel_down[7]["wheels"] == 8 and wheel_down[7]["scrolls"] == 7
+                and wheel_up[0]["scroll"] == 6 and wheel_up[0]["delta"] == -1
+                and wheel_up[0]["frame"] == 12
+                and wheel_up[0]["damage_rects"] == 1
+                and wheel_up[0]["flushed_pixels"] == 132235
+                and wheel_up[0]["wheels"] == 9 and wheel_up[0]["scrolls"] == 8
+                and wheel_up[6]["scroll"] == 0 and wheel_up[6]["frame"] == 18
+                and wheel_up[6]["wheels"] == 15 and wheel_up[6]["scrolls"] == 14
+                and wheel_up[7]["scroll"] == 0 and wheel_up[7]["delta"] == 0
+                and wheel_up[7]["frame"] == 18
+                and wheel_up[7]["damage_rects"] == 0
+                and wheel_up[7]["flushed_pixels"] == 0
+                and wheel_up[7]["wheels"] == 16 and wheel_up[7]["scrolls"] == 14
+                and settings_wheel is not None
+                and settings_wheel["target"] == "settings"
+                and settings_wheel["scroll"] == 0
+                and settings_wheel["max_scroll"] == 0
+                and settings_wheel["delta"] == 0
+                and settings_wheel["frame"] == 23
+                and settings_wheel["damage_rects"] == 0
+                and settings_wheel["flushed_pixels"] == 0
+                and settings_wheel["wheels"] == 17
+                and settings_wheel["scrolls"] == 14
+                and wheel_sw == 1280 and wheel_sh == 800
+                and wheel_tw == 1280 and wheel_th == 800
+                and pixel(wheel_scroll_px, wheel_sw, 621, 444) == LINE
+                and pixel(wheel_scroll_px, wheel_sw, 621, 600) == GOLD
+                and pixel(wheel_top_px, wheel_tw, 621, 444) == GOLD
+                and pixel(wheel_top_px, wheel_tw, 621, 600) == LINE
+            )
+            check(
+                names[17], wheel_ok,
+                f"target={wheel_down[0]['target'] if wheel_down and wheel_down[0] else 'missing'}, "
+                f"scroll=1->{wheel_down[6]['scroll'] if wheel_down and wheel_down[6] else 'missing'} "
+                f"clamp={wheel_down[7]['scroll'] if wheel_down and wheel_down[7] else 'missing'}, "
+                f"rects={wheel_down[0]['damage_rects'] if wheel_down and wheel_down[0] else 'missing'}, "
+                f"pixels={wheel_down[0]['flushed_pixels'] if wheel_down and wheel_down[0] else 'missing'}, "
+                f"wheels={settings_wheel['wheels'] if settings_wheel else 'missing'}, "
+                f"scrolls={settings_wheel['scrolls'] if settings_wheel else 'missing'}, "
+                f"settings_max={settings_wheel['max_scroll'] if settings_wheel else 'missing'}, "
+                f"scrollbar={pixel(wheel_scroll_px, wheel_sw, 621, 600)}/"
+                f"{pixel(wheel_top_px, wheel_tw, 621, 600)}",
+            )
+
+            # Side buttons: back focuses Settings, forward returns to Shell.
+            side_back_pos = len(q.serial_text())
+            qmp_btn("side", True)
+            side_back_wait = q.wait_for("YEEYEEOS_DESKTOP_SIDE", 4.0, start=side_back_pos)
+            q.wait_for("YEEYEEOS_DESKTOP_MOUSE", 2.0, start=side_back_pos)
+            time.sleep(0.1)
+            side_back_tx = q.serial_text()[side_back_pos:]
+            sbm = SIDE_RE.search(side_back_tx)
+            sbfm = FOCUS_RE.search(side_back_tx)
+            side_back = None
+            side_back_focus = None
+            if sbm:
+                side_back = {
+                    "button": sbm.group(1), "target": sbm.group(2),
+                    "frame": int(sbm.group(3)),
+                    "damage_rects": int(sbm.group(4)),
+                    "flushed_pixels": int(sbm.group(5)),
+                    "sides": int(sbm.group(6)),
+                }
+            if sbfm:
+                side_back_focus = {
+                    "prev": sbfm.group(1), "current": sbfm.group(2),
+                    "window": int(sbfm.group(3)), "frame": int(sbfm.group(4)),
+                    "damage_rects": int(sbfm.group(5)),
+                    "flushed_pixels": int(sbfm.group(6)),
+                    "focus_changes": int(sbfm.group(7)),
+                }
+            side_back_ppm = artifacts / "desktop-side-back.ppm"
+            sbbw, sbbh, side_back_px = capture_ppm(q, side_back_ppm)
+            ppm_to_png(side_back_ppm, shots / "desktop-side-back.png")
+            rel1_pos = len(q.serial_text())
+            qmp_btn("side", False)
+            side_back_rel_wait = q.wait_for("YEEYEEOS_DESKTOP_MOUSE", 4.0, start=rel1_pos)
+            time.sleep(0.08)
+            sbrel = MOUSE_RE.search(q.serial_text()[rel1_pos:])
+            side_back_release = parse_mouse(sbrel) if sbrel else None
+
+            side_fwd_pos = len(q.serial_text())
+            qmp_btn("extra", True)
+            side_fwd_wait = q.wait_for("YEEYEEOS_DESKTOP_SIDE", 4.0, start=side_fwd_pos)
+            q.wait_for("YEEYEEOS_DESKTOP_MOUSE", 2.0, start=side_fwd_pos)
+            time.sleep(0.1)
+            side_fwd_tx = q.serial_text()[side_fwd_pos:]
+            sfm = SIDE_RE.search(side_fwd_tx)
+            sffm = FOCUS_RE.search(side_fwd_tx)
+            side_fwd = None
+            side_fwd_focus = None
+            if sfm:
+                side_fwd = {
+                    "button": sfm.group(1), "target": sfm.group(2),
+                    "frame": int(sfm.group(3)),
+                    "damage_rects": int(sfm.group(4)),
+                    "flushed_pixels": int(sfm.group(5)),
+                    "sides": int(sfm.group(6)),
+                }
+            if sffm:
+                side_fwd_focus = {
+                    "prev": sffm.group(1), "current": sffm.group(2),
+                    "window": int(sffm.group(3)), "frame": int(sffm.group(4)),
+                    "damage_rects": int(sffm.group(5)),
+                    "flushed_pixels": int(sffm.group(6)),
+                    "focus_changes": int(sffm.group(7)),
+                }
+            side_fwd_ppm = artifacts / "desktop-side-forward.ppm"
+            sfbw, sfbh, side_fwd_px = capture_ppm(q, side_fwd_ppm)
+            ppm_to_png(side_fwd_ppm, shots / "desktop-side-forward.png")
+            rel2_pos = len(q.serial_text())
+            qmp_btn("extra", False)
+            side_fwd_rel_wait = q.wait_for("YEEYEEOS_DESKTOP_MOUSE", 4.0, start=rel2_pos)
+            time.sleep(0.08)
+            sfrel = MOUSE_RE.search(q.serial_text()[rel2_pos:])
+            side_fwd_release = parse_mouse(sfrel) if sfrel else None
+
+            side_ok = (
+                side_back_wait and side_fwd_wait and side_back_rel_wait and side_fwd_rel_wait
+                and side_back is not None and side_back_focus is not None
+                and side_fwd is not None and side_fwd_focus is not None
+                and side_back_release is not None and side_fwd_release is not None
+                and "YEEYEEOS_DESKTOP_CLICK" not in side_back_tx
+                and "YEEYEEOS_DESKTOP_CLICK" not in side_fwd_tx
+                and side_back["button"] == "back" and side_back["target"] == "settings"
+                and side_back["frame"] == 24 and side_back["damage_rects"] == 4
+                and side_back["flushed_pixels"] == 569996 and side_back["sides"] == 1
+                and side_back_focus["prev"] == "shell"
+                and side_back_focus["current"] == "settings"
+                and side_back_focus["window"] == 3
+                and side_back_focus["frame"] == 24
+                and side_back_focus["damage_rects"] == 4
+                and side_back_focus["flushed_pixels"] == 569996
+                and side_back_focus["focus_changes"] == 1
+                and side_back_release["buttons"] == 0 and side_back_release["dx"] == 0
+                and side_back_release["frame"] == 24
+                and side_back_release["damage_rects"] == 0
+                and side_back_release["flushed_pixels"] == 0
+                and side_back_release["mouse_events"] == 27
+                and side_fwd["button"] == "forward" and side_fwd["target"] == "shell"
+                and side_fwd["frame"] == 25 and side_fwd["damage_rects"] == 4
+                and side_fwd["flushed_pixels"] == 569996 and side_fwd["sides"] == 2
+                and side_fwd_focus["prev"] == "settings"
+                and side_fwd_focus["current"] == "shell"
+                and side_fwd_focus["window"] == 0
+                and side_fwd_focus["frame"] == 25
+                and side_fwd_focus["damage_rects"] == 4
+                and side_fwd_focus["flushed_pixels"] == 569996
+                and side_fwd_focus["focus_changes"] == 2
+                and side_fwd_release["buttons"] == 0
+                and side_fwd_release["frame"] == 25
+                and side_fwd_release["damage_rects"] == 0
+                and side_fwd_release["flushed_pixels"] == 0
+                and side_fwd_release["mouse_events"] == 29
+                and sbbw == 1280 and sbbh == 800
+                and sfbw == 1280 and sfbh == 800
+                and pixel(side_back_px, sbbw, 900, 435) == GOLD
+                and pixel(side_back_px, sbbw, 336, 104) == PANEL2
+                and pixel(side_fwd_px, sfbw, 336, 104) == GREEN
+                and pixel(side_fwd_px, sfbw, 900, 435) == PANEL2
+            )
+            check(
+                names[18], side_ok,
+                f"back={side_back['target'] if side_back else 'missing'}"
+                f" ({side_back_focus['prev'] if side_back_focus else 'missing'}->"
+                f"{side_back_focus['current'] if side_back_focus else 'missing'}), "
+                f"forward={side_fwd['target'] if side_fwd else 'missing'}"
+                f" ({side_fwd_focus['prev'] if side_fwd_focus else 'missing'}->"
+                f"{side_fwd_focus['current'] if side_fwd_focus else 'missing'}), "
+                f"rects={side_back['damage_rects'] if side_back else 'missing'}, "
+                f"pixels={side_back['flushed_pixels'] if side_back else 'missing'}, "
+                f"clicks_in_tx={'YEEYEEOS_DESKTOP_CLICK' in side_back_tx + side_fwd_tx}, "
+                f"settings_title={pixel(side_back_px, sbbw, 900, 435)}, "
+                f"shell_title={pixel(side_fwd_px, sfbw, 336, 104)}",
+            )
+
+            # Acceleration: six rapid +10 rel events ramp 1x,1x,2x,2x,3x,3x,
+            # then a pause resets the gain to 1x for the next move.
+            accel_burst: list[dict[str, int] | None] = []
+            accel_ok = True
+            for _ in range(6):
+                pos = len(q.serial_text())
+                count = len(re.findall(r"YEEYEEOS_DESKTOP_MOUSE ", q.serial_text()[ptr_sp:]))
+                q.qmp("input-send-event", {"events": [
+                    {"type": "rel", "data": {"axis": "x", "value": 10}}]})
+                ev = wait_mouse_event(pos, count + 1)
+                accel_ok = accel_ok and ev is not None
+                accel_burst.append(ev)
+            time.sleep(0.4)
+            pos = len(q.serial_text())
+            count = len(re.findall(r"YEEYEEOS_DESKTOP_MOUSE ", q.serial_text()[ptr_sp:]))
+            q.qmp("input-send-event", {"events": [
+                {"type": "rel", "data": {"axis": "x", "value": 10}}]})
+            accel_after = wait_mouse_event(pos, count + 1)
+
+            ptr_xp = len(q.serial_text())
+            q.monitor("sendkey esc 12", settle=0.1)
+            ptr_exit_wait = q.wait_for("DESKTOP: PASS", 5.0, start=ptr_xp)
+            ptr_result_wait = q.wait_for("YEEYEEOS_DESKTOP result=PASS", 2.0, start=ptr_xp)
+            time.sleep(0.2)
+            ptr_etx = q.serial_text()[ptr_xp:]
+            ptr_rm = RESULT_RE.search(ptr_etx)
+            ptr_result = None
+            if ptr_rm:
+                ptr_result = {
+                    "result": ptr_rm.group(1), "windows": int(ptr_rm.group(2)),
+                    "frames": int(ptr_rm.group(3)), "moves": int(ptr_rm.group(4)),
+                    "focus_changes": int(ptr_rm.group(5)),
+                    "rects_total": int(ptr_rm.group(6)),
+                    "flushed_pixels": int(ptr_rm.group(7)),
+                    "full_pixels": int(ptr_rm.group(8)),
+                    "free_before": int(ptr_rm.group(9)),
+                    "free_after": int(ptr_rm.group(10)),
+                    "pixcheck": ptr_rm.group(11), "bad": int(ptr_rm.group(12)),
+                    "mouse_events": int(ptr_rm.group(13)),
+                    "clicks": int(ptr_rm.group(14)),
+                    "drags": int(ptr_rm.group(15)),
+                    "minimizes": int(ptr_rm.group(16)),
+                    "maximizes": int(ptr_rm.group(17)),
+                    "restores": int(ptr_rm.group(18)),
+                    "closes": int(ptr_rm.group(19)),
+                    "opens": int(ptr_rm.group(20)),
+                    "resizes": int(ptr_rm.group(21)),
+                    "raster_pixels": int(ptr_rm.group(22)),
+                    "rastercheck": ptr_rm.group(23),
+                    "wheels": int(ptr_rm.group(24)),
+                    "scrolls": int(ptr_rm.group(25)),
+                    "sides": int(ptr_rm.group(26)),
+                    "accel_events": int(ptr_rm.group(27)),
+                    "max_gain": int(ptr_rm.group(28)),
+                }
+            ptr_console_ppm = artifacts / "desktop-pointer-console-after.ppm"
+            pcw, pch, ptr_console_px = capture_ppm(q, ptr_console_ppm)
+            ptr_shell_pos = len(q.serial_text())
+            q.send_text("echo pointer alive")
+            ptr_shell_wait = q.wait_for("\npointer alive\n", 5.0, start=ptr_shell_pos)
+            ptr_shell_tx = q.serial_text()[ptr_shell_pos:]
+            expected_burst = [
+                (1, 10, 910, 26, 1, 418),
+                (1, 10, 920, 27, 1, 418),
+                (2, 20, 940, 28, 2, 456),
+                (2, 20, 960, 29, 2, 456),
+                (3, 30, 990, 30, 2, 456),
+                (3, 30, 1020, 31, 2, 456),
+            ]
+            burst_match = accel_ok and len(accel_burst) == 6 and all(
+                ev is not None
+                and ev["gain"] == g and ev["dx"] == dx and ev["raw_dx"] == 10
+                and ev["dy"] == 0 and ev["raw_dy"] == 0 and ev["wheel"] == 0
+                and ev["buttons"] == 0 and ev["y"] == 560 and ev["x"] == x
+                and ev["frame"] == f and ev["damage_rects"] == r
+                and ev["flushed_pixels"] == p
+                for ev, (g, dx, x, f, r, p) in zip(accel_burst, expected_burst)
+            )
+            accel_after_ok = (
+                accel_after is not None
+                and accel_after["gain"] == 1 and accel_after["dx"] == 10
+                and accel_after["raw_dx"] == 10 and accel_after["x"] == 1030
+                and accel_after["frame"] == 32
+                and accel_after["damage_rects"] == 1
+                and accel_after["flushed_pixels"] == 418
+            )
+            ptr_result_ok = (
+                ptr_exit_wait and ptr_result_wait and ptr_result is not None
+                and "YEEYEEOS_KERNEL_PANIC" not in ptr_etx
+                and ptr_result["result"] == "PASS"
+                and ptr_result["windows"] == 4
+                and ptr_result["frames"] == 32
+                and ptr_result["moves"] == 0
+                and ptr_result["focus_changes"] == 2
+                and ptr_result["rects_total"] == 50
+                and ptr_result["flushed_pixels"] == 4022008
+                and ptr_result["full_pixels"] == FULL_PIXELS
+                and ptr_result["free_before"] > 1000
+                and ptr_result["free_after"] == ptr_result["free_before"]
+                and ptr_result["pixcheck"] == "ok" and ptr_result["bad"] == 0
+                and ptr_result["mouse_events"] == 36
+                and ptr_result["clicks"] == 0 and ptr_result["drags"] == 0
+                and ptr_result["minimizes"] == 0 and ptr_result["maximizes"] == 0
+                and ptr_result["restores"] == 0 and ptr_result["closes"] == 0
+                and ptr_result["opens"] == 0 and ptr_result["resizes"] == 0
+                and ptr_result["raster_pixels"] == 4022008
+                and ptr_result["raster_pixels"] == ptr_result["flushed_pixels"]
+                and ptr_result["raster_pixels"] < ptr_result["frames"] * FULL_PIXELS
+                and ptr_result["rastercheck"] == "ok"
+                and ptr_result["wheels"] == 17 and ptr_result["scrolls"] == 14
+                and ptr_result["sides"] == 2 and ptr_result["accel_events"] == 4
+                and ptr_result["max_gain"] == 3
+                and pcw == 1280 and pch == 800
+                and pixel(ptr_console_px, pcw, 10, 50) == CHARCOAL
+                and ptr_shell_wait
+                and "yee> echo pointer alive" in ptr_shell_tx
+            )
+            check(
+                names[19], burst_match and accel_after_ok and ptr_result_ok,
+                f"gains={[ev['gain'] if ev else 'missing' for ev in accel_burst]} "
+                f"dxs={[ev['dx'] if ev else 'missing' for ev in accel_burst]} "
+                f"after={accel_after['x'] if accel_after else 'missing'}"
+                f"/gain={accel_after['gain'] if accel_after else 'missing'}, "
+                f"result={ptr_result['result'] if ptr_result else 'missing'}, "
+                f"frames={ptr_result['frames'] if ptr_result else 'missing'}, "
+                f"flushed={ptr_result['flushed_pixels'] if ptr_result else 'missing'}, "
+                f"wheels={ptr_result['wheels'] if ptr_result else 'missing'}, "
+                f"sides={ptr_result['sides'] if ptr_result else 'missing'}, "
+                f"accel_events={ptr_result['accel_events'] if ptr_result else 'missing'}, "
+                f"max_gain={ptr_result['max_gain'] if ptr_result else 'missing'}, "
+                f"rastercheck={ptr_result['rastercheck'] if ptr_result else 'missing'}, "
+                f"bad={ptr_result['bad'] if ptr_result else 'missing'}",
             )
     except Exception as exc:  # noqa: BLE001 - report any test harness failure
         fail_rest(str(exc))

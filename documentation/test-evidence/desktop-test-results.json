@@ -1,21 +1,21 @@
 {
   "iso": "/workspace/chats/8207515a5ea64b463d6ad46a/build/YeeYeeOS-0.3.0-devpreview-x86_64.iso",
-  "iso_sha256": "b316731af5043f2a48bc19e1a184bb10d748d8cba1d5f9d0f5fd95af30bb4aca",
+  "iso_sha256": "edab28d2d04148e075cbd8a97559f0df448fca56892babcfb9b896c1121dcb1a",
   "emulator": "qemu-system-x86_64",
   "firmware": "/workspace/homes/8207515a5ea64b463d6ad46a/toolchain/root/usr/share/OVMF",
   "acceleration": "kvm",
-  "duration_seconds": 36.84,
+  "duration_seconds": 48.56,
   "failures": [],
   "checks": [
     {
       "name": "desktop enters preview with 4 windows, 4 MiB backbuffer, full initial flush, and pixel check",
       "ok": true,
-      "detail": "windows=4, backbuffer=0xae0000, bytes=4096000, initial_flush=1024000, pixcheck=ok, mouse=ready"
+      "detail": "windows=4, backbuffer=0xadd000, bytes=4096000, initial_flush=1024000, pixcheck=ok, mouse=ready"
     },
     {
       "name": "desktop screendump shows the YeeYee palette, top bar, dock, and focused/unfocused windows",
       "ok": true,
-      "detail": "size=1280x800, topbar=(27, 31, 30), background=(11, 13, 12), focused_title=(60, 255, 80), unfocused_title=(31, 37, 35), palette_green=1551, gold=502"
+      "detail": "size=1280x800, topbar=(27, 31, 30), background=(11, 13, 12), focused_title=(60, 255, 80), unfocused_title=(31, 37, 35), palette_green=1551, gold=531"
     },
     {
       "name": "TAB moves focus to Launcher with bounded damage rectangles and updated title-bar colours",
@@ -30,7 +30,7 @@
     {
       "name": "ESC exits with PASS, frees the backbuffer, restores the console, and keeps the shell responsive",
       "ok": true,
-      "detail": "result=PASS, frames=4, moves=2, focus_changes=1, rects_total=7, flushed_total=1771604, free=61505->61505, bad=0, mouse_events=0"
+      "detail": "result=PASS, frames=4, moves=2, focus_changes=1, rects_total=7, flushed_total=1771604, free=61508->61508, bad=0, mouse_events=0"
     },
     {
       "name": "PS/2 mouse moves the cursor with bounded cursor-rectangle damage and the screendump shows the arrow",
@@ -55,7 +55,7 @@
     {
       "name": "body click does not drag, ESC exits with PASS, frees the backbuffer, and the shell answers",
       "ok": true,
-      "detail": "body_click=settings title=0 rects=0, result=PASS, frames=16, rects_total=32, flushed_total=2443543, mouse_events=21, clicks=4, drags=1, free=61505->61505, bad=0"
+      "detail": "body_click=settings title=0 rects=0, result=PASS, frames=16, rects_total=32, flushed_total=2443543, mouse_events=21, clicks=4, drags=1, free=61508->61508, bad=0"
     },
     {
       "name": "minimize button hides the unfocused Explorer window and dims its dock tile",
@@ -91,6 +91,21 @@
       "name": "damage-region rasterization redraws only damaged rectangles and matches a full-scene redraw",
       "ok": true,
       "detail": "keyboard=1771604/4096000 pixels, mouse=2443543/16384000 pixels, controls=4813792/30720000 pixels, rastercheck=ok/ok/ok"
+    },
+    {
+      "name": "mouse wheel scrolls the hovered Explorer list, clamps at both ends, and is ignored by non-scrollable windows",
+      "ok": true,
+      "detail": "target=explorer, scroll=1->7 clamp=7, rects=1, pixels=132235, wheels=17, scrolls=14, settings_max=0, scrollbar=(212, 175, 55)/(48, 57, 53)"
+    },
+    {
+      "name": "side buttons cycle focus backward and forward without clicking",
+      "ok": true,
+      "detail": "back=settings (shell->settings), forward=shell (settings->shell), rects=4, pixels=569996, clicks_in_tx=False, settings_title=(212, 175, 55), shell_title=(60, 255, 80)"
+    },
+    {
+      "name": "cursor acceleration ramps inside a fast motion burst and resets after a pause",
+      "ok": true,
+      "detail": "gains=[1, 1, 2, 2, 3, 3] dxs=[10, 10, 20, 20, 30, 30] after=1030/gain=1, result=PASS, frames=32, flushed=4022008, wheels=17, sides=2, accel_events=4, max_gain=3, rastercheck=ok, bad=0"
     }
   ]
 }

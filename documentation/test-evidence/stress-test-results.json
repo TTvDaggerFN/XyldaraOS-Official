@@ -1,12 +1,12 @@
 {
   "iso": "/workspace/chats/8207515a5ea64b463d6ad46a/build/YeeYeeOS-0.3.0-devpreview-x86_64.iso",
-  "iso_sha256": "b316731af5043f2a48bc19e1a184bb10d748d8cba1d5f9d0f5fd95af30bb4aca",
+  "iso_sha256": "edab28d2d04148e075cbd8a97559f0df448fca56892babcfb9b896c1121dcb1a",
   "emulator": "qemu-system-x86_64",
   "firmware": "/workspace/homes/8207515a5ea64b463d6ad46a/toolchain/root/usr/share/OVMF",
   "acceleration": "kvm",
   "smp": 4,
   "suite": "stress",
-  "duration_seconds": 15.5,
+  "duration_seconds": 13.4,
   "failures": [],
   "checks": [
     {
@@ -27,7 +27,7 @@
     {
       "name": "PMM and heap return to their baseline after the stress command",
       "ok": true,
-      "detail": "free_pages 61466 -> 61466; heap (used_kb, blocks) (0, 0) -> (0, 0)"
+      "detail": "free_pages 61469 -> 61469; heap (used_kb, blocks) (0, 0) -> (0, 0)"
     },
     {
       "name": "Hardening, per-CPU status, and shell stay healthy after stress",

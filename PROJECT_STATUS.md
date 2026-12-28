@@ -12,9 +12,9 @@ release is 0.2.0 and is not changed by this OS milestone.
 
 | Area | Result | Evidence |
 | --- | --- | --- |
-| `make test` (QEMU + OVMF + KVM, 1280x800) | **PASS — 48/48 boot checks in 18.47 s; 5/5 APIC checks in 8.09 s; 5/5 per-CPU checks in 8.08 s (`-smp 2`); 6/6 AP startup checks in 10.05 s (`-smp 2`); 6/6 AP interrupt checks in 10.13 s (`-smp 4`); 5/5 IPI checks in 12.78 s (`-smp 4`); 6/6 SMP scheduler checks in 14.84 s (`-smp 4`); 5/5 stress checks in 15.5 s (`-smp 4`); 5/5 kernel-task AP checks in 20.59 s (`-smp 4`); 5/5 call-IPI checks in 16.38 s (`-smp 4`); 17/17 desktop preview checks in 36.84 s (`-smp 1`); 10/10 hardening checks in 40.94 s (123 QEMU checks total)** | [boot-test-results.json](documentation/test-evidence/boot-test-results.json), [apic-test-results.json](documentation/test-evidence/apic-test-results.json), [percpu-test-results.json](documentation/test-evidence/percpu-test-results.json), [smp-test-results.json](documentation/test-evidence/smp-test-results.json), [apirq-test-results.json](documentation/test-evidence/apirq-test-results.json), [ipi-test-results.json](documentation/test-evidence/ipi-test-results.json), [smp-sched-test-results.json](documentation/test-evidence/smp-sched-test-results.json), [stress-test-results.json](documentation/test-evidence/stress-test-results.json), [ktask-test-results.json](documentation/test-evidence/ktask-test-results.json), [callipi-test-results.json](documentation/test-evidence/callipi-test-results.json), [desktop-test-results.json](documentation/test-evidence/desktop-test-results.json), [hardening-test-results.json](documentation/test-evidence/hardening-test-results.json) |
+| `make test` (QEMU + OVMF + KVM, 1280x800) | **PASS — 48/48 boot checks in 16.9 s; 5/5 APIC checks in 7.25 s; 5/5 per-CPU checks in 6.71 s (`-smp 2`); 6/6 AP startup checks in 8.44 s (`-smp 2`); 6/6 AP interrupt checks in 9.55 s (`-smp 4`); 5/5 IPI checks in 12.46 s (`-smp 4`); 6/6 SMP scheduler checks in 14.58 s (`-smp 4`); 5/5 stress checks in 13.4 s (`-smp 4`); 5/5 kernel-task AP checks in 19.51 s (`-smp 4`); 5/5 call-IPI checks in 15.97 s (`-smp 4`); 20/20 desktop preview checks in 48.56 s (`-smp 1`); 10/10 hardening checks in 44.92 s (126 QEMU checks total)** | [boot-test-results.json](documentation/test-evidence/boot-test-results.json), [apic-test-results.json](documentation/test-evidence/apic-test-results.json), [percpu-test-results.json](documentation/test-evidence/percpu-test-results.json), [smp-test-results.json](documentation/test-evidence/smp-test-results.json), [apirq-test-results.json](documentation/test-evidence/apirq-test-results.json), [ipi-test-results.json](documentation/test-evidence/ipi-test-results.json), [smp-sched-test-results.json](documentation/test-evidence/smp-sched-test-results.json), [stress-test-results.json](documentation/test-evidence/stress-test-results.json), [ktask-test-results.json](documentation/test-evidence/ktask-test-results.json), [callipi-test-results.json](documentation/test-evidence/callipi-test-results.json), [desktop-test-results.json](documentation/test-evidence/desktop-test-results.json), [hardening-test-results.json](documentation/test-evidence/hardening-test-results.json) |
 | Serial logs | Confirmed in final run; workspace artifacts ignored by `*.log` | `documentation/test-evidence/serial-0.3.0.log`, `apic-serial-0.3.0.log`, `percpu-serial-0.3.0.log`, `smp-serial-0.3.0.log`, `apirq-serial-0.3.0.log`, `ipi-serial-0.3.0.log`, `smp-sched-serial-0.3.0.log`, `stress-serial-0.3.0.log`, `ktask-serial-0.3.0.log`, `callipi-serial-0.3.0.log`, `desktop-serial-0.3.0.log`, `hardening-serial-0.3.0.log` |
-| Build reproducibility | **PASS — two clean builds and the tested image have identical SHA-256 hashes** | Clean build 1, clean build 2, and tested ISO compared on 2026-12-28; hashes below |
+| Build reproducibility | **PASS — two clean builds have identical SHA-256 hashes; the clean-built ISO passed the full suite** | Clean build 1 and clean build 2 compared on 2026-12-28; hashes below |
 | Host YEF tool tests | **PASS — 17/17** | `tests/yef_test.py` |
 | QEMU/OVMF with KVM | Verified | Boot test, shell, scheduler, fork/exec, IPC, faults, panic, AP timers, IPI/TLB shootdown |
 | QEMU TCG (no KVM) | **Not tested for 0.3.0** | 0.3.0 evidence uses KVM |
@@ -25,8 +25,8 @@ BootInfo/PMM/heap/system-timer/CPU-state checks, ELF64 malformed-header self-tes
 scheduler priority-aging self-test, IPC init, stack canary active, spinlock and
 per-CPU boot self-tests, SMP startup self-test (one CPU, no APs on `-smp 1`),
 hardware inventory, idle/kworker threads,
-keyboard/shell commands (`help`, `mem`, `echo`, `status`, `hw`, `sched`), the ring-3 demo (10 steps, 8 PID transitions, step ticks
-617–834, kworker loops=11, SSE/AVX preservation), pointer/number/descriptor rejection, blocking console read,
+keyboard/shell commands (`help`, `mem`, `echo`, `status`, `hw`, `sched`), the ring-3 demo (10 steps, 9 PID transitions, step ticks
+706–932, kworker loops=13, SSE/AVX preservation), pointer/number/descriptor rejection, blocking console read,
 fork/exec of a static ELF64 child, pipe and message-queue IPC, waitpid with exit
 status 7, `brk` growth and guard rejection, `setprio`, `sleep`, RX/NX fault
 isolation, shell resume after the demo, and the UD2 panic path.
@@ -36,81 +36,81 @@ results: `YEEYEEOS_ACPI` reports MADT `0xfb78000` via XSDT `0xfb7d0e8` with 1
 enabled CPU, BSP APIC 0, LAPIC `0xfee00000`, 1 IOAPIC `0xfec00000`, and 5 IRQ
 overrides; `YEEYEEOS_INTERRUPTS` reports `mode=apic timer=lapic hz=100
 vector=32 keyboard_gsi=1 keyboard_vector=33 mouse_gsi=12 mouse_vector=34`; the
-`apic` shell command reports the keyboard and mouse routes and 3,074,558 LAPIC
-calibration counts over 5 PIT ticks (614,911 counts/tick at 100 Hz); the `ticks` command advances 130 → 196 (66 ticks, hz=100) between two
+`apic` shell command reports the keyboard and mouse routes and 2,863,919 LAPIC
+calibration counts over 5 PIT ticks (572,783 counts/tick at 100 Hz); the `ticks` command advances 130 → 196 (66 ticks, hz=100) between two
 reads; and `status` reports `interrupts: mode=apic timer=lapic`. Evidence: 5/5
-checks in 8.09 s.
+checks in 7.25 s.
 
 The per-CPU suite (`tests/percpu_test.py`) boots one fresh QEMU q35 session with
 `-smp 2` and checks five results: the per-CPU and spinlock boot self-tests pass;
 `YEEYEEOS_SPINLOCK_CONTENTION` shows real timer-IRQ contention (`busy=1 acquired=1
 checks=2`, meaning trylock failed once while the lock was held and succeeded
 once after release); `percpu` reports `present=2 online=2 max=16` with GS base
-`0x15f9c0`, CPU0 (APIC 0, stack `0x1c7000`, TSS `0x28`, IST1 `0x14f000`, its
-5-tick calibration `timer_per_tick=607020 timer_calib_counts=3035103 timer_calib_ticks=5 timer_calib_ok=1`) online,
-and CPU1 (APIC 1, stack `0xae5000`, TSS `0x28`, IST1 `0x130000`, its 10-tick
-calibration `timer_per_tick=615472 timer_calib_counts=6154721 timer_calib_ticks=10 timer_calib_ok=1`) online with
+`0x15ca00`, CPU0 (APIC 0, stack `0x1c4000`, TSS `0x28`, IST1 `0x14c000`, its
+5-tick calibration `timer_per_tick=601369 timer_calib_counts=3006847 timer_calib_ticks=5 timer_calib_ok=1`) online,
+and CPU1 (APIC 1, stack `0xae2000`, TSS `0x28`, IST1 `0x12d000`, its 10-tick
+calibration `timer_per_tick=601164 timer_calib_counts=6011641 timer_calib_ticks=10 timer_calib_ok=1`) online with
 both IST1 guards unmapped, three acknowledged IPIs (`ipis=3 tlb_seq=3`), zero
 reschedule counters (`resched_ipis=0 resched_wakes=0`), zero kernel-dispatch
 counters (`kernel_dispatches=0 last_kernel_slot=...`), zero call-IPI counters,
 and zero context switches because this suite runs no user tasks; over 0.3 s the BSP IRQ count
-advances (142 → 261), `timer_ticks` advances (127 → 232), switches=36, while CPU1
-services its own timer (IRQs 102 → 211, `timer_ticks` 102 → 211, switches=0); and
+advances (135 → 258), `timer_ticks` advances (120 → 229), switches=36, while CPU1
+services its own timer (IRQs 96 → 207, `timer_ticks` 96 → 207, switches=0); and
 `status` prints
 `cpu: 2 online of 2 per-CPU slot(s)`. Boot also logs
 `YEEYEEOS_SMP_IPI_SELFTEST result=PASS cpus=2 acked=1 ipis=1 seq=1` and
 `YEEYEEOS_SPINLOCK_XCPU_CONTENTION busy=1 acquired=1 checks=2 cpus=2`. Evidence:
-5/5 checks in 8.08 s, `percpu-test-results.json`, and local
+5/5 checks in 6.71 s, `percpu-test-results.json`, and local
 `percpu-serial-0.3.0.log`.
 
 The AP startup suite (`tests/smp_test.py`) boots one fresh QEMU q35 session with
 `-smp 2` and checks six results: `YEEYEEOS_AP_TRAMPOLINE` reports the 139-byte
 trampoline at `0x8000`, params at `0x9000`, vector `0x08`; `YEEYEEOS_AP_ONLINE
-cpu=1 apic=1 stack_top=0xae5000 guard=unmapped online_by=ap tss=0x28
-ist1=0x130000 ist1_guard=unmapped timer=32 hz=100 per_tick=612802`,
-`YEEYEEOS_AP_CALIBRATION cpu=1 per_tick=612802 counts=6128026 ticks=10
-bsp_per_tick=614507`, `YEEYEEOS_AP_TIMER cpu=1 vector=32 hz=100 irqs=2
-timer_ticks=2 switches=0 per_tick=612802`, and
+cpu=1 apic=1 stack_top=0xae2000 guard=unmapped online_by=ap tss=0x28
+ist1=0x12d000 ist1_guard=unmapped timer=32 hz=100 per_tick=602900`,
+`YEEYEEOS_AP_CALIBRATION cpu=1 per_tick=602900 counts=6029004 ticks=10
+bsp_per_tick=602229`, `YEEYEEOS_AP_TIMER cpu=1 vector=32 hz=100 irqs=2
+timer_ticks=2 switches=0 per_tick=602900`, and
 `YEEYEEOS_SMP_SELFTEST result=PASS present=2 online=2 aps_started=1 ap_timers=1`
 record the AP coming online with its own TSS, guarded IST1, and calibrated LAPIC
 timer; `YEEYEEOS_SMP_IPI_SELFTEST result=PASS cpus=2 acked=1 ipis=1 seq=1` and
 `YEEYEEOS_SPINLOCK_XCPU_CONTENTION busy=1 acquired=1 checks=2 cpus=2` record
 the IPI barrier and cross-CPU lock probe; `percpu` reports both CPUs online in
-separate slots, stacks, and IST1 stacks (`0x1c7000`/`0x14f000` and
-`0xae5000`/`0x130000`) with shared `tlb_seq=3` and CPU1's calibration fields
-(`timer_per_tick=612802 timer_calib_counts=6128026 timer_calib_ticks=10
+separate slots, stacks, and IST1 stacks (`0x1c4000`/`0x14c000` and
+`0xae2000`/`0x12d000`) with shared `tlb_seq=3` and CPU1's calibration fields
+(`timer_per_tick=602900 timer_calib_counts=6029004 timer_calib_ticks=10
 timer_calib_ok=1`); CPU1 keeps its stack and stays
-online with zero switches while servicing timer IRQs (106 → 216, `timer_ticks`
-106 → 216) and the BSP IRQ count advances (140 → 262) with switches=36; and
+online with zero switches while servicing timer IRQs (94 → 204, `timer_ticks`
+94 → 204) and the BSP IRQ count advances (130 → 251) with switches=36; and
 `status` reports
-`cpu: 2 online of 2 per-CPU slot(s)`. Evidence: 6/6 checks in 10.05 s,
+`cpu: 2 online of 2 per-CPU slot(s)`. Evidence: 6/6 checks in 8.44 s,
 `smp-test-results.json`, and local `smp-serial-0.3.0.log`.
 
 The AP interrupt suite (`tests/apirq_test.py`) boots one fresh QEMU q35 session
 with `-smp 4` and checks six results: boot logs `YEEYEEOS_AP_ONLINE` for CPU1
-(APIC 1, stack `0xae5000`, TSS `0x28`, IST1 `0x130000`, `per_tick=632651`), CPU2
-(APIC 2, stack `0xaea000`, IST1 `0x132000`, `per_tick=632555`), and CPU3
-(APIC 3, stack `0xaef000`, IST1 `0x134000`, `per_tick=632815`), all with
+(APIC 1, stack `0xae2000`, TSS `0x28`, IST1 `0x12d000`, `per_tick=609938`), CPU2
+(APIC 2, stack `0xae7000`, IST1 `0x12f000`, `per_tick=597856`), and CPU3
+(APIC 3, stack `0xaec000`, IST1 `0x131000`, `per_tick=599296`), all with
 unmapped guards; `YEEYEEOS_AP_CALIBRATION` matches each AP's `per_tick`,
-`counts`, and `ticks=10` in `percpu` (CPU1 632651/6326513, CPU2
-632555/6325556, CPU3 632815/6328156 vs BSP 5-tick `per_tick=633437`,
-counts=3167186); `YEEYEEOS_AP_TIMER` for each AP (`vector=32 hz=100 irqs=2
+`counts`, and `ticks=10` in `percpu` (CPU1 609938/6099386, CPU2
+597856/5978562, CPU3 599296/5992968 vs BSP 5-tick `per_tick=599816`,
+counts=2999083); `YEEYEEOS_AP_TIMER` for each AP (`vector=32 hz=100 irqs=2
 timer_ticks=2 switches=0 per_tick=...`); and
 `YEEYEEOS_SMP_SELFTEST result=PASS present=4 online=4 aps_started=3 ap_timers=3`;
 `percpu` reports 4 online of 4 slots with distinct stacks
-(`0x1c7000`, `0xae5000`, `0xaea000`, `0xaef000`), distinct IST1 stacks
-(`0x14f000`, `0x130000`, `0x132000`, `0x134000`), TSS `0x28` on every CPU, all
+(`0x1c4000`, `0xae2000`, `0xae7000`, `0xaec000`), distinct IST1 stacks
+(`0x14c000`, `0x12d000`, `0x12f000`, `0x131000`), TSS `0x28` on every CPU, all
 IST1 guards unmapped, and per-CPU calibration fields; boot also logs
 `YEEYEEOS_SMP_IPI_SELFTEST result=PASS
 cpus=4 acked=3 ipis=3 seq=5` and `YEEYEEOS_SPINLOCK_XCPU_CONTENTION busy=3
-acquired=3 checks=6 cpus=4`; over ~0.6 s the BSP timer advances (+141 ticks,
-+155 IRQs) and AP timer ticks/IRQs advance by +154/154/155; APs keep their
+acquired=3 checks=6 cpus=4`; over ~0.6 s the BSP timer advances (+146 ticks,
++160 IRQs) and AP timer ticks/IRQs advance by +150/153/152; APs keep their
 stacks and never context-switch in this pre-demo suite (switches=0) while the
 BSP scheduler switches (17 → 38); `hardening` reports `YEEYEEOS_HARDENING
 stack_guards shell=unmapped
 ist=unmapped idle_kworker_user=unmapped ap_ist1=unmapped` and
 `YEEYEEOS_HARDENING_DONE result=PASS`; and `status` reports `cpu: 4 online of 4
-per-CPU slot(s)`. Evidence: 6/6 checks in 10.13 s, `apirq-test-results.json`,
+per-CPU slot(s)`. Evidence: 6/6 checks in 9.55 s, `apirq-test-results.json`,
 and local `apirq-serial-0.3.0.log`.
 
 The IPI suite (`tests/ipi_test.py`) boots one fresh QEMU q35 session with
@@ -121,13 +121,13 @@ cpus=4 acked=3 ipis=3 seq=5`), the cross-CPU spinlock contention marker
 all IST1 guards unmapped, `ipis=0` on the BSP, `ipis=7/5/3` on APs 1–3, and one
 shared `tlb_seq=7`; the `user` shell demo completes with all APs online
 (`spawned=7 exited=5 faults=2`) while 14 guard/unmap TLB shootdowns advance
-`tlb_seq` from 7 to 21 and deliver 42 IPIs in total (AP deltas +13/+14/+14,
-BSP +1; AP totals 20/19/17); after a 0.5 s idle interval each AP's timer
-ticks/IRQs advance by 145/149/150, AP context switches stay frozen at 9/8/3, AP
-IPI counts stay frozen at 20/19/17, AP reschedule counters stay frozen, and the
-BSP switches 65 → 85; and `hardening` reports `ap_ist1=unmapped` with
+`tlb_seq` from 7 to 21 and deliver 42 IPIs in total (AP deltas +13/+13/+14,
+BSP +2; AP totals 20/18/17); after a 0.5 s idle interval each AP's timer
+ticks/IRQs advance by 151/151/151, AP context switches stay frozen at 4/5/8, AP
+IPI counts stay frozen at 20/18/17, AP reschedule counters stay frozen, and the
+BSP switches 65 → 86; and `hardening` reports `ap_ist1=unmapped` with
 `status` showing `cpu: 4 online of 4 per-CPU slot(s)`. Evidence: 5/5 checks in
-12.78 s, `ipi-test-results.json`, and local `ipi-serial-0.3.0.log`.
+12.46 s, `ipi-test-results.json`, and local `ipi-serial-0.3.0.log`.
 
 The SMP scheduler suite (`tests/smp_sched_test.py`) boots one fresh QEMU q35
 session with `-smp 4` and checks six results: all 4 CPUs are online with
@@ -135,15 +135,15 @@ session with `-smp 4` and checks six results: all 4 CPUs are online with
 and reschedule counters before any user task exists; the `user` demo completes
 with child PID 7, blocking `pipe-read`, message queue, `waitpid` status 7,
 `brk`/guard, `prio`/`sleep`, both isolated faults, and SSE/AVX preserved; after
-the demo AP user dispatches are 2/3/3 (total 8), AP switches 4/4/5, AP last
-PIDs 1/2/1, and BSP dispatches 8; idle APs receive vector 49 reschedule IPIs
-that wake them from idle wait (`resched_ipis=5/1/9`, matching
-`resched_wakes=5/1/9`, BSP 0); APs are back on their idle stacks (`0xae5000`,
-`0xaea000`, `0xaef000`) with TSS `0x28`, unmapped IST1 guards, and shared
-`tlb_seq=21`; over a 0.5 s idle interval AP timer ticks advance by 143/150/143,
-AP switches/dispatches, IPIs, and reschedule counters stay frozen at 4/4/5,
-20/19/17, and 5/1/9, the BSP keeps switching (84 → 138), and the shell answers
-`echo sched alive`. Evidence: 6/6 checks in 14.84 s, `smp-sched-test-results.json`,
+the demo AP user dispatches are 7/3/4 (total 14), AP switches 12/4/7, AP last
+PIDs 5/6/2, and BSP dispatches 3; idle APs receive vector 49 reschedule IPIs
+that wake them from idle wait (`resched_ipis=5/3/4`, matching
+`resched_wakes=5/3/4`, BSP 0); APs are back on their idle stacks (`0xae2000`,
+`0xae7000`, `0xaec000`) with TSS `0x28`, unmapped IST1 guards, and shared
+`tlb_seq=21`; over a 0.5 s idle interval AP timer ticks advance by 149/151/149,
+AP switches/dispatches, IPIs, and reschedule counters stay frozen at 12/4/7,
+20/19/17, and 5/3/4, the BSP keeps switching (70 → 123), and the shell answers
+`echo sched alive`. Evidence: 6/6 checks in 14.58 s, `smp-sched-test-results.json`,
 and local `smp-sched-serial-0.3.0.log`.
 
 The stress suite (`tests/stress_test.py`) boots one fresh QEMU q35 session with
@@ -153,26 +153,25 @@ AP IPIs 7/5/3, AP switches=0); the `stress` shell command reports
 heap_ops=3072 guard_ops=128 fail=0`; the shared `tlb_seq` advances 7 → 167
 (+160 = 32 stress barriers + 128 guard shootdowns), every AP receives 160 more
 IPIs, the BSP receives none, AP switches stay 0, and stacks/TSS/IST1 guards stay
-stable; PMM free pages return to 61,466 and the heap returns to 0 KB in 0 blocks;
+stable; PMM free pages return to 61,469 and the heap returns to 0 KB in 0 blocks;
 and `hardening` reports `ap_ist1=unmapped`, `status` shows 4 online of 4, and
-`echo stress alive` answers. Evidence: 5/5 checks in 15.5 s,
+`echo stress alive` answers. Evidence: 5/5 checks in 13.4 s,
 `stress-test-results.json`, and local `stress-serial-0.3.0.log`.
 
 The kernel-task AP suite (`tests/ktask_test.py`) boots one fresh QEMU q35
 session with `-smp 4` and checks five results: before any kernel-task AP
 dispatch is enabled, AP kernel dispatch and user dispatch counters are zero;
 the `ktasks` shell command passes and reports
-`YEEYEEOS_AP_KTASK result=PASS cpus=4 ap_dispatches=3 ap_cpus=2 owner_cpu=2
-loops_before=6 loops_after=9`; per-AP lines show CPU1 receives one and CPU2
-receives two kworker dispatches, CPU3 receives none, and all user dispatch
-deltas are 0, with AP2 at `kernel_dispatches=2 switches=4
-last_kernel_slot=2` (AP1 `kernel_dispatches=1 switches=2`) and kworker
-`owner_cpu=2`;
-after disable, AP kernel dispatch counters stay frozen [1,2,0], AP switches
-[2,4,0], AP user dispatches [0,0,0], and kworker returns to CPU0 as loops
-advance 13 → 19 while AP timer ticks advance +260/257/258; the later `user`
-demo still runs on APs with user dispatches [2,4,4] and AP kernel dispatch
-counters frozen at [1,2,0]. Evidence: 5/5 checks in 20.59 s,
+`YEEYEEOS_AP_KTASK result=PASS cpus=4 ap_dispatches=3 ap_cpus=1 owner_cpu=1
+loops_before=6 loops_after=9`; per-AP lines show CPU1 receives all three
+kworker dispatches, CPU2 and CPU3 receive none, and all user dispatch
+deltas are 0, with AP1 at `kernel_dispatches=3 switches=6` and kworker
+`owner_cpu=1`;
+after disable, AP kernel dispatch counters stay frozen [3,0,0], AP switches
+[6,0,0], AP user dispatches [0,0,0], and kworker returns to CPU0 as loops
+advance 13 → 19 while AP timer ticks advance +267/265/253; the later `user`
+demo still runs on APs with user dispatches [4,1,5] and AP kernel dispatch
+counters frozen at [3,0,0]. Evidence: 5/5 checks in 19.51 s,
 `ktask-test-results.json`, and local `ktask-serial-0.3.0.log`.
 
 The call-IPI suite (`tests/callipi_test.py`) boots one fresh QEMU q35 session
@@ -183,14 +182,14 @@ cpus=4 aps=3 broadcasts=16 singles=3 callbacks=51 seq_delta=19 bad=0 rejected=4`
 each AP receives 17 call IPIs with final sequence deltas [17,18,19] while CPU0
 stays at zero and legacy IPI/TLB counters stay unchanged (`ipis=[0,7,5,3]`,
 `tlb_seq=[7,7,7,7]`); after an idle interval call and legacy IPI counters stay
-frozen while AP timer ticks advance +141/141/141 and the shell answers; the
-later `user` demo still runs on APs (user dispatches [3,7,4]) with call-IPI
-counters frozen and hardening/status healthy. Evidence: 5/5 checks in 16.38 s,
+frozen while AP timer ticks advance +144/145/145 and the shell answers; the
+later `user` demo still runs on APs (user dispatches [3,1,5]) with call-IPI
+counters frozen and hardening/status healthy. Evidence: 5/5 checks in 15.97 s,
 `callipi-test-results.json`, and local `callipi-serial-0.3.0.log`.
 
 The desktop preview suite (`tests/desktop_test.py`) boots one fresh QEMU q35
-session with `-smp 1` and runs three `desktop` sessions in the same boot
-(keyboard, PS/2 mouse, and window controls), checking seventeen results. The
+session with `-smp 1` and runs four `desktop` sessions in the same boot
+(keyboard, PS/2 mouse, window controls, and pointer input), checking twenty results. The
 result line of every session ends with `raster_pixels` and
 `rastercheck=ok|fail`: the compositor clips each damage rectangle and
 re-renders only those rectangles, and at exit an FNV-1a checksum of the
@@ -200,7 +199,7 @@ the 0.4.0 compositor/window-manager preview with four preview windows, a
 4,096,000-byte (4 MiB) PMM-backed 32-bit pixel backbuffer, one initial
 full-screen damage rectangle, a 1,024,000-pixel initial rasterization and
 flush, and a framebuffer
-pixel check (`YEEYEEOS_DESKTOP_ENTER ... backbuffer=0xae0000 ... mouse=ready`,
+pixel check (`YEEYEEOS_DESKTOP_ENTER ... backbuffer=0xadd000 ... mouse=ready`,
 `YEEYEEOS_DESKTOP_FRAME kind=initial frame=1 damage_rects=1
 flushed_pixels=1024000 full_pixels=1024000 pixcheck=ok`); a 1280x800 screendump
 shows the matte black/charcoal/electric green/metallic gold palette, top bar,
@@ -213,12 +212,13 @@ per move (149,732 and 151,380 flushed pixels), and the screendump confirms the
 new title bar is gold and old pixels are restored to the black background; ESC
 exits with `YEEYEEOS_DESKTOP result=PASS windows=4 frames=4 moves=2
 focus_changes=1 rects_total=7 flushed_pixels=1771604 full_pixels=1024000
-free_before=61505 free_after=61505 pixcheck=ok bad=0 mouse_events=0 clicks=0
+free_before=61508 free_after=61508 pixcheck=ok bad=0 mouse_events=0 clicks=0
 drags=0 minimizes=0 maximizes=0 restores=0 closes=0 opens=0 resizes=0
-raster_pixels=1771604 rastercheck=ok`, frees
+raster_pixels=1771604 rastercheck=ok wheels=0 scrolls=0 sides=0 accel_events=0
+max_gain=0`, frees
 the backbuffer with no PMM leak, restores the kernel console
 (top-bar pixel returns to charcoal), and the shell answers `echo desktop alive`.
-The mouse session checks: boot logged `YEEYEEOS_MOUSE detected=1`; the initial
+The mouse session checks: boot logged `YEEYEEOS_MOUSE detected=1 protocol=imex`; the initial
 screendump shows the cursor at (640,400) with a black tip and white interior;
 `mouse_move 60 40` moves it to (700,440) with 2 damage rectangles/456 flushed
 pixels, restores the old cursor pixels, and the screendump confirms the arrow; a
@@ -233,9 +233,10 @@ title gold, Explorer title unfocused), and the screendump confirms the colours;
 a body click at (800,560) reports title=0 with zero damage and no drag; ESC
 exits with `YEEYEEOS_DESKTOP result=PASS windows=4 frames=16 moves=0
 focus_changes=2 rects_total=32 flushed_pixels=2443543 full_pixels=1024000
-free_before=61505 free_after=61505 pixcheck=ok bad=0 mouse_events=21 clicks=4
+free_before=61508 free_after=61508 pixcheck=ok bad=0 mouse_events=21 clicks=4
 drags=1 minimizes=0 maximizes=0 restores=0 closes=0 opens=0 resizes=0
-raster_pixels=2443543 rastercheck=ok`, frees
+raster_pixels=2443543 rastercheck=ok wheels=0 scrolls=0 sides=0 accel_events=0
+max_gain=1`, frees
 the backbuffer with no PMM leak, restores the kernel console, and the shell
 answers `echo mouse alive`. The window-controls session checks: the Explorer
 minimize button at (593,384) hides the unfocused window with 2 damage
@@ -257,38 +258,65 @@ dragging (-40,-30) resizes it to (140,370,459,235) with 1 merged
 rectangle/140,390 pixels, restored old corner pixels, and a new green grip
 (`..._RESIZE ... resizes=1`); ESC exits with `YEEYEEOS_DESKTOP result=PASS
 windows=4 frames=30 moves=0 focus_changes=3 rects_total=61 flushed_pixels=4813792
-full_pixels=1024000 free_before=61505 free_after=61505 pixcheck=ok bad=0
+full_pixels=1024000 free_before=61508 free_after=61508 pixcheck=ok bad=0
 mouse_events=37 clicks=7 drags=0 minimizes=1 maximizes=1 restores=1 closes=1
-opens=2 resizes=1 raster_pixels=4813792 rastercheck=ok`, frees the backbuffer
-with no PMM leak, restores the kernel console, and the shell answers `echo
-controls alive`. The seventeenth check confirms for all three sessions that
-`raster_pixels` equals `flushed_pixels`, is smaller than `frames * 1,024,000`,
-and that `rastercheck=ok`. Evidence: 17/17 checks in
-36.84 s, `desktop-test-results.json`,
+opens=2 resizes=1 raster_pixels=4813792 rastercheck=ok wheels=0 scrolls=0
+sides=0 accel_events=0 max_gain=1`, frees the backbuffer with no PMM leak,
+restores the kernel console, and the shell answers `echo controls alive`. The
+pointer-input session checks: the boot log reports `YEEYEEOS_MOUSE detected=1
+protocol=imex`; the cursor moves to Explorer at (300,450), where eight
+wheel-down notches scroll the 16-row list from row 0 to the maximum row 7
+(`scroll=1`..`7`, `max_scroll=7`, each one damage rectangle/132,235 pixels),
+the eighth notch clamps at 7 with zero damage, eight wheel-up notches return to
+row 0 (`scroll=6`..`0`, one rectangle/132,235 pixels each) and the eighth
+clamps at 0; screendumps confirm the gold scrollbar thumb at the bottom
+(`desktop-wheel-scroll.png`) and back at the top (`desktop-wheel-top.png`); a
+wheel turn over Settings reports `target=settings scroll=0 max_scroll=0` with
+zero damage; QMP `input-send-event` side buttons step focus shell→settings
+with `YEEYEEOS_DESKTOP_SIDE button=back target=settings frame=24
+damage_rects=4 flushed_pixels=569996 sides=1` and settings→shell with
+`button=forward target=shell frame=25 damage_rects=4 flushed_pixels=569996
+sides=2`, updating title colours with no click counter change
+(`desktop-side-back.png`, `desktop-side-forward.png`); six QMP relative
+motion events of +10 in one burst move the cursor 10, 10, 20, 20, 30, 30
+pixels with `gain` 1, 1, 2, 2, 3, 3 (`accel_events=4`), and a +10 event after
+a 0.4 s pause moves 10 pixels with `gain=1`; ESC exits with
+`YEEYEEOS_DESKTOP result=PASS windows=4 frames=32 moves=0 focus_changes=2
+rects_total=50 flushed_pixels=4022008 full_pixels=1024000 free_before=61508
+free_after=61508 pixcheck=ok bad=0 mouse_events=36 clicks=0 drags=0
+minimizes=0 maximizes=0 restores=0 closes=0 opens=0 resizes=0
+raster_pixels=4022008 rastercheck=ok wheels=17 scrolls=14 sides=2
+accel_events=4 max_gain=3`, frees the backbuffer with no PMM leak, restores
+the console, and the shell answers `echo pointer alive`. The twentieth check
+confirms for all four sessions that `raster_pixels` equals `flushed_pixels`,
+is smaller than `frames * 1,024,000`, and that `rastercheck=ok`. Evidence:
+20/20 checks in 48.56 s, `desktop-test-results.json`,
 `documentation/screenshots/desktop-preview.png`, the five `desktop-mouse-*.png`
 frames, the eight `desktop-controls-*.png` frames
 (`desktop-controls-initial.png`, `-minimize.png`, `-reopen.png`, `-maximize.png`,
-`-restore.png`, `-close.png`, `-reopen-closed.png`, `-resize.png`), and local
+`-restore.png`, `-close.png`, `-reopen-closed.png`, `-resize.png`), the four
+pointer-input frames (`desktop-wheel-scroll.png`, `desktop-wheel-top.png`,
+`desktop-side-back.png`, `desktop-side-forward.png`), and local
 `desktop-serial-0.3.0.log`.
 
 
 The hardening suite (`tests/hardening_test.py`) boots one status session and
 seven fault-injection sessions. It checks the boot hardening self-test, the
 `hardening` status output (including `ap_ist1=unmapped`), and panics for: writes
-to the shell stack guard (CR2 `0x1b6000`), IST1 guard (`0x14d000`), and allocated
-user kernel-stack guard (`0xae0000`) (#PF error `0x2`); writes to RX text
-(`0x100000`) and R/NX rodata (`0x122000`) (error `0x3`); execution of RW/NX
-kernel data (`0x1605d0`, error `0x11`); and a real local-buffer overflow caught
+to the shell stack guard (CR2 `0x1b3000`), IST1 guard (`0x14a000`), and allocated
+user kernel-stack guard (`0xadd000`) (#PF error `0x2`); writes to RX text
+(`0x100000`) and R/NX rodata (`0x11f000`) (error `0x3`); execution of RW/NX
+kernel data (`0x15d610`, error `0x11`); and a real local-buffer overflow caught
 by `__stack_chk_fail` (`kernel stack canary corrupted`). Evidence: 10/10 checks
-in 40.94 s.
+in 44.92 s.
 
 ## Build artifacts and hashes (tested release)
 
 | Artifact | Bytes | SHA-256 |
 | --- | ---: | --- |
-| `build/kernel.elf` | 189,376 | `9e9e9299bdd5c2c89ff9044d7cb285fa4e507e16f379ef0c25e1e3d0749b718d` |
-| `build/efiboot.img` | 4,194,304 | `53b21500249ab94dd947e1f5292ff62fe9130d4bcf3dd418b1f8faddd70af10d` |
-| `build/YeeYeeOS-0.3.0-devpreview-x86_64.iso` | 4,571,136 | `6dd166c5738d0017b80db3ccc770f5fc9efa3b01e4e604dda2f13e82b54728e8` |
+| `build/kernel.elf` | 189,904 | `e575d11282dc2d3af5c3171ed8d8ddbdabe95cd64f98bc43eeee61cc2283fab4` |
+| `build/efiboot.img` | 4,194,304 | `be1eacd904670f4665da615de56ad5094934bc1e26e7a3c2624fc33ca45bd1ce` |
+| `build/YeeYeeOS-0.3.0-devpreview-x86_64.iso` | 4,571,136 | `7b9d27895da27f4558fa3c81dd238098019c87eb4c05cf0c0c44aab7ecb9c7da` |
 | `build/ap_trampoline.bin` | 139 | `8d788b0b81037ecc4f68704d94ad82f94c479bd0906631268b654bfbbd88f787` |
 | `build/user/demo.bin` | 3,880 | `f1b0f50109436f9a9fee778d163ca714b40a9f0e1c61749218ef845317ed182d` |
 | `build/user/child.elf` | 5,104 | `4d5c87ae926bb2872d3892fe18159312bdb0ef6a3c9003f7df72e232e3fa471e` |
@@ -316,16 +344,21 @@ in 40.94 s.
   PS/2 keyboard and IOAPIC GSI12 to vector 34 for the PS/2 mouse (PIC IRQ1 and
   IRQ12 are kept unmasked for the fallback path). The PS/2 mouse driver
   (`kernel/drivers/mouse.c`) uses the 8042 auxiliary port on IRQ12: it enables
-  the aux IRQ/clock, selects defaults, enables streaming, and decodes standard
-  3-byte packets (screen-oriented relative deltas; left/right/middle button
-  bits, bit 0/1/2) into a 32-event queue protected by `g_mouse_lock`; a missing
-  sync bit resynchronizes, overflow packets are dropped, and queue overflow
-  drops new events. Boot logs `[OK] PS/2 mouse IRQ12 online (IOAPIC GSI12 ->
-  vector 34)` and `YEEYEEOS_MOUSE detected=1`; `YEEYEEOS_INTERRUPTS` and
+  the aux IRQ/clock, selects defaults, enables streaming, probes the
+  IntelliMouse sample-rate sequences (200, 200, 80 → IMEX device ID 4 with
+  wheel plus 4th/5th side buttons; otherwise 200, 100, 80 → IMPS device ID 3
+  with wheel; otherwise standard 3-byte packets), and decodes 3-byte or 4-byte
+  packets (screen-oriented relative deltas; left/right/middle button bits,
+  wheel as a signed low nibble, side/extra button bits in IMEX byte 3,
+  horizontal tilt ignored, IE4.0 6-bit vertical wheel handled) into a 32-event
+  queue protected by `g_mouse_lock`; a missing sync bit resynchronizes, overflow
+  packets are dropped, and queue overflow drops new events. Boot logs `[OK]
+  PS/2 mouse IRQ12 online (IOAPIC GSI12 -> vector 34)` and `YEEYEEOS_MOUSE
+  detected=1 protocol=imex|imps|standard`; `YEEYEEOS_INTERRUPTS` and
   `YEEYEEOS_APIC` append `mouse_gsi=12 mouse_vector=34`. Observed: MADT
   `0xfb78000` via XSDT `0xfb7d0e8`, 1 enabled CPU, 1 IOAPIC at `0xfec00000`
-  (GSI base 0), 5 IRQ overrides, LAPIC `0xfee00000`; 3,074,558 counts over 5
-  PIT ticks → 614,911 counts/tick; system ticks 130 → 196 between two `ticks`
+  (GSI base 0), 5 IRQ overrides, LAPIC `0xfee00000`; 2,863,919 counts over 5
+  PIT ticks → 572,783 counts/tick; system ticks 130 → 196 between two `ticks`
   reads at 100 Hz. The bootstrap CPU owns the system tick, keyboard, and mouse
   IRQs; every online CPU runs its own LAPIC timer and can schedule READY ring-3
   tasks from the shared run queue (see below).
@@ -415,9 +448,9 @@ in 40.94 s.
   `YEEYEEOS_AP_TIMER ... per_tick=...`, and `YEEYEEOS_SMP_SELFTEST`
   passes only when online equals present and every AP has timer ticks. Observed
   on QEMU `-smp 2`: trampoline 139 bytes, `present=2 online=2 aps_started=1
-  ap_timers=1`, CPU1 APIC 1 at stack `0xae5000`, IST1 `0x130000`, zero context
-  switches before the demo, `AP_CALIBRATION cpu=1 per_tick=612802
-  counts=6128026 ticks=10 bsp_per_tick=614507`, CPU1 timer ticks 106 → 216. **Limits:** AP startup needs
+  ap_timers=1`, CPU1 APIC 1 at stack `0xae2000`, IST1 `0x12d000`, zero context
+  switches before the demo, `AP_CALIBRATION cpu=1 per_tick=602900
+  counts=6029004 ticks=10 bsp_per_tick=602229`, CPU1 timer ticks 106 → 216. **Limits:** AP startup needs
   APIC mode (PIC/PIT fallback cannot send IPIs); each AP calibrates its LAPIC
   timer against the shared 100 Hz system tick, not a per-AP PIT;
   idle APs are woken by a vector 49 reschedule IPI or their own timer tick.
@@ -443,15 +476,15 @@ in 40.94 s.
   prints `tss`, `ist1`, and `ist1_guard` per slot; `hardening` reports
   `ap_ist1=unmapped`. Verified on QEMU `-smp 4`: `YEEYEEOS_SMP_SELFTEST
   result=PASS present=4 online=4 aps_started=3 ap_timers=3`; CPU1–3 (APIC 1–3)
-  use stacks `0xae5000`, `0xaea000`, `0xaef000` and IST1 stacks `0x130000`,
-  `0x132000`, `0x134000`, CPU0 uses stack `0x1c7000` and IST1 `0x14f000`; all
+  use stacks `0xae2000`, `0xae7000`, `0xaec000` and IST1 stacks `0x12d000`,
+  `0x12f000`, `0x131000`, CPU0 uses stack `0x1c4000` and IST1 `0x14c000`; all
   four TSS selectors are `0x28`; all IST1 guards are unmapped; each AP measured
-  its own rate with 10-tick calibration (CPU1 632651/6326513, CPU2
-  632555/6325556, CPU3 632815/6328156 vs BSP 5-tick 633437/3167186, stored as
+  its own rate with 10-tick calibration (CPU1 609938/6099386, CPU2
+  597856/5978562, CPU3 599296/5992968 vs BSP 5-tick 599816/2999083, stored as
   `timer_per_tick`/`timer_calib_counts`/`timer_calib_ticks`/`timer_calib_ok=1`);
   over ~0.6 s in
   the pre-demo AP interrupt suite every AP's `timer_ticks` and IRQs advance by
-  154/154/155 while AP `switches=0` and BSP switches 17 → 38 (APs do switch once user
+  150/153/152 while AP `switches=0` and BSP switches 17 → 38 (APs do switch once user
   tasks exist; see the scheduler and scheduler-suite bullets). **Limits:** only
   xAPIC mode and QEMU `-smp 2`/`-smp 4` are verified; each AP calibrates against
   the shared 100 Hz tick, not a per-AP PIT; vector 48 IPIs handle TLB shootdown
@@ -511,17 +544,17 @@ in 40.94 s.
   `-smp 4` (AP1 7 IPIs, AP2 5, AP3 3; shared `tlb_seq=7`). Any CPU can initiate
   a shootdown; CPUs waiting for `g_ipi_lock` keep interrupts enabled with a
   `spin_trylock`/`sti`/`pause`/`cli` loop so they can still answer IPIs, and
-  APs initiated one shootdown during the demo in the final IPI run (BSP
-  `ipis=1`). `smp_ipi_wait_all_work(va, stress_iters)` holds `g_ipi_lock` across
+  APs initiated shootdowns during the demo in the final IPI run (BSP
+  `ipis=2`). `smp_ipi_wait_all_work(va, stress_iters)` holds `g_ipi_lock` across
   the wait and never runs under the scheduler lock; when `stress_iters != 0`,
   the issuing CPU runs `smp_stress_worker()` after sending the IPIs and every AP
   handler runs it before acknowledging.   `smp_stress_ipi_all(iters)` uses address
   `&g_ipi_seq`; with no APs online it runs the worker directly. In the `-smp 4`
   IPI suite, the ring-3 user demo runs with all APs online: 14 more shootdowns
   advance `tlb_seq` from 7 to 21 and deliver 42 IPIs in total (expected 14 × 3):
-    AP deltas +13/+14/+14 (totals 20/19/17) and BSP +1. AP context switches are
-  no longer zero after user tasks run (frozen at 9/8/3 in the idle check), while AP
-  IPI counts stay frozen at 20/19/17 during idle and reschedule counters also
+    AP deltas +13/+13/+14 (totals 20/18/17) and BSP +2. AP context switches are
+  no longer zero after user tasks run (frozen at 4/5/8 in the idle check), while AP
+  IPI counts stay frozen at 20/18/17 during idle and reschedule counters also
   stay frozen. The `stress` shell
   command runs 32 rounds; each round broadcasts a vector 48 IPI that runs 24
   worker iterations per online CPU (`g_stress_lock` increment, PMM page
@@ -548,12 +581,11 @@ in 40.94 s.
   enabled. The `ktasks` QA command enables the path while the shell keeps CPU0
   busy, waits for three kworker dispatches on APs, disables it, and prints
   `YEEYEEOS_AP_KTASK_CPU` lines plus
-  `YEEYEEOS_AP_KTASK result=PASS cpus=4 ap_dispatches=3 ap_cpus=2 owner_cpu=2
-  loops_before=6 loops_after=9`. AP2 reports `kernel_dispatches=2`,
-  `switches=4`, `last_kernel_slot=2` (AP1 reports `kernel_dispatches=1`,
-  `switches=2`), both with zero user dispatches; idle stacks/TSS
-  restore, kworker returns to CPU0 after disable, and a later user demo runs
-  on all APs with AP kernel dispatches frozen. `tests/ktask_test.py` covers
+  `YEEYEEOS_AP_KTASK result=PASS cpus=4 ap_dispatches=3 ap_cpus=1 owner_cpu=1
+  loops_before=6 loops_after=9`. AP1 reports `kernel_dispatches=3` and
+  `switches=6` (AP2 and AP3 report zero), all with zero user dispatches; idle
+  stacks/TSS restore, kworker returns to CPU0 after disable, and a later user
+  demo runs on all APs with AP kernel dispatches frozen. `tests/ktask_test.py` covers
   these checks on `-smp 4` (5/5). **Limits:** opt-in path only, kworker is the
   only non-user task it dispatches, shell/global idle stay CPU0, kernel tasks
   are not preempted.
@@ -572,10 +604,11 @@ in 40.94 s.
   frozen counters at idle, and a later user demo. **Limits:** callback scope is
   one bounded function per request; no asynchronous queue, nested call IPI, or
   cross-CPU kernel preemption.
-- **YeeYee Desktop preview, PS/2 mouse, window controls, and damage-region
-  rasterization (`kernel/core/desktop.c`, `shell.c`, `keyboard.c`,
-  `kernel/drivers/mouse.c`, `shared/yeedraw.h`, `desktop_test.py`):**
-  the 0.4.0 graphics work now has four increments. The first added a kernel-mode
+- **YeeYee Desktop preview, PS/2 mouse, window controls, damage-region
+  rasterization, and pointer input (`kernel/core/desktop.c`, `shell.c`,
+  `keyboard.c`, `kernel/drivers/mouse.c`, `shared/yeedraw.h`,
+  `desktop_test.py`, `boot_test.py`):**
+  the 0.4.0 graphics work now has five increments. The first added a kernel-mode
   software compositor and keyboard window-manager preview behind the `desktop`
   shell command: a 4,096,000-byte (4 MiB) PMM-backed 32-bit pixel backbuffer
   for 1280x800 (modeled as RGBX), a rendered scene (matte black background with
@@ -598,11 +631,13 @@ in 40.94 s.
   TAB/1-4 change focus, WASD moves the focused window in 16-pixel steps within
   the work area, and ESC exits and frees the backbuffer. The pointer increment
   adds `kernel/drivers/mouse.c`, a PS/2 auxiliary-port driver on IRQ12: the
-  8042 is configured for aux IRQ/clock and streaming, standard 3-byte packets
-  are decoded (screen-oriented relative deltas, left/right/middle button bits)
-  into an IRQ-safe 32-event queue protected by `g_mouse_lock`, and boot logs
-  `[OK] PS/2 mouse IRQ12 online (IOAPIC GSI12 -> vector 34)` and
-  `YEEYEEOS_MOUSE detected=1`. APIC mode routes IOAPIC GSI12 to vector 34; the
+  8042 is configured for aux IRQ/clock and streaming, IntelliMouse sample-rate
+  sequences probe for IMEX (200, 200, 80 → device ID 4: 4-byte packets with
+  wheel and 4th/5th side buttons), IMPS (200, 100, 80 → ID 3: wheel only), or
+  fall back to standard 3-byte packets; screen-oriented relative deltas and
+  button bits go into an IRQ-safe 32-event queue protected by `g_mouse_lock`,
+  and boot logs `[OK] PS/2 mouse IRQ12 online (IOAPIC GSI12 -> vector 34)` and
+  `YEEYEEOS_MOUSE detected=1 protocol=imex|imps|standard`. APIC mode routes IOAPIC GSI12 to vector 34; the
   PIC fallback unmasks IRQ12 (vector 44). In the preview a 12x19 arrow cursor
   (white fill (236,242,238), black outline/tip, hot spot at its top-left) is
   drawn into the backbuffer by the scene renderer. The preview waits with
@@ -629,25 +664,49 @@ in 40.94 s.
   WASD. New markers are `YEEYEEOS_DESKTOP_MINIMIZE`, `..._MAXIMIZE`,
   `..._RESTORE`, `..._CLOSE`, `..._OPEN`, and `..._RESIZE`; the result line
   appends `minimizes`, `maximizes`, `restores`, `closes`, `opens`, `resizes`,
-  `raster_pixels`, and `rastercheck`. The desktop suite now has 17 checks in
-  one QEMU boot: five
+  `raster_pixels`, and `rastercheck`. The pointer-input increment updates the
+  mouse driver and `desktop_mouse_apply()`: 4-byte IMEX/IMPS packets carry a
+  signed wheel delta and (in IMEX mode) the 4th/5th side buttons. The wheel
+  scrolls the topmost visible window under the cursor: only Explorer scrolls
+  (16-row file list, 9 visible rows, `max_scroll=7`, one row per notch,
+  clamped at 0 and 7, track plus gold thumb at the right edge); other windows
+  report `max_scroll=0` with zero damage, and horizontal tilt is ignored. On
+  the press edge, the back and forward side buttons step focus
+  backward/forward through visible windows (`focus_step_target()`), raise and
+  focus the target, and do not increment the click counter. Cursor acceleration
+  tracks consecutive motion events within a 16-tick (160 ms) window of the
+  100 Hz `pit_ticks()` clock: burst indices 0–1 use 1x gain, 2–3 use 2x, and 4+
+  use 3x on the raw deltas; a gap longer than the window, a wheel event, or a
+  button change resets the burst so isolated moves stay 1:1. The top-bar hint
+  reads `BTNS  RESIZE  WHEEL SCROLL  SIDES  TAB  ESC`, the Shell UI line reads
+  `Input: wheel + side buttons + accel`, and Settings INPUT reads
+  `WHEEL + SIDES + ACCEL`. New markers are `YEEYEEOS_DESKTOP_WHEEL target=%s
+  scroll=%d max_scroll=%d delta=%d frame=%llu damage_rects=%d
+  flushed_pixels=%llu wheels=%llu scrolls=%llu` and `YEEYEEOS_DESKTOP_SIDE
+  button=back|forward target=%s frame=%llu damage_rects=%d flushed_pixels=%llu
+  sides=%llu`; `YEEYEEOS_DESKTOP_MOUSE` appends `raw_dx`, `raw_dy`, `gain`, and
+  `wheel`, and the result line appends `wheels`, `scrolls`, `sides`,
+  `accel_events`, and `max_gain`. The desktop suite now has 20 checks in one
+  QEMU boot: five
   keyboard checks with unchanged values (initial flush 1,024,000 pixels/1
   rectangle; TAB 4 rectangles/446,492 pixels; D/S moves (656,124)/(656,140)
   each 1 rectangle, 149,732/151,380 pixels; ESC PASS windows=4 frames=4 moves=2
-  focus_changes=1 rects_total=7 flushed_pixels=1771604 free_before=61505
-  free_after=61505 pixcheck=ok bad=0 mouse_events=0 clicks=0 drags=0 minimizes=0
+  focus_changes=1 rects_total=7 flushed_pixels=1771604 free_before=61508
+  free_after=61508 pixcheck=ok bad=0 mouse_events=0 clicks=0 drags=0 minimizes=0
   maximizes=0 restores=0 closes=0 opens=0 resizes=0 raster_pixels=1771604
-  rastercheck=ok); five mouse checks (cursor
+  rastercheck=ok wheels=0 scrolls=0 sides=0 accel_events=0 max_gain=0); five
+  mouse checks (cursor
   starts at (640,400); 60x40 move reaches (700,440) with 2 rectangles/456
   pixels; Explorer title click at (300,385) focuses shell→explorer with 4
   rectangles/593,797 pixels; 64x32 drag moves Explorer to (204,402) with 1
   rectangle/167,211 pixels; Settings dock click at (862,764) focuses
   explorer→settings with 3 rectangles/653,082 pixels; body click at (800,560)
   reports title=0, zero damage, and no drag; ESC PASS frames=16 moves=0
-  focus_changes=2 rects_total=32 flushed_pixels=2443543 free_before=61505
-  free_after=61505 pixcheck=ok bad=0 mouse_events=21 clicks=4 drags=1
+  focus_changes=2 rects_total=32 flushed_pixels=2443543 free_before=61508
+  free_after=61508 pixcheck=ok bad=0 mouse_events=21 clicks=4 drags=1
   minimizes=0 maximizes=0 restores=0 closes=0 opens=0 resizes=0
-  raster_pixels=2443543 rastercheck=ok); and six
+  raster_pixels=2443543 rastercheck=ok wheels=0 scrolls=0 sides=0 accel_events=0
+  max_gain=1); and six
   window-control checks (minimize button hides unfocused Explorer with 2
   rectangles/224,395 pixels and dims its dock tile; dock click reopens/focuses
   it with 4 rectangles/593,797 pixels; maximize fills (8,42,1264,684) and
@@ -656,19 +715,34 @@ in 40.94 s.
   pixels; dock click reopens the closed window with 4 rectangles/546,079
   pixels; corner drag shrinks Explorer to (140,370,459,235) with 1 merged
   rectangle/140,390 pixels; ESC PASS frames=30 moves=0 focus_changes=3
-  rects_total=61 flushed_pixels=4813792 free_before=61505 free_after=61505
+  rects_total=61 flushed_pixels=4813792 free_before=61508 free_after=61508
   pixcheck=ok bad=0 mouse_events=37 clicks=7 drags=0 minimizes=1 maximizes=1
-  restores=1 closes=1 opens=2 resizes=1 raster_pixels=4813792 rastercheck=ok),
-  and one aggregate rasterization check (all three sessions report
+  restores=1 closes=1 opens=2 resizes=1 raster_pixels=4813792 rastercheck=ok
+  wheels=0 scrolls=0 sides=0 accel_events=0 max_gain=1), and five
+  pointer-input checks (wheel scroll 0→7 and back 7→0 with 1
+  rectangle/132,235 pixels per changed notch and zero-damage clamps; wheel over
+  Settings is a no-op `max_scroll=0`; back/forward side buttons step focus
+  shell→settings→shell with 4 rectangles/569,996 pixels each and no click
+  counter change; a six-event +10 burst reports gains [1, 1, 2, 2, 3, 3] and dx
+  [10, 10, 20, 20, 30, 30] before a 0.4 s pause resets gain to 1; ESC PASS
+  frames=32 moves=0 focus_changes=2 rects_total=50 flushed_pixels=4022008
+  free_before=61508 free_after=61508 pixcheck=ok bad=0 mouse_events=36 clicks=0
+  drags=0 minimizes=0 maximizes=0 restores=0 closes=0 opens=0 resizes=0
+  raster_pixels=4022008 rastercheck=ok wheels=17 scrolls=14 sides=2
+  accel_events=4 max_gain=3),
+  and one aggregate rasterization check (all four sessions report
   `raster_pixels == flushed_pixels < frames * 1,024,000` and `rastercheck=ok`).
   **Limits:** preview only; windows are
   static demo content, not real Shell/Launcher/Explorer/Settings applications.
   Closing a preview window keeps its dock tile and reopens the same static
-  preview; it does not terminate a process. No mouse wheel, side-button
-  actions, cursor acceleration, absolute tablet, USB mouse/touchpad, hotplug,
-  window drag/snap gestures beyond title-bar drag, user-space toolkit, GPU
-  acceleration, framebuffer cache-attribute setup, or filesystem behind
-  Explorer. Rasterization is clipped per damage rectangle, but each rectangle
+  preview; it does not terminate a process. Wheel scrolling changes only the
+  static Explorer file list, horizontal tilt is ignored, side buttons only step
+  focus among the four preview windows with no history/navigation, and cursor
+  acceleration is a fixed 1x/1x/2x/2x/3x burst curve with no configurable
+  sensitivity or per-axis curve; there is no absolute tablet, USB
+  mouse/touchpad, hotplug, window drag/snap gestures beyond title-bar drag,
+  user-space toolkit, GPU acceleration, framebuffer cache-attribute setup, or
+  filesystem behind Explorer. Rasterization is clipped per damage rectangle, but each rectangle
   re-renders the whole scene under one clip; there is no per-window clip,
   occlusion culling inside a damage rectangle, scroll blitting, or layer
   cache. The preview is kernel-mode (`-smp 1` tested) and not a ring-3 desktop
@@ -704,9 +778,9 @@ in 40.94 s.
   shootdown. Shell commands
   `hardening` (status, including `ap_ist1=unmapped`) and
   `fault <stack|ist|kstack|text|rodata|nx|canary>` (QA) are present. Fault cases
-  in the final run: shell guard CR2 `0x1b6000`, IST1 guard `0x14d000`, allocated
-  kstack guard `0xae0000` (error `0x2`); text `0x100000` and rodata `0x122000`
-  (error `0x3`); NX data `0x1605d0` (error `0x11`); canary overflow →
+  in the final run: shell guard CR2 `0x1b3000`, IST1 guard `0x14a000`, allocated
+  kstack guard `0xadd000` (error `0x2`); text `0x100000` and rodata `0x11f000`
+  (error `0x3`); NX data `0x15d610` (error `0x11`); canary overflow →
   `YEEYEEOS_STACK_GUARD_FAIL` + software panic. The allocated kstack guard
   address is dynamic and varies by boot.
 - **Scheduler (multi-CPU):** preemptive priority scheduler with aging (2-tick
@@ -801,75 +875,77 @@ in 40.94 s.
     reaches its empty-pipe read and blocks; it then execs the static ELF64
     program, logs `exec=ok`, writes `hello-pipe` to fd 4, sends `hello-msg` on
     key 1, exits status 7.
-- **Observed final-run values:** PMM tracked 63,944 pages (249 MiB); 63,586
+- **Observed final-run values:** PMM tracked 63,944 pages (249 MiB); 63,588
   pages free at PMM report. The W^X split allocates 2,048 page-table pages and
-  the 128 KiB heap uses 32 pages; after demo and shell reap 61,505 pages are
+  the 128 KiB heap uses 32 pages; after demo and shell reap 61,508 pages are
   free on `-smp 1`; on `-smp 4` the same demo reports
-  `free_pages=61466`. 10 step reports, 8 PID transitions, step ticks 617–834. 7
-  spawned, 5 exited, 2 faults, kworker loops=11. APIC suite: 5/5 checks in
-  8.09 s (3,074,558 counts over 5 PIT ticks → 614,911 counts/tick, ticks
-  130 → 196). Per-CPU suite: 5/5 checks in 8.08 s (`-smp 2`: present=2,
-  online=2, GS base `0x15f9c0`, CPU0 stack `0x1c7000`, IST1 `0x14f000`,
-  irqs 142 → 261, timer_ticks 127 → 232, switches=36, ipis=0, tlb_seq=3,
-  `per_tick=607020 counts=3035103 ticks=5`; CPU1 stack `0xae5000`, IST1
-  `0x130000`, irqs 102 → 211, timer_ticks 102 → 211, switches=0 (no user tasks
+  `free_pages=61469`. 10 step reports, 9 PID transitions, step ticks 706–932. 7
+  spawned, 5 exited, 2 faults, kworker loops=13. APIC suite: 5/5 checks in
+  7.25 s (2,863,919 counts over 5 PIT ticks → 572,783 counts/tick, ticks
+  139 → 210). Per-CPU suite: 5/5 checks in 6.71 s (`-smp 2`: present=2,
+  online=2, GS base `0x15ca00`, CPU0 stack `0x1c4000`, IST1 `0x14c000`,
+  irqs 135 → 258, timer_ticks 120 → 229, switches=36, ipis=0, tlb_seq=3,
+  `per_tick=601369 counts=3006847 ticks=5`; CPU1 stack `0xae2000`, IST1
+  `0x12d000`, irqs 96 → 207, timer_ticks 96 → 207, switches=0 (no user tasks
   in this suite), ipis=3 tlb_seq=3, resched_ipis=0, resched_wakes=0,
-  `per_tick=615472 counts=6154721 ticks=10`; spinlock contention busy=1,
+  `per_tick=601164 counts=6011641 ticks=10`; spinlock contention busy=1,
   acquired=1, checks=2; IPI selftest cpus=2 acked=1 ipis=1 seq=1; xcpu
   contention busy=1 acquired=1 checks=2). AP startup suite: 6/6 checks in
-  10.05 s (139-byte trampoline, CPU1 APIC 1 stack `0xae5000`, IST1 `0x130000`,
-  TSS `0x28`, irqs 106 → 216, timer_ticks 106 → 216, `AP_CALIBRATION cpu=1
-  per_tick=612802 counts=6128026 ticks=10 bsp_per_tick=614507`, CPU0 irqs
-  140 → 262, switches=36; same IPI/xcpu markers). AP
-  interrupt suite: 6/6 checks in 10.13 s (`-smp 4`: 4 online of 4, CPUs 1–3
-  online and timed, AP stacks `0xae5000`, `0xaea000`, `0xaef000`, AP IST1s
-  `0x130000`, `0x132000`, `0x134000`, CPU0 stack `0x1c7000` and IST1
-  `0x14f000`; each AP's 10-tick calibration matches `percpu`
-  (632651/6326513, 632555/6325556, 632815/6328156 vs BSP 633437/3167186);
-  over ~0.6 s AP ticks and AP IRQs advance by +154/154/155, BSP
-  +141 ticks/+155 IRQs; BSP switches 17 → 38, AP switches 0 in this pre-demo
+  8.44 s (139-byte trampoline, CPU1 APIC 1 stack `0xae2000`, IST1 `0x12d000`,
+  TSS `0x28`, irqs 94 → 204, timer_ticks 94 → 204, `AP_CALIBRATION cpu=1
+  per_tick=602900 counts=6029004 ticks=10 bsp_per_tick=602229`, CPU0 irqs
+  130 → 251, switches=36; same IPI/xcpu markers). AP
+  interrupt suite: 6/6 checks in 9.55 s (`-smp 4`: 4 online of 4, CPUs 1–3
+  online and timed, AP stacks `0xae2000`, `0xae7000`, `0xaec000`, AP IST1s
+  `0x12d000`, `0x12f000`, `0x131000`, CPU0 stack `0x1c4000` and IST1
+  `0x14c000`; each AP's 10-tick calibration matches `percpu`
+  (609938/6099386, 597856/5978562, 599296/5992968 vs BSP 599816/2999083);
+  over ~0.6 s AP ticks and AP IRQs advance by +150/153/152, BSP
+  +146 ticks/+160 IRQs; BSP switches 17 → 38, AP switches 0 in this pre-demo
   suite; IPI selftest seq=5, xcpu busy=3 acquired=3 checks=6; `hardening`
-  reports `ap_ist1=unmapped`). IPI suite: 5/5 checks in 12.78 s (`-smp 4`: IPI
+  reports `ap_ist1=unmapped`). IPI suite: 5/5 checks in 12.46 s (`-smp 4`: IPI
   selftest cpus=4 acked=3 ipis=3 seq=5, xcpu busy=3 acquired=3 checks=6 cpus=4;
   AP ipis 7/5/3, BSP ipis=0, tlb_seq=7 after boot; user demo completes with
-  seq +14, total IPI delivery +42 (AP deltas +13/+14/+14, BSP +1), tlb_seq=21
-  and AP ipis 20/19/17; AP switches frozen at 9/8/3, AP reschedule counters
-  frozen, BSP switches 65 → 85, AP timer ticks +145/149/150 over 0.5 s). SMP
-  scheduler suite: 6/6 checks in 14.84 s (`-smp 4`: AP switches/dispatches and
+  seq +14, total IPI delivery +42 (AP deltas +13/+13/+14, BSP +2), tlb_seq=21
+  and AP ipis 20/18/17; AP switches frozen at 4/5/8, AP reschedule counters
+  frozen, BSP switches 65 → 86, AP timer ticks +151/151/151 over 0.5 s). SMP
+  scheduler suite: 6/6 checks in 14.58 s (`-smp 4`: AP switches/dispatches and
   reschedule counters 0 at baseline; demo done `spawned=7 exited=5 faults=2`;
-  post-demo AP user dispatches 2/3/3 (total 8), AP switches 4/4/5, AP last
-  PIDs 1/2/1, BSP dispatches 8; idle APs woken by vector 49 reschedule IPIs
-  with `resched_ipis`/`resched_wakes` 5/1/9 and 5/1/9 (BSP 0); APs back on idle
+  post-demo AP user dispatches 7/3/4 (total 14), AP switches 12/4/7, AP last
+  PIDs 5/6/2, BSP dispatches 3; idle APs woken by vector 49 reschedule IPIs
+  with `resched_ipis`/`resched_wakes` 5/3/4 and 5/3/4 (BSP 0); APs back on idle
   stacks with shared `tlb_seq=21`; over 0.5 s AP switches/dispatches frozen at
-  4/4/5, IPIs at 20/19/17, reschedule counters at 5/1/9, AP timer ticks
-  +143/150/143, BSP switches 84 → 138, shell responsive). Stress suite: 5/5
-  checks in 15.5 s (`-smp 4`: baseline `tlb_seq=7`, AP IPIs 7/5/3, AP
+  12/4/7, IPIs at 20/19/17, reschedule counters at 5/3/4, AP timer ticks
+  +149/151/149, BSP switches 70 → 123, shell responsive). Stress suite: 5/5
+  checks in 13.4 s (`-smp 4`: baseline `tlb_seq=7`, AP IPIs 7/5/3, AP
   switches=0; `YEEYEEOS_SMP_STRESS result=PASS cpus=4 rounds=32
   lock_ops=3072 pmm_ops=3072 heap_ops=3072 guard_ops=128 fail=0`; `tlb_seq`
   7 → 167 (+160 = 32 barriers + 128 guard shootdowns), AP IPI deltas +160
   each, BSP delta 0, AP switches 0, stacks/TSS/IST1 guards stable; PMM free
-  pages 61,466 → 61,466 and heap 0 KB/0 blocks → 0 KB/0 blocks; hardening PASS
+  pages 61,469 → 61,469 and heap 0 KB/0 blocks → 0 KB/0 blocks; hardening PASS
   with `ap_ist1=unmapped`, status 4 online of 4, shell answers `echo stress
-  alive`). Kernel-task AP suite: 5/5 checks in 20.59 s (`-smp 4`: baseline AP
-  kernel dispatches 0; `ktasks` PASS with `ap_dispatches=3 ap_cpus=2
-  owner_cpu=2 loops_before=6 loops_after=9`; per-AP dispatch [1,2,0], kernel
-  dispatches [1,2,0], switches [2,4,0], user dispatch deltas all 0; after
-  disable AP counters frozen [1,2,0] and switches [2,4,0], kworker back on CPU0
-  loops 13 → 19, AP timer ticks +260/257/258; later `user` demo AP user
-  dispatches [2,4,4] with AP kernel dispatches frozen [1,2,0]). Call-IPI
-  suite: 5/5 checks in 16.38 s (`-smp 4`: baseline call_ipis=[0,0,0,0] and
+  alive`). Kernel-task AP suite: 5/5 checks in 19.51 s (`-smp 4`: baseline AP
+  kernel dispatches 0; `ktasks` PASS with `ap_dispatches=3 ap_cpus=1
+  owner_cpu=1 loops_before=6 loops_after=9`; per-AP dispatch [3,0,0], kernel
+  dispatches [3,0,0], switches [6,0,0], user dispatch deltas all 0; after
+  disable AP counters frozen [3,0,0] and switches [6,0,0], kworker back on CPU0
+  loops 13 → 19, AP timer ticks +267/265/253; later `user` demo AP user
+  dispatches [4,1,5] with AP kernel dispatches frozen [3,0,0]). Call-IPI
+  suite: 5/5 checks in 15.97 s (`-smp 4`: baseline call_ipis=[0,0,0,0] and
   call_seq=[0,0,0,0]; `callipi` PASS with broadcasts=16 singles=3 callbacks=51
   seq_delta=19 bad=0 rejected=4; AP call_ipis=[17,17,17] and call_seq deltas
   [17,18,19], CPU0 zero, legacy ipis=[0,7,5,3] and tlb_seq=[7,7,7,7]
-  unchanged; idle AP timer ticks +141/141/141 with call/legacy counters frozen;
-  later user demo AP user dispatches [3,7,4] with call_ipis=[17,17,17]).
-  Desktop preview suite: 17/17 checks in 36.84 s (`-smp 1`: keyboard session:
-  4 windows, 4,096,000-byte backbuffer at `0xae0000`, initial flush 1,024,000
+  unchanged; idle AP timer ticks +144/145/145 with call/legacy counters frozen;
+  later user demo AP user dispatches [3,1,5] with call_ipis=[17,17,17]).
+  Desktop preview suite: 20/20 checks in 48.56 s (`-smp 1`; boot logs
+  `YEEYEEOS_MOUSE detected=1 protocol=imex`; keyboard session: 4 windows,
+  4,096,000-byte backbuffer at `0xadd000`, initial flush 1,024,000
   pixels with 1 damage rectangle, framebuffer pixel check ok; TAB focus damage
   4 rectangles and 446,492 pixels; D/S moves to (656,124) and (656,140) with 1
   merged rectangle and 149,732/151,380 pixels; ESC result PASS, 4 frames, 2
   moves, 1 focus change, 7 rectangles total, 1,771,604 flushed/rasterized
-  pixels, rastercheck=ok, free pages 61,505 → 61,505, bad=0, mouse_events=0.
+  pixels, rastercheck=ok, free pages 61,508 → 61,508, bad=0, mouse_events=0,
+  wheels=0, scrolls=0, sides=0, accel_events=0, max_gain=0.
   Mouse session: PS/2 mouse
   ready, cursor starts at (640,400), white fill (236,242,238)/black tip; move
   60x40 to (700,440) with 2 rectangles/456 pixels; Explorer title click focuses
@@ -878,8 +954,9 @@ in 40.94 s.
   explorer→settings with 3 rectangles/653,082 pixels; body click at (800,560)
   keeps title=0 with 0 damage and no drag; ESC result PASS, 16 frames, 0 moves,
   2 focus changes, 32 rectangles total, 2,443,543 flushed/rasterized pixels,
-  rastercheck=ok, free pages 61,505 → 61,505, bad=0, mouse_events=21, clicks=4,
-  drags=1. Window-controls
+  rastercheck=ok, free pages 61,508 → 61,508, bad=0, mouse_events=21, clicks=4,
+  drags=1, wheels=0, scrolls=0, sides=0, accel_events=0, max_gain=1.
+  Window-controls
   session: minimize Explorer button hides unfocused window with 2
   rectangles/224,395 pixels and dims its dock tile; dock click reopens/focuses
   with 4 rectangles/593,797 pixels; maximize (8,42,1264,684) and restore
@@ -888,14 +965,30 @@ in 40.94 s.
   closed window with 4 rectangles/546,079 pixels; corner drag shrinks Explorer
   to (140,370,459,235) with 1 rectangle/140,390 pixels; ESC result PASS, 30
   frames, 0 moves, 3 focus changes, 61 rectangles total, 4,813,792
-  flushed/rasterized pixels, rastercheck=ok, free pages 61,505 → 61,505,
+  flushed/rasterized pixels, rastercheck=ok, free pages 61,508 → 61,508,
   bad=0, mouse_events=37, clicks=7, drags=0, minimizes=1, maximizes=1,
-  restores=1, closes=1, opens=2, resizes=1; the seventeenth check verifies the
-  rasterization area and checksum across all three sessions; console restored
+  restores=1, closes=1, opens=2, resizes=1, wheels=0, scrolls=0, sides=0,
+  accel_events=0, max_gain=1. Pointer-input
+  session: cursor moves to Explorer at (300,450); eight wheel-down notches
+  scroll the list 0 → 7 (each 1 rectangle/132,235 pixels) and clamp at 7 with
+  zero damage; eight wheel-up notches scroll 7 → 0 and clamp at 0; wheel over
+  Settings reports `target=settings scroll=0 max_scroll=0` with zero damage
+  (screendumps `desktop-wheel-scroll.png` at row 7 and `desktop-wheel-top.png`
+  at row 0); QMP side back/forward step focus shell→settings→shell with 4
+  rectangles/569,996 pixels each and no clicks (`desktop-side-back.png`,
+  `desktop-side-forward.png`); a six-event QMP +10 burst reports gains
+  [1, 1, 2, 2, 3, 3] and dx [10, 10, 20, 20, 30, 30], then a move after 0.4 s
+  uses gain 1; ESC result PASS, 32 frames, 0 moves, 2 focus changes, 50
+  rectangles total, 4,022,008 flushed/rasterized pixels, rastercheck=ok, free
+  pages 61,508 → 61,508, bad=0, mouse_events=36, clicks=0, drags=0,
+  minimizes=0, maximizes=0, restores=0, closes=0, opens=0, resizes=0,
+  wheels=17, scrolls=14, sides=2, accel_events=4, max_gain=3; shell answers
+  `echo pointer alive`; the twentieth check verifies the
+  rasterization area and checksum across all four sessions; console restored
   and shell responsive). Hardening suite: 10/10
-  checks in 40.94 s; shell guard CR2 `0x1b6000`, IST1 `0x14d000`, kstack
-  `0xae0000` (error `0x2`), text `0x100000`, rodata `0x122000` (error `0x3`),
-  data `0x1605d0` (error `0x11`); `hardening` reports text=RX, rodata=R-NX,
+  checks in 44.92 s; shell guard CR2 `0x1b3000`, IST1 `0x14a000`, kstack
+  `0xadd000` (error `0x2`), text `0x100000`, rodata `0x11f000` (error `0x3`),
+  data `0x15d610` (error `0x11`); `hardening` reports text=RX, rodata=R-NX,
   data=RW-NX, nx=active, and all guards unmapped (shell, IST, idle/kworker/user
   kstacks, AP IST1).
 - **Documentation and evidence:** this file, README, ARCHITECTURE, BUILD,
@@ -906,7 +999,7 @@ in 40.94 s.
   `smp-sched-test-results.json`, `stress-test-results.json`,
   `ktask-test-results.json`, `callipi-test-results.json`,
   `desktop-test-results.json`, `hardening-test-results.json`, local serial
-  logs, and nineteen fresh screendumps (including
+  logs, and twenty-three fresh screendumps (including
   `documentation/screenshots/desktop-preview.png`, the five desktop mouse
   frames `desktop-mouse-initial.png`, `desktop-mouse-move.png`,
   `desktop-mouse-focus.png`, `desktop-mouse-drag.png`, and
@@ -914,9 +1007,11 @@ in 40.94 s.
   `desktop-controls-initial.png`, `desktop-controls-minimize.png`,
   `desktop-controls-reopen.png`, `desktop-controls-maximize.png`,
   `desktop-controls-restore.png`, `desktop-controls-close.png`,
-  `desktop-controls-reopen-closed.png`, and
-  `desktop-controls-resize.png`). The regenerated screenshots were not
-  visually inspected in this increment.
+  `desktop-controls-reopen-closed.png`,
+  `desktop-controls-resize.png`, and the four pointer-input frames
+  `desktop-wheel-scroll.png`, `desktop-wheel-top.png`, `desktop-side-back.png`,
+  and `desktop-side-forward.png`). The regenerated screenshots were not
+  visually inspected in this pointer-input increment.
 
 ## Not built or not verified in 0.3.0 (honest gaps)
 
@@ -934,8 +1029,10 @@ an opt-in kernel-task AP dispatch path (`sched_set_ap_kernel_dispatch()`,
 `ktasks` suite) that runs kworker on APs, and the kernel-mode 0.4.0 desktop
 preview (compositor, damage flushes, keyboard focus/move, PS/2 mouse cursor,
 click-to-focus/raise, title-bar drag, dock clicks, dynamic z-order, title-bar
-minimize/maximize/restore/close buttons, corner-grip resize, and dock reopen of
-minimized/closed windows) are now implemented and verified. The items below are
+minimize/maximize/restore/close buttons, corner-grip resize, dock reopen of
+minimized/closed windows, wheel scrolling of the Explorer preview list,
+side-button focus stepping, and burst cursor acceleration) are now implemented
+and verified. The items below are
 **not** implemented
 or not verified, so 0.3.0 is not a complete closure of every roadmap bullet:
 
@@ -1021,21 +1118,27 @@ or not verified, so 0.3.0 is not a complete closure of every roadmap bullet:
   backbuffer, damage rectangles, keyboard focus/move, PS/2 mouse cursor,
   click-to-focus/raise, title-bar drag, dock clicks, dynamic z-order, title-bar
   minimize/maximize/restore/close buttons, corner-grip resize, dock reopen of
-  minimized/closed windows, and four static preview windows) exists. Real
-  user-space YeeYee Shell, Launcher, Explorer, and Settings apps, mouse
-  wheel/side-button actions, cursor acceleration, USB mouse/touchpad input, a
-  user-space UI toolkit, GPU acceleration, real application close/termination,
-  and desktop session management are not built. YeeYeeFS, in-OS YEF loader,
-  Defender, Bridge, Store, installer, recovery environment, networking,
-  USB/storage drivers are not started.
+  minimized/closed windows, Explorer-list wheel scrolling, side-button focus
+  stepping, burst cursor acceleration, and four static preview windows)
+  exists. Real user-space YeeYee Shell, Launcher, Explorer, and Settings apps,
+  configurable cursor acceleration curves, general wheel scrolling outside the
+  static Explorer list, side-button history/navigation, USB mouse/touchpad
+  input, a user-space UI toolkit, GPU acceleration, real application
+  close/termination, and desktop session management are not built. YeeYeeFS,
+  in-OS YEF loader, Defender, Bridge, Store, installer, recovery environment,
+  networking, USB/storage drivers are not started.
 
 ## Reproducible build
 
 `make clean && make image yef` was run twice on 2026-12-28 with
-`SOURCE_DATE_EPOCH=1767225600` after the window-controls desktop changes. Both clean builds
-and the tested ISO produced identical hashes for `kernel.elf`, `efiboot.img`,
-the ISO, `ap_trampoline.bin`, `demo.bin`, `child.elf`, `BOOTX64.EFI`, and `yef`
-(hashes are in the table above).
+`SOURCE_DATE_EPOCH=1767225600` after the pointer-input desktop changes. Both
+clean builds produced identical hashes and sizes for `kernel.elf`,
+`efiboot.img`, the ISO, `ap_trampoline.bin`, `demo.bin`, `child.elf`,
+`BOOTX64.EFI`, and `yef` (hashes are in the table above). The ISO from the
+second clean build (hash above) was then run through the full suite: 126/126
+QEMU checks across the 12 suites and 17/17 YEF checks passed (second-run
+timings differ from the recorded first-run evidence above; the evidence JSONs
+and docs record the first full run).
 
 ## Version and publishing status
 

@@ -69,12 +69,17 @@ This repository contains two proprietary products developed by YeeYeeDevelopment
   helpers, rasterizes only damaged rectangles instead of redrawing the full
   scene, fixes Launcher focus-highlight and resize-grip cursor damage, and
   checks at exit that the incrementally rasterized backbuffer matches a
-  full-scene redraw, extending the desktop suite to 17 checks. The automated QEMU
+  full-scene redraw, extending the desktop suite to 17 checks. The
+  pointer-input increment adds IntelliMouse wheel and side-button decoding in
+  the PS/2 mouse driver, wheel scrolling of the Explorer preview list,
+  back/forward side-button focus stepping through visible windows, and
+  burst-based cursor acceleration (1x/2x/3x), extending the desktop suite to
+  20 checks. The automated QEMU
   tests pass **48/48 boot checks, 5/5 APIC
   checks, 5/5 per-CPU checks, 6/6 AP startup checks, 6/6 AP interrupt checks,
   5/5 IPI checks, 6/6 SMP scheduler checks, 5/5 stress checks, 5/5 kernel-task
-  AP checks, 5/5 call-IPI checks, 17/17 desktop preview checks, and 10/10 hardening
-  checks** (123 QEMU checks total); remaining
+  AP checks, 5/5 call-IPI checks, 20/20 desktop preview checks, and 10/10 hardening
+  checks** (126 QEMU checks total); remaining
   multi-CPU limits and other items are listed in
   [PROJECT_STATUS.md](PROJECT_STATUS.md).
 
@@ -93,7 +98,7 @@ and stack canaries on top of the 0.2.0 ring-3 foundation.
 The project is still early. It has a kernel-mode 0.4.0 desktop preview
 (software compositor, damage tracking, and a keyboard-and-mouse window-manager
 demo with an arrow cursor, click-to-focus/raise, title-bar drag, dock clicks,
-dynamic z-order, minimize, maximize/restore, close/reopen, and corner resize),
+dynamic z-order, minimize, maximize/restore, close/reopen, corner resize, Explorer wheel scrolling, side-button focus cycling, and burst cursor acceleration),
 but it does **not** yet contain full YeeYee Desktop applications,
 YeeYeeFS, a YEF application loader, YeeYee Defender, YeeYee Bridge, YeeYee
 Store, an installer, or networking. See [PROJECT_STATUS.md](PROJECT_STATUS.md)
@@ -201,9 +206,9 @@ otherwise:
   7; the parent verifies both, reaps it with `waitpid`, then exercises SSE/AVX
   steps. PID 5 blocks in console `read`, echoes `hi`, PID 6 checks `brk`,
   `setprio`, and `sleep`, and PIDs 3/4 trigger isolated RX-write and NX-stack
-  faults. Result on `-smp 1`: 7 spawned, 5 exited, 2 faults, 61,505 free pages
+  faults. Result on `-smp 1`: 7 spawned, 5 exited, 2 faults, 61,508 free pages
   after reaping (the 4 GiB W^X split uses 2,048 page-table pages); on `-smp 4`
-  the same demo reports `free_pages=61466` and tasks run on the APs. The
+  the same demo reports `free_pages=61469` and tasks run on the APs. The
   automated test drives the keyboard and checks all markers.
 - **Stack canary**: the kernel is compiled with `-fstack-protector-strong` and
   a global guard seeded from RDTSC in `arch.S` before the first C frame;
@@ -269,10 +274,10 @@ otherwise:
   stack top and online flag, and enters the scheduler idle loop, which pulls
   READY user tasks (and, when AP kernel dispatch is enabled, AP-eligible kernel
   tasks). With QEMU `-smp 2`, `percpu` reports 2 online of 2: CPU0
-  (APIC 0, stack `0x1c7000`, IST1 `0x14f000`) and CPU1 (APIC 1, stack `0xae5000`,
-  IST1 `0x130000`, zero switches before any user task exists) while both timers
+  (APIC 0, stack `0x1c4000`, IST1 `0x14c000`) and CPU1 (APIC 1, stack `0xae2000`,
+  IST1 `0x12d000`, zero switches before any user task exists) while both timers
   run; `YEEYEEOS_AP_TRAMPOLINE`, `YEEYEEOS_AP_ONLINE`, `YEEYEEOS_AP_CALIBRATION`
-  (`cpu=1 per_tick=612802 counts=6128026 ticks=10 bsp_per_tick=614507`),
+  (`cpu=1 per_tick=602900 counts=6029004 ticks=10 bsp_per_tick=602229`),
   `YEEYEEOS_AP_TIMER`, and `YEEYEEOS_SMP_SELFTEST result=PASS present=2
   online=2 aps_started=1 ap_timers=1` record the boot result. **Limits:** each
   AP calibrates against the shared 100 Hz system tick, not a per-AP PIT; idle
@@ -290,11 +295,11 @@ otherwise:
   the per-CPU IRQ/timer counters and sending EOI; only CPU0 advances the system
   tick and wakes sleepers. With QEMU `-smp 4`, `YEEYEEOS_SMP_SELFTEST
   result=PASS present=4 online=4 aps_started=3 ap_timers=3`: APIC 1–3 use
-  stacks `0xae5000`, `0xaea000`, `0xaef000` and IST1 stacks `0x130000`,
-  `0x132000`, `0x134000` (CPU0 stack `0x1c7000`, IST1 `0x14f000`); each AP
-  calibrated its own rate (`per_tick=632651`/`632555`/`632815` vs BSP `633437`);
+  stacks `0xae2000`, `0xae7000`, `0xaec000` and IST1 stacks `0x12d000`,
+  `0x12f000`, `0x131000` (CPU0 stack `0x1c4000`, IST1 `0x14c000`); each AP
+  calibrated its own rate (`per_tick=609938`/`597856`/`599296` vs BSP `599816`);
   in the pre-demo AP interrupt suite each AP's timer ticks and IRQs advance by
-  154/154/155 over 0.6 s with `switches=0` while the BSP scheduler switches
+  150/153/152 over 0.6 s with   `switches=0` while the BSP scheduler switches
   (17 → 38); `hardening` reports `ap_ist1=unmapped`. APs switch and run tasks once user
   tasks exist (see the multi-CPU scheduler increment below). **Limits:** only
   xAPIC mode is supported; user-mode GS/TLS is unsupported. Vector 50 runs
@@ -312,9 +317,9 @@ otherwise:
   per-CPU `ipis`, `tlb_seq`, `resched_ipis`, and `resched_wakes`: after boot
   APs 1–3 have `ipis=7/5/3` with `tlb_seq=7`; the `user` demo on `-smp 4`
   triggers 14 more shootdowns (`tlb_seq=21`, total delivery +42: AP deltas
-  +13/+14/+14, BSP +1, AP totals 20/19/17), after which AP switches are frozen
-  at 9/8/3, AP timer ticks advance by 145/149/150, and the BSP scheduler
-  switches (65 → 85). Shared identity-map
+  +13/+13/+14, BSP +2, AP totals 20/18/17), after which AP switches are frozen
+  at 4/5/8, AP timer ticks advance by 151/151/151, and the BSP scheduler
+  switches (65 → 86). Shared identity-map
   mutation paths (`vmm_guard_page`, `vmm_unguard_page`, `vmm_make_identity_rx`,
   `vmm_harden_kernel_image`) take an IRQ-safe `g_vmm_lock` (lock order:
   `g_vmm_lock` → `g_ipi_lock` → `g_stress_lock`/`g_pmm_lock`/`g_kheap_lock`).
@@ -336,11 +341,11 @@ otherwise:
   paths send it to APs waiting in their idle loop, so new work is picked up at
   once instead of on the next timer tick. Idle APs count received reschedule
   IPIs and idle wakes in `CpuState`. On QEMU `-smp 4`, after the `user` demo
-  APs report `user_dispatches=2/3/3` (total 8), `switches=4/4/5`, last PIDs
-  1/2/1, `resched_ipis=5/1/9` with matching `resched_wakes=5/1/9` (BSP 0), and
+  APs report `user_dispatches=7/3/4` (total 14), `switches=12/4/7`, last PIDs
+  5/6/2, `resched_ipis=5/3/4` with matching `resched_wakes=5/3/4` (BSP 0), and
   return to their idle stacks with `tlb_seq=21`; over a 0.5 s idle interval AP
   switches/dispatches, IPIs, and reschedule counters stay frozen while AP timer
-  ticks advance by 143/150/143 and the BSP keeps switching (84 → 138).
+  ticks advance by 149/151/149 and the BSP keeps switching (70 → 123).
   **Limits:** AP kernel dispatch is opt-in and off by default; shell/global idle
   stay on CPU0; one global scheduler lock is held across context switches; no
   cross-CPU kernel preemption (vector 50 call IPIs run bounded callbacks in
@@ -357,7 +362,7 @@ otherwise:
   rounds=32 lock_ops=3072 pmm_ops=3072 heap_ops=3072 guard_ops=128 fail=0`;
   the shared `tlb_seq` advances 7 → 167 (32 stress barriers + 128 guard
   shootdowns), every AP receives 160 more IPIs, the BSP receives none, AP
-  switches stay 0, PMM free pages return to 61,466, and the heap returns to
+  switches stay 0, PMM free pages return to 61,469, and the heap returns to
   0 KB in 0 blocks. `tests/stress_test.py` checks these values and that
   hardening, `percpu`, and the shell stay healthy. **Limits:** bounded,
   shell-triggered QA workload, not a continuous fuzzer; per-process page-table
@@ -369,11 +374,10 @@ otherwise:
   Default off keeps normal boot, user-demo and idle behavior deterministic.
   The `ktasks` shell command enables the path while the shell keeps CPU0 busy,
   waits for three kworker dispatches on APs, disables it, and reports
-  `YEEYEEOS_AP_KTASK result=PASS cpus=4 ap_dispatches=3 ap_cpus=2 owner_cpu=2
-  loops_before=6 loops_after=9` plus per-AP dispatch deltas. AP2 reports
-  `kernel_dispatches=2`, `switches=4`, `last_kernel_slot=2`, and AP1 reports
-  `kernel_dispatches=1`, `switches=2`, both with zero user
-  dispatches; idle stacks are restored, kworker returns to CPU0 after the
+  `YEEYEEOS_AP_KTASK result=PASS cpus=4 ap_dispatches=3 ap_cpus=1 owner_cpu=1
+  loops_before=6 loops_after=9` plus per-AP dispatch deltas. AP1 reports
+  `kernel_dispatches=3` and `switches=6`, while AP2 and AP3 report zero, all
+  with zero user dispatches; idle stacks are restored, kworker returns to CPU0 after the
   path is disabled, and a later `user` demo still runs on all APs with AP
   kernel dispatches frozen. **Limits:** opt-in QA path only (off by default),
   shell/global idle stay on CPU0, kernel tasks are not preempted.
@@ -404,8 +408,8 @@ otherwise:
   status. **Limits:** callback scope is one bounded function per request and
   runs in interrupt context; there is no cross-CPU kernel preemption, no
   asynchronous queue, and no nested call IPI.
-- **0.4.0 desktop preview, pointer, window-controls, and damage-rasterization increments** (`desktop.c`, `shell.c`,
-  `keyboard.c`, `mouse.c`, `kernel.h`, `shared/yeedraw.h`, `desktop_test.py`, `-smp 1` test): the
+- **0.4.0 desktop preview, pointer, window-controls, damage-rasterization, and pointer-input increments** (`desktop.c`, `shell.c`,
+  `keyboard.c`, `mouse.c`, `kernel.h`, `shared/yeedraw.h`, `desktop_test.py`, `boot_test.py`, `-smp 1` test): the
   `desktop` command opens a kernel-mode software compositor and keyboard-and-mouse
   window manager. It allocates a 4,096,000-byte (4 MiB) PMM-backed 32-bit pixel
   backbuffer, renders a matte black desktop with a subtle grid, a charcoal top
@@ -413,8 +417,11 @@ otherwise:
   four preview windows (YeeYee Shell, Launcher, Explorer, Settings) in dynamic
   z-order. A PS/2 mouse driver (`kernel/drivers/mouse.c`) uses the 8042
   auxiliary port on IRQ12 (IOAPIC GSI12 → vector 34 in APIC mode; PIC IRQ12 →
-  vector 44 fallback), decodes standard 3-byte packets into an IRQ-safe 32-event
-  queue, and logs `YEEYEEOS_MOUSE detected=1`. The preview draws a 12x19 arrow
+  vector 44 fallback), probes the IntelliMouse sample-rate sequences (200, 200,
+  80 → IMEX device ID 4 with wheel plus 4th/5th side buttons; otherwise 200,
+  100, 80 → IMPS device ID 3 with wheel; otherwise standard 3-byte packets),
+  decodes 3-byte or 4-byte packets into an IRQ-safe 32-event queue, and logs
+  `YEEYEEOS_MOUSE detected=1 protocol=imex|imps|standard`. The preview draws a 12x19 arrow
   cursor into the backbuffer and wakes on keyboard or mouse IRQs. Left clicks
   hit-test windows top-down by z-order: clicking a title bar or body focuses and
   raises that window, clicking a dock tile focuses and raises the matching
@@ -448,14 +455,34 @@ otherwise:
   rectangles so a cursor at the resize grip cannot leave stale pixels. At exit
   the preview compares an FNV-1a checksum of the incrementally rasterized
   backbuffer with a full-scene redraw and reports `raster_pixels` and
-  `rastercheck=ok|fail` at the end of the result line. TAB or keys 1-4 change
-  focus, WASD moves the focused window in 16-pixel steps inside the desktop
-  work area, and ESC exits, frees the backbuffer, and restores the kernel
-  console. The final QEMU run reports a keyboard session with an initial
+  `rastercheck=ok|fail` at the end of the result line. The pointer-input
+  increment adds mouse wheel, side-button, and cursor-acceleration handling in
+  `desktop_mouse_apply()`. Wheel events scroll the topmost visible window under
+  the cursor: only Explorer scrolls (a 16-row preview file list with 9 visible
+  rows, `max_scroll=7`, one row per wheel notch, clamped at 0 and 7, with a
+  track and gold thumb on the right); other windows report `max_scroll=0` and
+  produce zero damage. The 4th (back) and 5th (forward) side buttons step focus
+  backward/forward through visible windows on the press edge, raise and focus
+  the target window, and never count as clicks. Cursor acceleration groups
+  consecutive motion events inside a 16-tick (160 ms) burst window from the
+  100 Hz `pit_ticks()` clock: burst events 0–1 use 1x gain, 2–3 use 2x, and 4+
+  use 3x on the raw deltas; a pause longer than the window, a wheel event, or a
+  button change resets the burst, so single moves after a pause stay 1:1. The
+  new markers are `YEEYEEOS_DESKTOP_WHEEL target=%s scroll=%d max_scroll=%d
+  delta=%d frame=%llu damage_rects=%d flushed_pixels=%llu wheels=%llu
+  scrolls=%llu` and `YEEYEEOS_DESKTOP_SIDE button=back|forward target=%s
+  frame=%llu damage_rects=%d flushed_pixels=%llu sides=%llu`;
+  `YEEYEEOS_DESKTOP_MOUSE` appends `raw_dx`, `raw_dy`, `gain`, and `wheel`,
+  and the result line appends `wheels`, `scrolls`, `sides`, `accel_events`,
+  and `max_gain`. TAB or keys 1-4 change focus, the top-bar hint reads
+  `BTNS  RESIZE  WHEEL SCROLL  SIDES  TAB  ESC`, WASD moves the focused window
+  in 16-pixel steps inside the desktop work area, and ESC exits, frees the
+  backbuffer, and restores the kernel console. The final QEMU run reports a keyboard session with an initial
   full-screen raster/flush of 1,024,000 pixels in one rectangle, a TAB focus
   flush of 446,492 pixels in four rectangles, merged one-rectangle moves of
-  149,732 and 151,380 pixels, and a PASS result with free pages 61,505 →
-  61,505, `bad=0`, `raster_pixels=1771604`, and `rastercheck=ok`; a second
+  149,732 and 151,380 pixels, and a PASS result with free pages 61,508 →
+  61,508, `bad=0`, `raster_pixels=1771604`, `rastercheck=ok`,
+  `wheels=0 scrolls=0 sides=0 accel_events=0`, and `max_gain=0`; a second
   session checks the PS/2 mouse (mouse move 60x40 to (700,440) with 2 damage
   rectangles and 456 pixels, Explorer title click focusing/raising with 4
   rectangles and 593,797 pixels, title-bar drag 64x32 moving Explorer to
@@ -463,7 +490,8 @@ otherwise:
   focusing/raising with 3 rectangles and 653,082 pixels, a body click with zero
   damage and no drag, and the final `mouse_events=21 clicks=4 drags=1` PASS
   result with `rects_total=32`, `flushed_pixels=2443543`,
-  `raster_pixels=2443543`, `rastercheck=ok`). A third session checks window
+  `raster_pixels=2443543`, `rastercheck=ok`, `wheels=0 scrolls=0 sides=0
+  accel_events=0`, and `max_gain=1`). A third session checks window
   controls: minimizing the unfocused Explorer button hides it with 2
   rectangles/224,395 pixels and dims its dock tile; a dock click reopens and
   focuses it with 4 rectangles/593,797 pixels; maximize fills (8,42,1264,684)
@@ -474,13 +502,33 @@ otherwise:
   (140,370,459,235) with 1 merged rectangle/140,390 pixels; ESC exits with PASS
   frames=30 rects_total=61 flushed_pixels=4813792 mouse_events=37 clicks=7
   drags=0 minimizes=1 maximizes=1 restores=1 closes=1 opens=2 resizes=1
-  raster_pixels=4813792 rastercheck=ok. Across the three sessions the rasterized
-  area equals the flushed damage area and is far below one full screen per
-  frame.
-  **Limits:** preview only (static demo content; no mouse wheel or side-button
-  actions, cursor acceleration, absolute tablet, USB mouse/touchpad, hotplug,
-  real applications, filesystem behind Explorer, user-space toolkit, GPU
-  acceleration, or framebuffer cache attributes); each damage rectangle
+  raster_pixels=4813792 rastercheck=ok wheels=0 scrolls=0 sides=0
+  accel_events=0 max_gain=1. A fourth session checks the new input increment:
+  the cursor moves to Explorer at (300,450), eight wheel-down notches scroll
+  the list from 0 to 7 (each 1 rectangle/132,235 pixels) and the eighth clamps
+  with zero damage, then eight wheel-up notches scroll back to 0 and clamp;
+  the screendumps `desktop-wheel-scroll.png` and `desktop-wheel-top.png` pass
+  pixel checks; a wheel turn over Settings reports `target=settings
+  scroll=0 max_scroll=0` with zero damage; QMP-injected back and forward side
+  buttons step focus shell→settings→shell with 4 rectangles/569,996 pixels
+  each and no click counter change (`desktop-side-back.png`,
+  `desktop-side-forward.png`); six QMP relative-motion events of +10 inside
+  one burst produce gains [1, 1, 2, 2, 3, 3] (dx 10, 10, 20, 20, 30, 30),
+  and a move after a 0.4 s pause uses gain 1 again; ESC exits with `PASS
+  windows=4 frames=32 moves=0 focus_changes=2 rects_total=50
+  flushed_pixels=4022008 full_pixels=1024000 free_before=61508 free_after=61508
+  pixcheck=ok bad=0 mouse_events=36 clicks=0 drags=0 minimizes=0 maximizes=0
+  restores=0 closes=0 opens=0 resizes=0 raster_pixels=4022008 rastercheck=ok
+  wheels=17 scrolls=14 sides=2 accel_events=4 max_gain=3`, and the shell
+  answers `echo pointer alive`. Across the four sessions the rasterized area
+  equals the flushed damage area and is far below one full screen per frame.
+  **Limits:** preview only (static demo content; wheel scrolling affects only
+  the Explorer preview list, horizontal wheel/tilt is ignored, side buttons
+  only step focus through the four preview windows with no history/back-forward
+  navigation, acceleration is a fixed three-step burst curve with no
+  configurable sensitivity, and there is no absolute tablet, USB mouse/touchpad,
+  hotplug, real applications, filesystem behind Explorer, user-space toolkit,
+  GPU acceleration, or framebuffer cache attributes); each damage rectangle
   rasterizes the whole scene under one clip rectangle (no occlusion culling
   inside the rectangle or per-window clipping), and only the initial frame
   covers the full screen; closing a window keeps its dock tile and reopens the
@@ -511,18 +559,19 @@ otherwise:
   checks, 5 QEMU/OVMF per-CPU checks and 6 QEMU/OVMF AP startup checks (`-smp 2`), 6 QEMU/OVMF AP interrupt checks (`-smp 4`), 5 QEMU/OVMF IPI
   checks (`-smp 4`), 6 QEMU/OVMF SMP scheduler checks (`-smp 4`), 5 QEMU/OVMF
   stress checks (`-smp 4`), 5 QEMU/OVMF kernel-task AP checks (`-smp 4`), 5 QEMU/OVMF call-IPI checks (`-smp 4`),
-  17 QEMU/OVMF desktop preview checks, 10 QEMU/OVMF hardening fault-injection
-  checks, and 17 host YEF checks (123 QEMU checks total).
+  20 QEMU/OVMF desktop preview checks, 10 QEMU/OVMF hardening fault-injection
+  checks, and 17 host YEF checks (126 QEMU checks total).
 
 ## Not built yet
 
 Do not expect these in 0.3.0:
 
-- Full user-space YeeYee Desktop applications, cursor acceleration, mouse
-  wheel/side-button actions, USB mouse/touchpad input, user-space UI toolkit,
+- Full user-space YeeYee Desktop applications, configurable cursor
+  acceleration curves, USB mouse/touchpad input, user-space UI toolkit,
   GPU acceleration, and `.yee` application loading (the kernel-mode desktop
   preview provides only a software compositor and keyboard-and-mouse
-  window-manager demo with dynamic z-order and preview window controls)
+  window-manager demo with dynamic z-order, preview window controls, wheel
+  scrolling, side-button focus stepping, and burst cursor acceleration)
 - YeeYeeFS, block devices, SATA/NVMe/USB storage, partitions, installer, recovery
 - KASLR/ASLR, demand paging, swap, kernel preemption, huge-page identity mappings
 - Remaining multi-CPU limits, x2APIC, MSI, multi-IOAPIC routing, ACPI
@@ -591,11 +640,20 @@ The kernel console is **not** YeeYee Desktop. It is a diagnostic interface; the
 | --- | --- |
 | ![Desktop reopen closed](documentation/screenshots/desktop-controls-reopen-closed.png) | ![Desktop resize](documentation/screenshots/desktop-controls-resize.png) |
 
-All nineteen images are real QEMU screendumps from `tests/boot_test.py` and
+| Explorer wheel scroll (row 7) | Explorer wheel back at top |
+| --- | --- |
+| ![Desktop wheel scroll](documentation/screenshots/desktop-wheel-scroll.png) | ![Desktop wheel top](documentation/screenshots/desktop-wheel-top.png) |
+
+| Side button: back steps focus to Settings | Side button: forward returns focus to Shell |
+| --- | --- |
+| ![Desktop side back](documentation/screenshots/desktop-side-back.png) | ![Desktop side forward](documentation/screenshots/desktop-side-forward.png) |
+
+All twenty-three images are real QEMU screendumps from `tests/boot_test.py` and
 `tests/desktop_test.py` (the five mouse frames come from the desktop mouse
-session, and the eight `desktop-controls-*` frames come from the window-controls
-  session). They were regenerated by the final test run but were not visually
-  inspected in this damage-rasterization increment.
+session, the eight `desktop-controls-*` frames come from the window-controls
+session, and the four `desktop-wheel-*`/`desktop-side-*` frames come from the
+pointer-input session). They were regenerated by the final test run but were not
+visually inspected in this pointer-input increment.
 
 ## Build, run, and test
 

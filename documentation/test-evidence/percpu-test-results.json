@@ -1,12 +1,12 @@
 {
   "iso": "/workspace/chats/8207515a5ea64b463d6ad46a/build/YeeYeeOS-0.3.0-devpreview-x86_64.iso",
-  "iso_sha256": "b316731af5043f2a48bc19e1a184bb10d748d8cba1d5f9d0f5fd95af30bb4aca",
+  "iso_sha256": "edab28d2d04148e075cbd8a97559f0df448fca56892babcfb9b896c1121dcb1a",
   "emulator": "qemu-system-x86_64",
   "firmware": "/workspace/homes/8207515a5ea64b463d6ad46a/toolchain/root/usr/share/OVMF",
   "acceleration": "kvm",
   "smp": 2,
   "suite": "smp-percpu",
-  "duration_seconds": 8.08,
+  "duration_seconds": 6.71,
   "failures": [],
   "checks": [
     {
@@ -22,12 +22,12 @@
     {
       "name": "Two MADT CPUs are online in per-CPU slots with own stacks, TSS, and IST1",
       "ok": true,
-      "detail": "present=2, online=2, gs=0x15f9c0, cpu0_stack=0x1c7000, cpu1_stack=0xae5000, cpu1_tss=0x28, cpu1_ist1=0x130000"
+      "detail": "present=2, online=2, gs=0x15ca00, cpu0_stack=0x1c4000, cpu1_stack=0xae2000, cpu1_tss=0x28, cpu1_ist1=0x12d000"
     },
     {
       "name": "BSP and AP both service timer IRQs; AP never context-switches",
       "ok": true,
-      "detail": "cpu0 irqs 142 -> 261, timer_ticks 127 -> 232, switches=36; cpu1 irqs 102 -> 211, timer_ticks 102 -> 211, switches=0"
+      "detail": "cpu0 irqs 135 -> 258, timer_ticks 120 -> 229, switches=36; cpu1 irqs 96 -> 207, timer_ticks 96 -> 207, switches=0"
     },
     {
       "name": "Shell status reports 2 online CPUs of 2 per-CPU slots",

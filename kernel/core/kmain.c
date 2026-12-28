@@ -247,7 +247,8 @@ void kernel_main(BootInfo *raw) {
          (apic_mode_active() ? "IRQ12 online (IOAPIC GSI12 -> vector 34)" :
                                "IRQ12 online (PIC IRQ12 -> vector 44)") :
          "not detected");
-    kprintf("YEEYEEOS_MOUSE detected=%d\n", mouse_is_enabled());
+    kprintf("YEEYEEOS_MOUSE detected=%d protocol=%s\n", mouse_is_enabled(),
+            mouse_protocol_name());
     klog("[OK] PCI inventory: %d device(s)", pci_device_count());
     klog("[%s] ACPI RSDP at 0x%llx", (g_bootinfo.boot_flags & YEE_BF_RSDP) ? "OK" : "--",
          (unsigned long long)g_bootinfo.rsdp_addr);

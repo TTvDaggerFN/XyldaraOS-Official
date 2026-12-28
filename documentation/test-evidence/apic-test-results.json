@@ -1,10 +1,10 @@
 {
   "iso": "/workspace/chats/8207515a5ea64b463d6ad46a/build/YeeYeeOS-0.3.0-devpreview-x86_64.iso",
-  "iso_sha256": "b316731af5043f2a48bc19e1a184bb10d748d8cba1d5f9d0f5fd95af30bb4aca",
+  "iso_sha256": "edab28d2d04148e075cbd8a97559f0df448fca56892babcfb9b896c1121dcb1a",
   "emulator": "qemu-system-x86_64",
   "firmware": "/workspace/homes/8207515a5ea64b463d6ad46a/toolchain/root/usr/share/OVMF",
   "acceleration": "kvm",
-  "duration_seconds": 8.09,
+  "duration_seconds": 7.25,
   "failures": [],
   "checks": [
     {
@@ -20,12 +20,12 @@
     {
       "name": "IOAPIC keyboard drives shell command: apic",
       "ok": true,
-      "detail": "YEEYEEOS_APIC mode=apic timer=lapic hz=100 vector=32 keyboard_gsi=1 keyboard_vector=33 lapic=0xfee00000 lapic_id=0 ioapic=0xfec00000 ioapic_id=0 per_tick=614911"
+      "detail": "YEEYEEOS_APIC mode=apic timer=lapic hz=100 vector=32 keyboard_gsi=1 keyboard_vector=33 lapic=0xfee00000 lapic_id=0 ioapic=0xfec00000 ioapic_id=0 per_tick=572783"
     },
     {
       "name": "LAPIC timer advances system ticks at 100 Hz",
       "ok": true,
-      "detail": "ticks 130 -> 196 (delta=66, hz=100/100)"
+      "detail": "ticks 139 -> 210 (delta=71, hz=100/100)"
     },
     {
       "name": "Shell status reports APIC mode and active interrupts",

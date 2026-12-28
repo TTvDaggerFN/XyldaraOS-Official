@@ -84,9 +84,10 @@ class QemuSession:
         self.work.mkdir(parents=True, exist_ok=True)
         self.serial = work / "serial.log"
         self.monitor_sock = work / "monitor.sock"
+        self.qmp_sock = work / "qmp.sock"
         self.vars = work / "OVMF_VARS.fd"
         self.log = work / "qemu.log"
-        for p in (self.serial, self.monitor_sock, self.vars, self.log):
+        for p in (self.serial, self.monitor_sock, self.qmp_sock, self.vars, self.log):
             try:
                 p.unlink()
             except FileNotFoundError:
@@ -100,6 +101,7 @@ class QemuSession:
             "-cdrom", str(iso), "-boot", "d", "-vga", "std", "-display", "none",
             "-serial", f"file:{self.serial}",
             "-monitor", f"unix:{self.monitor_sock},server=on,wait=off",
+            "-qmp", f"unix:{self.qmp_sock},server=on,wait=off",
             "-no-reboot",
         ]
         if os.environ.get("QEMU_DATADIR"):
@@ -111,6 +113,8 @@ class QemuSession:
         self.qemu_cmd = cmd
         self.proc: subprocess.Popen[bytes] | None = None
         self._log_file = None
+        self._qmp: socket.socket | None = None
+        self._qmp_file = None
 
     def start(self) -> None:
         self._log_file = open(self.log, "wb")
@@ -127,6 +131,18 @@ class QemuSession:
                     self.proc.wait(timeout=6)
                 except subprocess.TimeoutExpired:
                     pass
+        if self._qmp_file is not None:
+            try:
+                self._qmp_file.close()
+            except OSError:
+                pass
+            self._qmp_file = None
+        if self._qmp is not None:
+            try:
+                self._qmp.close()
+            except OSError:
+                pass
+            self._qmp = None
         if self._log_file is not None:
             self._log_file.close()
             self._log_file = None
@@ -170,6 +186,39 @@ class QemuSession:
         except OSError:
             pass
         s.close()
+
+    def qmp(self, execute: str, arguments: dict | None = None) -> dict:
+        """Send one QMP command over a persistent socket and return its reply."""
+        if self._qmp is None:
+            for _ in range(50):
+                if self.qmp_sock.exists():
+                    break
+                time.sleep(0.05)
+            s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+            s.settimeout(5)
+            s.connect(str(self.qmp_sock))
+            f = s.makefile("rwb", buffering=0)
+            f.readline()  # QMP greeting
+            f.write((json.dumps({"execute": "qmp_capabilities"}) + "\n").encode())
+            while True:
+                resp = json.loads(f.readline())
+                if "event" not in resp:
+                    break
+            if "error" in resp:
+                raise RuntimeError(f"QMP capabilities failed: {resp['error']}")
+            self._qmp = s
+            self._qmp_file = f
+        command: dict[str, object] = {"execute": execute}
+        if arguments is not None:
+            command["arguments"] = arguments
+        self._qmp_file.write((json.dumps(command) + "\n").encode())
+        while True:
+            resp = json.loads(self._qmp_file.readline())
+            if "event" not in resp:
+                break
+        if "error" in resp:
+            raise RuntimeError(f"QMP {execute} failed: {resp['error']}")
+        return resp
 
     def capture(self, name: str, screenshots: Path) -> Path:
         screenshots.mkdir(parents=True, exist_ok=True)

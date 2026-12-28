@@ -45,14 +45,18 @@ YeeYeeAI/                existing YeeYee AI project (kept for later integration)
 
 ## What is deliberately not done yet
 
-- No desktop environment, Wayland compositor, login manager, or installer.
+- No full desktop environment, window management, login manager, Settings,
+  or installer yet (0.6.0 has a Wayland session and the first Qt 6/QML shell
+  screen).
 - No YeeYee Runtime (YYR), `.yee` packages, Store, Browser, or Defender.
-- No persistent installed system: the 0.5.0 image is a live development ISO.
+- No persistent installed system: the live image is RAM-only.
 - No claim of complete Windows compatibility; no Wine/Proton backend yet.
 
 ## Milestones
 
 See [ROADMAP.md](ROADMAP.md). The 0.5.0 milestone covers the build
 environment, bootable development ISO, Linux kernel/boot configuration, and
-repository migration. Later milestones add the desktop, system integration,
-ecosystem applications, installer, and the 1.0.0 release.
+repository migration. 0.6.0 adds the desktop foundation (Wayland session,
+Qt 6/QML shell screen, firmware/microcode/network tools for real hardware).
+Later milestones add system integration, ecosystem applications, the
+installer, and the 1.0.0 release.

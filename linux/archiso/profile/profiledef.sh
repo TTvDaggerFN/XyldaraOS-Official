@@ -18,4 +18,7 @@ file_permissions=(
   ["/root"]="0:0:750"
   ["/usr/local/bin/yee-welcome"]="0:0:755"
   ["/usr/local/bin/yee-release"]="0:0:755"
+  ["/usr/local/bin/yee-session"]="0:0:755"
+  ["/usr/local/bin/yee-shell"]="0:0:755"
+  ["/root/.bash_profile"]="0:0:644"
 )

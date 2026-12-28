@@ -1,8 +1,8 @@
 # YeeYeeOS visual identity
 
-The visual direction comes from the earlier YeeYeeOS desktop preview and
-applies to the Linux desktop work (0.6.0+). It is not yet implemented in the
-Linux ISO.
+The visual direction comes from the earlier YeeYeeOS desktop preview. It is
+implemented for the first time in the 0.6.0 `yee-shell` QML screen
+(`linux/shell/qml/main.qml`); see `docs/screenshots/yee-desktop-0.6.0.png`.
 
 ## Direction
 
@@ -41,6 +41,7 @@ Linux ISO.
 - Product: **YeeYeeOS**
 - Developer: **YeeYeeDevelopment**
 - Linux edition codename for 0.5.0: **Linux Foundation**
+- Linux edition codename for 0.6.0: **Desktop Foundation**
 - Live image hostname: `yee-live`
 - Components: YeeYee Desktop, YeeYee Setup, YeeYee Runtime (YYR), YeeYee
   Browser, YeeYee Defender, YeeYee Store, YeeYee AI

@@ -1,0 +1,20 @@
+#!/bin/sh
+# SPDX-License-Identifier: LicenseRef-YeeYeeOS-Proprietary
+# Start the YeeYeeOS graphical session on tty1:
+# cage (wlroots kiosk Wayland compositor) + yee-shell (Qt 6/QML).
+export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/yee-session}"
+mkdir -p "$XDG_RUNTIME_DIR"
+chmod 700 "$XDG_RUNTIME_DIR"
+export XDG_SESSION_TYPE=wayland
+export XDG_SESSION_DESKTOP=yeeyee
+export XDG_CURRENT_DESKTOP=YeeYee
+export WLR_RENDERER=pixman
+export QT_QPA_PLATFORM=wayland
+export QT_QUICK_BACKEND=software
+export QT_WAYLAND_DISABLE_WINDOWDECORATION=1
+export LIBGL_ALWAYS_SOFTWARE=1
+
+printf 'YEEYEEOS_SESSION_START version=0.6.0 compositor=cage shell=yee-shell\n' > /dev/console 2>/dev/null || true
+printf '<4>YEEYEEOS_SESSION_START version=0.6.0 compositor=cage shell=yee-shell\n' > /dev/kmsg 2>/dev/null || true
+
+cage -- /usr/local/bin/yee-shell 2>&1 | logger -t yee-session

@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: LicenseRef-YeeYeeOS-Proprietary
 # Prepare an Arch Linux build environment under build/arch/root.x86_64 using
 # the official Arch bootstrap tarball and a static proot binary. This lets a
-# non-root Linux host run pacman, pacstrap, mkinitcpio, and mkarchiso.
+# non-root Linux host run pacman, mkinitcpio, and compile the Qt 6/QML shell.
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -46,7 +46,20 @@ if [ ! -x "$ROOTS/usr/bin/mkarchiso" ]; then
         pacman-key --init
         pacman-key --populate archlinux
         pacman -Sy --noconfirm archlinux-keyring
-        pacman -S --noconfirm --needed archiso mkinitcpio
+        pacman -S --noconfirm --needed archiso mkinitcpio \
+            gcc cmake make pkgconf qt6-base qt6-declarative qt6-wayland
+        gpgconf --kill gpg-agent 2>/dev/null || true
+        gpgconf --kill dirmngr 2>/dev/null || true
+    '
+fi
+
+# Older environments created before 0.6.0 have archiso but no Qt 6 toolchain.
+if [ ! -d "$ROOTS/usr/lib/cmake/Qt6Quick" ] || [ ! -x "$ROOTS/usr/bin/cmake" ]; then
+    echo "[setup] installing Qt 6 / QML build tools (network required)"
+    "$PROOT" -0 -r "$ROOTS" -b /proc -b /dev -b /sys -w /root /bin/bash -c '
+        set -e
+        pacman -Sy --noconfirm archlinux-keyring
+        pacman -S --noconfirm --needed gcc cmake make pkgconf qt6-base qt6-declarative qt6-wayland
         gpgconf --kill gpg-agent 2>/dev/null || true
         gpgconf --kill dirmngr 2>/dev/null || true
     '

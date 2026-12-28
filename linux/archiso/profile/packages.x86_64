@@ -1,12 +1,14 @@
-# YeeYeeOS Linux 0.5.0 live image packages (x86_64, UEFI-only development ISO).
-# Kept small on purpose: base userland, Linux kernel, archiso initramfs hooks,
-# basic wired/wireless networking, and disk tools. No desktop packages yet.
+# YeeYeeOS Linux 0.6.0 live image packages (x86_64, UEFI-only development ISO).
+# Base userland, Linux kernel, archiso initramfs hooks, networking, disk tools,
+# firmware/microcode for physical laptops (Lenovo B50 target), and the first
+# Wayland + Qt 6/QML desktop foundation (cage compositor, yee-shell).
 base
 linux
 mkinitcpio
 mkinitcpio-archiso
 systemd
 systemd-sysvcompat
+dbus
 bash
 coreutils
 util-linux
@@ -24,3 +26,35 @@ e2fsprogs
 parted
 gptfdisk
 arch-install-scripts
+iwd
+
+# CPU microcode and Linux firmware for physical hardware (Wi-Fi, Bluetooth,
+# Ethernet, GPUs, audio). This is the linux-firmware default set without the
+# 1.5 GiB linux-firmware-amd (non-GPU AMD) package, which does not fit the
+# small build disk; add `linux-firmware` instead of this list on a larger disk.
+intel-ucode
+amd-ucode
+linux-firmware-amdgpu
+linux-firmware-atheros
+linux-firmware-broadcom
+linux-firmware-cirrus
+linux-firmware-intel
+linux-firmware-mediatek
+linux-firmware-nvidia
+linux-firmware-other
+linux-firmware-radeon
+linux-firmware-realtek
+linux-firmware-ti
+
+# 0.6.0 desktop foundation: Wayland compositor and Qt 6 / QML runtime.
+cage
+wayland
+mesa
+libinput
+xkeyboard-config
+fontconfig
+ttf-dejavu
+qt6-base
+qt6-declarative
+qt6-wayland
+qt6-svg

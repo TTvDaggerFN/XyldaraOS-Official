@@ -25,10 +25,15 @@ EPOCH="${SOURCE_DATE_EPOCH:-1767225600}"
 ISO_UUID="$(TZ=UTC date --date="@$EPOCH" +%Y-%m-%d-%H-%M-%S-00)"
 ISO_LABEL="YEEYEE_$(TZ=UTC date --date="@$EPOCH" +%Y%m)"
 ISO_VERSION="$(TZ=UTC date --date="@$EPOCH" +%Y.%m.%d)"
-ISO_NAME="yeeyeeos-0.5.0-dev-x86_64.iso"
+ISO_NAME="yeeyeeos-0.6.0-dev-x86_64.iso"
+SHELL_BUILD="$BUILD/shell-build"
 
 if [ ! -x "$PROOT" ] || [ ! -x "$ROOTS/usr/bin/pacman" ]; then
     echo "Arch build environment is missing; run linux/scripts/setup-arch-env.sh first." >&2
+    exit 1
+fi
+if [ ! -x "$ROOTS/usr/bin/g++" ] || [ ! -x "$ROOTS/usr/bin/cmake" ] || [ ! -d "$ROOTS/usr/lib/cmake/Qt6Quick" ]; then
+    echo "Qt 6 build tools are missing; run linux/scripts/setup-arch-env.sh to update the build environment." >&2
     exit 1
 fi
 
@@ -54,6 +59,9 @@ echo "[build] phase 1: installing Arch packages into the live rootfs"
             --hookdir /airoot/etc/pacman.d/hooks \
             --noscriptlet --noconfirm --needed -S $PACKAGES
     "
+# Firmware packages are large and are needed only in the live root, not in the
+# build cache; remove them so the build fits on small disks.
+find "$CACHE" -maxdepth 1 -name 'linux-firmware-*.pkg.tar.zst' -delete
 
 echo "[build] phase 2: copying profile overlay and running post-install tasks"
 cp -a "$PROFILE/airootfs/." "$AIROOT/"
@@ -61,6 +69,7 @@ cp -a "$ROOTS/etc/pacman.d/gnupg" "$AIROOT/etc/pacman.d/gnupg"
 printf 'uninitialized\n' > "$AIROOT/etc/machine-id"
 chmod 0444 "$AIROOT/etc/machine-id"
 rm -f "$AIROOT/etc/resolv.conf"
+ln -sfn ../run/systemd/resolve/stub-resolv.conf "$AIROOT/etc/resolv.conf"
 
 "$PROOT" -0 -r "$AIROOT" -b /proc -b /dev -b /sys -w / /bin/bash -c '
     set -e
@@ -70,6 +79,8 @@ rm -f "$AIROOT/etc/resolv.conf"
     /usr/bin/depmod -a "$KVER"
     cp /usr/lib/modules/"$KVER"/vmlinuz /boot/vmlinuz-linux
     /usr/bin/mkinitcpio -g /boot/initramfs-linux.img -k /boot/vmlinuz-linux
+    if [ -x /usr/bin/fc-cache ]; then /usr/bin/fc-cache -f >/dev/null 2>&1 || true; fi
+    mkdir -p /var/lib/systemd/network
 '
 
 # The kernel package installs vmlinuz under /usr/lib/modules; /boot/vmlinuz-linux
@@ -87,6 +98,38 @@ if [ ! -s "$AIROOT/boot/initramfs-linux.img" ]; then
     exit 1
 fi
 
+echo "[build] phase 2b: building the YeeYeeOS shell (Qt 6 / QML) and installing it into the live rootfs"
+rm -rf "$SHELL_BUILD"
+mkdir -p "$SHELL_BUILD"
+"$PROOT" -0 -r "$ROOTS" -b /proc -b /dev -b /sys \
+    -b "$ROOT_DIR/linux/shell:/shell" \
+    -b "$SHELL_BUILD:/shell-build" \
+    -w /shell-build /bin/bash -c '
+        set -e
+        cmake -S /shell -B /shell-build -DCMAKE_BUILD_TYPE=Release
+        cmake --build /shell-build --parallel 2
+    '
+install -Dm755 "$SHELL_BUILD/yee-shell" "$AIROOT/usr/local/bin/yee-shell"
+mkdir -p "$AIROOT/usr/share/yeeyee/shell"
+cp -a "$ROOT_DIR/linux/shell/qml/." "$AIROOT/usr/share/yeeyee/shell/"
+
+for unit in \
+    "$AIROOT/usr/lib/systemd/system/iwd.service" \
+    "$AIROOT/usr/lib/systemd/system/systemd-networkd.service" \
+    "$AIROOT/usr/lib/systemd/system/systemd-resolved.service" \
+    "$AIROOT/usr/share/yeeyee/shell/main.qml" \
+    "$AIROOT/usr/local/bin/yee-shell"; do
+    if [ ! -e "$unit" ]; then
+        echo "[build] ERROR: expected file missing from live rootfs: $unit" >&2
+        exit 1
+    fi
+done
+
+# Directories created by build tools and tar extraction can carry mode 0700.
+# A live OS needs world-searchable system directories so non-root services
+# (dbus-broker, systemd-networkd, iwd) can execute binaries and load libraries.
+find "$AIROOT" -type d -exec chmod 755 {} +
+
 echo "[build] phase 3: creating squashfs, EFI system partition, and ISO"
 "$PROOT" -0 -r "$ROOTS" -b /proc -b /dev -b /sys -b "$WORK:/work" -b "$OUT:/out" -b "$PROFILE:/profile" -w / /bin/bash -c "
     set -e
@@ -96,6 +139,7 @@ echo "[build] phase 3: creating squashfs, EFI system partition, and ISO"
     BOOT=/work/boot
 
     rm -rf \"\$ISOF\" \"\$BOOT\" /work/efiboot.img
+    rm -f /out/$ISO_NAME
     mkdir -p \"\$ISOF/yee/x86_64\" \"\$ISOF/yee/boot/x86_64\" \"\$ISOF/EFI/BOOT\" \"\$ISOF/loader/entries\" \"\$BOOT\"
 
     # Clean live root before packing it.
@@ -145,5 +189,8 @@ echo "[build] phase 3: creating squashfs, EFI system partition, and ISO"
     cd "$OUT"
     sha256sum "$ISO_NAME" > "$ISO_NAME.sha256"
 )
+if [ "${YEE_KEEP_WORK:-0}" != "1" ]; then
+    rm -rf "$WORK" "$SHELL_BUILD"
+fi
 echo "[build] wrote $OUT/$ISO_NAME"
 ls -lh "$OUT/$ISO_NAME"

@@ -13,20 +13,55 @@ builds the experience, services, runtime, and ecosystem.
 | Init | systemd | PID 1 in the live ISO; release marker service and serial/getty autologin |
 | Boot | UEFI, systemd-boot | El Torito UEFI boot with an attached FAT EFI system partition image |
 | Live root | squashfs (zstd), archiso initramfs hooks | Built by `linux/scripts/build-iso.sh` |
-| Userland | minimal Arch base + networking/disk tools | In the live ISO; console only |
+| Userland | Arch base + networking/disk tools + firmware/microcode | In the live ISO; tty1 desktop shell, ttyS0 console shell |
 
-## Planned desktop stack (0.6.0 and later)
+## Desktop stack (0.6.0)
 
 | Layer | Choice | State |
 | --- | --- | --- |
-| Display protocol | Wayland | Not started |
-| Desktop technology | Qt 6 and QML | Not started |
-| Compositor / window management | YeeYee compositor (original) | Not started |
-| Graphics | Vulkan/OpenGL where supported, software fallback | Not started |
+| Display protocol | Wayland | Active on tty1 through `cage` (wlroots 0.20) |
+| Desktop technology | Qt 6 and QML | `yee-shell` (Qt 6.10, Qt Quick software rendering) shows the first shell screen |
+| Compositor / window management | `cage` kiosk compositor for 0.6.0; original YeeYee compositor later | One fullscreen shell client; no window management yet |
+| Graphics | virtio-gpu/DRM with wlroots pixman renderer and Mesa included; hardware GL/Vulkan not exercised | Software rendering only in tests |
+| CPU microcode / firmware | `intel-ucode`, `amd-ucode`, `linux-firmware` default set without `linux-firmware-amd` (1.5 GiB non-GPU AMD) | Installed in the live root (402 MiB of firmware) |
+| Wi-Fi / network stack | `iwd` + `systemd-networkd` + `systemd-resolved`, DHCP on `en*`/`eth*`/`wl*` | Services enabled; no desktop Wi-Fi UI yet |
 | Audio | PipeWire | Not started |
-| Networking UI/stack | NetworkManager | Not started (live ISO uses dhcpcd) |
-| Login manager / lock screen | YeeYee own | Not started |
+| Login manager / lock screen | YeeYee own | Not started (agetty autologin starts tty1 session) |
 | Settings | Unified YeeYee Settings app | Not started |
+
+## 0.6.0 desktop session
+
+- Sources: `linux/shell/` (`src/main.cpp`, `qml/main.qml`, `qml/YeeButton.qml`,
+  `qml/YeeChip.qml`). `build-iso.sh` compiles it with CMake in the Arch build
+  environment and installs `/usr/local/bin/yee-shell` plus
+  `/usr/share/yeeyee/shell/` into the live root.
+- Session start: `/root/.bash_profile` starts `/usr/local/bin/yee-session`
+  only on `/dev/tty1`. The script sets the Wayland/Qt environment and runs
+  `cage -- /usr/local/bin/yee-shell` as one fullscreen client. The serial
+  console (`ttyS0`) remains a plain root shell.
+- Rendering: `WLR_RENDERER=pixman` (wlroots software renderer) and
+  `QT_QUICK_BACKEND=software` (Qt Quick software backend). No GPU driver or
+  OpenGL is required for the shell to draw. Mesa is in the image for later
+  hardware-accelerated work.
+- Shell screen: top bar (brand, live clock/date, Wayland chip), greeting and
+  description, live system card (host, display size, Qt platform name,
+  renderer), floating dock with **Start** and **Power** buttons.
+- Start overview: the Start button or **F10** (also Super/Menu keys) opens and
+  closes the system overview panel. **Esc** closes open panels; clicking the
+  empty desktop also closes them.
+- Power panel: Power button opens Restart and Power off buttons. They call
+  `systemctl reboot` / `systemctl poweroff` through `QProcess`.
+- Ready markers: `yee-session` prints `YEEYEEOS_SESSION_START ...` to
+  `/dev/console` and the kernel log; `yee-shell` prints
+  `YEEYEEOS_SHELL_READY version=0.6.0 ... platform=wayland` to stderr and the
+  kernel log once the QML window is loaded.
+
+## Planned layers (0.7.0 and later)
+
+| Layer | Choice | State |
+| --- | --- | --- |
+| Networking UI | NetworkManager or YeeYee network panel over iwd/networkd | Not started |
+| Login manager / lock screen | YeeYee own | Not started |
 
 ## YeeYee layers (planned)
 
@@ -73,3 +108,8 @@ builds the experience, services, runtime, and ecosystem.
    `YEEYEEOS_LINUX_BOOT_OK ...` on the console and kernel log.
 5. agetty auto-logs in `root` on tty1 and ttyS0; `/etc/profile.d` runs
    `yee-welcome` to show the YeeYeeOS Linux banner.
+6. On tty1, `/root/.bash_profile` runs `yee-session`: `cage` takes the DRM
+   output and starts `yee-shell`, which loads the QML shell and writes the
+   `YEEYEEOS_SHELL_READY ...` marker. ttyS0 stays a root shell.
+7. `iwd`, `systemd-networkd`, and `systemd-resolved` run in the background
+   (enabled services) for wired and wireless networking on real hardware.

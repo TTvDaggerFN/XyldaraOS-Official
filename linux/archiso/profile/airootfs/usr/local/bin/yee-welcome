@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: LicenseRef-YeeYeeOS-Proprietary
 # First-login banner for the YeeYeeOS Linux live development image.
 VERSION=$(sed -n 's/^VERSION_ID=//p' /usr/lib/os-release 2>/dev/null)
-[ -n "$VERSION" ] || VERSION="0.5.0"
+[ -n "$VERSION" ] || VERSION="0.6.0"
 KERNEL=$(uname -r 2>/dev/null || echo unknown)
 printf '\n'
 printf '  YeeYeeOS Linux %s - Developer Preview\n' "$VERSION"
@@ -10,7 +10,8 @@ printf '  YeeYeeDevelopment\n'
 printf '  ------------------------------------------------------------\n'
 printf '  Kernel : Linux %s (x86_64)\n' "$KERNEL"
 printf '  Base   : Arch Linux userland, systemd, UEFI systemd-boot\n'
+printf '  Desktop: Wayland (cage) + Qt 6/QML shell on tty1 (0.6.0)\n'
 printf '  Host   : %s\n' "$(cat /etc/hostname 2>/dev/null || echo yee-live)"
-printf '  Mode   : live ISO, RAM only; no installer or desktop yet\n'
+printf '  Mode   : live ISO, RAM only; no installer or apps yet\n'
 printf '  Help   : yee-welcome, cat /etc/os-release, uname -r\n'
 printf '\n'

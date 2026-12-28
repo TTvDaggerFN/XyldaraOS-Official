@@ -14,17 +14,21 @@ code exists; **not started** means no code yet.
 | Bootable development ISO | done | `linux/scripts/build-iso.sh`: live Arch rootfs (squashfs), systemd-boot, Linux 7.3.11, UEFI El Torito ISO; 6/6 checks in `tests/test-iso-boot.py` (19.94 s, KVM) |
 | Kernel and boot configuration | done | Linux 6.x, archiso initramfs hooks, serial + tty1 autologin, `yee-release` marker |
 | Repository migration | done | `linux-foundation` branch, old kernel refs preserved, YeeYee AI kept, migration notes in `docs/MIGRATION.md` |
-| Real hardware validation of the new ISO | not started | Only QEMU/OVMF has booted the new ISO so far; no `linux-firmware` in the live image yet |
+| Real hardware validation of the new ISO | not started | Only QEMU/OVMF has booted the new ISO so far |
 
 ## 0.6.0 — Desktop Foundation
 
-| Item | Status |
-| --- | --- |
-| Wayland compositor | not started |
-| QML desktop shell | not started |
-| Start Menu | not started |
-| Dock | not started |
-| Window management | not started |
+| Item | Status | Notes |
+| --- | --- | --- |
+| Wayland compositor | done | `cage` (wlroots 0.20) kiosk compositor on tty1, DRM + wlroots pixman software renderer |
+| QML desktop shell | done (first screen) | `yee-shell` (Qt 6 / QML, Qt Quick software backend): top bar, live clock/date, system card, dock; built from `linux/shell/` and installed in the live ISO |
+| Start Menu | partial | Start button or F10 opens the system overview panel; no app launching or search yet |
+| Dock | partial | Start and Power buttons; no application icons or launchers yet |
+| Power panel | done | Restart and Power off buttons call `systemctl reboot` / `systemctl poweroff` |
+| Window management | not started | One fullscreen shell client; no windows yet |
+| Firmware, microcode, networking for real hardware | done (untested on hardware) | `intel-ucode`, `amd-ucode`, 402 MiB of `linux-firmware` (default set without `linux-firmware-amd`), `iwd` + `systemd-networkd` + `systemd-resolved` enabled |
+| Real hardware validation of the 0.6.0 ISO | not started | Lenovo B50 test report needed |
+| Automated QEMU boot + desktop test | done | `tests/test-iso-boot.py`: 9/9 checks (boot, firmware/ucode/network services, cage + yee-shell, rendered 1280x800 shell, F10 Start panel open/close) |
 
 ## 0.7.0 — System Integration
 

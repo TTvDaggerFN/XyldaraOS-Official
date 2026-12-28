@@ -1,0 +1,315 @@
+[2J[01;01H[=3h[2J[01;01H[2J[01;01H[=3h[2J[01;01H[2J[01;01H[=3h[2J[01;01HBdsDxe: loading Boot0001 "UEFI QEMU DVD-ROM QM00005 " from PciRoot(0x0)/Pci(0x1F,0x2)/Sata(0x2,0xFFFF,0x0)
+BdsDxe: starting Boot0001 "UEFI QEMU DVD-ROM QM00005 " from PciRoot(0x0)/Pci(0x1F,0x2)/Sata(0x2,0xFFFF,0x0)
+ [1m[37m[40m[0m[37m[40m[2J[01;01H[15;25H[1m[30m[47m[0m[30m[47m   YeeYeeOS Linux 0.6.0 Developer Preview (UEFI)   [16;25H[1m[37m[40m[0m[37m[40m          Reboot Into Firmware Interface           [18;01H[1m[37m[40m[0m[37m[40m                                            Boot in 3s.                                            [17;22H[1m[37m[40m[0m[37m[40m─────────────────────────────────────────────────────────[18;01H[1m[37m[40m[0m[37m[40m                                            Boot in 2s.                                            [17;22H[1m[37m[40m[0m[37m[40m─────────────────────────────────────────────────────────[18;01H[1m[37m[40m[0m[37m[40m                                            Boot in 1s.                                            [17;22H[1m[37m[40m[0m[37m[40m─────────────────────────────────────────────────────────[1m[37m[40m[0m[37m[40m[2J[01;01H[    0.117631][    T1] virt/tdx: TDX not supported by the host platform
+:: running early hook [udev]
+Starting systemd-udevd version 263-1-arch
+:: running hook [udev]
+:: Triggering uevents...
+virtio_input_hid_handle_status: unknown type 20
+virtio_input_hid_handle_status: unknown type 20
+:: running hook [archiso]
+:: running hook [archiso_loop_mnt]
+:: Mounting '/dev/sr0' to '/run/archiso/bootmnt'
+:: Device '/dev/sr0' mounted successfully.
+:: Mounting /run/archiso/cowspace (tmpfs) filesystem, size=256M...
+:: Mounting '/dev/loop0' to '/run/archiso/airootfs'
+:: Device '/dev/loop0' mounted successfully.
+:: running cleanup hook [udev]
+P+q6E616D65\[c[18t7[32766;32766H[6n8[!p]104\[0m[?7h[1G[0J
+[0;1;39mWelcome to [0m[1;37;41mYeeYeeOS Linux 0.6.0 Developer Preview[0m[0;1;39m![0m
+
+]3008;start=9099fd3ef0814c58806a49e90587aeb7;user=root;hostname=yee-live;machineid=c6f1b1bcd2934bbf9ad604bb200da700;bootid=516069a37e3841d89dabbf2a98e00e1e;pid=1;pidfdid=1;comm=systemd;type=boot\[    3.050340][  T347] systemd-imds-generator[347]: Failed to open hwdb: No such file or directory
+[    3.053574][  T337] (generato[337]: '/usr/lib/systemd/system-generators/systemd-imds-generator' failed with exit status 1.
+[[0;32m  OK  [0m] Created slice [0;1;39mSlice /system/dirmngr[0m.
+[[0;32m  OK  [0m] Created slice [0;1;39mSlice /system/getty[0m.
+[[0;32m  OK  [0m] Created slice [0;1;39mSlice /system/gpg-agent[0m.
+[[0;32m  OK  [0m] Created slice [0;1;39mSlice /system/gpg-agent-browser[0m.
+[[0;32m  OK  [0m] Created slice [0;1;39mSlice /system/gpg-agent-extra[0m.
+[[0;32m  OK  [0m] Created slice [0;1;39mSlice /system/gpg-agent-ssh[0m.
+[[0;32m  OK  [0m] Created slice [0;1;39mSlice /system/keyboxd[0m.
+[[0;32m  OK  [0m] Created slice [0;1;39mSlice /system/modprobe[0m.
+[[0;32m  OK  [0m] Created slice [0;1;39mSlice /system/serial-getty[0m.
+[[0;32m  OK  [0m] Created slice [0;1;39mUser and Session Slice[0m.
+[[0;32m  OK  [0m] Started [0;1;39mDispatch Password Requests to Console Directory Watch[0m.
+[[0;32m  OK  [0m] Started [0;1;39mForward Password Requests to Wall Directory Watch[0m.
+[[0;32m  OK  [0m] Set up automount [0;1;39mArbitrary Executa…ormats File System Automount Point[0m.
+         Expecting device [0;1;39m/dev/ttyS0[0m...
+[[0;32m  OK  [0m] Reached target [0;1;39mLocal dm-clone Devices[0m.
+[[0;32m  OK  [0m] Reached target [0;1;39mImage Downloads[0m.
+[[0;32m  OK  [0m] Reached target [0;1;39mLocal Integrity Protected Volumes[0m.
+[[0;32m  OK  [0m] Reached target [0;1;39mPath Units[0m.
+[[0;32m  OK  [0m] Reached target [0;1;39mRemote Encrypted Volumes[0m.
+[[0;32m  OK  [0m] Reached target [0;1;39mRemote File Systems[0m.
+[[0;32m  OK  [0m] Reached target [0;1;39mRemote Integrity Protected Volumes[0m.
+[[0;32m  OK  [0m] Reached target [0;1;39mSlice Units[0m.
+[[0;32m  OK  [0m] Reached target [0;1;39mSwaps[0m.
+[[0;32m  OK  [0m] Listening on [0;1;39mDevice-mapper event daemon FIFOs[0m.
+[[0;32m  OK  [0m] Listening on [0;1;39mQuery the User Interactively for a Password[0m.
+[[0;32m  OK  [0m] Listening on [0;1;39mProcess Core Dump Socket[0m.
+[[0;32m  OK  [0m] Listening on [0;1;39mCredential Encryption/Decryption[0m.
+[[0;32m  OK  [0m] Listening on [0;1;39mDisk Encryption Enrollment Service Socket[0m.
+[[0;32m  OK  [0m] Listening on [0;1;39mFactory Reset Management[0m.
+[[0;32m  OK  [0m] Listening on [0;1;39mFirst Boot Settings Service Socket[0m.
+[[0;32m  OK  [0m] Listening on [0;1;39mHostname Service Socket[0m.
+[[0;32m  OK  [0m] Listening on [0;1;39mJournal Audit Socket[0m.
+[[0;32m  OK  [0m] Listening on [0;1;39mJournal Socket (/dev/log)[0m.
+[[0;32m  OK  [0m] Listening on [0;1;39mJournal Metrics Varlink Socket[0m.
+[[0;32m  OK  [0m] Listening on [0;1;39mJournal Sockets[0m.
+[[0;32m  OK  [0m] Listening on [0;1;39mDDI File System Mounter Socket[0m.
+[[0;32m  OK  [0m] Listening on [0;1;39mConsole Output Muting Service Socket[0m.
+[[0;32m  OK  [0m] Listening on [0;1;39mNetwork Management Metrics Varlink Socket[0m.
+[[0;32m  OK  [0m] Listening on [0;1;39mNetwork Management Varlink Socket[0m.
+[[0;32m  OK  [0m] Listening on [0;1;39mNetwork Management Netlink Socket[0m.
+[[0;32m  OK  [0m] Listening on [0;1;39mNamespace Resource Manager Socket[0m.
+[[0;32m  OK  [0m] Listening on [0;1;39mPTY Broker Socket[0m.
+[[0;32m  OK  [0m] Listening on [0;1;39mDisk Repartitioning Service Socket[0m.
+[[0;32m  OK  [0m] Listening on [0;1;39mReport System Basic Metrics Socket[0m.
+[[0;32m  OK  [0m] Listening on [0;1;39mCGroup Report Varlink Socket[0m.
+[[0;32m  OK  [0m] Listening on [0;1;39mDisk Health Report Varlink Socket[0m.
+[[0;32m  OK  [0m] Listening on [0;1;39mDisk Space Report Varlink Socket[0m.
+[[0;32m  OK  [0m] Listening on [0;1;39mReport Files Metrics Socket[0m.
+[[0;32m  OK  [0m] Listening on [0;1;39mHardware Monitor Report Varlink Socket[0m.
+[[0;32m  OK  [0m] Listening on [0;1;39mNetwork Statistics Report Varlink Socket[0m.
+[[0;32m  OK  [0m] Listening on [0;1;39mPower Source Report Varlink Socket[0m.
+[[0;32m  OK  [0m] Listening on [0;1;39mReport Signing Socket (Local Software Key)[0m.
+[[0;32m  OK  [0m] Listening on [0;1;39mSystem Report Socket[0m.
+[[0;32m  OK  [0m] Listening on [0;1;39mResolve Monitor Varlink Socket[0m.
+[[0;32m  OK  [0m] Listening on [0;1;39mResolve Service Varlink Socket[0m.
+[[0;32m  OK  [0m] Listening on [0;1;39mSimple Block Device Backed Storage Provider[0m.
+[[0;32m  OK  [0m] Listening on [0;1;39mSimple File System Backed Storage Provider[0m.
+[[0;32m  OK  [0m] Listening on [0;1;39mSystem Install Tool[0m.
+[[0;32m  OK  [0m] Listening on [0;1;39mSystem Updates[0m.
+[[0;32m  OK  [0m] Listening on [0;1;39mTime & Date Service Socket[0m.
+[[0;32m  OK  [0m] Listening on [0;1;39mudev Kernel Socket[0m.
+[[0;32m  OK  [0m] Listening on [0;1;39mudev Varlink Socket[0m.
+[[0;32m  OK  [0m] Listening on [0;1;39mUser Database Manager Socket[0m.
+         Mounting [0;1;39mHuge Pages File System[0m...
+         Mounting [0;1;39mPOSIX Message Queue File System[0m...
+         Mounting [0;1;39mKernel Debug File System[0m...
+         Mounting [0;1;39mKernel Trace File System[0m...
+         Mounting [0;1;39mTemporary Directory /tmp[0m...
+         Starting [0;1;39mCreate List of Static Device Nodes[0m...
+         Mounting [0;1;39mKernel Configuration File System[0m...
+         Mounting [0;1;39mFUSE Control File System[0m...
+         Starting [0;1;39mJournal Service[0m...
+         Starting [0;1;39mEnroll Certificates into Kernel Keyrings[0m...
+         Starting [0;1;39mLoad Kernel Modules[0m...
+         Starting [0;1;39mGenerate Network Units from Kernel Command Line[0m...
+         Starting [0;1;39mRemount Root and Kernel File Systems[0m...
+[[0;32m  OK  [0m] Reached target [0;1;39mLocal Encrypted Volumes[0m.
+         Starting [0;1;39mLoad udev Rules from Credentials[0m...
+         Starting [0;1;39mColdplug All udev Devices[0m...
+[[0;32m  OK  [0m] Mounted [0;1;39mHuge Pages File System[0m.
+[[0;32m  OK  [0m] Mounted [0;1;39mPOSIX Message Queue File System[0m.
+[[0;32m  OK  [0m] Mounted [0;1;39mKernel Debug File System[0m.
+[[0;32m  OK  [0m] Mounted [0;1;39mKernel Trace File System[0m.
+[[0;32m  OK  [0m] Mounted [0;1;39mTemporary Directory /tmp[0m.
+[[0;32m  OK  [0m] Finished [0;1;39mCreate List of Static Device Nodes[0m.
+[[0;32m  OK  [0m] Started [0;1;39mJournal Service[0m.
+[[0;32m  OK  [0m] Mounted [0;1;39mKernel Configuration File System[0m.
+[[0;32m  OK  [0m] Mounted [0;1;39mFUSE Control File System[0m.
+[[0;32m  OK  [0m] Finished [0;1;39mLoad Kernel Modules[0m.
+[[0;32m  OK  [0m] Finished [0;1;39mGenerate Network Units from Kernel Command Line[0m.
+[[0;32m  OK  [0m] Finished [0;1;39mRemount Root and Kernel File Systems[0m.
+[[0;32m  OK  [0m] Finished [0;1;39mLoad udev Rules from Credentials[0m.
+[[0;32m  OK  [0m] Reached target [0;1;39mPreparation for Network[0m.
+[[0;32m  OK  [0m] Listening on [0;1;39mNetwork Management Resolve Hook Socket[0m.
+         Starting [0;1;39mRebuild Hardware Database[0m...
+         Starting [0;1;39mFlush Journal to Persistent Storage[0m...
+         Starting [0;1;39mLoad/Save OS Random Seed[0m...
+         Starting [0;1;39mApply Kernel Variables[0m...
+         Starting [0;1;39mCreate Static Device Nodes in /dev gracefully[0m...
+[[0;32m  OK  [0m] Finished [0;1;39mEnroll Certificates into Kernel Keyrings[0m.
+[[0;32m  OK  [0m] Finished [0;1;39mColdplug All udev Devices[0m.
+[[0;32m  OK  [0m] Finished [0;1;39mLoad/Save OS Random Seed[0m.
+[[0;32m  OK  [0m] Reached target [0;1;39mFirst Boot Complete[0m.
+[[0;32m  OK  [0m] Reached target [0;1;39mLocal Verity Protected Volumes (Pre)[0m.
+[[0;32m  OK  [0m] Reached target [0;1;39mRemote Verity Protected Volumes[0m.
+[[0;32m  OK  [0m] Reached target [0;1;39mLocal Verity Protected Volumes[0m.
+[[0;32m  OK  [0m] Finished [0;1;39mFlush Journal to Persistent Storage[0m.
+[[0;32m  OK  [0m] Finished [0;1;39mApply Kernel Variables[0m.
+         Starting [0;1;39mUser Database Manager[0m...
+[[0;32m  OK  [0m] Started [0;1;39mUser Database Manager[0m.
+         Starting [0;1;39mLoad Kernel Module tun[0m...
+[[0;32m  OK  [0m] Finished [0;1;39mLoad Kernel Module tun[0m.
+         Starting [0;1;39mNamespace Resource Manager[0m...
+[[0;32m  OK  [0m] Finished [0;1;39mRebuild Hardware Database[0m.
+[[0;32m  OK  [0m] Started [0;1;39mNamespace Resource Manager[0m.
+[[0;32m  OK  [0m] Finished [0;1;39mCreate Static Device Nodes in /dev gracefully[0m.
+         Starting [0;1;39mCreate System Users[0m...
+[[0;32m  OK  [0m] Finished [0;1;39mCreate System Users[0m.
+         Starting [0;1;39mJournal Metrics Report Socket[0m...
+         Starting [0;1;39mJournal Log Access Socket[0m...
+         Starting [0;1;39mNetwork Name Resolution[0m...
+         Starting [0;1;39mCreate Static Device Nodes in /dev[0m...
+[[0;32m  OK  [0m] Listening on [0;1;39mJournal Metrics Report Socket[0m.
+[[0;32m  OK  [0m] Listening on [0;1;39mJournal Log Access Socket[0m.
+[[0;32m  OK  [0m] Finished [0;1;39mCreate Static Device Nodes in /dev[0m.
+[[0;32m  OK  [0m] Reached target [0;1;39mPreparation for Local File Systems[0m.
+         Starting [0;1;39mRule-based Manager for Device Events and Files[0m...
+[[0;32m  OK  [0m] Started [0;1;39mNetwork Name Resolution[0m.
+[[0;32m  OK  [0m] Reached target [0;1;39mHost and Network Name Lookups[0m.
+         Starting [0;1;39mNetwork Time Synchronization[0m...
+[[0;32m  OK  [0m] Started [0;1;39mNetwork Time Synchronization[0m.
+[[0;32m  OK  [0m] Reached target [0;1;39mSystem Time Set[0m.
+[[0;32m  OK  [0m] Started [0;1;39mRule-based Manager for Device Events and Files[0m.
+         Starting [0;1;39mNetwork Management[0m...
+[[0;32m  OK  [0m] Found device [0;1;39m/dev/ttyS0[0m.
+[[0;32m  OK  [0m] Created slice [0;1;39mSlice /system/systemd-loop[0m.
+         Starting [0;1;39mAttach File /sys/devices/…ock/sr0 to Loopback Block Device[0m...
+[[0;32m  OK  [0m] Finished [0;1;39mAttach File /sys/devices/…block/sr0 to Loopback Block Device[0m.
+[[0;32m  OK  [0m] Started [0;1;39mNetwork Management[0m.
+         Starting [0;1;39mEnable Persistent Storage in systemd-networkd[0m...
+[[0;32m  OK  [0m] Finished [0;1;39mEnable Persistent Storage in systemd-networkd[0m.
+[[0;32m  OK  [0m] Listening on [0;1;39mLoad/Save RF Kill Switch Status /dev/rfkill Watch[0m.
+         Starting [0;1;39mVirtual Console Setup[0m...
+[[0;32m  OK  [0m] Stopped [0;1;39mVirtual Console Setup[0m.
+         Starting [0;1;39mVirtual Console Setup[0m...
+[[0;32m  OK  [0m] Finished [0;1;39mVirtual Console Setup[0m.
+[[0;32m  OK  [0m] Reached target [0;1;39mLocal File Systems[0m.
+[[0;32m  OK  [0m] Reached target [0;1;39mVirtual Machines and Containers[0m.
+[[0;32m  OK  [0m] Listening on [0;1;39mBoot Loader Control Service Socket[0m.
+[[0;32m  OK  [0m] Listening on [0;1;39mDisk Image Download Service Socket[0m.
+[[0;32m  OK  [0m] Listening on [0;1;39mSystem Extension Image Management[0m.
+[[0;32m  OK  [0m] Listening on [0;1;39mBoot Loader UKI Auto-Link on Completed System Update[0m.
+[[0;32m  OK  [0m] Listening on [0;1;39mSystem Extension and …Refresh on Completed System Update[0m.
+         Starting [0;1;39mUpdate Boot Loader Random Seed[0m...
+         Starting [0;1;39mAutomatic Boot Loader Update[0m...
+         Starting [0;1;39mSave Transient machine-id to Disk[0m...
+         Starting [0;1;39mCreate System Files and Directories[0m...
+         Starting [0;1;39mLoad JSON user/group Records from Credentials[0m...
+         Starting [0;1;39mListen Kernel Core Dump Socket[0m...
+[[0;32m  OK  [0m] Finished [0;1;39mUpdate Boot Loader Random Seed[0m.
+[[0;32m  OK  [0m] Finished [0;1;39mAutomatic Boot Loader Update[0m.
+[[0;32m  OK  [0m] Finished [0;1;39mSave Transient machine-id to Disk[0m.
+[[0;32m  OK  [0m] Finished [0;1;39mLoad JSON user/group Records from Credentials[0m.
+[[0;32m  OK  [0m] Started [0;1;39mListen Kernel Core Dump Socket[0m.
+         Starting [0;1;39mKernel Core Pattern Register[0m...
+[[0;32m  OK  [0m] Finished [0;1;39mCreate System Files and Directories[0m.
+         Starting [0;1;39mRebuild Dynamic Linker Cache[0m...
+         Starting [0;1;39mRebuild Journal Catalog[0m...
+         Starting [0;1;39mRecord System Boot/Shutdown in UTMP[0m...
+[[0;32m  OK  [0m] Finished [0;1;39mKernel Core Pattern Register[0m.
+[[0;32m  OK  [0m] Finished [0;1;39mRecord System Boot/Shutdown in UTMP[0m.
+[[0;32m  OK  [0m] Finished [0;1;39mRebuild Journal Catalog[0m.
+[[0;32m  OK  [0m] Finished [0;1;39mRebuild Dynamic Linker Cache[0m.
+         Starting [0;1;39mUpdate is Completed[0m...
+[[0;32m  OK  [0m] Finished [0;1;39mUpdate is Completed[0m.
+[[0;32m  OK  [0m] Reached target [0;1;39mSystem Initialization[0m.
+[[0;32m  OK  [0m] Started [0;1;39mRefresh existing PGP keys of archlinux-keyring regularly[0m.
+[[0;32m  OK  [0m] Started [0;1;39mDaily verification of password and group files[0m.
+[[0;32m  OK  [0m] Started [0;1;39mDaily Cleanup of Temporary Directories[0m.
+[[0;32m  OK  [0m] Reached target [0;1;39mTimer Units[0m.
+[[0;32m  OK  [0m] Listening on [0;1;39mD-Bus System Message Bus Socket[0m.
+[[0;32m  OK  [0m] Listening on [0;1;39mGnuPG network certifi…ent daemon for /etc/pacman.d/gnupg[0m.
+[[0;32m  OK  [0m] Listening on [0;1;39mGnuPG cryptographic a… browsers) for /etc/pacman.d/gnupg[0m.
+[[0;32m  OK  [0m] Listening on [0;1;39mGnuPG cryptographic a…estricted) for /etc/pacman.d/gnupg[0m.
+[[0;32m  OK  [0m] Listening on [0;1;39mGnuPG cryptographic a…emulation) for /etc/pacman.d/gnupg[0m.
+[[0;32m  OK  [0m] Listening on [0;1;39mGnuPG cryptographic a…rase cache for /etc/pacman.d/gnupg[0m.
+[[0;32m  OK  [0m] Listening on [0;1;39mGnuPG public key mana…nt service for /etc/pacman.d/gnupg[0m.
+[[0;32m  OK  [0m] Listening on [0;1;39mUser Login Management Metrics Varlink Socket[0m.
+[[0;32m  OK  [0m] Listening on [0;1;39mUser Login Management Varlink Socket[0m.
+[[0;32m  OK  [0m] Listening on [0;1;39mVirtual Machine and C…tainer Registration Service Socket[0m.
+[[0;32m  OK  [0m] Listening on [0;1;39mVarlink Monitor Socket[0m.
+[[0;32m  OK  [0m] Reached target [0;1;39mSocket Units[0m.
+         Starting [0;1;39mD-Bus System Message Bus[0m...
+[[0;32m  OK  [0m] Started [0;1;39mD-Bus System Message Bus[0m.
+[[0;32m  OK  [0m] Reached target [0;1;39mBasic System[0m.
+         Starting [0;1;39mWireless service[0m...
+         Starting [0;1;39mHome Area Manager[0m...
+         Starting [0;1;39mUser Login Management[0m...
+         Starting [0;1;39mYeeYeeOS Linux release marker[0m...
+[[0;32m  OK  [0m] Started [0;1;39mHome Area Manager[0m.
+[[0;32m  OK  [0m] Finished [0;1;39mHome Area Activation[0m.
+YEEYEEOS_LINUX_BOOT_OK version=0.6.0 arch=x86_64 init=systemd base=archlinux desktop=wayland-qt6
+[[0;32m  OK  [0m] Finished [0;1;39mYeeYeeOS Linux release marker[0m.
+[[0;32m  OK  [0m] Started [0;1;39mUser Login Management[0m.
+[[0;32m  OK  [0m] Started [0;1;39mWireless service[0m.
+[[0;32m  OK  [0m] Reached target [0;1;39mNetwork[0m.
+         Starting [0;1;39mPermit User Sessions[0m...
+[[0;32m  OK  [0m] Finished [0;1;39mPermit User Sessions[0m.
+[[0;32m  OK  [0m] Started [0;1;39mGetty on tty1[0m.
+[[0;32m  OK  [0m] Started [0;1;39mSerial Getty on ttyS0[0m.
+[[0;32m  OK  [0m] Reached target [0;1;39mLogin Prompts[0m.
+[[0;32m  OK  [0m] Reached target [0;1;39mMulti-User System[0m.
+[[0;32m  OK  [0m] Reached target [0;1;39mGraphical Interface[0m.
+[!p]104\[0m[?7h[1G[0J[18t7[32766;32766H[6n8[!p]104\[0m[?7h[1G[0J[18t7[32766;32766H[6n8]3008;start=c505c05b18e4466091dab7685b3cd72a;user=root;hostname=yee-live;machineid=c6f1b1bcd2934bbf9ad604bb200da700;bootid=516069a37e3841d89dabbf2a98e00e1e;pid=555;pidfdid=298;comm=(agetty);servicename=serial-getty@ttyS0.service;invocationid=eeb40ef2b42c4ff7a5783b5bbc89982f;type=service\P+q6E616D65\[cYEEYEEOS_SESSION_START version=0.6.0 compositor=cage shell=yee-shell
+
+YeeYeeOS Linux 0.6.0 Developer Preview 7.3.11-arch1-2 (ttyS0)
+yee-live login: root (automatic login)
+
+YeeYeeOS Linux 0.6.0 Developer Preview (Desktop Foundation)
+YeeYeeDevelopment  -  Linux handles the hardware; YeeYee builds the experience.
+
+This is a live development image. It boots from the ISO and keeps nothing
+you change in RAM after reboot. tty1 starts the Wayland + Qt 6/QML shell;
+this serial console stays a root shell. There is no installer yet.
+
+Try: yee-welcome   cat /etc/os-release   uname -r   ls /etc/yeeyeeos
+]3008;start=73f905b37f2f4230a827f2f6b495eb2c;user=root;hostname=yee-live;machineid=c6f1b1bcd2934bbf9ad604bb200da700;bootid=516069a37e3841d89dabbf2a98e00e1e;pid=555;pidfdid=298;comm=login;targetuser=root;sessionid=3;type=session\
+  YeeYeeOS Linux 0.6.0 - Developer Preview
+  YeeYeeDevelopment
+  ------------------------------------------------------------
+  Kernel : Linux 7.3.11-arch1-2 (x86_64)
+  Base   : Arch Linux userland, systemd, UEFI systemd-boot
+  Desktop: Wayland (cage) + Qt 6/QML shell on tty1 (0.6.0)
+echo YEE_SERIAL_SHELL_OK
+  Host   : yee-live
+  Mode   : live ISO, RAM only; no installer or apps yet
+  Help   : yee-welcome, cat /etc/os-release, uname -r
+
+]3008;start=e0029fc0-ea12-4009-ab94-fb421c73e4a7;type=shell;machineid=c6f1b1bcd2934bbf9ad604bb200da700;user=root;hostname=yee-live;bootid=516069a3-7e38-41d8-9dab-bf2a98e00e1e;pid=607;cwd=/root\[?2004h[root@yee-live ~]# echo YEE_SERIAL_SHELL_OK
+[?2004l]3008;start=5e886e48-5e32-44a4-b752-a97f6c743834;type=command;machineid=c6f1b1bcd2934bbf9ad604bb200da700;user=root;hostname=yee-live;bootid=516069a3-7e38-41d8-9dab-bf2a98e00e1e;pid=607;cwd=/root\YEE_SERIAL_SHELL_OK
+]3008;end=5e886e48-5e32-44a4-b752-a97f6c743834;exit=success\]3008;start=e0029fc0-ea12-4009-ab94-fb421c73e4a7;type=shell;machineid=c6f1b1bcd2934bbf9ad604bb200da700;user=root;hostname=yee-live;bootid=516069a3-7e38-41d8-9dab-bf2a98e00e1e;pid=607;cwd=/root\[?2004h[root@yee-live ~]# cat /etc/os-release; echo YEE_END
+[?2004l]3008;start=d32841c7-8317-4866-95e5-959488486d1c;type=command;machineid=c6f1b1bcd2934bbf9ad604bb200da700;user=root;hostname=yee-live;bootid=516069a3-7e38-41d8-9dab-bf2a98e00e1e;pid=607;cwd=/root\NAME="YeeYeeOS Linux"
+PRETTY_NAME="YeeYeeOS Linux 0.6.0 Developer Preview"
+ID=yeeyeeos
+ID_LIKE=arch
+BUILD_ID=rolling
+ANSI_COLOR="1;37;41"
+HOME_URL="https://github.com/TTvDaggerFN/YeeYeeOS"
+DOCUMENTATION_URL="https://github.com/TTvDaggerFN/YeeYeeOS/tree/linux-foundation/docs"
+SUPPORT_URL="https://github.com/TTvDaggerFN/YeeYeeOS/issues"
+BUG_REPORT_URL="https://github.com/TTvDaggerFN/YeeYeeOS/issues"
+LOGO=yeeyeeos
+VERSION_ID=0.6.0
+VERSION="0.6.0 Developer Preview (Desktop Foundation)"
+VERSION_CODENAME=DesktopFoundation
+YEE_END
+]3008;end=d32841c7-8317-4866-95e5-959488486d1c;exit=success\]3008;start=e0029fc0-ea12-4009-ab94-fb421c73e4a7;type=shell;machineid=c6f1b1bcd2934bbf9ad604bb200da700;user=root;hostname=yee-live;bootid=516069a3-7e38-41d8-9dab-bf2a98e00e1e;pid=607;cwd=/root\[?2004h[root@yee-live ~]# uname -sm; cat /proc/version; echo YEE_END
+[?2004l]3008;start=c2b73213-2955-44cd-806a-1303b4fd80cd;type=command;machineid=c6f1b1bcd2934bbf9ad604bb200da700;user=root;hostname=yee-live;bootid=516069a3-7e38-41d8-9dab-bf2a98e00e1e;pid=607;cwd=/root\Linux x86_64
+Linux version 7.3.11-arch1-2 (linux@archlinux) (gcc (GCC) 16.2.1 20260810, GNU ld (GNU Binutils) 2.47) #1 SMP PREEMPT_DYNAMIC Thu, 24 Dec 2026 19:23:27 +0000
+YEE_END
+]3008;end=c2b73213-2955-44cd-806a-1303b4fd80cd;exit=success\]3008;start=e0029fc0-ea12-4009-ab94-fb421c73e4a7;type=shell;machineid=c6f1b1bcd2934bbf9ad604bb200da700;user=root;hostname=yee-live;bootid=516069a3-7e38-41d8-9dab-bf2a98e00e1e;pid=607;cwd=/root\[?2004h[root@yee-live ~]# hostname; cat /proc/cmdline; command -v yee-welcome; command -v yee-release; command -v yee-session; echo YEE_END
+[?2004l]3008;start=18301883-7a95-432a-83be-a0a87ba56e1d;type=command;machineid=c6f1b1bcd2934bbf9ad604bb200da700;user=root;hostname=yee-live;bootid=516069a3-7e38-41d8-9dab-bf2a98e00e1e;pid=607;cwd=/root\-bash: hostname: command not found
+initrd=\yee\boot\x86_64\initramfs-linux.img archisobasedir=yee archisosearchuuid=2026-01-01-00-00-00-00 console=tty0 console=ttyS0,115200 systemd.firstboot=0
+/usr/local/bin/yee-welcome
+/usr/local/bin/yee-release
+/usr/local/bin/yee-session
+YEE_END
+]3008;end=18301883-7a95-432a-83be-a0a87ba56e1d;exit=success\]3008;start=e0029fc0-ea12-4009-ab94-fb421c73e4a7;type=shell;machineid=c6f1b1bcd2934bbf9ad604bb200da700;user=root;hostname=yee-live;bootid=516069a3-7e38-41d8-9dab-bf2a98e00e1e;pid=607;cwd=/root\[?2004h[root@yee-live ~]# for p in iwlwifi rtl brcm amdgpu radeon nouveau nvidia ath mt76; do n=$(ls /usr/lib/firmware 2>/dev/null | grep -c "^$p"); echo "$p=$n"; done; echo ---; for d in intel-ucode amd-ucode; do test -d /usr/lib/firmware/$d && echo "$d=yes" || echo "$d=no"; done; echo "fw_mb=$(du -sm /usr/lib/firmware 2>/dev/null | cut -f1)"; systemctl is-enabled iwd >/dev/null 2>&1 && echo iwd=enabled || echo iwd=disabled; systemctl is-enabled systemd-networkd >/dev/null 2>&1 && echo networkd=enabled || echo networkd=disabled; echo YEE_END
+[?2004l]3008;start=545eb128-cf49-40f5-bea0-92e318fafc99;type=command;machineid=c6f1b1bcd2934bbf9ad604bb200da700;user=root;hostname=yee-live;bootid=516069a3-7e38-41d8-9dab-bf2a98e00e1e;pid=607;cwd=/root\iwlwifi=109
+rtl=3
+brcm=1
+amdgpu=1
+radeon=1
+nouveau=0
+nvidia=1
+ath=6
+mt76=4
+---
+intel-ucode=yes
+amd-ucode=yes
+fw_mb=402
+iwd=enabled
+networkd=enabled
+YEE_END
+]3008;end=545eb128-cf49-40f5-bea0-92e318fafc99;exit=success\]3008;start=e0029fc0-ea12-4009-ab94-fb421c73e4a7;type=shell;machineid=c6f1b1bcd2934bbf9ad604bb200da700;user=root;hostname=yee-live;bootid=516069a3-7e38-41d8-9dab-bf2a98e00e1e;pid=607;cwd=/root\[?2004h[root@yee-live ~]# pgrep -x cage >/dev/null && echo cage=yes || echo cage=no; pgrep -x yee-shell >/dev/null && echo shell=yes || echo shell=no; pid=$(pidof yee-shell | awk '{print $1}'); if [ -n "$pid" ]; then tr '\0' '\n' < /proc/$pid/environ | grep -E '^(WAYLAND_DISPLAY|XDG_SESSION_TYPE|QT_QPA_PLATFORM|QT_QUICK_BACKEND)='; fi; echo YEE_END
+[?2004l]3008;start=5a16a4ee-be7d-4670-9bed-8eafba52b86f;type=command;machineid=c6f1b1bcd2934bbf9ad604bb200da700;user=root;hostname=yee-live;bootid=516069a3-7e38-41d8-9dab-bf2a98e00e1e;pid=607;cwd=/root\cage=yes
+shell=yes
+QT_QUICK_BACKEND=software
+XDG_SESSION_TYPE=wayland
+QT_QPA_PLATFORM=wayland
+WAYLAND_DISPLAY=wayland-0
+YEE_END
+]3008;end=5a16a4ee-be7d-4670-9bed-8eafba52b86f;exit=success\]3008;start=e0029fc0-ea12-4009-ab94-fb421c73e4a7;type=shell;machineid=c6f1b1bcd2934bbf9ad604bb200da700;user=root;hostname=yee-live;bootid=516069a3-7e38-41d8-9dab-bf2a98e00e1e;pid=607;cwd=/root\[?2004h[root@yee-live ~]# qemu-system-x86_64: terminating on signal 15 from pid 1956 (python3)

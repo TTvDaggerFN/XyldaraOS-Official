@@ -1,16 +1,16 @@
 {
   "iso": "/workspace/chats/8207515a5ea64b463d6ad46a/build/YeeYeeOS-0.3.0-devpreview-x86_64.iso",
-  "iso_sha256": "a33b64307b872f3f95b4f51461b42975a2aff1d18a523d4ce6a5021761c63c86",
+  "iso_sha256": "cb2ba0a1913fca61b9c27505aee401d82e0bf3d22ef130efbebe86b7a3295297",
   "emulator": "qemu-system-x86_64",
   "firmware": "/workspace/homes/8207515a5ea64b463d6ad46a/toolchain/root/usr/share/OVMF",
   "acceleration": "kvm",
-  "duration_seconds": 18.36,
+  "duration_seconds": 18.13,
   "failures": [],
   "checks": [
     {
       "name": "UEFI bootloader reaches splash",
       "ok": true,
-      "detail": "3.77s"
+      "detail": "2.94s"
     },
     {
       "name": "UEFI splash screendump captured",
@@ -100,7 +100,7 @@
     {
       "name": "Kernel console screendump captured",
       "ok": true,
-      "detail": "30913 bytes"
+      "detail": "32100 bytes"
     },
     {
       "name": "Kernel idle task and kworker kernel thread run",
@@ -135,12 +135,12 @@
     {
       "name": "Shell command: sched shows priority scheduler and kworker loops",
       "ok": true,
-      "detail": "kworker loops=11"
+      "detail": "kworker loops=12"
     },
     {
       "name": "Shell session screendump captured",
       "ok": true,
-      "detail": "32262 bytes"
+      "detail": "32282 bytes"
     },
     {
       "name": "Ring-3 user demo completes",
@@ -155,7 +155,7 @@
     {
       "name": "PIT timer preempts ring-3 processes (interleaved steps)",
       "ok": true,
-      "detail": "9 pid transitions across 10 steps"
+      "detail": "8 pid transitions across 10 steps"
     },
     {
       "name": "Syscall pointer, number, and descriptor validation",
@@ -195,12 +195,12 @@
     {
       "name": "Blocking console read waits for keyboard input",
       "ok": true,
-      "detail": "block_at=1124 wake_at=1484"
+      "detail": "block_at=1002 wake_at=1447"
     },
     {
       "name": "Keyboard IRQ wakes read and copy_to_user delivers bytes",
       "ok": true,
-      "detail": "read_ok_at=1902"
+      "detail": "read_ok_at=1825"
     },
     {
       "name": "User write to RX code page faults only that process",
@@ -230,7 +230,7 @@
     {
       "name": "Kernel process scheduler screendump captured",
       "ok": true,
-      "detail": "32760 bytes"
+      "detail": "32784 bytes"
     },
     {
       "name": "Shell resumes after user demo",
@@ -245,7 +245,7 @@
     {
       "name": "Kernel panic screendump captured",
       "ok": true,
-      "detail": "12916 bytes"
+      "detail": "12908 bytes"
     }
   ]
 }

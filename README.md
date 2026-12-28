@@ -59,12 +59,16 @@ This repository contains two proprietary products developed by YeeYeeDevelopment
   compositor and keyboard window manager with a 4 MiB PMM-backed pixel
   backbuffer, damage-rectangle tracking, a top bar, a dock, and four preview
   windows (YeeYee Shell, Launcher, Explorer, Settings); TAB changes focus, WASD
-  moves the focused window, and ESC returns to the console. The automated QEMU
+  moves the focused window, and ESC returns to the console. The pointer-desktop
+  increment adds a PS/2 mouse driver on IRQ12 (IOAPIC GSI12 → vector 34, PIC
+  IRQ12 fallback), an on-screen arrow cursor, click-to-focus/raise, title-bar
+  dragging, dock-tile clicks, and dynamic z-order, extending the desktop suite
+  to 10 checks. The automated QEMU
   tests pass **48/48 boot checks, 5/5 APIC
   checks, 5/5 per-CPU checks, 6/6 AP startup checks, 6/6 AP interrupt checks,
   5/5 IPI checks, 6/6 SMP scheduler checks, 5/5 stress checks, 5/5 kernel-task
-  AP checks, 5/5 call-IPI checks, 5/5 desktop preview checks, and 10/10 hardening
-  checks** (111 QEMU checks total); remaining
+  AP checks, 5/5 call-IPI checks, 10/10 desktop preview checks, and 10/10 hardening
+  checks** (116 QEMU checks total); remaining
   multi-CPU limits and other items are listed in
   [PROJECT_STATUS.md](PROJECT_STATUS.md).
 
@@ -81,8 +85,9 @@ lifecycle calls (`fork`/`exec`/`waitpid`), ELF64 loading, pipes/messages, `brk`,
 and stack canaries on top of the 0.2.0 ring-3 foundation.
 
 The project is still early. It has a kernel-mode 0.4.0 desktop preview
-(software compositor, damage tracking, and a keyboard-driven window-manager
-demo), but it does **not** yet contain full YeeYee Desktop applications,
+(software compositor, damage tracking, and a keyboard-and-mouse window-manager
+demo with an arrow cursor, click-to-focus/raise, title-bar drag, dock clicks,
+and dynamic z-order), but it does **not** yet contain full YeeYee Desktop applications,
 YeeYeeFS, a YEF application loader, YeeYee Defender, YeeYee Bridge, YeeYee
 Store, an installer, or networking. See [PROJECT_STATUS.md](PROJECT_STATUS.md)
 for the exact, tested state and known limits.
@@ -124,7 +129,8 @@ otherwise:
   multi-CPU scheduling of READY ring-3 tasks, an IRQ-safe shared-identity-map
   lock (`g_vmm_lock`),   per-CPU syscall stacks and TSS RSP0, vector 48 IPI/TLB shootdown, vector 49
   reschedule IPI for idle APs, vector 50 synchronous call-function IPI, IOAPIC
-  keyboard route (GSI1 to vector 33), 8259 PIC/PIT fallback, `SYSCALL`/`SYSRET`
+  keyboard route (GSI1 to vector 33) and PS/2 mouse route (GSI12 to vector 34),
+  8259 PIC/PIT fallback, `SYSCALL`/`SYSRET`
   MSRs, EFER.NXE, CR0.WP, and a panic screen.
   When CPUID reports them, the kernel enables FXSR/SSE (CR0.EM/TS cleared,
   CR4.OSFXSR/OSXMMEXCPT set), XSAVE/AVX (CR4.OSXSAVE, XCR0 = x87|SSE|AVX), SMEP
@@ -188,9 +194,9 @@ otherwise:
   7; the parent verifies both, reaps it with `waitpid`, then exercises SSE/AVX
   steps. PID 5 blocks in console `read`, echoes `hi`, PID 6 checks `brk`,
   `setprio`, and `sleep`, and PIDs 3/4 trigger isolated RX-write and NX-stack
-  faults. Result on `-smp 1`: 7 spawned, 5 exited, 2 faults, 61,510 free pages
+  faults. Result on `-smp 1`: 7 spawned, 5 exited, 2 faults, 61,508 free pages
   after reaping (the 4 GiB W^X split uses 2,048 page-table pages); on `-smp 4`
-  the same demo reports `free_pages=61471` and tasks run on the APs. The
+  the same demo reports `free_pages=61469` and tasks run on the APs. The
   automated test drives the keyboard and checks all markers.
 - **Stack canary**: the kernel is compiled with `-fstack-protector-strong` and
   a global guard seeded from RDTSC in `arch.S` before the first C frame;
@@ -256,10 +262,10 @@ otherwise:
   stack top and online flag, and enters the scheduler idle loop, which pulls
   READY user tasks (and, when AP kernel dispatch is enabled, AP-eligible kernel
   tasks). With QEMU `-smp 2`, `percpu` reports 2 online of 2: CPU0
-  (APIC 0, stack `0x1c2000`, IST1 `0x14b000`) and CPU1 (APIC 1, stack `0xae0000`,
-  IST1 `0x12c000`, zero switches before any user task exists) while both timers
+  (APIC 0, stack `0x1c4000`, IST1 `0x14c000`) and CPU1 (APIC 1, stack `0xae2000`,
+  IST1 `0x12d000`, zero switches before any user task exists) while both timers
   run; `YEEYEEOS_AP_TRAMPOLINE`, `YEEYEEOS_AP_ONLINE`, `YEEYEEOS_AP_CALIBRATION`
-  (`cpu=1 per_tick=625443 counts=6254432 ticks=10 bsp_per_tick=626023`),
+  (`cpu=1 per_tick=614603 counts=6146030 ticks=10 bsp_per_tick=614714`),
   `YEEYEEOS_AP_TIMER`, and `YEEYEEOS_SMP_SELFTEST result=PASS present=2
   online=2 aps_started=1 ap_timers=1` record the boot result. **Limits:** each
   AP calibrates against the shared 100 Hz system tick, not a per-AP PIT; idle
@@ -277,11 +283,11 @@ otherwise:
   the per-CPU IRQ/timer counters and sending EOI; only CPU0 advances the system
   tick and wakes sleepers. With QEMU `-smp 4`, `YEEYEEOS_SMP_SELFTEST
   result=PASS present=4 online=4 aps_started=3 ap_timers=3`: APIC 1–3 use
-  stacks `0xae0000`, `0xae5000`, `0xaea000` and IST1 stacks `0x12c000`,
-  `0x12e000`, `0x130000` (CPU0 stack `0x1c2000`, IST1 `0x14b000`); each AP
-  calibrated its own rate (`per_tick=624255`/`616047`/`623528` vs BSP `624471`);
+  stacks `0xae2000`, `0xae7000`, `0xaec000` and IST1 stacks `0x12d000`,
+  `0x12f000`, `0x131000` (CPU0 stack `0x1c4000`, IST1 `0x14c000`); each AP
+  calibrated its own rate (`per_tick=615308`/`615115`/`615399` vs BSP `615410`);
   in the pre-demo AP interrupt suite each AP's timer ticks and IRQs advance by
-  194/191/182 over 0.6 s with `switches=0` while the BSP scheduler switches
+  143/143/143 over 0.6 s with `switches=0` while the BSP scheduler switches
   (17 → 38); `hardening` reports `ap_ist1=unmapped`. APs switch and run tasks once user
   tasks exist (see the multi-CPU scheduler increment below). **Limits:** only
   xAPIC mode is supported; user-mode GS/TLS is unsupported. Vector 50 runs
@@ -300,8 +306,8 @@ otherwise:
   APs 1–3 have `ipis=7/5/3` with `tlb_seq=7`; the `user` demo on `-smp 4`
   triggers 14 more shootdowns (`tlb_seq=21`, total delivery +42: AP deltas
   +12/+14/+14, BSP +2, AP totals 19/19/17), after which AP switches are frozen
-  at 7/5/7, AP timer ticks advance by 148/145/149, and the BSP scheduler
-  switches (56 → 76). Shared identity-map
+  at 7/5/7, AP timer ticks advance by 135/133/135, and the BSP scheduler
+  switches (64 → 83). Shared identity-map
   mutation paths (`vmm_guard_page`, `vmm_unguard_page`, `vmm_make_identity_rx`,
   `vmm_harden_kernel_image`) take an IRQ-safe `g_vmm_lock` (lock order:
   `g_vmm_lock` → `g_ipi_lock` → `g_stress_lock`/`g_pmm_lock`/`g_kheap_lock`).
@@ -323,11 +329,11 @@ otherwise:
   paths send it to APs waiting in their idle loop, so new work is picked up at
   once instead of on the next timer tick. Idle APs count received reschedule
   IPIs and idle wakes in `CpuState`. On QEMU `-smp 4`, after the `user` demo
-  APs report `user_dispatches=5/1/4` (total 10), `switches=7/2/7`, last PIDs
-  1/2/6, `resched_ipis=2/1/6` with matching `resched_wakes=2/1/6` (BSP 0), and
+  APs report `user_dispatches=4/1/6` (total 11), `switches=6/2/10`, last PIDs
+  5/2/5, `resched_ipis=2/1/6` with matching `resched_wakes=2/1/6` (BSP 0), and
   return to their idle stacks with `tlb_seq=21`; over a 0.5 s idle interval AP
   switches/dispatches, IPIs, and reschedule counters stay frozen while AP timer
-  ticks advance by 159/162/160 and the BSP keeps switching (81 → 131).
+  ticks advance by 136/136/135 and the BSP keeps switching (73 → 127).
   **Limits:** AP kernel dispatch is opt-in and off by default; shell/global idle
   stay on CPU0; one global scheduler lock is held across context switches; no
   cross-CPU kernel preemption (vector 50 call IPIs run bounded callbacks in
@@ -344,7 +350,7 @@ otherwise:
   rounds=32 lock_ops=3072 pmm_ops=3072 heap_ops=3072 guard_ops=128 fail=0`;
   the shared `tlb_seq` advances 7 → 167 (32 stress barriers + 128 guard
   shootdowns), every AP receives 160 more IPIs, the BSP receives none, AP
-  switches stay 0, PMM free pages return to 61,471, and the heap returns to
+  switches stay 0, PMM free pages return to 61,469, and the heap returns to
   0 KB in 0 blocks. `tests/stress_test.py` checks these values and that
   hardening, `percpu`, and the shell stay healthy. **Limits:** bounded,
   shell-triggered QA workload, not a continuous fuzzer; per-process page-table
@@ -390,26 +396,44 @@ otherwise:
   status. **Limits:** callback scope is one bounded function per request and
   runs in interrupt context; there is no cross-CPU kernel preemption, no
   asynchronous queue, and no nested call IPI.
-- **0.4.0 desktop preview increment** (`desktop.c`, `shell.c`, `keyboard.c`,
-  `kernel.h`, `desktop_test.py`, `-smp 1` test): the `desktop` command opens a
-  kernel-mode software compositor and keyboard window manager. It allocates a
-  4,096,000-byte (4 MiB) PMM-backed 32-bit pixel backbuffer, renders a matte
-  black desktop with a subtle grid, a charcoal top bar with the YeeYee emblem
-  and focus label, a dock with four app tiles, and four preview windows (YeeYee
-  Shell, Launcher, Explorer, Settings). Damage rectangles are clipped, merged
-  when they overlap or touch, capped at 32, and only damaged regions are copied
-  from the backbuffer to the GOP framebuffer with pixel-format conversion. TAB
-  or keys 1-4 change focus, WASD moves the focused window in 16-pixel steps
-  inside the desktop work area, and ESC exits, frees the backbuffer, and
-  restores the kernel console. The final QEMU run reports an initial
-  full-screen flush of 1,024,000 pixels in one rectangle, a TAB focus flush of
-  446,492 pixels in four rectangles, merged one-rectangle moves of 149,732 and
-  151,380 pixels, and a PASS result with free pages 61,510 → 61,510 and
-  `bad=0`. **Limits:** preview only (static demo content, fixed z-order, no
-  mouse, cursor, resize, close/minimize, real applications, filesystem behind
-  Explorer, user-space toolkit, GPU acceleration, or framebuffer cache
-  attributes); the whole scene is redrawn into the backbuffer on each change
-  and only the framebuffer flush is damage-limited.
+- **0.4.0 desktop preview and pointer increment** (`desktop.c`, `shell.c`,
+  `keyboard.c`, `mouse.c`, `kernel.h`, `desktop_test.py`, `-smp 1` test): the
+  `desktop` command opens a kernel-mode software compositor and keyboard-and-mouse
+  window manager. It allocates a 4,096,000-byte (4 MiB) PMM-backed 32-bit pixel
+  backbuffer, renders a matte black desktop with a subtle grid, a charcoal top
+  bar with the YeeYee emblem and focus label, a dock with four app tiles, and
+  four preview windows (YeeYee Shell, Launcher, Explorer, Settings) in dynamic
+  z-order. A PS/2 mouse driver (`kernel/drivers/mouse.c`) uses the 8042
+  auxiliary port on IRQ12 (IOAPIC GSI12 → vector 34 in APIC mode; PIC IRQ12 →
+  vector 44 fallback), decodes standard 3-byte packets into an IRQ-safe 32-event
+  queue, and logs `YEEYEEOS_MOUSE detected=1`. The preview draws a 12x19 arrow
+  cursor into the backbuffer and wakes on keyboard or mouse IRQs. Left clicks
+  hit-test windows top-down by z-order: clicking a title bar or body focuses and
+  raises that window, clicking a dock tile focuses and raises the matching
+  window, and dragging a title bar moves the window inside the work area. Body
+  clicks do not drag; right/middle buttons are tracked but unused. Damage
+  rectangles are clipped, merged when they overlap or touch, capped at 32, and
+  only damaged regions are copied from the backbuffer to the GOP framebuffer
+  with pixel-format conversion. TAB or keys 1-4 change focus, WASD moves the
+  focused window in 16-pixel steps inside the desktop work area, and ESC exits,
+  frees the backbuffer, and restores the kernel console. The final QEMU run
+  reports a keyboard session with an initial full-screen flush of 1,024,000
+  pixels in one rectangle, a TAB focus flush of 446,492 pixels in four
+  rectangles, merged one-rectangle moves of 149,732 and 151,380 pixels, and a
+  PASS result with free pages 61,508 → 61,508 and `bad=0`; a second session
+  checks the PS/2 mouse (mouse move 60x40 to (700,440) with 2 damage rectangles
+  and 456 pixels, Explorer title click focusing/raising with 3 rectangles and
+  449,377 pixels, title-bar drag 64x32 moving Explorer to (204,402) with 1
+  rectangle and 167,211 pixels, Settings dock click focusing/raising with 3
+  rectangles and 393,430 pixels, a body click with zero damage and no drag, and
+  the final `mouse_events=21 clicks=4 drags=1` PASS result). **Limits:** preview
+  only (static demo content; no mouse wheel or side-button actions, cursor
+  acceleration, absolute tablet, USB mouse/touchpad, hotplug, resize,
+  close/minimize, real applications, filesystem behind Explorer, user-space
+  toolkit, GPU acceleration, or framebuffer cache attributes); the whole scene
+  is redrawn into the backbuffer on each change and only the framebuffer flush
+  is damage-limited.
+
 - **CPU-state hardening increment**: CPUID leaf 1/7 and 0xD checks; per-task
   XSAVE/XRSTOR areas (FXSAVE fallback) for x87, SSE, and AVX YMM state;
   CR4.OSXSAVE and XCR0 = x87|SSE|AVX when supported; SMEP and SMAP enabled when
@@ -435,17 +459,19 @@ otherwise:
   checks, 5 QEMU/OVMF per-CPU checks and 6 QEMU/OVMF AP startup checks (`-smp 2`), 6 QEMU/OVMF AP interrupt checks (`-smp 4`), 5 QEMU/OVMF IPI
   checks (`-smp 4`), 6 QEMU/OVMF SMP scheduler checks (`-smp 4`), 5 QEMU/OVMF
   stress checks (`-smp 4`), 5 QEMU/OVMF kernel-task AP checks (`-smp 4`), 5 QEMU/OVMF call-IPI checks (`-smp 4`),
-  5 QEMU/OVMF desktop preview checks, 10 QEMU/OVMF hardening fault-injection
-  checks, and 17 host YEF checks (111 QEMU checks total).
+  10 QEMU/OVMF desktop preview checks, 10 QEMU/OVMF hardening fault-injection
+  checks, and 17 host YEF checks (116 QEMU checks total).
 
 ## Not built yet
 
 Do not expect these in 0.3.0:
 
-- Full user-space YeeYee Desktop applications, mouse/cursor input, window
+- Full user-space YeeYee Desktop applications, cursor acceleration, mouse
+  wheel/side-button actions, USB mouse/touchpad input, window
   resize/close/minimize, user-space UI toolkit, GPU acceleration, and `.yee`
   application loading (the kernel-mode desktop preview provides only a
-  software compositor and keyboard window-manager demo)
+  software compositor and keyboard-and-mouse window-manager demo with dynamic
+  z-order)
 - YeeYeeFS, block devices, SATA/NVMe/USB storage, partitions, installer, recovery
 - KASLR/ASLR, demand paging, swap, kernel preemption, huge-page identity mappings
 - Remaining multi-CPU limits, x2APIC, MSI, multi-IOAPIC routing, ACPI
@@ -465,7 +491,7 @@ Do not expect these in 0.3.0:
   loader, or user programs with writable data/BSS
 - Continuous syscall/ELF fuzzing, framebuffer cache-attribute setup, QEMU TCG
   0.3.0 verification, physical PC validation, Secure Boot
-- PCI/PCIe drivers, BAR/MMIO assignment, MSI/MSI-X, mouse, USB, Ethernet,
+- PCI/PCIe drivers, BAR/MMIO assignment, MSI/MSI-X, USB mouse/touchpad, USB, Ethernet,
   TCP/IP, Wi-Fi, audio, GPU acceleration
 - YeeYee Defender, YeeYee Bridge, YeeYee Store, update system
 
@@ -486,9 +512,22 @@ The kernel console is **not** YeeYee Desktop. It is a diagnostic interface; the
 | --- | --- |
 | ![Kernel panic](documentation/screenshots/kernel-panic.png) | ![Desktop preview](documentation/screenshots/desktop-preview.png) |
 
-All six images are real QEMU screendumps from `tests/boot_test.py` and
-`tests/desktop_test.py`. They were regenerated by the final test run but were
-not visually inspected in this increment.
+| Desktop mouse: initial cursor | Mouse move damage |
+| --- | --- |
+| ![Desktop mouse initial](documentation/screenshots/desktop-mouse-initial.png) | ![Desktop mouse move](documentation/screenshots/desktop-mouse-move.png) |
+
+| Click Explorer title (focus + raise) | Title-bar drag |
+| --- | --- |
+| ![Desktop mouse focus](documentation/screenshots/desktop-mouse-focus.png) | ![Desktop mouse drag](documentation/screenshots/desktop-mouse-drag.png) |
+
+| Settings dock click |
+| --- |
+| ![Desktop mouse dock](documentation/screenshots/desktop-mouse-dock.png) |
+
+All eleven images are real QEMU screendumps from `tests/boot_test.py` and
+`tests/desktop_test.py` (the five mouse frames come from the desktop mouse
+session). They were regenerated by the final test run but were not visually
+inspected in this increment.
 
 ## Build, run, and test
 
@@ -527,17 +566,17 @@ boot/uefi/          Original UEFI bootloader and its minimal UEFI ABI header
 boot/boot.cfg       Bootloader configuration
 shared/             BootInfo and syscall contracts, drawing helpers, formatter, font
 kernel/arch/x86_64/ Entry assembly, GDT/TSS (per-AP TSS/IST1), CPUID/XSAVE/AVX/FXSAVE/SMEP/SMAP, stack canary seed, uaccess, AP trampoline and INIT/SIPI startup
-kernel/core/        Kernel main, log ring, panic, canary, spinlocks, stress self-test, per-CPU state, hardening, desktop compositor preview, string runtime, UI, shell
+kernel/core/        Kernel main, log ring, panic, canary, spinlocks, stress self-test, per-CPU state, hardening, desktop compositor/window-manager preview, string runtime, UI, shell
 kernel/memory/      VMM, user address spaces, ELF64 loader, physical allocator, kernel heap
 kernel/ipc/         Pipes and keyed message queues
 kernel/interrupts/  IDT and PIC dispatch
 kernel/scheduler/   Tasks, priority+aging scheduler, idle/kworker, wait states, fork/exec/wait/brk, context switch asm
 kernel/syscalls/    SYSCALL entry/exit and 16-call dispatcher
-kernel/drivers/     Serial, framebuffer, PIT, PS/2 keyboard, read-only PCI inventory
+kernel/drivers/     Serial, framebuffer, PIT, PS/2 keyboard, PS/2 mouse, read-only PCI inventory
 user/               Ring-3 demo, static ELF64 child, linker script, minimal SDK header
 yef/specification/  YEF 1.0-draft binary format specification
 yef/tools/          YEF create / inspect / verify / extract host tool
-tests/              Automated QEMU+OVMF boot/process, APIC, per-CPU, AP startup, AP interrupt, IPI/TLB, SMP scheduler, stress, kernel-task AP, call-IPI, desktop preview, hardening fault-injection, and YEF tests
+tests/              Automated QEMU+OVMF boot/process, APIC, per-CPU, AP startup, AP interrupt, IPI/TLB, SMP scheduler, stress, kernel-task AP, call-IPI, desktop preview/PS/2 mouse, hardening fault-injection, and YEF tests
 scripts/            QEMU launcher and toolchain check
 documentation/      Architecture, build, syscalls, security, licensing, hardware
 PROJECT_STATUS.md   Evidence-based status, limitations, and next milestone

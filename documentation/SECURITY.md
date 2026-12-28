@@ -1,6 +1,6 @@
 # YeeYeeOS 0.3.0 Security Model and Verification Limits
 
-Status date: 2026-12-27. This file states what the kernel enforces, what the
+Status date: 2026-12-28. This file states what the kernel enforces, what the
 tests actually exercise, and what remains unverified. It is not a claim that
 YeeYeeOS is secure against a determined attacker.
 
@@ -17,7 +17,7 @@ YeeYeeOS is secure against a determined attacker.
   vector 48 TLB shootdown IPIs, and pulls READY ring-3 user tasks from the
   shared run queue. Each AP calibrates its own LAPIC timer against the 100 Hz
   system tick and reports the result in `percpu`. Shell and the global idle
-  task stay on CPU0, which also owns the system tick and keyboard; the opt-in
+  task stay on CPU0, which also owns the system tick, keyboard, and PS/2 mouse IRQ; the opt-in
   `sched_set_ap_kernel_dispatch()` path (`ktasks` QA command/suite) also lets
   APs run kworker while enabled (off by default).
 
@@ -63,8 +63,9 @@ YeeYeeOS is secure against a determined attacker.
   the 100 Hz tick counter (`g_tick_lock`), the shared scheduler/task/fd/IPC/
   keyboard/console state (`g_sched_lock`), serial and log output, the PMM
   bitmap/quotes, the kernel heap, the pipe/message pools, the IPI/TLB request
-  path (`g_ipi_lock`), the shared identity-map mutators (`g_vmm_lock`), and the
-  stress worker counter (`g_stress_lock`); lock order is `g_vmm_lock` →
+  path (`g_ipi_lock`), the shared identity-map mutators (`g_vmm_lock`), the
+  stress worker counter (`g_stress_lock`), and the PS/2 mouse event queue
+  (`g_mouse_lock`); lock order is `g_vmm_lock` →
   `g_ipi_lock` → `g_stress_lock`/`g_pmm_lock`/`g_kheap_lock`; boot probes
   observe real timer-IRQ and cross-CPU contention.
   Per-CPU state is anchored through `IA32_GS_BASE` with a `%gs:0` self pointer
@@ -141,6 +142,18 @@ YeeYeeOS is secure against a determined attacker.
   command is bounded and shell-triggered, not a continuous fuzzer; and
   `g_vmm_lock` covers only shared identity-map mutators, not per-process
   page-table mutations.
+- **Desktop input and PS/2 mouse:** the PS/2 mouse IRQ12 handler validates
+  packet alignment (sync bit, 3-byte packets), drops overflow packets, and
+  writes only into a fixed 32-entry queue protected by the IRQ-safe
+  `g_mouse_lock`; queue overflow drops new events. Shell commands ignore mouse
+  events, and the desktop preview flushes stale events at entry and exit. Mouse
+  input is kernel-internal hardware input: window/dock hit-testing and
+  cursor/window clamping are bounded by screen and work-area coordinates, with
+  no user pointers or syscall surface. Left clicks focus/raise windows or the
+  matching dock tile and title-bar drags move windows; right/middle buttons only
+  set marker bits and trigger no action. **Limits:** the driver assumes the
+  QEMU-compatible 8042 auxiliary port; PIC fallback is implemented but not
+  tested; there is no mouse wheel, cursor acceleration, or USB pointer device.
 - **Process lifecycle:** `fork` clones pages, fds (with pipe refcounts),
   priority, heap bounds, and FPU state; failure paths free allocations. `exec`
   validates ELF64 strictly before switching CR3 and frees the old address space
@@ -180,13 +193,14 @@ YeeYeeOS is secure against a determined attacker.
   checks (`-smp 2`), 6 QEMU AP startup checks (`-smp 2`), 6 QEMU AP interrupt
   checks (`-smp 4`), 5 QEMU IPI checks (`-smp 4`), 6 QEMU SMP scheduler checks
   (`-smp 4`), 5 QEMU stress checks (`-smp 4`), 5 QEMU kernel-task AP checks
-  (`-smp 4`), 5 QEMU call-IPI checks (`-smp 4`), 5 QEMU desktop preview checks
-  (`-smp 1`), and 10 QEMU hardening checks (111 QEMU checks total). The boot suite covers malformed ELF headers, priority aging, negative
+  (`-smp 4`), 5 QEMU call-IPI checks (`-smp 4`), 10 QEMU desktop preview checks
+  (`-smp 1`), and 10 QEMU hardening checks (116 QEMU checks total). The boot suite covers malformed ELF headers, priority aging, negative
   pointer/call/fd checks, `brk` rejection, user fault isolation, the
   spinlock/per-CPU self-tests, the single-CPU SMP self-test and single-CPU
   IPI/XCPU skip markers, and the UD2 panic path. The APIC suite checks MADT
-  parsing, active LAPIC/IOAPIC routing, keyboard input through IOAPIC GSI1, and
-  timer ticks at 100 Hz. The per-CPU suite checks boot self-tests, timer-IRQ
+  parsing, active LAPIC/IOAPIC routing (keyboard GSI1 → vector 33 and PS/2 mouse
+  GSI12 → vector 34), keyboard input through the IOAPIC, and timer ticks at
+  100 Hz. The per-CPU suite checks boot self-tests, timer-IRQ
   lock contention, both MADT CPU slots online with own stacks/TSS/IST1, GS
   stability, BSP and AP timer IRQ progress with AP switches=0, the IPI barrier
   and cross-CPU contention markers, and the `status` CPU-slot line. The AP
@@ -210,7 +224,7 @@ YeeYeeOS is secure against a determined attacker.
   boots four CPUs, checks zero AP switches/dispatches and zero reschedule
   counters at baseline, runs the ring-3 demo and verifies the blocking pipe
   read, faults, SSE/AVX, and all demo markers, checks that APs dispatch user
-  tasks (`user_dispatches=5/1/4`, `switches=7/2/7`, last PIDs 1/2/6), that idle
+  tasks (`user_dispatches=4/1/6`, `switches=6/2/10`, last PIDs 5/2/5), that idle
   APs receive vector 49 reschedule IPIs that wake them from idle wait
   (`resched_ipis`/`resched_wakes` 2/1/6, BSP 0), that APs return to idle stacks
   with TSS `0x28` and unmapped guards, and that during idle AP
@@ -220,7 +234,7 @@ YeeYeeOS is secure against a determined attacker.
   `stress` and verifies `lock_ops=3072`, `pmm_ops=3072`, `heap_ops=3072`,
   `guard_ops=128`, `fail=0`, `tlb_seq` 7 → 167, AP IPI deltas +160 each, BSP
   delta 0, AP switches 0, stable stacks/TSS/IST1 guards, unchanged PMM free
-  pages (61,471) and heap (0 KB, 0 blocks), and healthy `hardening`, `percpu`,
+  pages (61,469) and heap (0 KB, 0 blocks), and healthy `hardening`, `percpu`,
   and shell commands. The kernel-task AP suite boots four CPUs, checks that AP
   kernel/user dispatch counters start at zero, runs `ktasks` and verifies
   `ap_dispatches=3 ap_cpus=1 owner_cpu=1 loops_before=6 loops_after=9`, AP
@@ -233,13 +247,25 @@ YeeYeeOS is secure against a determined attacker.
   AP `call_ipis` 17/17/17 and final `call_seq` deltas 17/18/19 with CPU0 and
   legacy counters unchanged, frozen call/legacy counters at idle with advancing
   AP timers and a responsive shell, and a later user demo with healthy
-  hardening/status. The desktop preview suite boots one CPU, runs `desktop` and
-  verifies entry, four preview windows, the 4,096,000-byte PMM backbuffer, the
-  initial full-screen damage flush (1 rectangle, 1,024,000 pixels), TAB focus
-  damage (4 rectangles, 446,492 pixels), merged D/S move rectangles
-  (149,732/151,380 pixels), backbuffer/framebuffer sample-pixel checks, freed
-  backbuffer pages (61,510 → 61,510), `bad=0`, restored console, and palette
-  pixels in the screendump. The hardening
+  hardening/status. The desktop preview suite boots one CPU, runs two `desktop` sessions
+  in one boot (keyboard and PS/2 mouse), and verifies 10 checks. The keyboard
+  session checks entry, four preview windows, the 4,096,000-byte PMM
+  backbuffer at `0xadd000`, the initial full-screen damage flush (1 rectangle,
+  1,024,000 pixels), TAB focus damage (4 rectangles, 446,492 pixels), merged
+  D/S move rectangles (149,732/151,380 pixels), backbuffer/framebuffer
+  sample-pixel checks, freed backbuffer pages (61,508 → 61,508), `bad=0`,
+  mouse_events=0, restored console, and palette pixels in the screendump. The
+  mouse session checks that the PS/2 mouse is ready, the initial cursor at
+  (640,400) with white fill/black tip, a 60x40 move to (700,440) with 2 damage
+  rectangles/456 pixels and restored old pixels, an Explorer title click at
+  (300,385) focusing shell→explorer and raising with 3 rectangles/449,377
+  pixels plus title-bar colour changes, a 64x32 title-bar drag to (204,402)
+  with 1 rectangle/167,211 pixels and restored old body pixels, a Settings
+  dock click at (862,764) focusing explorer→settings with 3 rectangles/393,430
+  pixels, a body click at (800,560) with zero damage and no drag, the final
+  `mouse_events=21 clicks=4 drags=1` PASS result, freed backbuffer pages
+  (61,508 → 61,508), `bad=0`, restored console, and the five mouse
+  screendumps. The hardening
   suite checks `hardening` status and injects faults on the shell
   stack guard, IST1 guard, allocated user kernel-stack guard, RX text write, R/NX
   rodata write, RW/NX data execute, and a real stack-canary overflow. See
@@ -253,6 +279,7 @@ YeeYeeOS is secure against a determined attacker.
   [test-evidence/stress-test-results.json](test-evidence/stress-test-results.json),
   [test-evidence/ktask-test-results.json](test-evidence/ktask-test-results.json),
   [test-evidence/callipi-test-results.json](test-evidence/callipi-test-results.json),
+  [test-evidence/desktop-test-results.json](test-evidence/desktop-test-results.json),
   and
   [test-evidence/hardening-test-results.json](test-evidence/hardening-test-results.json).
 

@@ -332,6 +332,7 @@ u32 apic_timer_per_tick(void);
 u32 apic_timer_calibration_counts(void);
 u32 apic_timer_calibration_ticks(void);
 u32 apic_keyboard_gsi(void);
+u32 apic_mouse_gsi(void);
 void apic_print_status(void);
 void apic_print_boot_status(void);
 
@@ -341,6 +342,22 @@ void keyboard_irq(void);
 int keyboard_getchar(void);
 int keyboard_getchar_locked(void);
 int keyboard_has_input_locked(void);
+
+/* drivers/mouse.c: PS/2 aux-port mouse on IRQ12 (standard 3-byte packets). */
+#define MOUSE_BUTTON_LEFT   0x01u
+#define MOUSE_BUTTON_RIGHT  0x02u
+#define MOUSE_BUTTON_MIDDLE 0x04u
+typedef struct {
+    int dx;
+    int dy;
+    u8 buttons;
+} MouseEvent;
+int mouse_init(void);
+void mouse_irq(void);
+int mouse_get_event(MouseEvent *out);
+void mouse_flush_events(void);
+int mouse_is_enabled(void);
+
 
 /* memory/pmm.c */
 void pmm_init(BootInfo *bi);

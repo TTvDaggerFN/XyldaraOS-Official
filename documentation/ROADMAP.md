@@ -7,15 +7,15 @@ release is **0.3.0 Developer Preview** (2026-12-28). Previous releases were
 | Phase | Target version | Scope | Current status (0.3.0) |
 | --- | --- | --- | --- |
 | 1. Bootable foundation | 0.1.0 | Repo, toolchain, UEFI loader, kernel entry, framebuffer, diagnostics, QEMU/OVMF image | **Done in QEMU/OVMF.** Secure Boot and physical hardware not done. |
-| 2. Kernel | 0.2.0–0.3.0 | Virtual memory hardening, interrupts/APIC, scheduler, threads, processes, syscalls, IPC | **Substantially implemented; partial.** 0.3.0 adds priority scheduling with aging, idle + kworker threads, sleep/wait states, `fork`/`exec`/`waitpid`, strict ELF64 loader, per-task fds, pipes, message queues, `brk`, 16 syscalls, a compiler stack canary, kernel stack/IST guard pages, kernel W^X, ACPI MADT parsing, a calibrated 100 Hz LAPIC timer, IOAPIC keyboard routing with PIC/PIT fallback, spinlocks, GS-based per-CPU state with MADT CPU slots, INIT/SIPI AP startup with a low-memory trampoline, per-AP GDT/TSS/IST1 tables, per-AP LAPIC timers calibrated on each AP against the 100 Hz system tick, vector 48 IPI/TLB shootdown, a cross-CPU spinlock contention probe, multi-CPU scheduling where APs pull and run READY ring-3 user tasks with per-CPU syscall/TSS state, vector 49 reschedule IPIs that wake idle APs, vector 50 synchronous call-function IPIs with the `callipi` QA command, shared identity-map lock coverage (`g_vmm_lock`), a bounded cross-CPU `stress` command/suite, an opt-in AP kernel-task dispatch path (`sched_set_ap_kernel_dispatch()`) with the `ktasks` QA command that runs kworker on APs, and fault-injection tests (48/48 boot + 5/5 APIC + 5/5 per-CPU + 6/6 AP startup + 6/6 AP interrupt (`-smp 4`) + 5/5 IPI (`-smp 4`) + 6/6 SMP scheduler (`-smp 4`) + 5/5 stress (`-smp 4`) + 5/5 kernel-task AP (`-smp 4`) + 5/5 call-IPI (`-smp 4`) + 5/5 desktop preview + 10/10 hardening QEMU checks = 111). **Still missing:** default-on kernel-task AP dispatch beyond opt-in kworker (shell/global idle stay CPU0), cross-CPU kernel preemption, continuous stress/fuzzing, x2APIC/MSI, KASLR/ASLR, AVX-512 state, general kernel-thread API, signals, timeouts, shared memory. |
+| 2. Kernel | 0.2.0–0.3.0 | Virtual memory hardening, interrupts/APIC, scheduler, threads, processes, syscalls, IPC | **Substantially implemented; partial.** 0.3.0 adds priority scheduling with aging, idle + kworker threads, sleep/wait states, `fork`/`exec`/`waitpid`, strict ELF64 loader, per-task fds, pipes, message queues, `brk`, 16 syscalls, a compiler stack canary, kernel stack/IST guard pages, kernel W^X, ACPI MADT parsing, a calibrated 100 Hz LAPIC timer, IOAPIC keyboard and PS/2 mouse routing with PIC/PIT fallback, spinlocks, GS-based per-CPU state with MADT CPU slots, INIT/SIPI AP startup with a low-memory trampoline, per-AP GDT/TSS/IST1 tables, per-AP LAPIC timers calibrated on each AP against the 100 Hz system tick, vector 48 IPI/TLB shootdown, a cross-CPU spinlock contention probe, multi-CPU scheduling where APs pull and run READY ring-3 user tasks with per-CPU syscall/TSS state, vector 49 reschedule IPIs that wake idle APs, vector 50 synchronous call-function IPIs with the `callipi` QA command, shared identity-map lock coverage (`g_vmm_lock`), a bounded cross-CPU `stress` command/suite, an opt-in AP kernel-task dispatch path (`sched_set_ap_kernel_dispatch()`) with the `ktasks` QA command that runs kworker on APs, and fault-injection tests (48/48 boot + 5/5 APIC + 5/5 per-CPU + 6/6 AP startup + 6/6 AP interrupt (`-smp 4`) + 5/5 IPI (`-smp 4`) + 6/6 SMP scheduler (`-smp 4`) + 5/5 stress (`-smp 4`) + 5/5 kernel-task AP (`-smp 4`) + 5/5 call-IPI (`-smp 4`) + 10/10 desktop preview + 10/10 hardening QEMU checks = 116). **Still missing:** default-on kernel-task AP dispatch beyond opt-in kworker (shell/global idle stay CPU0), cross-CPU kernel preemption, continuous stress/fuzzing, x2APIC/MSI, KASLR/ASLR, AVX-512 state, general kernel-thread API, signals, timeouts, shared memory. |
 | 3. Hardware | 0.3.x–0.4.x | PCI, ACPI, timers, storage, USB, Ethernet | **Partial.** Read-only legacy PCI inventory + `hw`; ACPI RSDP/XSDT/RSDT/MADT parser; LAPIC 100 Hz timer + IOAPIC keyboard with PIC/PIT fallback. No PCIe resource assignment, ACPI AML/MCFG, storage, USB, or network drivers. |
-| 4. Graphics | 0.4.0 | Compositor, window manager, YeeYee Shell, Launcher, Explorer, Settings | **In progress (preview).** Kernel-mode software compositor and keyboard window manager behind the `desktop` command: 4 MiB PMM-backed pixel backbuffer, damage-rectangle tracking, top bar, dock, and four static preview windows (YeeYee Shell, Launcher, Explorer, Settings); TAB focus, WASD move, ESC exit; 5-check QEMU suite and screendump palette checks. Full desktop applications, mouse/cursor, resize/close/minimize, user-space UI toolkit, filesystem-backed Explorer, and Launcher/Settings behavior are not built. The kernel console UI remains a diagnostic interface. |
+| 4. Graphics | 0.4.0 | Compositor, window manager, YeeYee Shell, Launcher, Explorer, Settings | **In progress (preview + pointer).** Kernel-mode software compositor and keyboard-and-mouse window manager behind the `desktop` command: 4 MiB PMM-backed pixel backbuffer, damage-rectangle tracking, top bar, dock, dynamic z-order, and four static preview windows (YeeYee Shell, Launcher, Explorer, Settings); PS/2 mouse driver on IRQ12 (IOAPIC GSI12 → vector 34), 12x19 arrow cursor, click-to-focus/raise, title-bar drag, dock-tile clicks, and body clicks without drag; TAB/1-4 focus, WASD move, ESC exit; 10-check QEMU suite and screendump palette checks. Full desktop applications, mouse wheel/side-button actions, cursor acceleration, USB mouse/touchpad, resize/close/minimize, user-space UI toolkit, filesystem-backed Explorer, and Launcher/Settings behavior are not built. The kernel console UI remains a diagnostic interface. |
 | 5. Native ecosystem | 0.4.0–0.5.0 | YEF spec, loader, SDK, packaging, YeeYee Store | Partial: YEF 1.0-draft spec + host tool 0.1.0 + 17 tests, minimal `user/sdk/yee_user.h` and static ELF64 `exec`. No in-OS YEF loader, full SDK, or store. |
 | 6. Security | 0.5.0 | YeeYee Defender, scanning, quarantine, behavior monitoring, permissions, secure updates | Not started. |
 | 7. Compatibility | 0.6.0 / 0.7.0 | Linux ABI/runtime; Wine-based Windows layer; unified Bridge UI | Not started. ELF loading alone is not Linux compatibility. |
 | 8. Installation/release | 0.8.0–1.0.0 | Installer, recovery, updates, hardware validation, docs, stable release | Not started. No installer, recovery environment, or update system. |
 
-## Implemented in 0.3.0 (verified 48/48 boot + 5/5 APIC + 5/5 per-CPU + 6/6 AP startup + 6/6 AP interrupt + 5/5 IPI + 6/6 SMP scheduler + 5/5 stress + 5/5 kernel-task AP + 5/5 call-IPI + 5/5 desktop preview + 10/10 hardening checks in QEMU/OVMF KVM)
+## Implemented in 0.3.0 (verified 48/48 boot + 5/5 APIC + 5/5 per-CPU + 6/6 AP startup + 6/6 AP interrupt + 5/5 IPI + 6/6 SMP scheduler + 5/5 stress + 5/5 kernel-task AP + 5/5 call-IPI + 10/10 desktop preview + 10/10 hardening checks in QEMU/OVMF KVM)
 
 - **Scheduler depth:** priority scheduler with aging (+1 effective priority per
   4 waiting ticks, capped at +5) over 12 slots (shell, idle, kworker, 9 user).
@@ -49,10 +49,11 @@ release is **0.3.0 Developer Preview** (2026-12-28). Previous releases were
   RSDT/XSDT, and MADT checksums/lengths; records enabled CPUs, BSP APIC ID,
   LAPIC base, IOAPICs, and IRQ source overrides. Calibrates the LAPIC periodic
   timer against five PIT ticks while LINT0 remains ExtINT, routes the PS/2
-  keyboard through IOAPIC GSI1 to vector 33, masks the 8259 PIC, and runs
-  vector 32 at 100 Hz. Keeps PIC/PIT as a fallback if startup, calibration, or
+  keyboard through IOAPIC GSI1 to vector 33 and the PS/2 mouse through IOAPIC
+  GSI12 to vector 34, masks the 8259 PIC in APIC mode (PIC IRQ1/IRQ12 stay
+  unmasked for fallback), and runs vector 32 at 100 Hz. Keeps PIC/PIT as a fallback if startup, calibration, or
   the post-switch tick check fails. Stores up to 16 enabled CPU APIC IDs for
-  per-CPU slot registration. Bootstrap CPU runs the timer/keyboard; `apic`
+  per-CPU slot registration. Bootstrap CPU runs the timer and keyboard/mouse IRQ routes; `apic`
   shell command reports MADT/LAPIC/IOAPIC state.
 - **SMP groundwork:** test-and-set spinlocks (`xchgl`, pause backoff,
   `spin_trylock`, owner CPU ID, irqsave/irqrestore) protect the 100 Hz tick
@@ -93,10 +94,10 @@ release is **0.3.0 Developer Preview** (2026-12-28). Previous releases were
   scheduler idle loop that pulls READY user tasks (and AP-eligible kernel
   tasks when opt-in AP kernel dispatch is enabled), woken by a vector 49
   reschedule IPI or its own timer tick. QEMU `-smp 2`: 6/6 AP startup checks;
-  `percpu` reports 2 online of 2 with CPU1 APIC 1 stack `0xae0000`, IST1
-  `0x12c000`, TSS `0x28`, zero switches before user tasks exist, its own
-  measured rate (`per_tick=625443` from 6,254,432 counts over 10 ticks vs BSP
-  `626023`), and timer ticks advancing 99 → 205; QEMU `-smp 4` brings CPU1–3 online with `present=4 online=4
+  `percpu` reports 2 online of 2 with CPU1 APIC 1 stack `0xae2000`, IST1
+  `0x12d000`, TSS `0x28`, zero switches before user tasks exist, its own
+  measured rate (`per_tick=614603` from 6,146,030 counts over 10 ticks vs BSP
+  `614714`), and timer ticks advancing 89 → 194; QEMU `-smp 4` brings CPU1–3 online with `present=4 online=4
   aps_started=3 ap_timers=3`.
 - **AP interrupts and per-AP TSS/IST1:** the BSP prepares a per-AP GDT copy, a
   per-AP 64-bit TSS (RSP0 = AP stack top; IST1 = top of its own 4 KiB stack
@@ -109,12 +110,12 @@ release is **0.3.0 Developer Preview** (2026-12-28). Previous releases were
   sends its own LAPIC EOI, and calls `sched_timer_irq(regs)`; only CPU0 calls
   `timer_tick()`, wakes sleepers, and ages waiters, while an AP timer IRQ can
   preempt its ring-3 task at slice end. QEMU `-smp 4`: 6/6 AP interrupt
-  checks; CPUs 1–3 online with stacks `0xae0000`/`0xae5000`/`0xaea000`
-  and IST1 stacks `0x12c000`/`0x12e000`/`0x130000` (CPU0 stack `0x1c2000`, IST1
-  `0x14b000`), all TSS `0x28`, all IST1 guards unmapped; each AP measured its
-  own rate (`per_tick=624255`/`616047`/`623528` from counts 6,242,553/6,160,477/
-  6,235,289 over 10 ticks vs BSP `624471`); in the pre-demo AP interrupt suite
-  each AP's timer ticks/IRQs advance by 194/191/182 over ~0.6 s with
+  checks; CPUs 1–3 online with stacks `0xae2000`/`0xae7000`/`0xaec000`
+  and IST1 stacks `0x12d000`/`0x12f000`/`0x131000` (CPU0 stack `0x1c4000`, IST1
+  `0x14c000`), all TSS `0x28`, all IST1 guards unmapped; each AP measured its
+  own rate (`per_tick=615308`/`615115`/`615399` from counts 6,153,085/6,151,155/
+  6,153,993 over 10 ticks vs BSP `615410`); in the pre-demo AP interrupt suite
+  each AP's timer ticks/IRQs advance by 143/143/143 over ~0.6 s with
   `switches=0` while the BSP scheduler switches (17 → 38); `hardening` reports
   `ap_ist1=unmapped`.
 - **Cross-CPU IPIs, TLB shootdown, and cross-CPU lock contention:** vector 48
@@ -134,7 +135,7 @@ release is **0.3.0 Developer Preview** (2026-12-28). Previous releases were
   On `-smp 4`, AP `ipis` are 7/5/3 with shared `tlb_seq=7` after boot; the user
   demo adds 14 shootdowns (`tlb_seq=21`, total IPI delivery +42: AP deltas
   +12/+14/+14, BSP +2, AP totals 19/19/17), and AP context switches are frozen
-  at 7/5/7 during idle (BSP switches 56 → 76, AP timer ticks +148/145/149,
+  at 7/5/7 during idle (BSP switches 64 → 83, AP timer ticks +135/133/135,
   reschedule counters frozen). Any CPU can initiate a shootdown and CPUs waiting for the IPI lock keep
   interrupts enabled so they can still answer. Limits: one address per request,
   no range shootdown; vector 50 call IPIs are separate.
@@ -143,7 +144,7 @@ release is **0.3.0 Developer Preview** (2026-12-28). Previous releases were
   to idle APs, whose idle loop sets `idle_waiting` under the scheduler lock;
   the lock-free handler increments `resched_ipis`/`resched_wakes` and returns
   to the pull loop. On `-smp 4` after the demo AP `resched_ipis`/`resched_wakes`
-  are 2/2/6 and 2/2/6 (BSP 0), frozen during idle. Limits: wakeup only, no
+  are 2/1/6 and 2/1/6 (BSP 0), frozen during idle. Limits: wakeup only, no
   preemption of a running task; vector 50 call IPIs are separate.
 - **Multi-CPU scheduling (`sched.c`, `switch.S`, `syscall_entry.S`, `smp.c`,
   `gdt.c`, `cpu.c`, `percpu.c`):** APs call `sched_ap_start()` and pull READY
@@ -151,10 +152,10 @@ release is **0.3.0 Developer Preview** (2026-12-28). Previous releases were
   syscall stacks, and FPU state are updated on switch;
   `cpu_enable_ap_features()`/`syscall_init()` run on each AP; spawn/fork/reap do
   PMM/VMM/guard work outside the scheduler lock. On `-smp 4`, after the `user`
-  demo APs report `user_dispatches=5/1/4` (total 10), `switches=7/2/7`, last
-  PIDs 1/2/6, and return to idle stacks with `tlb_seq=21`; over 0.5 s idle AP
+  demo APs report `user_dispatches=4/1/6` (total 11), `switches=6/2/10`, last
+  PIDs 5/2/5, and return to idle stacks with `tlb_seq=21`; over 0.5 s idle AP
   switches/dispatches, IPIs, and reschedule counters stay frozen while AP timer
-  ticks advance by 159/162/160 and BSP switches 81 → 131. Limits: AP kernel
+  ticks advance by 136/136/135 and BSP switches 73 → 127. Limits: AP kernel
   dispatch is opt-in (shell/global idle stay CPU0), one global scheduler lock
   held across switches, no cross-CPU kernel preemption (vector 50 call IPIs run
   bounded callbacks in interrupt context).
@@ -170,7 +171,7 @@ release is **0.3.0 Developer Preview** (2026-12-28). Previous releases were
   `YEEYEEOS_SMP_STRESS result=PASS cpus=4 rounds=32 lock_ops=3072 pmm_ops=3072
   heap_ops=3072 guard_ops=128 fail=0`; `tlb_seq` advances 7 → 167 (+160 = 32
   barriers + 128 guard shootdowns), AP IPI deltas are +160 each with BSP delta
-  0, AP switches stay 0, PMM free pages return to 61,471, and the heap returns
+  0, AP switches stay 0, PMM free pages return to 61,469, and the heap returns
   to 0 KB in 0 blocks. `tests/stress_test.py` checks these values plus
   hardening, `percpu`, and shell health. Limits: bounded shell-triggered QA
   workload, not a continuous fuzzer; per-process page-table mutations are not
@@ -207,27 +208,43 @@ release is **0.3.0 Developer Preview** (2026-12-28). Previous releases were
   `-smp 4` including idle counters and a later user demo. Limits: one bounded
   callback per request, no asynchronous queue, nested call IPI, or cross-CPU
   kernel preemption.
-- **YeeYee Desktop preview (`desktop.c`, `shell.c`, `keyboard.c`,
-  `desktop_test.py`):** the first 0.4.0 graphics increment adds the `desktop`
-  shell command, a kernel-mode software compositor with a 4,096,000-byte
-  PMM-backed 32-bit pixel backbuffer for 1280x800, damage-rectangle tracking
-  (clip, merge overlaps/touches, 32-rectangle cap, flush only damaged pixels),
-  matte black/charcoal/electric green/metallic gold YeeYee palette, top bar
-  with emblem and focus label, dock with four tiles, and four preview windows
-  (YeeYee Shell, Launcher, Explorer, Settings) in fixed z-order. TAB/1-4 change
-  focus, WASD moves the focused window by 16 pixels, ESC frees the backbuffer
-  and restores the console. The `-smp 1` suite passes 5/5 checks: initial
-  full-screen flush 1,024,000 pixels (one rectangle, framebuffer pixel check
-  ok); TAB focus damage four rectangles/446,492 pixels; merged one-rectangle
-  moves of 149,732 and 151,380 pixels to (656,124) and (656,140); ESC result
-  PASS with 4 frames, 2 moves, 1 focus change, 7 rectangles total, 1,771,604
-  flushed pixels, free pages 61,510 → 61,510, `bad=0`, restored console and
-  responsive shell; screendump palette and window-colour checks pass. Limits:
-  preview only (static demo content, fixed z-order, no mouse/cursor, resize,
-  close/minimize, real applications, filesystem-backed Explorer, user-space
-  toolkit, GPU acceleration, or framebuffer cache attributes); full-scene
-  rasterization redraws into the backbuffer and only the framebuffer flush is
-  damage-limited.
+- **YeeYee Desktop preview and PS/2 mouse (`desktop.c`, `shell.c`,
+  `keyboard.c`, `mouse.c`, `desktop_test.py`):** the 0.4.0 graphics work has a
+  kernel-mode software compositor/window-manager preview plus the pointer
+  increment. The `desktop` command allocates a 4,096,000-byte PMM-backed
+  32-bit pixel backbuffer for 1280x800, tracks damage rectangles (clip, merge
+  overlaps/touches, 32-rectangle cap, flush only damaged pixels), and renders a
+  matte black/charcoal/electric green/metallic gold YeeYee scene with a top
+  bar, dock with four tiles, and four preview windows (YeeYee Shell, Launcher,
+  Explorer, Settings) in dynamic `g_zorder[4]` order. The PS/2 mouse driver
+  (`kernel/drivers/mouse.c`) uses 8042 aux IRQ12 (IOAPIC GSI12 → vector 34 in
+  APIC mode; PIC IRQ12 → vector 44 fallback), standard 3-byte packets, and a
+  32-event queue under `g_mouse_lock`; boot logs `YEEYEEOS_MOUSE detected=1`.
+  The preview draws a 12x19 arrow cursor into the backbuffer, wakes on keyboard
+  or mouse IRQs, and handles left clicks by z-order hit-testing: title-bar/body
+  click focuses and raises, dock-tile click focuses and raises the matching
+  window, and a title-bar drag moves the window inside the work area; body
+  clicks do not drag and right/middle buttons are unused. TAB/1-4 change focus,
+  WASD moves the focused window by 16 pixels, and ESC frees the backbuffer and
+  restores the console. The `-smp 1` suite passes 10/10 checks in one boot:
+  keyboard session (initial full-screen flush 1,024,000 pixels/one rectangle;
+  TAB focus 4 rectangles/446,492 pixels; merged one-rectangle moves of
+  149,732/151,380 pixels to (656,124)/(656,140); ESC PASS 4 frames, 2 moves, 1
+  focus change, 7 rectangles total, 1,771,604 flushed pixels, free pages
+  61,508 → 61,508, bad=0, mouse_events=0) and mouse session (cursor starts at
+  (640,400); move 60x40 to (700,440) with 2 rectangles/456 pixels; Explorer
+  title click focuses/raises with 3 rectangles/449,377 pixels; drag 64x32 moves
+  Explorer to (204,402) with 1 rectangle/167,211 pixels; Settings dock click
+  focuses/raises with 3 rectangles/393,430 pixels; body click zero damage and
+  no drag; ESC PASS 16 frames, 0 moves, 2 focus changes, 31 rectangles total,
+  2,039,471 flushed pixels, free pages 61,508 → 61,508, bad=0, mouse_events=21
+  clicks=4 drags=1); screendump palette/window/mouse checks pass. Limits:
+  preview only (static demo content; no mouse wheel/side-button actions, cursor
+  acceleration, tablet, USB mouse/touchpad, hotplug, resize, close/minimize,
+  real applications, filesystem-backed Explorer, user-space toolkit, GPU
+  acceleration, or framebuffer cache attributes); full-scene rasterization
+  redraws into the backbuffer and only the framebuffer flush is damage-limited.
+
 - **Kernel memory hardening:** unmapped 4 KiB guard pages below the shell stack,
   idle and kworker stacks, IST1 stack, and each user kernel stack (guard PTE
   restored before PMM reuse). The 4 GiB identity map is split into 4 KiB pages:
@@ -239,14 +256,14 @@ release is **0.3.0 Developer Preview** (2026-12-28). Previous releases were
 - **User demo:** 6 initial processes; PID 1 forks/execs PID 7, exchanges pipe
   and message data, reaps status 7; PID 5 blocks on console read; PID 6 tests
   `brk`, priority, sleep; PIDs 3/4 fault alone. 7 spawned, 5 exited, 2 faults.
-- **QA:** 48 QEMU boot checks in 18.36 s, 5 QEMU APIC checks in 7.69 s, 5 QEMU
-  per-CPU checks in 7.33 s (`-smp 2`), 6 QEMU AP startup checks in 11.08 s
-  (`-smp 2`), 6 QEMU AP interrupt checks in 11.2 s (`-smp 4`), 5 QEMU IPI checks
-  in 14.38 s (`-smp 4`), 6 QEMU SMP scheduler checks in 17.05 s (`-smp 4`),
-  5 QEMU stress checks in 14.38 s (`-smp 4`), 5 QEMU kernel-task AP checks in
-  21.2 s (`-smp 4`), 5 QEMU call-IPI checks in 18.84 s (`-smp 4`), 5 QEMU desktop
-  preview checks in 11.32 s (`-smp 1`), and 10 QEMU hardening checks in 47.58 s
-  (111 QEMU checks total); reproducible clean build;
+- **QA:** 48 QEMU boot checks in 18.13 s, 5 QEMU APIC checks in 6.29 s, 5 QEMU
+  per-CPU checks in 6.41 s (`-smp 2`), 6 QEMU AP startup checks in 7.94 s
+  (`-smp 2`), 6 QEMU AP interrupt checks in 8.39 s (`-smp 4`), 5 QEMU IPI checks
+  in 10.87 s (`-smp 4`), 6 QEMU SMP scheduler checks in 13.3 s (`-smp 4`),
+  5 QEMU stress checks in 12.27 s (`-smp 4`), 5 QEMU kernel-task AP checks in
+  18.73 s (`-smp 4`), 5 QEMU call-IPI checks in 16.66 s (`-smp 4`), 10 QEMU desktop
+  preview checks in 21.52 s (`-smp 1`), and 10 QEMU hardening checks in 43.14 s
+  (116 QEMU checks total); reproducible clean build;
   evidence files under `documentation/test-evidence/` and
   `documentation/screenshots/`.
 - **Not included in 0.3.0:** platform/SMP items still open (default-on
@@ -294,7 +311,9 @@ release is **0.3.0 Developer Preview** (2026-12-28). Previous releases were
   per-CPU `call_ipis`/`call_seq`, the `callipi` command, and a 5-check `-smp 4`
   suite; the desktop preview increment adds the `desktop` command, software
   compositor/window-manager preview, damage tracking, and a 5-check `-smp 1`
-  suite (111 QEMU checks total).
+  suite; the pointer increment adds the PS/2 mouse driver, on-screen cursor,
+  click-to-focus/raise, title-bar drag, dock clicks, dynamic z-order, and five
+  more desktop checks (10 total; 116 QEMU checks total).
 
 ## Next milestone — close the 0.3.x gaps and move to 0.4.0
 
@@ -325,15 +344,16 @@ release is **0.3.0 Developer Preview** (2026-12-28). Previous releases were
 4. **Hardening and hardware:** continuous syscall/ELF fuzzing, framebuffer cache
    attributes, QEMU TCG test run, physical UEFI PC boot report in
    [HARDWARE_COMPATIBILITY.md](HARDWARE_COMPATIBILITY.md).
-5. **0.4.0 Graphics (preview done; depth still open):** the kernel-mode
-   software compositor/window-manager preview is implemented and tested: pixel
-   backbuffer with damage tracking, YeeYee visual palette, fixed-z-order
-   multi-window scene, and keyboard focus/move. Next: mouse/cursor abstraction,
+5. **0.4.0 Graphics (preview + mouse pointer done; depth still open):** the
+   kernel-mode software compositor/window-manager preview is implemented and
+   tested: pixel backbuffer with damage tracking, YeeYee visual palette,
+   multi-window scene with dynamic z-order, keyboard focus/move, PS/2 mouse
+   cursor, click-to-focus/raise, title-bar drag, and dock-tile clicks. Next:
+   mouse wheel/side-button actions, cursor acceleration, USB mouse/touchpad,
    real ring-3/user-space desktop applications (YeeYee Shell, Launcher,
-   Explorer, Settings), window lifecycle (focus z-order, resize, close,
-   minimize), a user-space UI toolkit, damage-region rasterization instead of
-   full-scene redraw, framebuffer cache attributes, and a filesystem-backed
-   Explorer.
+   Explorer, Settings), window lifecycle (resize, close, minimize),
+   damage-region rasterization instead of full-scene redraw, framebuffer cache
+   attributes, and a filesystem-backed Explorer.
 
 ## Later phase gates
 

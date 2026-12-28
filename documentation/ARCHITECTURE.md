@@ -22,7 +22,7 @@ the source and from what has been run under QEMU + OVMF. Anything marked
 OVMF firmware
   -> El Torito EFI boot image (FAT12) -> \EFI\BOOT\BOOTX64.EFI  (PE32+, 23,161 bytes)
      -> GOP mode 1280x800, splash, boot.cfg (kernel path, cmdline, delay 800 ms)
-     -> read \EFI\YEEYEE\kernel.elf (183,768 bytes), validate ELF64, load at 0x100000
+     -> read \EFI\YEEYEE\kernel.elf (188,912 bytes), validate ELF64, load at 0x100000
      -> capture UEFI memory map (122 entries x 48 bytes), RSDP 0xfb7e014
      -> ExitBootServices, disable firmware W^X as needed, jump to entry 0x100000
         in long mode with the SysV ABI: RDI = BootInfo *, RSI = magic
@@ -52,10 +52,12 @@ own storage and verifies the magic and version before using it.
    (CPU0 online; MADT APs offline until step 8).
 7. Kernel heap (128 KiB) self-test; IPC and scheduler init (clear idle/kworker
    guard pages); hardening self-test.
-8. PIC remap, PIT at 100 Hz, PS/2 keyboard. With MADT/LAPIC/IOAPIC present,
-   calibrate the LAPIC timer against five PIT ticks while LINT0 stays ExtINT,
-   route IOAPIC GSI1 to vector 33, mask the 8259 PIC, and start the 100 Hz
-   periodic LAPIC timer on vector 32; otherwise keep PIC/PIT. Enable interrupts.
+8. PIC remap, PIT at 100 Hz, PS/2 keyboard, PS/2 mouse probe (8042 aux port,
+   IRQ12). With MADT/LAPIC/IOAPIC present, calibrate the LAPIC timer against
+   five PIT ticks while LINT0 stays ExtINT, route IOAPIC GSI1 to vector 33
+   (keyboard) and GSI12 to vector 34 (mouse), unmask PIC IRQ12 for fallback,
+   mask the 8259 PIC, and start the 100 Hz periodic LAPIC timer on vector 32;
+   otherwise keep PIC/PIT. Enable interrupts.
    Run the per-CPU-state and spinlock boot self-tests (the spinlock test waits
    for timer IRQs), then start MADT application processors with INIT/SIPI
    (`smp_start_aps()`), which prepares per-AP GDT/TSS/IST1 tables and waits for
@@ -132,13 +134,15 @@ uniform `Registers` frame. Dispatch rules:
   ages waiters (`timer_tick()`), and any CPU preempts its current ring-3 task
   when its 2-tick slice expires or returns to the AP pull loop. On CPU0 it also
   runs `spinlock_irq_probe()`. Vector 33 is the IOAPIC keyboard on CPU0
-  (`keyboard_irq()`, LAPIC EOI; an AP only sends EOI); vector 47 is the LAPIC
+  (`keyboard_irq()`, LAPIC EOI; an AP only sends EOI), and vector 34 is the
+  IOAPIC PS/2 mouse on CPU0 (`mouse_irq()`, LAPIC EOI); vector 47 is the LAPIC
   spurious vector and is ignored without EOI.
 - PIC fallback mode (bootstrap CPU only): IRQ0 (PIT) runs
   `spinlock_irq_probe()`, increments `timer_ticks`, then `pit_irq()`, sends the
   PIC EOI, then calls `sched_timer_irq(regs)`; IRQ1 (PS/2 keyboard)
   pushes bytes into the keyboard queue and wakes console readers via
-  `sched_console_input_locked()`.
+  `sched_console_input_locked()`, and IRQ12 (PS/2 mouse) reads aux bytes into
+  the mouse event queue.
 
 ### ACPI MADT, LAPIC, and IOAPIC (`acpi.c`, `apic.c`)
 
@@ -156,11 +160,12 @@ unmasked one-shot LAPIC count at maximum initial value (no interrupt can arrive
 during the 50 ms calibration window). After five PIT ticks,
 `apic_timer_calibrate_finish()` reads the current count, divides by the elapsed
 PIT ticks, masks all IOAPIC entries, routes keyboard IRQ1 (via any MADT
-override, usually GSI1) to vector 33 for the bootstrap LAPIC, masks the 8259
-PIC, and starts the periodic LAPIC timer on vector 32. If startup, calibration,
+override, usually GSI1) to vector 33 and mouse IRQ12 (via any MADT override,
+usually GSI12) to vector 34 for the bootstrap LAPIC, masks the 8259 PIC, and
+starts the periodic LAPIC timer on vector 32. If startup, calibration,
 or the three-tick post-switch check fails, the PIC/PIT path stays active. The
 bootstrap CPU owns the system tick (`timer_tick()`), sleeper wakeups, aging,
-and the keyboard; every CPU can schedule ring-3 tasks. Enabled MADT CPU APIC
+and the keyboard and mouse IRQ routes; every CPU can schedule ring-3 tasks. Enabled MADT CPU APIC
 IDs are stored (up to 16), registered as per-CPU slots, and extra CPUs are
 started by `smp_start_aps()` after boot self-tests. Each started AP calls
 `apic_ap_start(&per_tick, &counts, &ticks)`, which enables its own LAPIC
@@ -184,7 +189,8 @@ rate, counts, ticks, and success flag in its `CpuState` and logs
   IRQ-safe read, and `pit_init()` resets the counter under the lock. Leaf
   IRQ-safe locks protect serial output (`g_serial_lock`), the kernel log ring
   (`g_log_lock`), the PMM bitmap and page counts (`g_pmm_lock`), the kernel
-  heap (`g_kheap_lock`), and the shared identity-map mutators (`g_vmm_lock`);
+  heap (`g_kheap_lock`), the PS/2 mouse event queue (`g_mouse_lock`), and the
+  shared identity-map mutators (`g_vmm_lock`);
   `g_sched_lock` covers the shared scheduler/task/descriptor/IPC-state/keyboard/
   console state (see Tasks and scheduler). `g_vmm_lock` nests over `g_ipi_lock`
   (TLB shootdown) and `g_pmm_lock` (2 MiB split allocation). During the `stress`
@@ -395,7 +401,7 @@ rate, counts, ticks, and success flag in its `CpuState` and logs
   `resched_wakes` when `idle_waiting` is set), sends LAPIC EOI, and returns to
   the pull loop, which picks READY work at once instead of waiting up to 10 ms
   for its timer tick. In the `-smp 4` SMP scheduler suite the demo leaves AP
-  `resched_ipis`/`resched_wakes` at 2/2/6 and 2/2/6 (BSP 0), frozen while idle.
+  `resched_ipis`/`resched_wakes` at 2/1/6 and 2/1/6 (BSP 0), frozen while idle.
   **Call-function IPI (vector 50):** `smp_call_function_all(fn, arg)` and
   `smp_call_function_cpu(cpu_id, fn, arg)` serialize one callback under the
   IRQ-safe `g_call_lock`, validate the target (reject null callback, self,
@@ -424,7 +430,7 @@ rate, counts, ticks, and success flag in its `CpuState` and logs
   `YEEYEEOS_SMP_STRESS result=PASS cpus=4 rounds=32 lock_ops=3072 pmm_ops=3072
   heap_ops=3072 guard_ops=128 fail=0`, `tlb_seq` 7 → 167 (+160: 32 barriers +
   128 guard shootdowns),   AP IPI deltas +160 each, BSP delta 0, AP switches stay
-  0, PMM free pages return to 61,471, and heap usage returns to 0 KB in 0
+  0, PMM free pages return to 61,469, and heap usage returns to 0 KB in 0
   blocks. `tests/stress_test.py` checks these values and hardening/`percpu`/shell
   health.
 - **Limits:** AP stacks are allocated per AP (4 pages plus an unmapped guard)
@@ -432,7 +438,8 @@ rate, counts, ticks, and success flag in its `CpuState` and logs
   (guard unmapped). APs run their own LAPIC timer, vector 48 and 49 IPIs, and
   the scheduler pull loop, including ring-3 user tasks and their syscalls plus
   opt-in AP kernel tasks (kworker via `ktasks`); shell and the global idle
-  task remain on CPU0, which owns the system tick and keyboard. Vector 50 call
+  task remain on CPU0, which owns the system tick, keyboard, and mouse IRQs.
+  Vector 50 call
   IPIs run bounded callbacks in interrupt context (short, non-blocking, no
   nested call IPI). Only QEMU `-smp 2` and `-smp 4` are
   verified, though the loop handles up to 16 slots. Each AP calibrates its
@@ -476,10 +483,10 @@ rate, counts, ticks, and success flag in its `CpuState` and logs
 
 - `pmm.c`: bitmap allocator over the low 4 GiB described by the UEFI memory
   map. In the 256 MiB QEMU configuration it tracks 249 MiB (63,944 pages). Boot
-  reports 63,590 free pages at PMM report (354 used). The W^X split allocates
+  reports 63,588 free pages at PMM report (356 used). The W^X split allocates
   2,048 page-table pages (8 MiB) and the 128 KiB heap uses 32 pages; after the
-  demo and reap on `-smp 1`, 61,510 pages remain free (2,434 used). On `-smp 4`
-  the same demo reports `free_pages=61471`.
+  demo and reap on `-smp 1`, 61,508 pages remain free (2,436 used). On `-smp 4`
+  the same demo reports `free_pages=61469`.
 - `kheap.c`: single 128 KiB kernel heap for small kernel allocations, with its
   own self-test. It is reset to 0 bytes used after the test.
 
@@ -778,9 +785,10 @@ goes to COM1.
 - `acpi.c`: RSDP → RSDT/XSDT → MADT parser with signature, checksum, and length
   validation; records enabled CPUs, LAPIC base, IOAPICs, and IRQ overrides.
 - `apic.c`: LAPIC MMIO setup, five-PIT-tick timer calibration, periodic 100 Hz
-  LAPIC timer on vector 32, IOAPIC GSI1 keyboard route on vector 33, LAPIC EOI,
-  and fallback to 8259 PIC/PIT. CPU0 owns the system timer, sleeper wakeups,
-  aging, and keyboard; INIT/SIPI AP startup (`smp.c`) brings extra CPUs online,
+  LAPIC timer on vector 32, IOAPIC GSI1 keyboard route on vector 33 and GSI12
+  mouse route on vector 34, LAPIC EOI, `apic_mouse_gsi()`, and fallback to 8259
+  PIC/PIT. CPU0 owns the system timer, sleeper wakeups, aging, keyboard, and
+  mouse routes; INIT/SIPI AP startup (`smp.c`) brings extra CPUs online,
   each AP enables its own LAPIC timer (`apic_ap_start()`) and per-CPU features,
   and enters `sched_ap_start()` to pull READY user tasks (and AP-eligible
   kernel tasks when opt-in dispatch is enabled; its vector 32 also calls
@@ -801,10 +809,20 @@ goes to COM1.
   `keyboard_push` call `sched_console_input_locked()` to wake blocked console
   readers. The shell line editor and user `read(0, ...)` both consume this
   queue.
+- `mouse.c`: PS/2 auxiliary-port mouse driver (8042 config enables aux IRQ and
+  clock, aux port enable, set defaults, enable data reporting) on IRQ12, routed
+  as IOAPIC GSI12 → vector 34 in APIC mode and PIC IRQ12 → vector 44 in the
+  fallback path. Standard 3-byte packets decode relative, screen-oriented
+  deltas and left/right/middle button bits into a 32-event queue protected by
+  `g_mouse_lock`; a missing sync bit resynchronizes, overflow packets and
+  events arriving at a full queue are dropped. Shell commands do not consume
+  mouse events; the desktop preview flushes stale events at entry and reads the
+  queue while active. Boot logs `[OK] PS/2 mouse IRQ12 online (IOAPIC GSI12 ->
+  vector 34)` and `YEEYEEOS_MOUSE detected=1`.
 - `ui.c` / `shell.c`: fixed layout with boot status panel, console log panel,
   and input line. Commands: `help`, `about`, `status`, `mem`, `heap`, `cpu`,
   `apic`, `hw`, `fb`, `ticks`, `clear`, `echo`, `reboot`, `halt`, `user`, `sched`,
-  `hardening`, `stress`, `ktasks`, `callipi`, `fault`, `panic`.
+  `desktop`, `hardening`, `stress`, `ktasks`, `callipi`, `fault`, `panic`.
 
 The shell is kernel task 0 and runs in ring 0. It is a diagnostic console, not a
 user UI.
@@ -899,38 +917,63 @@ RW/NX stack with guard). Header malformed self-test runs at boot.
   four rejected invalid requests, frozen counters at idle, and a later user
   demo. Limits: one bounded callback per request, no asynchronous queue, no
   nested call IPI, and no cross-CPU kernel preemption.
-- **Desktop preview (`kernel/core/desktop.c`, `kernel/core/shell.c`,
-  `kernel/drivers/keyboard.c`, `tests/desktop_test.py`):** the `desktop` shell
-  command runs a kernel-mode software compositor and keyboard window-manager
-  preview. It reads the boot GOP geometry (1280x800 in tests), allocates a
-  4,096,000-byte (1,000-page, 4 MiB) PMM-backed 32-bit pixel backbuffer, and
-  rasterizes a fixed 0.4.0 preview scene into it: matte black backdrop with a
-  subtle grid, charcoal top bar with the YeeYee emblem and focus label, dock
-  with four app tiles, four fixed-z-order preview windows (YeeYee Shell,
-  Launcher, Explorer, Settings), an accent focus outline, and a pointer/footer
-  hint line. A bounded damage list (32 rectangles, clipped to the framebuffer,
-  overlapping or touching rectangles merged, list folded on overflow) records
-  changed regions, and `gop_flush_rect()` converts only those regions from the
-  32-bit backbuffer to the GOP pixel format. TAB and keys 1-4 change focus,
-  WASD moves the focused window by 16 pixels inside the work area, and ESC
-  exits, frees all 1,000 backbuffer pages, and lets the shell restore the
-  kernel console. The preview logs `YEEYEEOS_DESKTOP_ENTER`,
-  `YEEYEEOS_DESKTOP_FRAME`, `YEEYEEOS_DESKTOP_FOCUS`, `YEEYEEOS_DESKTOP_MOVE`,
-  and `YEEYEEOS_DESKTOP result=PASS ...`; it verifies eight sample pixels in the
+- **Desktop preview and PS/2 mouse (`kernel/core/desktop.c`,
+  `kernel/core/shell.c`, `kernel/drivers/keyboard.c`,
+  `kernel/drivers/mouse.c`, `tests/desktop_test.py`):** the `desktop` shell
+  command runs a kernel-mode software compositor and keyboard-and-mouse
+  window-manager preview. It reads the boot GOP geometry (1280x800 in tests),
+  allocates a 4,096,000-byte (1,000-page, 4 MiB) PMM-backed 32-bit pixel
+  backbuffer, and rasterizes a preview scene into it: matte black backdrop with
+  a subtle grid, charcoal top bar with the YeeYee emblem and focus label, dock
+  with four app tiles, four preview windows (YeeYee Shell, Launcher, Explorer,
+  Settings) in dynamic z-order (`g_zorder[4]`, bottom-to-top), an accent focus
+  outline, a 12x19 arrow cursor (white fill with black outline/tip, hot spot at
+  its top-left), and a pointer/footer hint line. A bounded damage list (32
+  rectangles, clipped to the framebuffer, overlapping or touching rectangles
+  merged, list folded on overflow) records changed regions, and
+  `gop_flush_rect()` converts only those regions from the 32-bit backbuffer to
+  the GOP pixel format. The preview wait loop uses `hlt` with interrupts
+  enabled, so a keyboard IRQ or the PS/2 mouse IRQ12 wakes it (mouse events
+  queued outside the preview are flushed on entry). The mouse driver
+  (`kernel/drivers/mouse.c`) programs the 8042 aux port (aux IRQ/clock,
+  defaults, streaming) and decodes standard 3-byte packets into a 32-event
+  queue under `g_mouse_lock`. Left clicks hit-test topmost windows by z-order:
+  a title-bar or body click calls `desktop_focus_window()` (focus plus raise),
+  a dock tile click focuses and raises the matching window, and a left-button
+  drag that starts on a title bar calls `desktop_move_window()`, clamping the
+  window inside the work area with old/new damage merged. Body clicks do not
+  drag; right/middle button bits are tracked but unused. TAB and keys 1-4
+  change focus (and raise), WASD moves the focused window by 16 pixels inside
+  the work area, and ESC exits, frees all 1,000 backbuffer pages, flushes stale
+  mouse events, and lets the shell restore the kernel console. Markers are
+  `YEEYEEOS_DESKTOP_ENTER ... mouse=ready|off`, `YEEYEEOS_DESKTOP_FRAME`,
+  `YEEYEEOS_DESKTOP_FOCUS`, `YEEYEEOS_DESKTOP_RAISE`,
+  `YEEYEEOS_DESKTOP_MOVE`, `YEEYEEOS_DESKTOP_MOUSE`, `..._CLICK`, `..._DRAG`,
+  and `YEEYEEOS_DESKTOP result=PASS ...` with `mouse_events`, `clicks`, and
+  `drags`; the preview verifies eight sample pixels and the cursor pixels in the
   backbuffer against the flushed framebuffer and checks that the PMM free-page
-  count returns to its entry value. The `-smp 1` suite passes 5/5 checks
-  (initial flush 1,024,000 pixels in one rectangle; TAB focus frame 4
-  rectangles/446,492 pixels; D and S moves to (656,124)/(656,140) each in one
-  merged rectangle, 149,732/151,380 pixels; 4 frames, 2 moves, 1 focus change,
-  7 rectangles total, 1,771,604 flushed pixels, bad=0, free pages 61,510 →
-  61,510; screendump palette/window checks; console restored); see
-  `tests/desktop_test.py`. **Limits:** preview only — static demo content, fixed
-  z-order at rest, no mouse driver or cursor, no resize/close/minimize, no
-  real Shell/Launcher/Explorer/Settings applications, no filesystem behind
-  Explorer, no user-space UI toolkit, no GPU acceleration, and no framebuffer
-  PAT/cache-attribute setup. The scene is fully rerasterized into the
-  backbuffer on each change; only the framebuffer flush is damage-limited. The
-  preview runs in the kernel (`-smp 1` tested), not as a ring-3 desktop process.
+  count returns to its entry value. The `-smp 1` suite passes 10/10 checks in
+  one QEMU boot: keyboard session (initial flush 1,024,000 pixels in one
+  rectangle; TAB focus frame 4 rectangles/446,492 pixels; D and S moves to
+  (656,124)/(656,140) each in one merged rectangle, 149,732/151,380 pixels;
+  4 frames, 2 moves, 1 focus change, 7 rectangles total, 1,771,604 flushed
+  pixels, bad=0, free pages 61,508 → 61,508, mouse_events=0) and mouse session
+  (cursor at (640,400); move 60x40 to (700,440) with 2 rectangles/456 pixels;
+  Explorer title click focuses shell→explorer with 3 rectangles/449,377 pixels;
+  drag 64x32 moves Explorer to (204,402) with 1 rectangle/167,211 pixels;
+  Settings dock click focuses explorer→settings with 3 rectangles/393,430
+  pixels; body click title=0, no drag, zero damage; ESC PASS 16 frames, 2 focus
+  changes, 31 rectangles total, 2,039,471 flushed pixels, free pages 61,508 →
+  61,508, bad=0, mouse_events=21, clicks=4, drags=1; console restored); see
+  `tests/desktop_test.py`. **Limits:** preview only — static demo content, no
+  mouse wheel or side-button actions, cursor acceleration, absolute tablet, USB
+  mouse/touchpad, hotplug, resize/close/minimize, real
+  Shell/Launcher/Explorer/Settings applications, filesystem behind Explorer,
+  user-space UI toolkit, GPU acceleration, or framebuffer PAT/cache-attribute
+  setup. The scene is fully rerasterized into the backbuffer on each change;
+  only the framebuffer flush is damage-limited. The preview runs in the kernel
+  (`-smp 1` tested), not as a ring-3 desktop process.
+
 - **Stack canary (`kernel/core/canary.c`, `arch.S`):** kernel built with
 `-fstack-protector-strong -mstack-protector-guard=global`; guard seeded from
 RDTSC before the first C frame; `__stack_chk_fail` panics. `fault canary`
@@ -959,8 +1002,8 @@ fork, continuous fuzzing, allocation-rollback fault injection, framebuffer
 cache attributes, physical
 hardware validation, PCIe resource assignment or device drivers, storage,
 filesystem, network, full desktop applications (only the kernel-mode desktop
-preview exists), mouse/cursor input, window lifecycle (resize, close,
-minimize, dynamic z-order), a user-space UI toolkit, GPU acceleration, and all
-YeeYee applications. PCI configuration
+preview exists), mouse wheel/side-button actions, cursor acceleration, USB
+mouse/touchpad input, window lifecycle (resize, close, minimize), a user-space
+UI toolkit, GPU acceleration, and all YeeYee applications. PCI configuration
 space is read for inventory only. [PROJECT_STATUS.md](../PROJECT_STATUS.md) lists
 the tested state and limits; [ROADMAP.md](ROADMAP.md) lists later work.

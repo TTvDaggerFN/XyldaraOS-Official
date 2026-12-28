@@ -43,6 +43,7 @@
 #define IOAPIC_REG_VERSION       0x01u
 #define IOAPIC_REG_REDTBL        0x10u
 #define IOAPIC_KEYBOARD_VECTOR   33u
+#define IOAPIC_MOUSE_VECTOR      34u
 #define IOAPIC_MAX_ENTRIES       240u
 
 static int g_lapic_started;
@@ -53,6 +54,7 @@ static u64 g_ioapic_base;
 static u8 g_ioapic_id;
 static u32 g_ioapic_entries;
 static u32 g_keyboard_gsi;
+static u32 g_mouse_gsi;
 static u32 g_timer_per_tick;
 static u64 g_calibration_counts;
 static u32 g_calibration_pit_ticks;
@@ -160,46 +162,74 @@ static int lapic_enable(void) {
     return 0;
 }
 
-static int configure_ioapic_keyboard(u64 *base_out, u8 *id_out,
-                                     u32 *gsi_out, u32 *entries_out) {
-    u32 gsi = 1u;
-    u16 flags = 0u;
-    u64 base = 0u;
-    u8 id = 0u;
-    u32 base_gsi = 0u;
-    u32 version;
-    u32 entries;
-    u32 pin;
-    u32 low;
-    u32 i;
+static u32 ioapic_redtbl_low(u32 vector, u16 flags) {
+    u32 low = vector;
 
-    if (acpi_irq_route(1, &gsi, &flags) != 0) return -1;
-    if (acpi_ioapic_for_gsi(gsi, &base, &id, &base_gsi) != 0) return -1;
-    if (base == 0u || (base & 0xFFFULL) != 0u ||
-        base + 0x100u > vmm_identity_bytes() || gsi < base_gsi) {
-        return -1;
-    }
-
-    version = ioapic_read_at(base, IOAPIC_REG_VERSION);
-    entries = ((version >> 16) & 0xFFu) + 1u;
-    if (entries < 1u || entries > IOAPIC_MAX_ENTRIES) return -1;
-    pin = gsi - base_gsi;
-    if (pin >= entries) return -1;
-
-    ioapic_mask_all_at(base, entries);
-    low = IOAPIC_KEYBOARD_VECTOR;
     if ((flags & 0x3u) == 0x3u) {
         low |= 1u << 13; /* active-low polarity */
     }
     if (((flags >> 2) & 0x3u) == 0x3u) {
         low |= 1u << 15; /* level-triggered */
     }
-    ioapic_write_at(base, IOAPIC_REG_REDTBL + 2u * pin + 1u,
-                    ((u32)g_lapic_id) << 24);
-    ioapic_write_at(base, IOAPIC_REG_REDTBL + 2u * pin, low);
+    return low;
+}
 
-    if ((ioapic_read_at(base, IOAPIC_REG_REDTBL + 2u * pin) & 0xFFu) !=
-        IOAPIC_KEYBOARD_VECTOR) {
+/* Route legacy IRQ1 (keyboard) to vector 33 and IRQ12 (PS/2 mouse) to
+ * vector 34 through the IOAPIC that owns both GSIs. */
+static int configure_ioapic_inputs(u64 *base_out, u8 *id_out,
+                                   u32 *entries_out, u32 *kb_gsi_out,
+                                   u32 *mouse_gsi_out) {
+    u32 kb_gsi = 1u;
+    u32 mouse_gsi = 12u;
+    u16 kb_flags = 0u;
+    u16 mouse_flags = 0u;
+    u64 base = 0u;
+    u64 mouse_base = 0u;
+    u8 id = 0u;
+    u8 mouse_id = 0u;
+    u32 base_gsi = 0u;
+    u32 mouse_base_gsi = 0u;
+    u32 version;
+    u32 entries;
+    u32 kb_pin;
+    u32 mouse_pin;
+    u32 i;
+
+    if (acpi_irq_route(1, &kb_gsi, &kb_flags) != 0) return -1;
+    if (acpi_ioapic_for_gsi(kb_gsi, &base, &id, &base_gsi) != 0) return -1;
+    if (base == 0u || (base & 0xFFFULL) != 0u ||
+        base + 0x100u > vmm_identity_bytes() || kb_gsi < base_gsi) {
+        return -1;
+    }
+
+    version = ioapic_read_at(base, IOAPIC_REG_VERSION);
+    entries = ((version >> 16) & 0xFFu) + 1u;
+    if (entries < 1u || entries > IOAPIC_MAX_ENTRIES) return -1;
+    kb_pin = kb_gsi - base_gsi;
+    if (kb_pin >= entries) return -1;
+
+    if (acpi_irq_route(12, &mouse_gsi, &mouse_flags) != 0) return -1;
+    if (acpi_ioapic_for_gsi(mouse_gsi, &mouse_base, &mouse_id, &mouse_base_gsi) != 0) {
+        return -1;
+    }
+    if (mouse_base != base || mouse_gsi < base_gsi) return -1;
+    mouse_pin = mouse_gsi - base_gsi;
+    if (mouse_pin >= entries || mouse_pin == kb_pin) return -1;
+
+    ioapic_mask_all_at(base, entries);
+    ioapic_write_at(base, IOAPIC_REG_REDTBL + 2u * kb_pin + 1u,
+                    ((u32)g_lapic_id) << 24);
+    ioapic_write_at(base, IOAPIC_REG_REDTBL + 2u * kb_pin,
+                    ioapic_redtbl_low(IOAPIC_KEYBOARD_VECTOR, kb_flags));
+    ioapic_write_at(base, IOAPIC_REG_REDTBL + 2u * mouse_pin + 1u,
+                    ((u32)g_lapic_id) << 24);
+    ioapic_write_at(base, IOAPIC_REG_REDTBL + 2u * mouse_pin,
+                    ioapic_redtbl_low(IOAPIC_MOUSE_VECTOR, mouse_flags));
+
+    if ((ioapic_read_at(base, IOAPIC_REG_REDTBL + 2u * kb_pin) & 0xFFu) !=
+            IOAPIC_KEYBOARD_VECTOR ||
+        (ioapic_read_at(base, IOAPIC_REG_REDTBL + 2u * mouse_pin) & 0xFFu) !=
+            IOAPIC_MOUSE_VECTOR) {
         for (i = 0; i < entries; i++) {
             ioapic_write_at(base, IOAPIC_REG_REDTBL + 2u * i, 1u << 16);
         }
@@ -208,8 +238,9 @@ static int configure_ioapic_keyboard(u64 *base_out, u8 *id_out,
 
     *base_out = base;
     *id_out = id;
-    *gsi_out = gsi;
     *entries_out = entries;
+    *kb_gsi_out = kb_gsi;
+    *mouse_gsi_out = mouse_gsi;
     return 0;
 }
 
@@ -252,15 +283,18 @@ int apic_timer_calibrate_finish(u64 pit_elapsed_ticks) {
         u64 io_base = 0u;
         u8 io_id = 0u;
         u32 kb_gsi = 0u;
+        u32 mouse_gsi = 0u;
         u32 io_entries = 0u;
 
-        if (configure_ioapic_keyboard(&io_base, &io_id, &kb_gsi, &io_entries) != 0) {
+        if (configure_ioapic_inputs(&io_base, &io_id, &io_entries, &kb_gsi,
+                                    &mouse_gsi) != 0) {
             lapic_software_off();
             return -1;
         }
         g_ioapic_base = io_base;
         g_ioapic_id = io_id;
         g_keyboard_gsi = kb_gsi;
+        g_mouse_gsi = mouse_gsi;
         g_ioapic_entries = io_entries;
     }
 
@@ -288,6 +322,7 @@ void apic_fallback_to_pic(void) {
     g_ioapic_id = 0u;
     g_ioapic_entries = 0u;
     g_keyboard_gsi = 0u;
+    g_mouse_gsi = 0u;
     g_timer_per_tick = 0u;
     pic_remap();
 }
@@ -450,6 +485,10 @@ u32 apic_keyboard_gsi(void) {
     return g_apic_mode ? g_keyboard_gsi : 0u;
 }
 
+u32 apic_mouse_gsi(void) {
+    return g_apic_mode ? g_mouse_gsi : 0u;
+}
+
 void apic_print_status(void) {
     const AcpiInfo *acpi = acpi_info();
 
@@ -483,13 +522,16 @@ void apic_print_status(void) {
         klog("  keyboard: IOAPIC GSI %u -> vector 33; LAPIC id=%u base=0x%llx",
              (unsigned)g_keyboard_gsi, (unsigned)g_lapic_id,
              (unsigned long long)g_lapic_base);
+        klog("  mouse: IOAPIC GSI %u -> vector 34 (PS/2 aux)",
+             (unsigned)g_mouse_gsi);
     } else {
         klog("  mode: 8259 PIC + PIT fallback");
         klog("  timer: PIT IRQ0 %llu Hz, vector 32",
              (unsigned long long)pit_hz());
         klog("  keyboard: PIC IRQ1, vector 33");
+        klog("  mouse: PIC IRQ12, vector 44 (PS/2 aux)");
     }
-    kprintf("YEEYEEOS_APIC mode=%s timer=%s hz=%llu vector=32 keyboard_gsi=%u keyboard_vector=33 lapic=0x%llx lapic_id=%u ioapic=0x%llx ioapic_id=%u per_tick=%u\n",
+    kprintf("YEEYEEOS_APIC mode=%s timer=%s hz=%llu vector=32 keyboard_gsi=%u keyboard_vector=33 lapic=0x%llx lapic_id=%u ioapic=0x%llx ioapic_id=%u per_tick=%u mouse_gsi=%u mouse_vector=34\n",
             g_apic_mode ? "apic" : "pic",
             apic_timer_source(),
             (unsigned long long)pit_hz(),
@@ -498,15 +540,17 @@ void apic_print_status(void) {
             (unsigned)g_lapic_id,
             (unsigned long long)apic_ioapic_base(),
             (unsigned)g_ioapic_id,
-            (unsigned)g_timer_per_tick);
+            (unsigned)g_timer_per_tick,
+            (unsigned)g_apic_mode ? g_mouse_gsi : 0u);
 }
 
 void apic_print_boot_status(void) {
-    kprintf("YEEYEEOS_INTERRUPTS mode=%s timer=%s hz=%llu vector=32 keyboard_gsi=%u keyboard_vector=33 lapic=0x%llx ioapic=0x%llx\n",
+    kprintf("YEEYEEOS_INTERRUPTS mode=%s timer=%s hz=%llu vector=32 keyboard_gsi=%u keyboard_vector=33 lapic=0x%llx ioapic=0x%llx mouse_gsi=%u mouse_vector=34\n",
             g_apic_mode ? "apic" : "pic",
             apic_timer_source(),
             (unsigned long long)pit_hz(),
             (unsigned)apic_keyboard_gsi(),
             (unsigned long long)apic_lapic_base(),
-            (unsigned long long)apic_ioapic_base());
+            (unsigned long long)apic_ioapic_base(),
+            (unsigned)apic_mouse_gsi());
 }

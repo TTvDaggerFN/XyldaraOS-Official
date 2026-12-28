@@ -70,9 +70,10 @@ void pic_remap(void) {
     /* ICW4: 8086 mode. */
     outb(0x21, 0x01); io_wait();
     outb(0xA1, 0x01); io_wait();
-    /* Mask all except IRQ0 (PIT), IRQ1 (keyboard), and IRQ2 (cascade). */
+    /* Mask all except IRQ0 (PIT), IRQ1 (keyboard), IRQ2 (cascade), and
+     * IRQ12 (PS/2 mouse on the slave PIC). */
     outb(0x21, 0xF8); io_wait();
-    outb(0xA1, 0xFF); io_wait();
+    outb(0xA1, 0xEF); io_wait();
 }
 
 void pic_mask_all(void) {
@@ -129,6 +130,10 @@ void isr_dispatch(Registers *regs) {
             } else if (irq == 1u) {
                 if (cpu == 0u) keyboard_irq();
                 apic_send_eoi();
+            } else if (irq == 2u) {
+                /* Vector 34 carries the IOAPIC route for PS/2 mouse IRQ12. */
+                if (cpu == 0u) mouse_irq();
+                apic_send_eoi();
             } else if (irq != 15u) {
                 /* Vector 47 is the LAPIC spurious vector; it needs no EOI. */
                 apic_send_eoi();
@@ -146,6 +151,8 @@ void isr_dispatch(Registers *regs) {
             pit_irq();
         } else if (irq == 1u) {
             keyboard_irq();
+        } else if (irq == 12u) {
+            mouse_irq();
         }
         pic_send_eoi(irq);
         if (irq == 0u) {

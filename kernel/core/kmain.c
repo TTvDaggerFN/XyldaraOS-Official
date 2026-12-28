@@ -140,6 +140,7 @@ void kernel_main(BootInfo *raw) {
     pic_remap();
     pit_init();
     keyboard_init();
+    mouse_init();
     {
         int calibrating = 0;
         int ticks_ok = 0;
@@ -241,6 +242,12 @@ void kernel_main(BootInfo *raw) {
          (unsigned long long)pit_hz());
     klog("[OK] PS/2 keyboard IRQ online (%s)",
          apic_mode_active() ? "IOAPIC GSI1" : "PIC IRQ1");
+    klog("[%s] PS/2 mouse %s", mouse_is_enabled() ? "OK" : "--",
+         mouse_is_enabled() ?
+         (apic_mode_active() ? "IRQ12 online (IOAPIC GSI12 -> vector 34)" :
+                               "IRQ12 online (PIC IRQ12 -> vector 44)") :
+         "not detected");
+    kprintf("YEEYEEOS_MOUSE detected=%d\n", mouse_is_enabled());
     klog("[OK] PCI inventory: %d device(s)", pci_device_count());
     klog("[%s] ACPI RSDP at 0x%llx", (g_bootinfo.boot_flags & YEE_BF_RSDP) ? "OK" : "--",
          (unsigned long long)g_bootinfo.rsdp_addr);

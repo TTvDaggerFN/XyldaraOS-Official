@@ -29,7 +29,7 @@ static void cmd_help(void) {
     klog("  stress  - run sustained cross-CPU lock, allocator, and TLB stress (QA)");
     klog("  ktasks  - run kernel task AP dispatch QA (kworker on APs)");
     klog("  callipi - run synchronous cross-CPU call-function IPI QA");
-    klog("  desktop - open software compositor/window-manager preview (0.4.0)");
+    klog("  desktop - open software compositor/window-manager preview (0.4.0; keyboard + mouse)");
     klog("  fault   - inject a kernel fault (QA: fault <stack|ist|kstack|text|rodata|nx|canary>)");
     klog("  panic   - trigger UD2 diagnostic (QA only)");
 }
@@ -173,7 +173,7 @@ static void cmd_user(void) {
 
 static void cmd_desktop(void) {
     int ok;
-    klog("DESKTOP PREVIEW: TAB focus, WASD move, ESC exit");
+    klog("DESKTOP PREVIEW: mouse click/drag, TAB focus, WASD move, ESC exit");
     ok = desktop_run_preview();
     ui_ready();
     klog("DESKTOP: %s", ok ? "PASS" : "FAIL");

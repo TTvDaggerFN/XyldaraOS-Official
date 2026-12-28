@@ -1,16 +1,16 @@
 {
   "iso": "/workspace/chats/8207515a5ea64b463d6ad46a/build/YeeYeeOS-0.3.0-devpreview-x86_64.iso",
-  "iso_sha256": "a33b64307b872f3f95b4f51461b42975a2aff1d18a523d4ce6a5021761c63c86",
+  "iso_sha256": "cb2ba0a1913fca61b9c27505aee401d82e0bf3d22ef130efbebe86b7a3295297",
   "emulator": "qemu-system-x86_64",
   "firmware": "/workspace/homes/8207515a5ea64b463d6ad46a/toolchain/root/usr/share/OVMF",
   "acceleration": "kvm",
-  "duration_seconds": 11.32,
+  "duration_seconds": 21.52,
   "failures": [],
   "checks": [
     {
       "name": "desktop enters preview with 4 windows, 4 MiB backbuffer, full initial flush, and pixel check",
       "ok": true,
-      "detail": "windows=4, backbuffer=0xadb000, bytes=4096000, initial_flush=1024000, pixcheck=ok"
+      "detail": "windows=4, backbuffer=0xadd000, bytes=4096000, initial_flush=1024000, pixcheck=ok, mouse=ready"
     },
     {
       "name": "desktop screendump shows the YeeYee palette, top bar, dock, and focused/unfocused windows",
@@ -30,7 +30,32 @@
     {
       "name": "ESC exits with PASS, frees the backbuffer, restores the console, and keeps the shell responsive",
       "ok": true,
-      "detail": "result=PASS, frames=4, moves=2, focus_changes=1, rects_total=7, flushed_total=1771604, free=61510->61510, bad=0"
+      "detail": "result=PASS, frames=4, moves=2, focus_changes=1, rects_total=7, flushed_total=1771604, free=61508->61508, bad=0, mouse_events=0"
+    },
+    {
+      "name": "PS/2 mouse moves the cursor with bounded cursor-rectangle damage and the screendump shows the arrow",
+      "ok": true,
+      "detail": "enter_ok=True, initial_cursor=True, pos=(700,440), delta=(60,40), rects=2, pixels=456, new_fill=(236, 242, 238), old_spot=(20, 24, 23)"
+    },
+    {
+      "name": "left click on the Explorer title bar focuses and raises it and updates title-bar colours",
+      "ok": true,
+      "detail": "steps_ok=True, click_target=explorer, focus=shell->explorer, rects=3, pixels=449377, explorer_title=(60, 255, 80), shell_title=(31, 37, 35)"
+    },
+    {
+      "name": "dragging the Explorer title bar moves the window with merged damage and restored old pixels",
+      "ok": true,
+      "detail": "window=explorer, pos=(204,402), delta=(64,32), rects=1, pixels=167211, new_title=(60, 255, 80), old_body=(11, 13, 12), cursor=(236, 242, 238)"
+    },
+    {
+      "name": "clicking the Settings dock tile focuses and raises Settings and updates title and dock colours",
+      "ok": true,
+      "detail": "click_target=dock:settings, focus=explorer->settings, rects=3, pixels=393430, settings_title=(212, 175, 55), explorer_title=(31, 37, 35)"
+    },
+    {
+      "name": "body click does not drag, ESC exits with PASS, frees the backbuffer, and the shell answers",
+      "ok": true,
+      "detail": "body_click=settings title=0 rects=0, result=PASS, frames=16, rects_total=31, flushed_total=2039471, mouse_events=21, clicks=4, drags=1, free=61508->61508, bad=0"
     }
   ]
 }

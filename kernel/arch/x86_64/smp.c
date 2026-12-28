@@ -18,8 +18,11 @@
  * shared kernel guard-page changes and for the cross-CPU spinlock contention
  * self-test. Vector 49 is a reschedule IPI: scheduler wake paths send it to
  * idle APs so they pull new READY user tasks at once instead of waiting for
- * their next timer tick. The global system tick counter is still driven by
- * the bootstrap CPU only; AP timers provide per-CPU slices and wake idle APs.
+ * their next timer tick. Vector 50 is a synchronous call-function IPI: an
+ * initiator runs a short callback on one other or every other online CPU in
+ * interrupt context and waits for completion. The global system tick counter
+ * is still driven by the bootstrap CPU only; AP timers provide per-CPU slices
+ * and wake idle APs.
  */
 #include "kernel.h"
 #include "io.h"
@@ -54,6 +57,10 @@ static Spinlock g_ipi_lock = SPINLOCK_INIT;
 static volatile u64 g_ipi_seq;
 static volatile u64 g_ipi_va;
 static volatile u32 g_ipi_stress_iters;
+static Spinlock g_call_lock = SPINLOCK_INIT;
+static volatile u64 g_call_seq;
+static volatile SmpCallFn g_call_fn;
+static void *volatile g_call_arg;
 
 static void ap_write_bytes(u64 addr, const void *src, size_t len) {
     volatile u8 *dst = (volatile u8 *)(uintptr_t)addr;
@@ -435,6 +442,123 @@ void smp_resched_irq(void) {
         __atomic_fetch_add(&c->resched_wakes, 1u, __ATOMIC_RELAXED);
     }
     apic_send_eoi();
+}
+
+/* Vector 50 handler on a target CPU. The initiator serializes requests under
+ * g_call_lock and keeps the callback/argument stable until every target has
+ * acknowledged, so the handler can run the callback without taking a lock.
+ * Callbacks run in interrupt context (interrupts disabled), must be short and
+ * non-blocking, and must not call smp_call_function_* or wait on a lock held
+ * by the initiator. */
+void smp_call_irq(void) {
+    CpuState *c = percpu_current();
+    u64 seq = __atomic_load_n(&g_call_seq, __ATOMIC_ACQUIRE);
+    SmpCallFn fn = __atomic_load_n(&g_call_fn, __ATOMIC_ACQUIRE);
+    void *arg = __atomic_load_n(&g_call_arg, __ATOMIC_ACQUIRE);
+    u64 old = __atomic_load_n(&c->call_seq, __ATOMIC_RELAXED);
+
+    __atomic_fetch_add(&c->call_ipis, 1ULL, __ATOMIC_RELAXED);
+    if (seq > old) {
+        if (fn != (SmpCallFn)0) fn(arg);
+        __atomic_store_n(&c->call_seq, seq, __ATOMIC_RELEASE);
+    }
+    apic_send_eoi();
+}
+
+/* Synchronous call-function IPI to one other online CPU or (only_cpu ==
+ * PERCPU_MAX_CPUS) every other online CPU. Returns 0 after all targets ran
+ * the callback, -1 for invalid arguments/targets or IPI send failure. A
+ * target acknowledgement timeout panics so no stale callback remains active
+ * when a later request reuses the shared callback slot. */
+static int smp_call_targets(u32 only_cpu, SmpCallFn fn, void *arg) {
+    u32 cur = percpu_current_id();
+    u32 targets[PERCPU_MAX_CPUS];
+    u32 ntargets = 0u;
+    u32 sent = 0u;
+    u32 i;
+    u64 flags;
+    u64 seq;
+    int failed = 0;
+
+    if (fn == (SmpCallFn)0) return -1;
+    if (!apic_mode_active()) return -1;
+    if (only_cpu != PERCPU_MAX_CPUS) {
+        CpuState *slot;
+        if (only_cpu >= PERCPU_MAX_CPUS || only_cpu == cur) return -1;
+        slot = percpu_state(only_cpu);
+        if (slot == (CpuState *)0 ||
+            __atomic_load_n(&slot->online, __ATOMIC_ACQUIRE) == 0u) {
+            return -1;
+        }
+    }
+
+    flags = irq_save();
+    while (!spin_trylock(&g_call_lock)) {
+        sti();
+        __asm__ volatile("pause" ::: "memory");
+        cli();
+    }
+    for (i = 0u; i < PERCPU_MAX_CPUS; i++) {
+        CpuState *slot;
+        if (i == cur) continue;
+        if (only_cpu != PERCPU_MAX_CPUS && i != only_cpu) continue;
+        slot = percpu_state(i);
+        if (slot == (CpuState *)0 ||
+            __atomic_load_n(&slot->online, __ATOMIC_ACQUIRE) == 0u) {
+            continue;
+        }
+        targets[ntargets++] = i;
+    }
+    if (ntargets == 0u) {
+        spin_unlock(&g_call_lock);
+        irq_restore(flags);
+        return (only_cpu == PERCPU_MAX_CPUS) ? 0 : -1;
+    }
+
+    seq = __atomic_load_n(&g_call_seq, __ATOMIC_RELAXED) + 1ULL;
+    __atomic_store_n(&g_call_fn, fn, __ATOMIC_RELEASE);
+    __atomic_store_n(&g_call_arg, arg, __ATOMIC_RELEASE);
+    __atomic_store_n(&g_call_seq, seq, __ATOMIC_RELEASE);
+    __asm__ volatile("" ::: "memory");
+
+    for (i = 0u; i < ntargets; i++) {
+        CpuState *slot = percpu_state(targets[i]);
+        if (slot == (CpuState *)0 ||
+            apic_send_ipi(slot->apic_id, SMP_CALL_VECTOR) != 0) {
+            failed = 1;
+            break;
+        }
+        sent++;
+    }
+    for (i = 0u; i < sent; i++) {
+        CpuState *slot = percpu_state(targets[i]);
+        u64 spin;
+        int acked = 0;
+        for (spin = 0u; spin < AP_IPI_ACK_SPIN; spin++) {
+            if (__atomic_load_n(&slot->call_seq, __ATOMIC_ACQUIRE) >= seq) {
+                acked = 1;
+                break;
+            }
+            __asm__ volatile("pause" ::: "memory");
+        }
+        if (!acked) {
+            panic("Call IPI timeout");
+        }
+    }
+    __atomic_store_n(&g_call_fn, (SmpCallFn)0, __ATOMIC_RELEASE);
+    __atomic_store_n(&g_call_arg, (void *)0, __ATOMIC_RELEASE);
+    spin_unlock(&g_call_lock);
+    irq_restore(flags);
+    return failed ? -1 : 0;
+}
+
+int smp_call_function_all(SmpCallFn fn, void *arg) {
+    return smp_call_targets(PERCPU_MAX_CPUS, fn, arg);
+}
+
+int smp_call_function_cpu(u32 cpu_id, SmpCallFn fn, void *arg) {
+    if (cpu_id >= PERCPU_MAX_CPUS) return -1;
+    return smp_call_targets(cpu_id, fn, arg);
 }
 
 /* Send one IPI barrier to every AP and verify that each AP incremented its own

@@ -28,6 +28,7 @@ static void cmd_help(void) {
     klog("  hardening - show kernel W^X and stack guard status");
     klog("  stress  - run sustained cross-CPU lock, allocator, and TLB stress (QA)");
     klog("  ktasks  - run kernel task AP dispatch QA (kworker on APs)");
+    klog("  callipi - run synchronous cross-CPU call-function IPI QA");
     klog("  fault   - inject a kernel fault (QA: fault <stack|ist|kstack|text|rodata|nx|canary>)");
     klog("  panic   - trigger UD2 diagnostic (QA only)");
 }
@@ -239,6 +240,8 @@ static void execute_command(char *line) {
         klog("SMP STRESS: %s", smp_stress_test() ? "PASS" : "FAIL");
     } else if (strcmp(cmd, "ktasks") == 0) {
         klog("AP KTASK: %s", sched_ap_kernel_test() ? "PASS" : "FAIL");
+    } else if (strcmp(cmd, "callipi") == 0) {
+        klog("SMP CALLIPI: %s", smp_call_ipi_test() ? "PASS" : "FAIL");
     } else if (strcmp(cmd, "fault") == 0) {
         hardening_fault(arg);
     } else if (strcmp(cmd, "panic") == 0) {

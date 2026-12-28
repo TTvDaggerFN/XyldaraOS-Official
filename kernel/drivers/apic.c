@@ -331,8 +331,8 @@ int apic_send_sipi(u32 apic_id, u8 vector) {
 }
 
 /* Fixed-delivery physical IPI to one CPU. Vectors below 48 are reserved for
- * exceptions, PIC/IOAPIC IRQs, and the LAPIC timer/keyboard; 48 and 49 are
- * the SMP shootdown/barrier and reschedule IPI vectors. */
+ * exceptions, PIC/IOAPIC IRQs, and the LAPIC timer/keyboard; 48, 49, and 50
+ * are the SMP shootdown/barrier, reschedule, and call-function IPI vectors. */
 int apic_send_ipi(u32 apic_id, u8 vector) {
     if (vector < 48u) return -1;
     return lapic_send_ipi(apic_id, (u32)vector);

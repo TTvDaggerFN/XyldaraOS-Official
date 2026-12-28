@@ -1,12 +1,12 @@
 {
   "iso": "/workspace/chats/8207515a5ea64b463d6ad46a/build/YeeYeeOS-0.3.0-devpreview-x86_64.iso",
-  "iso_sha256": "0dec22a632083fb5f5494b3e51ed73b12658b3b9d791e7b66314cb37b6ea1dce",
+  "iso_sha256": "5aa4f20fbd7726e024d34f78d0a2f7ae1c8dadac7528739767ca60aaa68de44a",
   "emulator": "qemu-system-x86_64",
   "firmware": "/workspace/homes/8207515a5ea64b463d6ad46a/toolchain/root/usr/share/OVMF",
   "acceleration": "kvm",
   "smp": 4,
   "suite": "ktask",
-  "duration_seconds": 21.0,
+  "duration_seconds": 23.46,
   "failures": [],
   "checks": [
     {
@@ -17,22 +17,22 @@
     {
       "name": "ktasks runs the kworker kernel task on application processors",
       "ok": true,
-      "detail": "ap_dispatches=3, per_ap=[3, 0, 0], ap_cpus=1, owner_cpu=1, loops 6->9"
+      "detail": "ap_dispatches=3, per_ap=[1, 1, 1], ap_cpus=3, owner_cpu=2, loops 6->9"
     },
     {
       "name": "APs show kernel dispatches only, with zero user dispatches and restored idle stacks",
       "ok": true,
-      "detail": "ap_kernel_dispatches=[3, 0, 0], ap_switches=[6, 0, 0], ap_user_dispatches=[0, 0, 0], stacks restored"
+      "detail": "ap_kernel_dispatches=[1, 1, 1], ap_switches=[2, 2, 2], ap_user_dispatches=[0, 0, 0], stacks restored"
     },
     {
       "name": "After ktasks, AP kernel/user switches freeze while timers advance and kworker returns to CPU0",
       "ok": true,
-      "detail": "ap_ticks +[263, 265, 270], ap_kernel_dispatches frozen at [3, 0, 0], ap_switches frozen at [6, 0, 0], kworker cpu=0 loops 13->19, shell_alive=True"
+      "detail": "ap_ticks +[271, 277, 278], ap_kernel_dispatches frozen at [1, 1, 1], ap_switches frozen at [2, 2, 2], kworker cpu=0 loops 13->19, shell_alive=True"
     },
     {
       "name": "User demo still runs on APs after ktasks and hardening/status stay healthy",
       "ok": true,
-      "detail": "proc_done=True, ap_user_dispatches=[5, 3, 6], ap_kernel_dispatches=[3, 0, 0], hardening=True, status=True"
+      "detail": "proc_done=True, ap_user_dispatches=[2, 7, 4], ap_kernel_dispatches=[1, 1, 1], hardening=True, status=True"
     }
   ]
 }

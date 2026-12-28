@@ -22,7 +22,7 @@ the source and from what has been run under QEMU + OVMF. Anything marked
 OVMF firmware
   -> El Torito EFI boot image (FAT12) -> \EFI\BOOT\BOOTX64.EFI  (PE32+, 23,161 bytes)
      -> GOP mode 1280x800, splash, boot.cfg (kernel path, cmdline, delay 800 ms)
-     -> read \EFI\YEEYEE\kernel.elf (149,256 bytes), validate ELF64, load at 0x100000
+     -> read \EFI\YEEYEE\kernel.elf (153,816 bytes), validate ELF64, load at 0x100000
      -> capture UEFI memory map (122 entries x 48 bytes), RSDP 0xfb7e014
      -> ExitBootServices, disable firmware W^X as needed, jump to entry 0x100000
         in long mode with the SysV ABI: RDI = BootInfo *, RSI = magic
@@ -243,12 +243,12 @@ rate, counts, ticks, and success flag in its `CpuState` and logs
 - **Shell and boot tests:** `percpu` prints present/online counts, `IA32_GS_BASE`,
   and one line per slot (including `timer_ticks`, `tss`, `ist1`, `ist1_guard`)
   plus lines with `ipis`, `tlb_seq`, `resched_ipis`, `resched_wakes`,
-  `kdisp`/`kslot`, and
+  `kdisp`/`kslot`, `call_ipis`/`call_seq`, and
   `timer_per_tick`/`timer_calib_ticks`/`timer_calib_counts`/`timer_calib_ok`,
   followed by `YEEYEEOS_PERCPU` and `YEEYEEOS_PERCPU_CPU` markers (ending with
   `ipis=... tlb_seq=... resched_ipis=... resched_wakes=... timer_per_tick=...
   timer_calib_ticks=... timer_calib_counts=... timer_calib_ok=...
-  kernel_dispatches=... last_kernel_slot=...`);
+  kernel_dispatches=... last_kernel_slot=... call_ipis=... call_seq=...`);
   `status` prints `cpu: N online of M per-CPU slot(s)`. `percpu_self_test()` checks the
   `%gs:0` self pointer and BSP fields (including TR `0x28`), duplicate prepare
   behavior, and (when a free slot exists) a synthetic APIC `0xFE` slot that is
@@ -263,8 +263,8 @@ rate, counts, ticks, and success flag in its `CpuState` and logs
   calibrates its own LAPIC timer against the 100 Hz system tick. Wake paths
   send vector 49 reschedule IPIs to idle APs when user work (or kworker with
   AP kernel dispatch enabled) becomes READY; the handler takes no locks and
-  does not preempt a running task. There is no call IPI or cross-CPU kernel
-  preemption. The
+  does not preempt a running task. Vector 50 call IPIs run bounded callbacks
+  in interrupt context; there is no cross-CPU kernel preemption. The
   bounded `stress` shell command (32 rounds × 24 iterations per CPU, plus
   guard/unguard cycles) exercises lock, PMM, heap, and TLB-shootdown paths on
   every online CPU; it is not a continuous fuzzer, and per-process page-table
@@ -350,9 +350,9 @@ rate, counts, ticks, and success flag in its `CpuState` and logs
   ap_timers=0`, `SMP_IPI_SELFTEST result=PASS cpus=1 acked=0 ipis=0`, and
   `SPINLOCK_XCPU_CONTENTION cpus=1 skipped=1`.
 - **Cross-CPU IPIs, TLB shootdown, and reschedule IPI (`apic.c`, `smp.c`,
-  `isr.S`, `idt.c`, `vmm.c`, `sched.c`):** the IDT installs vectors 0..49;
-  vectors 48 and 49 have IPI stubs and `apic_send_ipi(apic_id, vector)` sends a
-  fixed-delivery physical LAPIC IPI (vectors below 48 rejected). `smp_tlb_shootdown(va)` takes `g_ipi_lock` with
+  `isr.S`, `idt.c`, `vmm.c`, `sched.c`, `callipi.c`):** the IDT installs vectors
+  0..50; vectors 48, 49, and 50 have IPI stubs and `apic_send_ipi(apic_id,
+  vector)` sends a fixed-delivery physical LAPIC IPI (vectors below 48 rejected). `smp_tlb_shootdown(va)` takes `g_ipi_lock` with
   interrupts saved, increments `g_ipi_seq`, publishes `g_ipi_va`, sends vector
   48 to every other online CPU, and waits (pause loop, 200,000,000 iterations
   per target) until each target's `tlb_seq` is at least the new sequence; it
@@ -380,8 +380,8 @@ rate, counts, ticks, and success flag in its `CpuState` and logs
   ipis=3`), and the two contention barriers produce sequences 6–7; AP `ipis` are
   7/5/3 and all CPUs share `tlb_seq=7`. The `-smp 4` IPI suite runs the `user`
   demo: 14 shootdowns advance `tlb_seq` to 21 and deliver 42 IPIs in total (AP
-  deltas +13/+13/+14, BSP +2, AP totals 20/18/17), after which AP switches are
-  frozen at 4/8/11 during idle.
+  deltas +12/+14/+14, BSP +2, AP totals 19/19/17), after which AP switches are
+  frozen at 5/5/11 during idle.
   **Reschedule IPI (vector 49):** `smp_resched_ipi_idle_aps()` runs under
   `g_sched_lock` from every wake path that makes a user task READY (spawn,
   fork, batch release, CPU0 sleeper wake, IPC/console wake, parent wake on
@@ -395,7 +395,22 @@ rate, counts, ticks, and success flag in its `CpuState` and logs
   `resched_wakes` when `idle_waiting` is set), sends LAPIC EOI, and returns to
   the pull loop, which picks READY work at once instead of waiting up to 10 ms
   for its timer tick. In the `-smp 4` SMP scheduler suite the demo leaves AP
-  `resched_ipis`/`resched_wakes` at 2/1/5 and 2/1/5 (BSP 0), frozen while idle.
+  `resched_ipis`/`resched_wakes` at 2/2/6 and 2/2/6 (BSP 0), frozen while idle.
+  **Call-function IPI (vector 50):** `smp_call_function_all(fn, arg)` and
+  `smp_call_function_cpu(cpu_id, fn, arg)` serialize one callback under the
+  IRQ-safe `g_call_lock`, validate the target (reject null callback, self,
+  offline, or out-of-range CPU with -1), publish callback/argument and a release
+  sequence in `g_call_seq`/`g_call_fn`/`g_call_arg`, send vector 50, and wait
+  for each target's `call_seq` to reach the sequence (timeout panics with `Call
+  IPI timeout`). `smp_call_irq()` increments `call_ipis`, runs the callback
+  once if the sequence is newer, release-stores `call_seq`, and sends EOI.
+  Callbacks run in interrupt context with interrupts disabled, must be short
+  and non-blocking, and must not call call-IPI APIs or wait on locks held by
+  the initiator. On `-smp 4`, the `callipi` QA command sends 16 broadcasts and
+  one single-target call per AP, yielding 51 callbacks, AP `call_ipis` 17/17/17,
+  final `call_seq` deltas 17/18/19 (single-target requests skip sequence numbers
+  on other APs), `seq_delta=19`, and four rejected invalid requests; boot adds
+  `call_ipis`/`call_seq` fields to `CpuState` (still 192 bytes).
   **Cross-CPU stress (`kernel/core/stress.c`, `shell.c`):** the `stress` command
   runs 32 rounds. Each round calls `smp_stress_ipi_all(24)`, which broadcasts
   vector 48 with `g_ipi_stress_iters = 24`; the issuing BSP and every AP handler
@@ -408,8 +423,8 @@ rate, counts, ticks, and success flag in its `CpuState` and logs
   guard shootdowns. On `-smp 4` (4 CPUs × 32 rounds × 24 iterations = 3,072):
   `YEEYEEOS_SMP_STRESS result=PASS cpus=4 rounds=32 lock_ops=3072 pmm_ops=3072
   heap_ops=3072 guard_ops=128 fail=0`, `tlb_seq` 7 → 167 (+160: 32 barriers +
-  128 guard shootdowns), AP IPI deltas +160 each, BSP delta 0, AP switches stay
-  0, PMM free pages return to 61,479, and heap usage returns to 0 KB in 0
+  128 guard shootdowns),   AP IPI deltas +160 each, BSP delta 0, AP switches stay
+  0, PMM free pages return to 61,478, and heap usage returns to 0 KB in 0
   blocks. `tests/stress_test.py` checks these values and hardening/`percpu`/shell
   health.
 - **Limits:** AP stacks are allocated per AP (4 pages plus an unmapped guard)
@@ -417,11 +432,12 @@ rate, counts, ticks, and success flag in its `CpuState` and logs
   (guard unmapped). APs run their own LAPIC timer, vector 48 and 49 IPIs, and
   the scheduler pull loop, including ring-3 user tasks and their syscalls plus
   opt-in AP kernel tasks (kworker via `ktasks`); shell and the global idle
-  task remain on CPU0, which owns the system tick and keyboard. Only QEMU
-  `-smp 2` and `-smp 4` are
+  task remain on CPU0, which owns the system tick and keyboard. Vector 50 call
+  IPIs run bounded callbacks in interrupt context (short, non-blocking, no
+  nested call IPI). Only QEMU `-smp 2` and `-smp 4` are
   verified, though the loop handles up to 16 slots. Each AP calibrates its
   LAPIC timer against the shared 100 Hz system tick (not a per-AP PIT); there
-  is no call IPI, no cross-CPU kernel preemption, and no
+  is no cross-CPU kernel preemption and no
   shootdown range; the `stress` command is a bounded shell-triggered QA
   workload, not continuous stress/fuzzing, and per-process page-table mutations
   are not covered by `g_vmm_lock`; the
@@ -787,7 +803,7 @@ goes to COM1.
 - `ui.c` / `shell.c`: fixed layout with boot status panel, console log panel,
   and input line. Commands: `help`, `about`, `status`, `mem`, `heap`, `cpu`,
   `apic`, `hw`, `fb`, `ticks`, `clear`, `echo`, `reboot`, `halt`, `user`, `sched`,
-  `hardening`, `stress`, `ktasks`, `fault`, `panic`.
+  `hardening`, `stress`, `ktasks`, `callipi`, `fault`, `panic`.
 
 The shell is kernel task 0 and runs in ring 0. It is a diagnostic console, not a
 user UI.
@@ -865,7 +881,23 @@ RW/NX stack with guard). Header malformed self-test runs at boot.
   on all APs with AP kernel dispatches frozen. `tests/ktask_test.py` covers
   these checks on `-smp 4` (5/5). Limits: opt-in path only, kworker is the only
   non-user task it dispatches, shell/global idle stay CPU0, kernel tasks are
-  not preempted, no call IPI.
+  not preempted.
+- **Synchronous call-function IPI (`kernel/arch/x86_64/smp.c`,
+  `kernel/arch/x86_64/isr.S`, `kernel/interrupts/idt.c`, `kernel/core/callipi.c`,
+  `kernel/core/percpu.c`, `kernel/core/shell.c`, `kernel/include/kernel.h`):**
+  vector 50 is a fixed-delivery LAPIC IPI handled by `smp_call_irq()`.
+  `smp_call_function_all()` and `smp_call_function_cpu()` serialize requests
+  under `g_call_lock`, publish callback/argument plus a release sequence, wait
+  for per-CPU `call_seq` acknowledgements (panic on timeout), and return -1 on
+  invalid requests or send failure. Callbacks run in interrupt context with
+  interrupts disabled and must be short, non-blocking, and must not call
+  call-IPI APIs or wait on initiator-held locks. `CpuState` records `call_ipis`
+  and `call_seq` and remains 192 bytes. The `callipi` QA command and 5-check
+  `-smp 4` suite (`tests/callipi_test.py`) verify 16 broadcasts plus one
+  single-target call per AP, 51 callback deliveries, exact per-AP sequences,
+  four rejected invalid requests, frozen counters at idle, and a later user
+  demo. Limits: one bounded callback per request, no asynchronous queue, no
+  nested call IPI, and no cross-CPU kernel preemption.
 - **Stack canary (`kernel/core/canary.c`, `arch.S`):** kernel built with
 `-fstack-protector-strong -mstack-protector-guard=global`; guard seeded from
 RDTSC before the first C frame; `__stack_chk_fail` panics. `fault canary`
@@ -882,8 +914,9 @@ writes, NX execution, and canary overflow.
 
 The following are not part of 0.3.0 and should not be inferred from this
 document: default-enabled kernel-task execution on APs beyond the opt-in
-`ktasks` path for kworker (shell/global idle stay CPU0), a call IPI, cross-CPU
-kernel preemption (vector 49 reschedule IPIs only wake idle APs), continuous cross-CPU
+`ktasks` path for kworker (shell/global idle stay CPU0), cross-CPU kernel
+preemption (vector 49 reschedule IPIs only wake idle APs; vector 50 call IPIs
+run bounded interrupt-context callbacks), continuous cross-CPU
 stress/fuzzing (the bounded `stress` command exists), x2APIC, MSI, multi-IOAPIC
 routing, ACPI AML/MCFG/DSDT, KASLR/ASLR, AVX-512 or other XCR0 state, XSAVE
 compaction, huge-page identity mappings, shared memory,

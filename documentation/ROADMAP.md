@@ -7,7 +7,7 @@ release is **0.3.0 Developer Preview** (2026-12-27). Previous releases were
 | Phase | Target version | Scope | Current status (0.3.0) |
 | --- | --- | --- | --- |
 | 1. Bootable foundation | 0.1.0 | Repo, toolchain, UEFI loader, kernel entry, framebuffer, diagnostics, QEMU/OVMF image | **Done in QEMU/OVMF.** Secure Boot and physical hardware not done. |
-| 2. Kernel | 0.2.0–0.3.0 | Virtual memory hardening, interrupts/APIC, scheduler, threads, processes, syscalls, IPC | **Substantially implemented; partial.** 0.3.0 adds priority scheduling with aging, idle + kworker threads, sleep/wait states, `fork`/`exec`/`waitpid`, strict ELF64 loader, per-task fds, pipes, message queues, `brk`, 16 syscalls, a compiler stack canary, kernel stack/IST guard pages, kernel W^X, ACPI MADT parsing, a calibrated 100 Hz LAPIC timer, IOAPIC keyboard routing with PIC/PIT fallback, spinlocks, GS-based per-CPU state with MADT CPU slots, INIT/SIPI AP startup with a low-memory trampoline, per-AP GDT/TSS/IST1 tables, per-AP LAPIC timers calibrated on each AP against the 100 Hz system tick, vector 48 IPI/TLB shootdown, a cross-CPU spinlock contention probe, multi-CPU scheduling where APs pull and run READY ring-3 user tasks with per-CPU syscall/TSS state, vector 49 reschedule IPIs that wake idle APs, shared identity-map lock coverage (`g_vmm_lock`), a bounded cross-CPU `stress` command/suite, an opt-in AP kernel-task dispatch path (`sched_set_ap_kernel_dispatch()`) with the `ktasks` QA command that runs kworker on APs, and fault-injection tests (48/48 boot + 5/5 APIC + 5/5 per-CPU + 6/6 AP startup + 6/6 AP interrupt (`-smp 4`) + 5/5 IPI (`-smp 4`) + 6/6 SMP scheduler (`-smp 4`) + 5/5 stress (`-smp 4`) + 5/5 kernel-task AP (`-smp 4`) + 10/10 hardening QEMU checks). **Still missing:** default-on kernel-task AP dispatch beyond opt-in kworker (shell/global idle stay CPU0), call IPI, cross-CPU kernel preemption, continuous stress/fuzzing, x2APIC/MSI, KASLR/ASLR, AVX-512 state, general kernel-thread API, signals, timeouts, shared memory. |
+| 2. Kernel | 0.2.0–0.3.0 | Virtual memory hardening, interrupts/APIC, scheduler, threads, processes, syscalls, IPC | **Substantially implemented; partial.** 0.3.0 adds priority scheduling with aging, idle + kworker threads, sleep/wait states, `fork`/`exec`/`waitpid`, strict ELF64 loader, per-task fds, pipes, message queues, `brk`, 16 syscalls, a compiler stack canary, kernel stack/IST guard pages, kernel W^X, ACPI MADT parsing, a calibrated 100 Hz LAPIC timer, IOAPIC keyboard routing with PIC/PIT fallback, spinlocks, GS-based per-CPU state with MADT CPU slots, INIT/SIPI AP startup with a low-memory trampoline, per-AP GDT/TSS/IST1 tables, per-AP LAPIC timers calibrated on each AP against the 100 Hz system tick, vector 48 IPI/TLB shootdown, a cross-CPU spinlock contention probe, multi-CPU scheduling where APs pull and run READY ring-3 user tasks with per-CPU syscall/TSS state, vector 49 reschedule IPIs that wake idle APs, vector 50 synchronous call-function IPIs with the `callipi` QA command, shared identity-map lock coverage (`g_vmm_lock`), a bounded cross-CPU `stress` command/suite, an opt-in AP kernel-task dispatch path (`sched_set_ap_kernel_dispatch()`) with the `ktasks` QA command that runs kworker on APs, and fault-injection tests (48/48 boot + 5/5 APIC + 5/5 per-CPU + 6/6 AP startup + 6/6 AP interrupt (`-smp 4`) + 5/5 IPI (`-smp 4`) + 6/6 SMP scheduler (`-smp 4`) + 5/5 stress (`-smp 4`) + 5/5 kernel-task AP (`-smp 4`) + 5/5 call-IPI (`-smp 4`) + 10/10 hardening QEMU checks = 106). **Still missing:** default-on kernel-task AP dispatch beyond opt-in kworker (shell/global idle stay CPU0), cross-CPU kernel preemption, continuous stress/fuzzing, x2APIC/MSI, KASLR/ASLR, AVX-512 state, general kernel-thread API, signals, timeouts, shared memory. |
 | 3. Hardware | 0.3.x–0.4.x | PCI, ACPI, timers, storage, USB, Ethernet | **Partial.** Read-only legacy PCI inventory + `hw`; ACPI RSDP/XSDT/RSDT/MADT parser; LAPIC 100 Hz timer + IOAPIC keyboard with PIC/PIT fallback. No PCIe resource assignment, ACPI AML/MCFG, storage, USB, or network drivers. |
 | 4. Graphics | 0.4.0 | Compositor, window manager, YeeYee Shell, Launcher, Explorer, Settings | Not started. Kernel console UI is only a diagnostic interface. |
 | 5. Native ecosystem | 0.4.0–0.5.0 | YEF spec, loader, SDK, packaging, YeeYee Store | Partial: YEF 1.0-draft spec + host tool 0.1.0 + 17 tests, minimal `user/sdk/yee_user.h` and static ELF64 `exec`. No in-OS YEF loader, full SDK, or store. |
@@ -15,7 +15,7 @@ release is **0.3.0 Developer Preview** (2026-12-27). Previous releases were
 | 7. Compatibility | 0.6.0 / 0.7.0 | Linux ABI/runtime; Wine-based Windows layer; unified Bridge UI | Not started. ELF loading alone is not Linux compatibility. |
 | 8. Installation/release | 0.8.0–1.0.0 | Installer, recovery, updates, hardware validation, docs, stable release | Not started. No installer, recovery environment, or update system. |
 
-## Implemented in 0.3.0 (verified 48/48 boot + 5/5 APIC + 5/5 per-CPU + 6/6 AP startup + 6/6 AP interrupt + 5/5 IPI + 6/6 SMP scheduler + 5/5 stress + 5/5 kernel-task AP + 10/10 hardening checks in QEMU/OVMF KVM)
+## Implemented in 0.3.0 (verified 48/48 boot + 5/5 APIC + 5/5 per-CPU + 6/6 AP startup + 6/6 AP interrupt + 5/5 IPI + 6/6 SMP scheduler + 5/5 stress + 5/5 kernel-task AP + 5/5 call-IPI + 10/10 hardening checks in QEMU/OVMF KVM)
 
 - **Scheduler depth:** priority scheduler with aging (+1 effective priority per
   4 waiting ticks, capped at +5) over 12 slots (shell, idle, kworker, 9 user).
@@ -66,11 +66,12 @@ release is **0.3.0 Developer Preview** (2026-12-27). Previous releases were
   count, reschedule-wake count, per-CPU LAPIC calibration (`timer_per_tick`,
   `timer_calib_counts`, `timer_calib_ticks`, `timer_calib_ok`), and kernel
   dispatch count / last kernel-task slot (`kernel_dispatches`,
-  `last_kernel_slot`). MADT CPUs
+  `last_kernel_slot`, `call_ipis`, and `call_seq`). MADT CPUs
   are registered as slots; boot self-tests, shell `percpu` (including `tss`,
   `ist1`, `ist1_guard`, `ipis`, `tlb_seq`, `resched_ipis`, `resched_wakes`,
   `timer_per_tick`, `timer_calib_ticks`, `timer_calib_counts`,
-  `timer_calib_ok`, `kernel_dispatches`, and `last_kernel_slot`), and the
+  `timer_calib_ok`, `kernel_dispatches`, `last_kernel_slot`, `call_ipis`, and
+  `call_seq`), and the
   `status` CPU-slot line
   are implemented. An IRQ-safe `g_vmm_lock` also covers the shared identity-map
   mutators (`vmm_guard_page`, `vmm_unguard_page`, `vmm_make_identity_rx`,
@@ -92,10 +93,10 @@ release is **0.3.0 Developer Preview** (2026-12-27). Previous releases were
   scheduler idle loop that pulls READY user tasks (and AP-eligible kernel
   tasks when opt-in AP kernel dispatch is enabled), woken by a vector 49
   reschedule IPI or its own timer tick. QEMU `-smp 2`: 6/6 AP startup checks;
-  `percpu` reports 2 online of 2 with CPU1 APIC 1 stack `0xad8000`, IST1
-  `0x124000`, TSS `0x28`, zero switches before user tasks exist, its own
-  measured rate (`per_tick=622517` from 6,225,172 counts over 10 ticks vs BSP
-  `624466`), and timer ticks advancing 294 → 386; QEMU `-smp 4` brings CPU1–3 online with `present=4 online=4
+  `percpu` reports 2 online of 2 with CPU1 APIC 1 stack `0xad9000`, IST1
+  `0x125000`, TSS `0x28`, zero switches before user tasks exist, its own
+  measured rate (`per_tick=625065` from 6,250,652 counts over 10 ticks vs BSP
+  `625352`), and timer ticks advancing 112 → 232; QEMU `-smp 4` brings CPU1–3 online with `present=4 online=4
   aps_started=3 ap_timers=3`.
 - **AP interrupts and per-AP TSS/IST1:** the BSP prepares a per-AP GDT copy, a
   per-AP 64-bit TSS (RSP0 = AP stack top; IST1 = top of its own 4 KiB stack
@@ -108,12 +109,12 @@ release is **0.3.0 Developer Preview** (2026-12-27). Previous releases were
   sends its own LAPIC EOI, and calls `sched_timer_irq(regs)`; only CPU0 calls
   `timer_tick()`, wakes sleepers, and ages waiters, while an AP timer IRQ can
   preempt its ring-3 task at slice end. QEMU `-smp 4`: 6/6 AP interrupt
-  checks; CPUs 1–3 online with stacks `0xad8000`/`0xadd000`/`0xae2000`
-  and IST1 stacks `0x124000`/`0x126000`/`0x128000` (CPU0 stack `0x1ba000`, IST1
-  `0x143000`), all TSS `0x28`, all IST1 guards unmapped; each AP measured its
-  own rate (`per_tick=631633`/`631568`/`639939` from counts 6,316,330/6,315,680/
-  6,399,390 over 10 ticks vs BSP `631877`); in the pre-demo AP interrupt suite
-  each AP's timer ticks/IRQs advance by 151/150/146 over ~0.6 s with
+  checks; CPUs 1–3 online with stacks `0xad9000`/`0xade000`/`0xae3000`
+  and IST1 stacks `0x125000`/`0x127000`/`0x129000` (CPU0 stack `0x1bb000`, IST1
+  `0x144000`), all TSS `0x28`, all IST1 guards unmapped; each AP measured its
+  own rate (`per_tick=624180`/`623610`/`624298` from counts 6,241,802/6,236,107/
+  6,242,987 over 10 ticks vs BSP `624629`); in the pre-demo AP interrupt suite
+  each AP's timer ticks/IRQs advance by 160/161/162 over ~0.6 s with
   `switches=0` while the BSP scheduler switches (17 → 38); `hardening` reports
   `ap_ist1=unmapped`.
 - **Cross-CPU IPIs, TLB shootdown, and cross-CPU lock contention:** vector 48
@@ -132,30 +133,31 @@ release is **0.3.0 Developer Preview** (2026-12-27). Previous releases were
   cpus=2` on `-smp 2`; `cpus=1 acked=0 ipis=0` and `skipped=1` on `-smp 1`).
   On `-smp 4`, AP `ipis` are 7/5/3 with shared `tlb_seq=7` after boot; the user
   demo adds 14 shootdowns (`tlb_seq=21`, total IPI delivery +42: AP deltas
-  +13/+13/+14, BSP +2, AP totals 20/18/17), and AP context switches are frozen
-  at 4/8/11 during idle (BSP switches 55 → 75, AP timer ticks +138/135/133,
-  reschedule counters 7/1/7). Any CPU can initiate a shootdown and CPUs waiting for the IPI lock keep
+  +12/+14/+14, BSP +2, AP totals 19/19/17), and AP context switches are frozen
+  at 5/5/11 during idle (BSP switches 66 → 86, AP timer ticks +182/181/187,
+  reschedule counters frozen). Any CPU can initiate a shootdown and CPUs waiting for the IPI lock keep
   interrupts enabled so they can still answer. Limits: one address per request,
-  no call IPI or range shootdown.
+  no range shootdown; vector 50 call IPIs are separate.
 - **Reschedule IPI (vector 49):** wake paths that make a user task READY
   (spawn, fork, batch release, sleep/IPC/console/parent wake) send vector 49
   to idle APs, whose idle loop sets `idle_waiting` under the scheduler lock;
   the lock-free handler increments `resched_ipis`/`resched_wakes` and returns
   to the pull loop. On `-smp 4` after the demo AP `resched_ipis`/`resched_wakes`
-  are 2/1/5 and 2/1/5 (BSP 0), frozen during idle. Limits: wakeup only, no
-  preemption of a running task; no call IPI.
+  are 2/2/6 and 2/2/6 (BSP 0), frozen during idle. Limits: wakeup only, no
+  preemption of a running task; vector 50 call IPIs are separate.
 - **Multi-CPU scheduling (`sched.c`, `switch.S`, `syscall_entry.S`, `smp.c`,
   `gdt.c`, `cpu.c`, `percpu.c`):** APs call `sched_ap_start()` and pull READY
   ring-3 user tasks round-robin from the shared run queue; per-CPU TSS RSP0,
   syscall stacks, and FPU state are updated on switch;
   `cpu_enable_ap_features()`/`syscall_init()` run on each AP; spawn/fork/reap do
   PMM/VMM/guard work outside the scheduler lock. On `-smp 4`, after the `user`
-  demo APs report `user_dispatches=3/5/4` (total 12), `switches=5/6/7`, last
-  PIDs 1/2/5, and return to idle stacks with `tlb_seq=21`; over 0.5 s idle AP
+  demo APs report `user_dispatches=3/6/3` (total 12), `switches=5/7/5`, last
+  PIDs 1/5/2, and return to idle stacks with `tlb_seq=21`; over 0.5 s idle AP
   switches/dispatches, IPIs, and reschedule counters stay frozen while AP timer
-  ticks advance by 136/133/133 and BSP switches 73 → 127. Limits: AP kernel
+  ticks advance by 139/139/138 and BSP switches 84 → 137. Limits: AP kernel
   dispatch is opt-in (shell/global idle stay CPU0), one global scheduler lock
-  held across switches, no call IPI or cross-CPU kernel preemption.
+  held across switches, no cross-CPU kernel preemption (vector 50 call IPIs run
+  bounded callbacks in interrupt context).
 - **VMM lock coverage and cross-CPU stress (`vmm.c`, `stress.c`, `smp.c`,
   `shell.c`):** an IRQ-safe `g_vmm_lock` serializes the shared identity-map
   mutators (`vmm_guard_page`, `vmm_unguard_page`, `vmm_make_identity_rx`,
@@ -168,7 +170,7 @@ release is **0.3.0 Developer Preview** (2026-12-27). Previous releases were
   `YEEYEEOS_SMP_STRESS result=PASS cpus=4 rounds=32 lock_ops=3072 pmm_ops=3072
   heap_ops=3072 guard_ops=128 fail=0`; `tlb_seq` advances 7 → 167 (+160 = 32
   barriers + 128 guard shootdowns), AP IPI deltas are +160 each with BSP delta
-  0, AP switches stay 0, PMM free pages return to 61,479, and the heap returns
+  0, AP switches stay 0, PMM free pages return to 61,478, and the heap returns
   to 0 KB in 0 blocks. `tests/stress_test.py` checks these values plus
   hardening, `percpu`, and shell health. Limits: bounded shell-triggered QA
   workload, not a continuous fuzzer; per-process page-table mutations are not
@@ -178,13 +180,32 @@ release is **0.3.0 Developer Preview** (2026-12-27). Previous releases were
   kernel tasks other than the CPU0 shell and global idle task; the built-in
   kworker is the first user. The `ktasks` command enables it while the shell
   keeps CPU0 busy, waits for three kworker dispatches on APs, disables it, and
-  reports `YEEYEEOS_AP_KTASK result=PASS cpus=4 ap_dispatches=3 ap_cpus=1
-  owner_cpu=1 loops_before=6 loops_after=9` plus per-AP kernel/user dispatch
-  deltas. AP1 reports `kernel_dispatches=3`, `switches=6`, `last_kernel_slot=2`,
-  and zero user dispatches; idle stacks/TSS restore, kworker returns to CPU0
-  after disable, and a later `user` demo still runs on all APs with AP kernel
-  dispatches frozen. Limits: opt-in QA path, kworker only non-user task,
-  shell/global idle stay CPU0, kernel tasks not preempted, no call IPI.
+  reports `YEEYEEOS_AP_KTASK result=PASS cpus=4 ap_dispatches=3 ap_cpus=3
+  owner_cpu=2 loops_before=6 loops_after=9` plus per-AP kernel/user dispatch
+  deltas. Each AP reports `kernel_dispatches=1`, `switches=2`, and zero user
+  dispatches; idle stacks/TSS restore, kworker returns to CPU0 after disable,
+  and a later `user` demo still runs on all APs with AP kernel dispatches
+  frozen. Limits: opt-in QA path, kworker only non-user task,
+  shell/global idle stay CPU0, kernel tasks not preempted.
+- **Synchronous call-function IPI (`smp.c`, `isr.S`, `idt.c`, `callipi.c`,
+  `percpu.c`, `shell.c`, `callipi_test.py`):** vector 50 is an IDT-installed
+  fixed-delivery LAPIC IPI. `smp_call_function_all(fn, arg)` and
+  `smp_call_function_cpu(cpu_id, fn, arg)` serialize requests under
+  `g_call_lock`, publish callback/argument plus a release sequence, wait for
+  per-CPU `call_seq` acknowledgements (panic on timeout), and return -1 on
+  invalid requests/send failure. `smp_call_irq()` increments `call_ipis`, runs
+  the callback once for a newer sequence, release-stores `call_seq`, and sends
+  EOI. Callbacks run in interrupt context with interrupts disabled, must be
+  short and non-blocking, and must not call call-IPI APIs or wait on
+  initiator-held locks. `CpuState` adds `call_ipis`/`call_seq` and stays 192
+  bytes. The `callipi` QA command runs 16 broadcasts plus one single-target call
+  per AP: `YEEYEEOS_SMP_CALLIPI result=PASS cpus=4 aps=3 broadcasts=16
+  singles=3 callbacks=51 seq_delta=19 bad=0 rejected=4`; AP `call_ipis` are
+  17/17/17 with `call_seq` deltas 17/18/19, CPU0 and legacy vector 48/49
+  counters stay unchanged, and `tests/callipi_test.py` checks 5 results on
+  `-smp 4` including idle counters and a later user demo. Limits: one bounded
+  callback per request, no asynchronous queue, nested call IPI, or cross-CPU
+  kernel preemption.
 - **Kernel memory hardening:** unmapped 4 KiB guard pages below the shell stack,
   idle and kworker stacks, IST1 stack, and each user kernel stack (guard PTE
   restored before PMM reuse). The 4 GiB identity map is split into 4 KiB pages:
@@ -196,19 +217,20 @@ release is **0.3.0 Developer Preview** (2026-12-27). Previous releases were
 - **User demo:** 6 initial processes; PID 1 forks/execs PID 7, exchanges pipe
   and message data, reaps status 7; PID 5 blocks on console read; PID 6 tests
   `brk`, priority, sleep; PIDs 3/4 fault alone. 7 spawned, 5 exited, 2 faults.
-- **QA:** 48 QEMU boot checks in 17.94 s, 5 QEMU APIC checks in 7.13 s, 5 QEMU
-  per-CPU checks in 7.66 s (`-smp 2`), 6 QEMU AP startup checks in 9.82 s
-  (`-smp 2`), 6 QEMU AP interrupt checks in 10.4 s (`-smp 4`), 5 QEMU IPI checks
-  in 13.12 s (`-smp 4`), 6 QEMU SMP scheduler checks in 17.62 s (`-smp 4`),
-  5 QEMU stress checks in 14.06 s (`-smp 4`), 5 QEMU kernel-task AP checks in
-  21.0 s (`-smp 4`), and 10 QEMU hardening checks in 59.76 s; reproducible clean build;
+- **QA:** 48 QEMU boot checks in 17.96 s, 5 QEMU APIC checks in 8.73 s, 5 QEMU
+  per-CPU checks in 8.63 s (`-smp 2`), 6 QEMU AP startup checks in 12.32 s
+  (`-smp 2`), 6 QEMU AP interrupt checks in 12.32 s (`-smp 4`), 5 QEMU IPI checks
+  in 16.87 s (`-smp 4`), 6 QEMU SMP scheduler checks in 17.47 s (`-smp 4`),
+  5 QEMU stress checks in 17.48 s (`-smp 4`), 5 QEMU kernel-task AP checks in
+  23.46 s (`-smp 4`), 5 QEMU call-IPI checks in 19.38 s (`-smp 4`), and 10 QEMU
+  hardening checks in 72.89 s (106 QEMU checks total); reproducible clean build;
   evidence files under `documentation/test-evidence/` and
   `documentation/screenshots/`.
 - **Not included in 0.3.0:** platform/SMP items still open (default-on
   kernel-task AP dispatch beyond the opt-in `ktasks` path for kworker;
-  shell/global idle stay CPU0; call IPI, cross-CPU kernel preemption,
-  continuous stress/fuzzing beyond the bounded `stress` command, x2APIC/MSI,
-  ACPI AML/MCFG),
+  shell/global idle stay CPU0; cross-CPU kernel preemption (vector 50 call IPIs
+  run only bounded interrupt-context callbacks), continuous stress/fuzzing
+  beyond the bounded `stress` command, x2APIC/MSI, ACPI AML/MCFG),
   KASLR/ASLR, AVX-512, shared memory,
   signals/timeouts, allocation rollback fault injection,
   huge-page identity maps, framebuffer cache attributes, physical hardware
@@ -244,7 +266,10 @@ release is **0.3.0 Developer Preview** (2026-12-27). Previous releases were
   `g_vmm_lock` coverage for shared identity-map mutators and a bounded `stress`
   command with a 5-check `-smp 4` suite; the kernel-task AP increment adds
   opt-in `sched_set_ap_kernel_dispatch()` and the `ktasks` command with a
-  5-check `-smp 4` suite where APs run kworker and then resume the user demo.
+  5-check `-smp 4` suite where APs run kworker and then resume the user demo;
+  the call-IPI increment adds vector 50 synchronous call-function IPIs,
+  per-CPU `call_ipis`/`call_seq`, the `callipi` command, and a 5-check `-smp 4`
+  suite (106 QEMU checks total).
 
 ## Next milestone — close the 0.3.x gaps and move to 0.4.0
 
@@ -259,14 +284,16 @@ release is **0.3.0 Developer Preview** (2026-12-27). Previous releases were
    parsing, LAPIC timer, IOAPIC keyboard routing, spinlocks, GS-based per-CPU
    state, INIT/SIPI AP startup, per-AP GDT/TSS/IST1 tables, and per-AP LAPIC
    timers calibrated against the 100 Hz system tick are implemented. Started
-   APs run their own calibrated timer, vector 48/49 IPIs (TLB shootdown, lock
-   probing, and idle reschedule), and pull READY ring-3 tasks from the shared
+   APs run their own calibrated timer, vector 48/49/50 IPIs (TLB shootdown,
+   lock probing, idle reschedule, and synchronous call function), and pull
+   READY ring-3 tasks from the shared
    run queue; ring-3 tasks are scheduled and preempted on APs. Shared
    identity-map lock coverage (`g_vmm_lock`) and a bounded cross-CPU stress
-   command/suite are done, and an opt-in `ktasks` path now runs kworker kernel
-   tasks on APs. Next extend stress toward continuous and fault-injection
-   coverage and per-process page-table paths, consider making kernel-task AP
-   dispatch default-on with load balancing, then cross-CPU kernel preemption.
+   command/suite are done, an opt-in `ktasks` path now runs kworker kernel
+   tasks on APs, and vector 50 call-function IPIs run bounded callbacks. Next
+   extend stress toward continuous and fault-injection coverage and
+   per-process page-table paths, consider making kernel-task AP dispatch
+   default-on with load balancing, then cross-CPU kernel preemption.
 3. **Process and IPC depth:** COW fork, `exec` from filesystem/memory with
    arguments, shared memory, signals, read timeouts, nonblocking console input,
    fd duplication, general kernel-thread creation API.

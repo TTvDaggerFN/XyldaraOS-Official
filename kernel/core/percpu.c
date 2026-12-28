@@ -262,6 +262,8 @@ void percpu_print_status(void) {
         u32 timer_calib_ok;
         u64 kernel_dispatches;
         u64 last_kernel_slot;
+        u64 call_ipis;
+        u64 call_seq;
         int guard_unmapped;
 
         if (!c->present) continue;
@@ -280,6 +282,8 @@ void percpu_print_status(void) {
         timer_calib_ok = __atomic_load_n(&c->timer_calib_ok, __ATOMIC_ACQUIRE);
         kernel_dispatches = __atomic_load_n(&c->kernel_dispatches, __ATOMIC_RELAXED);
         last_kernel_slot = __atomic_load_n(&c->last_kernel_slot, __ATOMIC_RELAXED);
+        call_ipis = __atomic_load_n(&c->call_ipis, __ATOMIC_RELAXED);
+        call_seq = __atomic_load_n(&c->call_seq, __ATOMIC_ACQUIRE);
         klog("  cpu%u: apic_id=%u online=%s stack_top=0x%llx irqs=%llu switches=%llu timer_ticks=%llu tss=0x%x ist1=0x%llx ist1_guard=%s",
              (unsigned)i, (unsigned)c->apic_id, c->online ? "yes" : "no",
              (unsigned long long)c->kernel_stack_top,
@@ -287,11 +291,12 @@ void percpu_print_status(void) {
              (unsigned long long)timer_ticks, (unsigned)c->tss_selector,
              (unsigned long long)gdt_ist_top_va(i),
              guard_unmapped ? "unmapped" : "mapped");
-        klog("    cpu%u: ipis=%llu tlb_seq=%llu resched_ipis=%u resched_wakes=%u kdisp=%llu kslot=%llu",
+        klog("    cpu%u: ipis=%llu tlb_seq=%llu resched_ipis=%u resched_wakes=%u kdisp=%llu kslot=%llu call_ipis=%llu call_seq=%llu",
              (unsigned)i, (unsigned long long)ipis, (unsigned long long)tlb_seq,
              (unsigned)resched_ipis, (unsigned)resched_wakes,
              (unsigned long long)kernel_dispatches,
-             (unsigned long long)last_kernel_slot);
+             (unsigned long long)last_kernel_slot,
+             (unsigned long long)call_ipis, (unsigned long long)call_seq);
         klog("    cpu%u: timer_per_tick=%u timer_calib_ticks=%u timer_calib_counts=%u timer_calib_ok=%u",
              (unsigned)i, (unsigned)timer_per_tick, (unsigned)timer_calib_ticks,
              (unsigned)timer_calib_counts, (unsigned)timer_calib_ok);
@@ -315,6 +320,8 @@ void percpu_print_status(void) {
         u32 timer_calib_ok;
         u64 kernel_dispatches;
         u64 last_kernel_slot;
+        u64 call_ipis;
+        u64 call_seq;
         int guard_unmapped;
 
         if (!c->present) continue;
@@ -333,7 +340,9 @@ void percpu_print_status(void) {
         timer_calib_ok = __atomic_load_n(&c->timer_calib_ok, __ATOMIC_ACQUIRE);
         kernel_dispatches = __atomic_load_n(&c->kernel_dispatches, __ATOMIC_RELAXED);
         last_kernel_slot = __atomic_load_n(&c->last_kernel_slot, __ATOMIC_RELAXED);
-        kprintf("YEEYEEOS_PERCPU_CPU id=%u apic=%u online=%u stack_top=0x%llx irqs=%llu switches=%llu timer_ticks=%llu tss=0x%x ist1=0x%llx ist1_guard=%s ipis=%llu tlb_seq=%llu resched_ipis=%u resched_wakes=%u timer_per_tick=%u timer_calib_ticks=%u timer_calib_counts=%u timer_calib_ok=%u kernel_dispatches=%llu last_kernel_slot=%llu\n",
+        call_ipis = __atomic_load_n(&c->call_ipis, __ATOMIC_RELAXED);
+        call_seq = __atomic_load_n(&c->call_seq, __ATOMIC_ACQUIRE);
+        kprintf("YEEYEEOS_PERCPU_CPU id=%u apic=%u online=%u stack_top=0x%llx irqs=%llu switches=%llu timer_ticks=%llu tss=0x%x ist1=0x%llx ist1_guard=%s ipis=%llu tlb_seq=%llu resched_ipis=%u resched_wakes=%u timer_per_tick=%u timer_calib_ticks=%u timer_calib_counts=%u timer_calib_ok=%u kernel_dispatches=%llu last_kernel_slot=%llu call_ipis=%llu call_seq=%llu\n",
                 (unsigned)i, (unsigned)c->apic_id, (unsigned)(c->online ? 1u : 0u),
                 (unsigned long long)c->kernel_stack_top,
                 (unsigned long long)irqs, (unsigned long long)switches,
@@ -345,7 +354,9 @@ void percpu_print_status(void) {
                 (unsigned)timer_per_tick, (unsigned)timer_calib_ticks,
                 (unsigned)timer_calib_counts, (unsigned)timer_calib_ok,
                 (unsigned long long)kernel_dispatches,
-                (unsigned long long)last_kernel_slot);
+                (unsigned long long)last_kernel_slot,
+                (unsigned long long)call_ipis,
+                (unsigned long long)call_seq);
     }
 }
 

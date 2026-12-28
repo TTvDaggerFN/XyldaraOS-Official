@@ -62,6 +62,8 @@ typedef struct __attribute__((aligned(64))) {
     u32 timer_calib_ok;          /* 1 when this CPU calibrated its LAPIC timer */
     u64 kernel_dispatches;       /* non-user task dispatches on this CPU */
     u64 last_kernel_slot;        /* last non-user task slot dispatched here */
+    u64 call_ipis;               /* vector 50 call-function IPIs received */
+    u64 call_seq;                /* last completed call-IPI sequence */
 } CpuState;
 
 /* Page-table entry flags used by the user address-space code. */
@@ -245,9 +247,12 @@ int percpu_self_test(void);
 
 /* arch/x86_64/smp.c: AP startup (INIT/SIPI), cross-CPU IPIs, and TLB
  * shootdown. Vector 48 is the fixed-delivery IPI vector; vector 49 is the
- * reschedule IPI that wakes idle APs. */
+ * reschedule IPI that wakes idle APs; vector 50 is the synchronous
+ * call-function IPI. */
 #define SMP_IPI_VECTOR 48u
 #define SMP_RESCHED_VECTOR 49u
+#define SMP_CALL_VECTOR 50u
+typedef void (*SmpCallFn)(void *arg);
 int smp_start_aps(void);
 u32 smp_online_ap_count(void);
 int smp_ipi_barrier(void);
@@ -255,9 +260,13 @@ void smp_tlb_shootdown(u64 va);
 void smp_ipi_irq(void);
 void smp_resched_irq(void);
 void smp_resched_ipi_idle_aps(void);
+int smp_call_function_all(SmpCallFn fn, void *arg);
+int smp_call_function_cpu(u32 cpu_id, SmpCallFn fn, void *arg);
+void smp_call_irq(void);
 int smp_stress_test(void);
 void smp_stress_worker(u32 iters);
 int smp_stress_ipi_all(u32 iters);
+int smp_call_ipi_test(void);
 void ap_entry_c(u32 cpu_id, u64 stack_top) NORETURN;
 extern void ap_entry64(void);
 

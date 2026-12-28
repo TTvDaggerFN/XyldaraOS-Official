@@ -1,16 +1,16 @@
 {
   "iso": "/workspace/chats/8207515a5ea64b463d6ad46a/build/YeeYeeOS-0.3.0-devpreview-x86_64.iso",
-  "iso_sha256": "0dec22a632083fb5f5494b3e51ed73b12658b3b9d791e7b66314cb37b6ea1dce",
+  "iso_sha256": "5aa4f20fbd7726e024d34f78d0a2f7ae1c8dadac7528739767ca60aaa68de44a",
   "emulator": "qemu-system-x86_64",
   "firmware": "/workspace/homes/8207515a5ea64b463d6ad46a/toolchain/root/usr/share/OVMF",
   "acceleration": "kvm",
-  "duration_seconds": 17.94,
+  "duration_seconds": 17.96,
   "failures": [],
   "checks": [
     {
       "name": "UEFI bootloader reaches splash",
       "ok": true,
-      "detail": "3.39s"
+      "detail": "3.12s"
     },
     {
       "name": "UEFI splash screendump captured",
@@ -100,7 +100,7 @@
     {
       "name": "Kernel console screendump captured",
       "ok": true,
-      "detail": "30919 bytes"
+      "detail": "30917 bytes"
     },
     {
       "name": "Kernel idle task and kworker kernel thread run",
@@ -140,7 +140,7 @@
     {
       "name": "Shell session screendump captured",
       "ok": true,
-      "detail": "32261 bytes"
+      "detail": "32263 bytes"
     },
     {
       "name": "Ring-3 user demo completes",
@@ -195,7 +195,7 @@
     {
       "name": "Blocking console read waits for keyboard input",
       "ok": true,
-      "detail": "block_at=1124 wake_at=1447"
+      "detail": "block_at=1124 wake_at=1334"
     },
     {
       "name": "Keyboard IRQ wakes read and copy_to_user delivers bytes",
@@ -230,7 +230,7 @@
     {
       "name": "Kernel process scheduler screendump captured",
       "ok": true,
-      "detail": "32762 bytes"
+      "detail": "32779 bytes"
     },
     {
       "name": "Shell resumes after user demo",
@@ -245,7 +245,7 @@
     {
       "name": "Kernel panic screendump captured",
       "ok": true,
-      "detail": "12819 bytes"
+      "detail": "12859 bytes"
     }
   ]
 }

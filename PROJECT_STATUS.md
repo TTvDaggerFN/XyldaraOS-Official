@@ -12,8 +12,8 @@ release is 0.2.0 and is not changed by this OS milestone.
 
 | Area | Result | Evidence |
 | --- | --- | --- |
-| `make test` (QEMU + OVMF + KVM, 1280x800) | **PASS — 48/48 boot checks in 17.94 s; 5/5 APIC checks in 7.13 s; 5/5 per-CPU checks in 7.66 s (`-smp 2`); 6/6 AP startup checks in 9.82 s (`-smp 2`); 6/6 AP interrupt checks in 10.4 s (`-smp 4`); 5/5 IPI checks in 13.12 s (`-smp 4`); 6/6 SMP scheduler checks in 17.62 s (`-smp 4`); 5/5 stress checks in 14.06 s (`-smp 4`); 5/5 kernel-task AP checks in 21.0 s (`-smp 4`); 10/10 hardening checks in 59.76 s (101 QEMU checks total)** | [boot-test-results.json](documentation/test-evidence/boot-test-results.json), [apic-test-results.json](documentation/test-evidence/apic-test-results.json), [percpu-test-results.json](documentation/test-evidence/percpu-test-results.json), [smp-test-results.json](documentation/test-evidence/smp-test-results.json), [apirq-test-results.json](documentation/test-evidence/apirq-test-results.json), [ipi-test-results.json](documentation/test-evidence/ipi-test-results.json), [smp-sched-test-results.json](documentation/test-evidence/smp-sched-test-results.json), [stress-test-results.json](documentation/test-evidence/stress-test-results.json), [ktask-test-results.json](documentation/test-evidence/ktask-test-results.json), [hardening-test-results.json](documentation/test-evidence/hardening-test-results.json) |
-| Serial logs | Confirmed in final run; workspace artifacts ignored by `*.log` | `documentation/test-evidence/serial-0.3.0.log`, `apic-serial-0.3.0.log`, `percpu-serial-0.3.0.log`, `smp-serial-0.3.0.log`, `apirq-serial-0.3.0.log`, `ipi-serial-0.3.0.log`, `smp-sched-serial-0.3.0.log`, `stress-serial-0.3.0.log`, `ktask-serial-0.3.0.log`, `hardening-serial-0.3.0.log` |
+| `make test` (QEMU + OVMF + KVM, 1280x800) | **PASS — 48/48 boot checks in 17.96 s; 5/5 APIC checks in 8.73 s; 5/5 per-CPU checks in 8.63 s (`-smp 2`); 6/6 AP startup checks in 12.32 s (`-smp 2`); 6/6 AP interrupt checks in 12.32 s (`-smp 4`); 5/5 IPI checks in 16.87 s (`-smp 4`); 6/6 SMP scheduler checks in 17.47 s (`-smp 4`); 5/5 stress checks in 17.48 s (`-smp 4`); 5/5 kernel-task AP checks in 23.46 s (`-smp 4`); 5/5 call-IPI checks in 19.38 s (`-smp 4`); 10/10 hardening checks in 72.89 s (106 QEMU checks total)** | [boot-test-results.json](documentation/test-evidence/boot-test-results.json), [apic-test-results.json](documentation/test-evidence/apic-test-results.json), [percpu-test-results.json](documentation/test-evidence/percpu-test-results.json), [smp-test-results.json](documentation/test-evidence/smp-test-results.json), [apirq-test-results.json](documentation/test-evidence/apirq-test-results.json), [ipi-test-results.json](documentation/test-evidence/ipi-test-results.json), [smp-sched-test-results.json](documentation/test-evidence/smp-sched-test-results.json), [stress-test-results.json](documentation/test-evidence/stress-test-results.json), [ktask-test-results.json](documentation/test-evidence/ktask-test-results.json), [callipi-test-results.json](documentation/test-evidence/callipi-test-results.json), [hardening-test-results.json](documentation/test-evidence/hardening-test-results.json) |
+| Serial logs | Confirmed in final run; workspace artifacts ignored by `*.log` | `documentation/test-evidence/serial-0.3.0.log`, `apic-serial-0.3.0.log`, `percpu-serial-0.3.0.log`, `smp-serial-0.3.0.log`, `apirq-serial-0.3.0.log`, `ipi-serial-0.3.0.log`, `smp-sched-serial-0.3.0.log`, `stress-serial-0.3.0.log`, `ktask-serial-0.3.0.log`, `callipi-serial-0.3.0.log`, `hardening-serial-0.3.0.log` |
 | Build reproducibility | **PASS — two clean builds and the tested image have identical SHA-256 hashes** | Clean build 1, clean build 2, and tested ISO compared on 2026-12-27; hashes below |
 | Host YEF tool tests | **PASS — 17/17** | `tests/yef_test.py` |
 | QEMU/OVMF with KVM | Verified | Boot test, shell, scheduler, fork/exec, IPC, faults, panic, AP timers, IPI/TLB shootdown |
@@ -26,7 +26,7 @@ scheduler priority-aging self-test, IPC init, stack canary active, spinlock and
 per-CPU boot self-tests, SMP startup self-test (one CPU, no APs on `-smp 1`),
 hardware inventory, idle/kworker threads,
 keyboard/shell commands (`help`, `mem`, `echo`, `status`, `hw`, `sched`), the ring-3 demo (10 steps, 9 PID transitions, step ticks
-641–936, kworker loops=11, SSE/AVX preservation), pointer/number/descriptor rejection, blocking console read,
+669–947, kworker loops=11, SSE/AVX preservation), pointer/number/descriptor rejection, blocking console read,
 fork/exec of a static ELF64 child, pipe and message-queue IPC, waitpid with exit
 status 7, `brk` growth and guard rejection, `setprio`, `sleep`, RX/NX fault
 isolation, shell resume after the demo, and the UD2 panic path.
@@ -36,81 +36,81 @@ results: `YEEYEEOS_ACPI` reports MADT `0xfb78000` via XSDT `0xfb7d0e8` with 1
 enabled CPU, BSP APIC 0, LAPIC `0xfee00000`, 1 IOAPIC `0xfec00000`, and 5 IRQ
 overrides; `YEEYEEOS_INTERRUPTS` reports `mode=apic timer=lapic hz=100
 vector=32 keyboard_gsi=1 keyboard_vector=33`; the `apic` shell command reports
-3,126,855 LAPIC calibration counts over 5 PIT ticks (625,371 counts/tick at
-100 Hz); the `ticks` command advances 130 → 195 (65 ticks, hz=100) between two
+3,124,540 LAPIC calibration counts over 5 PIT ticks (624,908 counts/tick at
+100 Hz); the `ticks` command advances 128 → 193 (65 ticks, hz=100) between two
 reads; and `status` reports `interrupts: mode=apic timer=lapic`. Evidence: 5/5
-checks in 7.13 s.
+checks in 8.73 s.
 
 The per-CPU suite (`tests/percpu_test.py`) boots one fresh QEMU q35 session with
 `-smp 2` and checks five results: the per-CPU and spinlock boot self-tests pass;
 `YEEYEEOS_SPINLOCK_CONTENTION` shows real timer-IRQ contention (`busy=1 acquired=1
 checks=2`, meaning trylock failed once while the lock was held and succeeded
 once after release); `percpu` reports `present=2 online=2 max=16` with GS base
-`0x153400`, CPU0 (APIC 0, stack `0x1ba000`, TSS `0x28`, IST1 `0x143000`, its
-5-tick calibration `timer_per_tick=624719 timer_calib_counts=3123595 timer_calib_ticks=5 timer_calib_ok=1`) online,
-and CPU1 (APIC 1, stack `0xad8000`, TSS `0x28`, IST1 `0x124000`, its 10-tick
-calibration `timer_per_tick=635181 timer_calib_counts=6351819 timer_calib_ticks=10 timer_calib_ok=1`) online with
+`0x154400`, CPU0 (APIC 0, stack `0x1bb000`, TSS `0x28`, IST1 `0x144000`, its
+5-tick calibration `timer_per_tick=635254 timer_calib_counts=3176272 timer_calib_ticks=5 timer_calib_ok=1`) online,
+and CPU1 (APIC 1, stack `0xad9000`, TSS `0x28`, IST1 `0x125000`, its 10-tick
+calibration `timer_per_tick=635114 timer_calib_counts=6351145 timer_calib_ticks=10 timer_calib_ok=1`) online with
 both IST1 guards unmapped, three acknowledged IPIs (`ipis=3 tlb_seq=3`), zero
 reschedule counters (`resched_ipis=0 resched_wakes=0`), zero kernel-dispatch
-counters (`kernel_dispatches=0 last_kernel_slot=...`), and zero context
-switches because this suite runs no user tasks; over 0.3 s the BSP IRQ count
-advances (132 → 251), `timer_ticks` advances (118 → 223), switches=37, while CPU1
-services its own timer (IRQs 95 → 203, `timer_ticks` 95 → 203, switches=0); and
+counters (`kernel_dispatches=0 last_kernel_slot=...`), zero call-IPI counters,
+and zero context switches because this suite runs no user tasks; over 0.3 s the BSP IRQ count
+advances (132 → 248), `timer_ticks` advances (118 → 220), switches=37, while CPU1
+services its own timer (IRQs 93 → 198, `timer_ticks` 93 → 198, switches=0); and
 `status` prints
 `cpu: 2 online of 2 per-CPU slot(s)`. Boot also logs
 `YEEYEEOS_SMP_IPI_SELFTEST result=PASS cpus=2 acked=1 ipis=1 seq=1` and
 `YEEYEEOS_SPINLOCK_XCPU_CONTENTION busy=1 acquired=1 checks=2 cpus=2`. Evidence:
-5/5 checks in 7.66 s, `percpu-test-results.json`, and local
+5/5 checks in 8.63 s, `percpu-test-results.json`, and local
 `percpu-serial-0.3.0.log`.
 
 The AP startup suite (`tests/smp_test.py`) boots one fresh QEMU q35 session with
 `-smp 2` and checks six results: `YEEYEEOS_AP_TRAMPOLINE` reports the 139-byte
 trampoline at `0x8000`, params at `0x9000`, vector `0x08`; `YEEYEEOS_AP_ONLINE
-cpu=1 apic=1 stack_top=0xad8000 guard=unmapped online_by=ap tss=0x28
-ist1=0x124000 ist1_guard=unmapped timer=32 hz=100 per_tick=622517`,
-`YEEYEEOS_AP_CALIBRATION cpu=1 per_tick=622517 counts=6225172 ticks=10
-bsp_per_tick=624466`, `YEEYEEOS_AP_TIMER cpu=1 vector=32 hz=100 irqs=2
-timer_ticks=2 switches=0 per_tick=622517`, and
+cpu=1 apic=1 stack_top=0xad9000 guard=unmapped online_by=ap tss=0x28
+ist1=0x125000 ist1_guard=unmapped timer=32 hz=100 per_tick=625065`,
+`YEEYEEOS_AP_CALIBRATION cpu=1 per_tick=625065 counts=6250652 ticks=10
+bsp_per_tick=625352`, `YEEYEEOS_AP_TIMER cpu=1 vector=32 hz=100 irqs=2
+timer_ticks=2 switches=0 per_tick=625065`, and
 `YEEYEEOS_SMP_SELFTEST result=PASS present=2 online=2 aps_started=1 ap_timers=1`
 record the AP coming online with its own TSS, guarded IST1, and calibrated LAPIC
 timer; `YEEYEEOS_SMP_IPI_SELFTEST result=PASS cpus=2 acked=1 ipis=1 seq=1` and
 `YEEYEEOS_SPINLOCK_XCPU_CONTENTION busy=1 acquired=1 checks=2 cpus=2` record
 the IPI barrier and cross-CPU lock probe; `percpu` reports both CPUs online in
-separate slots, stacks, and IST1 stacks (`0x1ba000`/`0x143000` and
-`0xad8000`/`0x124000`) with shared `tlb_seq=3` and CPU1's calibration fields
-(`timer_per_tick=622517 timer_calib_counts=6225172 timer_calib_ticks=10
+separate slots, stacks, and IST1 stacks (`0x1bb000`/`0x144000` and
+`0xad9000`/`0x125000`) with shared `tlb_seq=3` and CPU1's calibration fields
+(`timer_per_tick=625065 timer_calib_counts=6250652 timer_calib_ticks=10
 timer_calib_ok=1`); CPU1 keeps its stack and stays
-online with zero switches while servicing timer IRQs (114 → 245, `timer_ticks`
-294 → 386) and the BSP IRQ count advances (143 → 264) with switches=36; and
+online with zero switches while servicing timer IRQs (112 → 232, `timer_ticks`
+112 → 232) and the BSP IRQ count advances (143 → 265) with switches=36; and
 `status` reports
-`cpu: 2 online of 2 per-CPU slot(s)`. Evidence: 6/6 checks in 9.82 s,
+`cpu: 2 online of 2 per-CPU slot(s)`. Evidence: 6/6 checks in 12.32 s,
 `smp-test-results.json`, and local `smp-serial-0.3.0.log`.
 
 The AP interrupt suite (`tests/apirq_test.py`) boots one fresh QEMU q35 session
 with `-smp 4` and checks six results: boot logs `YEEYEEOS_AP_ONLINE` for CPU1
-(APIC 1, stack `0xad8000`, TSS `0x28`, IST1 `0x124000`, `per_tick=631633`), CPU2
-(APIC 2, stack `0xadd000`, IST1 `0x126000`, `per_tick=631568`), and CPU3
-(APIC 3, stack `0xae2000`, IST1 `0x128000`, `per_tick=639939`), all with
+(APIC 1, stack `0xad9000`, TSS `0x28`, IST1 `0x125000`, `per_tick=624180`), CPU2
+(APIC 2, stack `0xade000`, IST1 `0x127000`, `per_tick=623610`), and CPU3
+(APIC 3, stack `0xae3000`, IST1 `0x129000`, `per_tick=624298`), all with
 unmapped guards; `YEEYEEOS_AP_CALIBRATION` matches each AP's `per_tick`,
-`counts`, and `ticks=10` in `percpu` (CPU1 631633/6316330, CPU2
-631568/6315680, CPU3 639939/6399390 vs BSP 5-tick `per_tick=631877`,
-counts=3159385); `YEEYEEOS_AP_TIMER` for each AP (`vector=32 hz=100 irqs=2
+`counts`, and `ticks=10` in `percpu` (CPU1 624180/6241802, CPU2
+623610/6236107, CPU3 624298/6242987 vs BSP 5-tick `per_tick=624629`,
+counts=3123145); `YEEYEEOS_AP_TIMER` for each AP (`vector=32 hz=100 irqs=2
 timer_ticks=2 switches=0 per_tick=...`); and
 `YEEYEEOS_SMP_SELFTEST result=PASS present=4 online=4 aps_started=3 ap_timers=3`;
 `percpu` reports 4 online of 4 slots with distinct stacks
-(`0x1ba000`, `0xad8000`, `0xadd000`, `0xae2000`), distinct IST1 stacks
-(`0x143000`, `0x124000`, `0x126000`, `0x128000`), TSS `0x28` on every CPU, all
+(`0x1bb000`, `0xad9000`, `0xade000`, `0xae3000`), distinct IST1 stacks
+(`0x144000`, `0x125000`, `0x127000`, `0x129000`), TSS `0x28` on every CPU, all
 IST1 guards unmapped, and per-CPU calibration fields; boot also logs
 `YEEYEEOS_SMP_IPI_SELFTEST result=PASS
 cpus=4 acked=3 ipis=3 seq=5` and `YEEYEEOS_SPINLOCK_XCPU_CONTENTION busy=3
-acquired=3 checks=6 cpus=4`; over ~0.6 s the BSP timer advances (+139 ticks,
-+153 IRQs) and AP timer ticks/IRQs advance by +151/150/146; APs keep their
+acquired=3 checks=6 cpus=4`; over ~0.6 s the BSP timer advances (+145 ticks,
++159 IRQs) and AP timer ticks/IRQs advance by +160/161/162; APs keep their
 stacks and never context-switch in this pre-demo suite (switches=0) while the
 BSP scheduler switches (17 → 38); `hardening` reports `YEEYEEOS_HARDENING
 stack_guards shell=unmapped
 ist=unmapped idle_kworker_user=unmapped ap_ist1=unmapped` and
 `YEEYEEOS_HARDENING_DONE result=PASS`; and `status` reports `cpu: 4 online of 4
-per-CPU slot(s)`. Evidence: 6/6 checks in 10.4 s, `apirq-test-results.json`,
+per-CPU slot(s)`. Evidence: 6/6 checks in 12.32 s, `apirq-test-results.json`,
 and local `apirq-serial-0.3.0.log`.
 
 The IPI suite (`tests/ipi_test.py`) boots one fresh QEMU q35 session with
@@ -121,13 +121,13 @@ cpus=4 acked=3 ipis=3 seq=5`), the cross-CPU spinlock contention marker
 all IST1 guards unmapped, `ipis=0` on the BSP, `ipis=7/5/3` on APs 1–3, and one
 shared `tlb_seq=7`; the `user` shell demo completes with all APs online
 (`spawned=7 exited=5 faults=2`) while 14 guard/unmap TLB shootdowns advance
-`tlb_seq` from 7 to 21 and deliver 42 IPIs in total (AP deltas +13/+13/+14,
-BSP +2; AP totals 20/18/17); after a 0.5 s idle interval each AP's timer
-ticks/IRQs advance by 138/135/133, AP context switches stay frozen at 4/8/11, AP
-IPI counts stay frozen at 20/18/17, AP reschedule counters stay frozen at 7/1/7,
-and the BSP switches 55 → 75; and `hardening` reports `ap_ist1=unmapped` with
+`tlb_seq` from 7 to 21 and deliver 42 IPIs in total (AP deltas +12/+14/+14,
+BSP +2; AP totals 19/19/17); after a 0.5 s idle interval each AP's timer
+ticks/IRQs advance by 182/181/187, AP context switches stay frozen at 5/5/11, AP
+IPI counts stay frozen at 19/19/17, AP reschedule counters stay frozen, and the
+BSP switches 66 → 86; and `hardening` reports `ap_ist1=unmapped` with
 `status` showing `cpu: 4 online of 4 per-CPU slot(s)`. Evidence: 5/5 checks in
-13.12 s, `ipi-test-results.json`, and local `ipi-serial-0.3.0.log`.
+16.87 s, `ipi-test-results.json`, and local `ipi-serial-0.3.0.log`.
 
 The SMP scheduler suite (`tests/smp_sched_test.py`) boots one fresh QEMU q35
 session with `-smp 4` and checks six results: all 4 CPUs are online with
@@ -135,15 +135,15 @@ session with `-smp 4` and checks six results: all 4 CPUs are online with
 and reschedule counters before any user task exists; the `user` demo completes
 with child PID 7, blocking `pipe-read`, message queue, `waitpid` status 7,
 `brk`/guard, `prio`/`sleep`, both isolated faults, and SSE/AVX preserved; after
-the demo AP user dispatches are 3/5/4 (total 12), AP switches 5/6/7, AP last
-PIDs 1/2/5, and BSP dispatches 3; idle APs receive vector 49 reschedule IPIs
-that wake them from idle wait (`resched_ipis=2/1/5`, matching
-`resched_wakes=2/1/5`, BSP 0); APs are back on their idle stacks (`0xad8000`,
-`0xadd000`, `0xae2000`) with TSS `0x28`, unmapped IST1 guards, and shared
-`tlb_seq=21`; over a 0.5 s idle interval AP timer ticks advance by 136/133/133,
-AP switches/dispatches, IPIs, and reschedule counters stay frozen at 5/6/7,
-19/19/17, and 2/1/5, the BSP keeps switching (73 → 127), and the shell answers
-`echo sched alive`. Evidence: 6/6 checks in 17.62 s, `smp-sched-test-results.json`,
+the demo AP user dispatches are 3/6/3 (total 12), AP switches 5/7/5, AP last
+PIDs 1/5/2, and BSP dispatches 6; idle APs receive vector 49 reschedule IPIs
+that wake them from idle wait (`resched_ipis=2/2/6`, matching
+`resched_wakes=2/2/6`, BSP 0); APs are back on their idle stacks (`0xad9000`,
+`0xade000`, `0xae3000`) with TSS `0x28`, unmapped IST1 guards, and shared
+`tlb_seq=21`; over a 0.5 s idle interval AP timer ticks advance by 139/139/138,
+AP switches/dispatches, IPIs, and reschedule counters stay frozen at 5/7/5,
+19/19/17, and 2/2/6, the BSP keeps switching (84 → 137), and the shell answers
+`echo sched alive`. Evidence: 6/6 checks in 17.47 s, `smp-sched-test-results.json`,
 and local `smp-sched-serial-0.3.0.log`.
 
 The stress suite (`tests/stress_test.py`) boots one fresh QEMU q35 session with
@@ -153,43 +153,56 @@ AP IPIs 7/5/3, AP switches=0); the `stress` shell command reports
 heap_ops=3072 guard_ops=128 fail=0`; the shared `tlb_seq` advances 7 → 167
 (+160 = 32 stress barriers + 128 guard shootdowns), every AP receives 160 more
 IPIs, the BSP receives none, AP switches stay 0, and stacks/TSS/IST1 guards stay
-stable; PMM free pages return to 61,479 and the heap returns to 0 KB in 0 blocks;
+stable; PMM free pages return to 61,478 and the heap returns to 0 KB in 0 blocks;
 and `hardening` reports `ap_ist1=unmapped`, `status` shows 4 online of 4, and
-`echo stress alive` answers. Evidence: 5/5 checks in 14.06 s,
+`echo stress alive` answers. Evidence: 5/5 checks in 17.48 s,
 `stress-test-results.json`, and local `stress-serial-0.3.0.log`.
 
 The kernel-task AP suite (`tests/ktask_test.py`) boots one fresh QEMU q35
 session with `-smp 4` and checks five results: before any kernel-task AP
 dispatch is enabled, AP kernel dispatch and user dispatch counters are zero;
 the `ktasks` shell command passes and reports
-`YEEYEEOS_AP_KTASK result=PASS cpus=4 ap_dispatches=3 ap_cpus=1 owner_cpu=1
-loops_before=6 loops_after=9`; per-AP lines show CPU1 delta 3 kernel dispatches,
-CPU2/3 delta 0, and all user dispatch deltas 0, with AP1 at
-`kernel_dispatches=3 switches=6 last_kernel_slot=2` and kworker `owner_cpu=1`;
-after disable, AP kernel dispatch counters stay frozen [3,0,0], AP switches
-[6,0,0], AP user dispatches [0,0,0], and kworker returns to CPU0 as loops
-advance 13 → 19 while AP timer ticks advance +263/265/270; the later `user`
-demo still runs on APs with user dispatches [5,3,6] and AP kernel dispatch
-counters frozen at [3,0,0]. Evidence: 5/5 checks in 21.0 s,
+`YEEYEEOS_AP_KTASK result=PASS cpus=4 ap_dispatches=3 ap_cpus=3 owner_cpu=2
+loops_before=6 loops_after=9`; per-AP lines show CPU1–3 each receive one kworker
+dispatch and all user dispatch deltas are 0, with APs at
+`kernel_dispatches=[1,1,1] switches=[2,2,2]` and kworker `owner_cpu=2`;
+after disable, AP kernel dispatch counters stay frozen [1,1,1], AP switches
+[2,2,2], AP user dispatches [0,0,0], and kworker returns to CPU0 as loops
+advance 13 → 19 while AP timer ticks advance +271/277/278; the later `user`
+demo still runs on APs with user dispatches [2,7,4] and AP kernel dispatch
+counters frozen at [1,1,1]. Evidence: 5/5 checks in 23.46 s,
 `ktask-test-results.json`, and local `ktask-serial-0.3.0.log`.
+
+The call-IPI suite (`tests/callipi_test.py`) boots one fresh QEMU q35 session
+with `-smp 4` and checks five results: boot brings four CPUs online with
+`call_ipis=[0,0,0,0]`, `call_seq=[0,0,0,0]`, and legacy IPI counters `ipis=[0,7,5,3]`;
+the `callipi` shell command passes and reports `YEEYEEOS_SMP_CALLIPI result=PASS
+cpus=4 aps=3 broadcasts=16 singles=3 callbacks=51 seq_delta=19 bad=0 rejected=4`;
+each AP receives 17 call IPIs with final sequence deltas [17,18,19] while CPU0
+stays at zero and legacy IPI/TLB counters stay unchanged (`ipis=[0,7,5,3]`,
+`tlb_seq=[7,7,7,7]`); after an idle interval call and legacy IPI counters stay
+frozen while AP timer ticks advance +160/163/163 and the shell answers; the
+later `user` demo still runs on APs (user dispatches [3,5,6]) with call-IPI
+counters frozen and hardening/status healthy. Evidence: 5/5 checks in 19.38 s,
+`callipi-test-results.json`, and local `callipi-serial-0.3.0.log`.
 
 The hardening suite (`tests/hardening_test.py`) boots one status session and
 seven fault-injection sessions. It checks the boot hardening self-test, the
 `hardening` status output (including `ap_ist1=unmapped`), and panics for: writes
-to the shell stack guard (CR2 `0x1a9000`), IST1 guard (`0x141000`), and allocated
-user kernel-stack guard (`0xad3000`) (#PF error `0x2`); writes to RX text
-(`0x100000`) and R/NX rodata (`0x117000`) (error `0x3`); execution of RW/NX
-kernel data (`0x154010`, error `0x11`); and a real local-buffer overflow caught
+to the shell stack guard (CR2 `0x1aa000`), IST1 guard (`0x142000`), and allocated
+user kernel-stack guard (`0xad4000`) (#PF error `0x2`); writes to RX text
+(`0x100000`) and R/NX rodata (`0x118000`) (error `0x3`); execution of RW/NX
+kernel data (`0x155010`, error `0x11`); and a real local-buffer overflow caught
 by `__stack_chk_fail` (`kernel stack canary corrupted`). Evidence: 10/10 checks
-in 59.76 s.
+in 72.89 s.
 
 ## Build artifacts and hashes (tested release)
 
 | Artifact | Bytes | SHA-256 |
 | --- | ---: | --- |
-| `build/kernel.elf` | 149,256 | `918d226a457b20ea3ee417b9d6d6c716fafa50560bb69e270b393c326b3a6d48` |
-| `build/efiboot.img` | 4,194,304 | `2e2aa8997e0cd7e63b1c6f54c053226fa3e9156593c9a14f047f0b7a57b34264` |
-| `build/YeeYeeOS-0.3.0-devpreview-x86_64.iso` | 4,571,136 | `0dec22a632083fb5f5494b3e51ed73b12658b3b9d791e7b66314cb37b6ea1dce` |
+| `build/kernel.elf` | 153,816 | `232ec15c74fcc59dd7df43622e5ff65b7a94dbd80f710b86de7d84639db694f9` |
+| `build/efiboot.img` | 4,194,304 | `43b8fc2795a337c4bcc828d0a2cdeeaf355472fe8b703a3d69271a4c81ee2dff` |
+| `build/YeeYeeOS-0.3.0-devpreview-x86_64.iso` | 4,571,136 | `5aa4f20fbd7726e024d34f78d0a2f7ae1c8dadac7528739767ca60aaa68de44a` |
 | `build/ap_trampoline.bin` | 139 | `8d788b0b81037ecc4f68704d94ad82f94c479bd0906631268b654bfbbd88f787` |
 | `build/user/demo.bin` | 3,880 | `f1b0f50109436f9a9fee778d163ca714b40a9f0e1c61749218ef845317ed182d` |
 | `build/user/child.elf` | 5,104 | `4d5c87ae926bb2872d3892fe18159312bdb0ef6a3c9003f7df72e232e3fa471e` |
@@ -215,8 +228,8 @@ in 59.76 s.
   the state. Startup, calibration, or a three-tick post-switch check failure
   falls back to PIC/PIT. Observed: MADT `0xfb78000` via XSDT `0xfb7d0e8`, 1
   enabled CPU, 1 IOAPIC at `0xfec00000` (GSI base 0), 5 IRQ overrides, LAPIC
-  `0xfee00000`; 3,126,855 counts over 5 PIT ticks → 625,371 counts/tick; system
-  ticks 130 → 195 between two `ticks` reads at 100 Hz. The bootstrap CPU owns
+  `0xfee00000`; 3,124,540 counts over 5 PIT ticks → 624,908 counts/tick; system
+  ticks 128 → 193 between two `ticks` reads at 100 Hz. The bootstrap CPU owns
   the system tick and keyboard; every online CPU runs its own LAPIC timer and
   can schedule READY ring-3 tasks from the shared run queue (see below).
 - **SMP groundwork (`kernel/core/spinlock.c`, `percpu.c`):** test-and-set
@@ -233,7 +246,8 @@ in 59.76 s.
   fields record kernel stack top, IRQ count (incremented on every vector < 48
   in `isr_dispatch` via atomic add), context switches, per-CPU `timer_ticks`
   (vector 32), per-CPU `ipi_count` and `tlb_seq` (vector 48), vector 49
-  `resched_ipis`/`resched_wakes` and the AP `idle_waiting` flag, per-CPU LAPIC
+  `resched_ipis`/`resched_wakes` and the AP `idle_waiting` flag, vector 50
+  `call_ipis`/`call_seq` (call-function IPIs), per-CPU LAPIC
   calibration (`timer_per_tick`, `timer_calib_counts`, `timer_calib_ticks`,
   `timer_calib_ok`), user dispatch
   count, last dispatched PID, kernel dispatch count, last kernel-task slot,
@@ -252,8 +266,8 @@ in 59.76 s.
   `percpu` prints slots (with markers `YEEYEEOS_PERCPU`/`YEEYEEOS_PERCPU_CPU`
   including `timer_ticks`, `tss`, `ist1`, `ist1_guard`, `ipis`, `tlb_seq`,
   `resched_ipis`, `resched_wakes`, `timer_per_tick`, `timer_calib_ticks`,
-  `timer_calib_counts`, `timer_calib_ok`, `kernel_dispatches`, and
-  `last_kernel_slot`),
+  `timer_calib_counts`, `timer_calib_ok`, `kernel_dispatches`,
+  `last_kernel_slot`, `call_ipis`, and `call_seq`),
   and `status` adds the online/slot count. **Limits:** one global scheduler lock
   serializes task-table access, descriptor/IPC blocking coordination, keyboard
   queue access, console wait coordination, and context switches; it is held
@@ -261,8 +275,9 @@ in 59.76 s.
   global idle task stay on CPU0; opt-in `sched_set_ap_kernel_dispatch()`
   (`ktasks`, see the kernel-task AP bullet) lets APs run kworker while enabled.
   READY user work (and kworker when that opt-in is enabled) sends vector 49
-  reschedule IPIs to idle APs, which pull the new tasks at once; there is no
-  call IPI or cross-CPU kernel preemption. Each AP calibrates its own LAPIC
+  reschedule IPIs to idle APs, which pull the new tasks at once; vector 50 call
+  IPIs run bounded interrupt-context callbacks, and there is no cross-CPU
+  kernel preemption. Each AP calibrates its own LAPIC
   timer against the 100 Hz system tick. A bounded `stress` shell command/suite
   exercises cross-CPU lock, PMM, heap, and TLB-guard paths (5/5 checks on
   `-smp 4`); it is not a continuous fuzzer, and per-process page-table mutations
@@ -302,9 +317,9 @@ in 59.76 s.
   `YEEYEEOS_AP_TIMER ... per_tick=...`, and `YEEYEEOS_SMP_SELFTEST`
   passes only when online equals present and every AP has timer ticks. Observed
   on QEMU `-smp 2`: trampoline 139 bytes, `present=2 online=2 aps_started=1
-  ap_timers=1`, CPU1 APIC 1 at stack `0xad8000`, IST1 `0x124000`, zero context
-  switches before the demo, `AP_CALIBRATION cpu=1 per_tick=622517
-  counts=6225172 ticks=10 bsp_per_tick=624466`, CPU1 timer ticks 294 → 386. **Limits:** AP startup needs
+  ap_timers=1`, CPU1 APIC 1 at stack `0xad9000`, IST1 `0x125000`, zero context
+  switches before the demo, `AP_CALIBRATION cpu=1 per_tick=625065
+  counts=6250652 ticks=10 bsp_per_tick=625352`, CPU1 timer ticks 112 → 232. **Limits:** AP startup needs
   APIC mode (PIC/PIT fallback cannot send IPIs); each AP calibrates its LAPIC
   timer against the shared 100 Hz system tick, not a per-AP PIT;
   idle APs are woken by a vector 49 reschedule IPI or their own timer tick.
@@ -330,24 +345,25 @@ in 59.76 s.
   prints `tss`, `ist1`, and `ist1_guard` per slot; `hardening` reports
   `ap_ist1=unmapped`. Verified on QEMU `-smp 4`: `YEEYEEOS_SMP_SELFTEST
   result=PASS present=4 online=4 aps_started=3 ap_timers=3`; CPU1–3 (APIC 1–3)
-  use stacks `0xad8000`, `0xadd000`, `0xae2000` and IST1 stacks `0x124000`,
-  `0x126000`, `0x128000`, CPU0 uses stack `0x1ba000` and IST1 `0x143000`; all
+  use stacks `0xad9000`, `0xade000`, `0xae3000` and IST1 stacks `0x125000`,
+  `0x127000`, `0x129000`, CPU0 uses stack `0x1bb000` and IST1 `0x144000`; all
   four TSS selectors are `0x28`; all IST1 guards are unmapped; each AP measured
-  its own rate with 10-tick calibration (CPU1 631633/6316330, CPU2
-  631568/6315680, CPU3 639939/6399390 vs BSP 5-tick 631877/3159385, stored as
+  its own rate with 10-tick calibration (CPU1 624180/6241802, CPU2
+  623610/6236107, CPU3 624298/6242987 vs BSP 5-tick 624629/3123145, stored as
   `timer_per_tick`/`timer_calib_counts`/`timer_calib_ticks`/`timer_calib_ok=1`);
   over ~0.6 s in
   the pre-demo AP interrupt suite every AP's `timer_ticks` and IRQs advance by
-  151/150/146 while AP `switches=0` and BSP switches 17 → 38 (APs do switch once user
+  160/161/162 while AP `switches=0` and BSP switches 17 → 38 (APs do switch once user
   tasks exist; see the scheduler and scheduler-suite bullets). **Limits:** only
   xAPIC mode and QEMU `-smp 2`/`-smp 4` are verified; each AP calibrates against
-  the shared 100 Hz tick, not a per-AP PIT; vector 48 IPIs handle TLB shootdown and lock probing and vector
-  49 reschedule IPIs wake idle APs, but there is no call IPI; only one IOAPIC
-  keyboard route exists (to the BSP).
-- **Cross-CPU IPIs, TLB shootdown, reschedule IPI, lock coverage, and stress
+  the shared 100 Hz tick, not a per-AP PIT; vector 48 IPIs handle TLB shootdown
+  and lock probing, vector 49 reschedule IPIs wake idle APs, and vector 50 call
+  IPIs run bounded interrupt-context callbacks; only one IOAPIC keyboard route
+  exists (to the BSP).
+- **Cross-CPU IPIs, TLB shootdown, reschedule IPI, call IPI, lock coverage, and stress
   (`apic.c`, `isr.S`, `idt.c`, `smp.c`, `vmm.c`, `spinlock.c`, `stress.c`,
-  `percpu.c`, `sched.c`, `shell.c`):** vectors 48 and 49 are installed in the
-  IDT; vector 48 is delivered as a fixed-delivery physical LAPIC IPI
+  `percpu.c`, `sched.c`, `shell.c`, `callipi.c`):** vectors 48, 49, and 50 are
+  installed in the IDT; vector 48 is delivered as a fixed-delivery physical LAPIC IPI
   (`apic_send_ipi()`, vectors below 48 rejected). `smp_tlb_shootdown(va)`
   serializes one request under an IRQ-safe spinlock, publishes a sequence number
   and the target virtual address, sends vector 48 to every other online CPU, and
@@ -367,7 +383,24 @@ in 59.76 s.
   `g_vmm_lock`. Lock order is `g_vmm_lock` → `g_ipi_lock` →
   `g_stress_lock`/`g_pmm_lock`/`g_kheap_lock` (the VMM 2 MiB split also takes
   `g_pmm_lock` under `g_vmm_lock` before any shootdown). `CpuState` gains
-  `ipi_count` and `tlb_seq`; `percpu` prints `ipis` and `tlb_seq`. Boot runs a
+  `ipi_count` and `tlb_seq`, plus `call_ipis` and `call_seq` for vector 50;
+  `percpu` prints all four. **Call-function IPI (vector 50):**
+  `smp_call_function_all(fn, arg)` targets all other online CPUs and
+  `smp_call_function_cpu(cpu_id, fn, arg)` targets one CPU; self, offline,
+  out-of-range, or null-callback requests return -1. Requests serialize under
+  the IRQ-safe `g_call_lock`, publish callback/argument and a release sequence,
+  send vector 50 to each target, wait for each target's `call_seq` (timeout
+  panics with `Call IPI timeout`), then clear the callback slot and return 0.
+  `smp_call_irq()` increments `call_ipis`, runs the callback once when the
+  request sequence is newer, release-stores `call_seq`, and sends EOI. Callbacks
+  run in interrupt context with interrupts disabled, must be short and
+  non-blocking, and must not call call-IPI APIs or wait on locks held by the
+  initiator. The `callipi` QA command runs 16 broadcasts to all APs plus one
+  single-target call per AP: on `-smp 4` it reports `YEEYEEOS_SMP_CALLIPI
+  result=PASS cpus=4 aps=3 broadcasts=16 singles=3 callbacks=51 seq_delta=19
+  bad=0 rejected=4`; AP `call_ipis` become 17/17/17 and final `call_seq` deltas
+  are 17/18/19 (single-target requests advance the shared sequence), while CPU0
+  call counters and legacy vector 48/49 counters stay unchanged. Boot runs a
   one-IPI barrier self-test (`YEEYEEOS_SMP_IPI_SELFTEST`: on `-smp 4`,
   `result=PASS cpus=4 acked=3 ipis=3 seq=5`; on `-smp 2`, `cpus=2 acked=1
   ipis=1 seq=1`; on `-smp 1`, `cpus=1 acked=0 ipis=0`) and a real cross-CPU
@@ -384,14 +417,14 @@ in 59.76 s.
   `ipis=1`). `smp_ipi_wait_all_work(va, stress_iters)` holds `g_ipi_lock` across
   the wait and never runs under the scheduler lock; when `stress_iters != 0`,
   the issuing CPU runs `smp_stress_worker()` after sending the IPIs and every AP
-  handler runs it before acknowledging. `smp_stress_ipi_all(iters)` uses address
+  handler runs it before acknowledging.   `smp_stress_ipi_all(iters)` uses address
   `&g_ipi_seq`; with no APs online it runs the worker directly. In the `-smp 4`
   IPI suite, the ring-3 user demo runs with all APs online: 14 more shootdowns
   advance `tlb_seq` from 7 to 21 and deliver 42 IPIs in total (expected 14 × 3):
-    AP deltas +13/+13/+14 (totals 20/18/17) and BSP +2. AP context switches are
-  no longer zero after user tasks run (frozen at 4/8/11 in the idle check), while AP
-  IPI counts and switches stay frozen during idle; AP `resched_ipis`/
-  `resched_wakes` are 7/1/7 and also stay frozen during idle. The `stress` shell
+    AP deltas +12/+14/+14 (totals 19/19/17) and BSP +2. AP context switches are
+  no longer zero after user tasks run (frozen at 5/5/11 in the idle check), while AP
+  IPI counts stay frozen at 19/19/17 during idle and reschedule counters also
+  stay frozen. The `stress` shell
   command runs 32 rounds; each round broadcasts a vector 48 IPI that runs 24
   worker iterations per online CPU (`g_stress_lock` increment, PMM page
   allocate/write/verify/free, 64-byte heap allocate/write/verify/free) before
@@ -401,10 +434,12 @@ in 59.76 s.
   barriers + 128 guard shootdowns), AP IPI deltas +160 each, BSP delta 0, AP
   switches 0, and PMM/heap back at baseline. **Limits:** `vmm_guard_page()`'s
   rare 2 MiB split path flushes only the local CR3 and is not used after AP
-  startup; only one address per request is invalidated; no cross-CPU call IPI
-  or shootdown range yet; vector 49 reschedule IPIs only wake idle APs; the
-  stress command is a bounded shell-triggered QA workload, not a continuous
-  fuzzer, and per-process page-table mutations are not covered by `g_vmm_lock`.
+  startup; only one address per request is invalidated; no shootdown range yet;
+  vector 50 call IPIs run bounded interrupt-context callbacks and cannot sleep,
+  nest, or wait on initiator-held locks; vector 49 reschedule IPIs only wake
+  idle APs; the stress command is a bounded shell-triggered QA workload, not a
+  continuous fuzzer, and per-process page-table mutations are not covered by
+  `g_vmm_lock`.
 - **Kernel tasks on APs (`kernel/scheduler/sched.c`, `kernel/core/percpu.c`,
   `kernel/core/shell.c`, `kernel/include/kernel.h`):**
   `sched_set_ap_kernel_dispatch()` enables an off-by-default AP path for READY
@@ -422,7 +457,22 @@ in 59.76 s.
   on all APs with AP kernel dispatches frozen. `tests/ktask_test.py` covers
   these checks on `-smp 4` (5/5). **Limits:** opt-in path only, kworker is the
   only non-user task it dispatches, shell/global idle stay CPU0, kernel tasks
-  are not preempted, no call IPI.
+  are not preempted.
+- **Synchronous call-function IPI (`kernel/arch/x86_64/smp.c`,
+  `kernel/arch/x86_64/isr.S`, `kernel/interrupts/idt.c`, `kernel/core/callipi.c`,
+  `kernel/core/percpu.c`, `kernel/core/shell.c`, `kernel/include/kernel.h`):**
+  vector 50 is a fixed-delivery LAPIC IPI handled by `smp_call_irq()`.
+  `smp_call_function_all()` and `smp_call_function_cpu()` serialize requests
+  under `g_call_lock`, wait for per-CPU `call_seq` acknowledgements, and return
+  -1 for invalid requests/send failures (ack timeout panics). Callbacks run in
+  interrupt context with interrupts disabled and must be short, non-blocking,
+  and must not call call-IPI APIs or wait on initiator-held locks. `CpuState`
+  records `call_ipis` and `call_seq` (still 192 bytes total); the `callipi` QA
+  command and 5-check `-smp 4` suite verify 16 broadcasts plus one single-target
+  call per AP, 51 callbacks, exact per-AP sequences, rejected invalid requests,
+  frozen counters at idle, and a later user demo. **Limits:** callback scope is
+  one bounded function per request; no asynchronous queue, nested call IPI, or
+  cross-CPU kernel preemption.
 - **CPU state and isolation:** CPUID-gated FXSR/SSE, XSAVE/AVX, SMEP and SMAP.
   The tested host reports `YEEYEEOS_CPU_STATE fpu=xsave sse=on smep=on smap=on
   avx=on`. CR4.OSXSAVE and XCR0 = x87|SSE|AVX are enabled (AVX-512 stays off).
@@ -453,9 +503,9 @@ in 59.76 s.
   shootdown. Shell commands
   `hardening` (status, including `ap_ist1=unmapped`) and
   `fault <stack|ist|kstack|text|rodata|nx|canary>` (QA) are present. Fault cases
-  in the final run: shell guard CR2 `0x1a9000`, IST1 guard `0x141000`, allocated
-  kstack guard `0xad3000` (error `0x2`); text `0x100000` and rodata `0x117000`
-  (error `0x3`); NX data `0x154010` (error `0x11`); canary overflow →
+  in the final run: shell guard CR2 `0x1aa000`, IST1 guard `0x142000`, allocated
+  kstack guard `0xad4000` (error `0x2`); text `0x100000` and rodata `0x118000`
+  (error `0x3`); NX data `0x155010` (error `0x11`); canary overflow →
   `YEEYEEOS_STACK_GUARD_FAIL` + software panic. The allocated kstack guard
   address is dynamic and varies by boot.
 - **Scheduler (multi-CPU):** preemptive priority scheduler with aging (2-tick
@@ -489,8 +539,9 @@ in 59.76 s.
   `YEEYEEOS_KTHREAD name=kworker ready` proves the kernel thread runs.
   **Limits:** one global lock serializes scheduling and system calls across
   CPUs; AP kernel dispatch is opt-in and kworker-only (shell/global idle stay
-  CPU0); there is no call IPI or cross-CPU kernel preemption; idle APs are
-  woken by vector 49 reschedule IPIs (or their calibrated timer tick).
+  CPU0); vector 50 call IPIs run bounded interrupt-context callbacks, and
+  there is no cross-CPU kernel preemption; idle APs are woken by vector 49
+  reschedule IPIs (or their calibrated timer tick).
 - **Process lifecycle:** `fork()` clones the user address space (including heap
   pages), file descriptors, priorities, heap bounds, and live FPU/SSE/AVX state;
   the child resumes through `syscall_ret_first` (which releases the scheduler
@@ -532,7 +583,8 @@ in 59.76 s.
   when the 2-tick slice expires or picks READY user work (or kworker when
   opt-in AP kernel dispatch is enabled) when its AP idle loop wakes on a vector
   49 reschedule IPI or timer tick. Kernel tasks still reschedule only at
-  explicit waits; there is no cross-CPU kernel preemption and no call IPI.
+  explicit waits; there is no cross-CPU kernel preemption (vector 50 call IPIs
+  run bounded interrupt-context callbacks).
 - **16 system calls (0..15):** `exit`, `write`, `read`, `yield`, `getpid`,
   `ticks`, `setprio`, `sleep`, `fork`, `exec`, `waitpid`, `brk`, `pipe`,
   `close`, `msg_send`, `msg_recv`. See [documentation/SYSCALLS.md](documentation/SYSCALLS.md).
@@ -548,75 +600,80 @@ in 59.76 s.
     reaches its empty-pipe read and blocks; it then execs the static ELF64
     program, logs `exec=ok`, writes `hello-pipe` to fd 4, sends `hello-msg` on
     key 1, exits status 7.
-- **Observed final-run values:** PMM tracked 63,944 pages (249 MiB); 63,598
-  pages free at PMM report (346 used, including the larger kernel image and
-  static BSS). The W^X split allocates 2,048 page-table pages and the 128 KiB
-  heap uses 32 pages; after demo and shell reap 61,518 pages are free (2,426
-  used) on `-smp 1`. 10 step reports, 9 PID transitions, step ticks 641–936. 7
+- **Observed final-run values:** PMM tracked 63,944 pages (249 MiB); 63,597
+  pages free at PMM report. The W^X split allocates 2,048 page-table pages and
+  the 128 KiB heap uses 32 pages; after demo and shell reap 61,517 pages are
+  free on `-smp 1`. 10 step reports, 9 PID transitions, step ticks 669–947. 7
   spawned, 5 exited, 2 faults, kworker loops=11. APIC suite: 5/5 checks in
-  7.13 s (3,126,855 counts over 5 PIT ticks → 625,371 counts/tick, ticks
-  130 → 195). Per-CPU suite: 5/5 checks in 7.66 s (`-smp 2`: present=2,
-  online=2, GS base `0x153400`, CPU0 stack `0x1ba000`, IST1 `0x143000`,
-  irqs 132 → 251, timer_ticks 118 → 223, switches=37, ipis=0, tlb_seq=3,
-  `per_tick=624719 counts=3123595 ticks=5`; CPU1 stack `0xad8000`, IST1
-  `0x124000`, irqs 95 → 203, timer_ticks 95 → 203, switches=0 (no user tasks
+  8.73 s (3,124,540 counts over 5 PIT ticks → 624,908 counts/tick, ticks
+  128 → 193). Per-CPU suite: 5/5 checks in 8.63 s (`-smp 2`: present=2,
+  online=2, GS base `0x154400`, CPU0 stack `0x1bb000`, IST1 `0x144000`,
+  irqs 132 → 248, timer_ticks 118 → 220, switches=37, ipis=0, tlb_seq=3,
+  `per_tick=635254 counts=3176272 ticks=5`; CPU1 stack `0xad9000`, IST1
+  `0x125000`, irqs 93 → 198, timer_ticks 93 → 198, switches=0 (no user tasks
   in this suite), ipis=3 tlb_seq=3, resched_ipis=0, resched_wakes=0,
-  `per_tick=635181 counts=6351819 ticks=10`; spinlock contention busy=1,
+  `per_tick=635114 counts=6351145 ticks=10`; spinlock contention busy=1,
   acquired=1, checks=2; IPI selftest cpus=2 acked=1 ipis=1 seq=1; xcpu
   contention busy=1 acquired=1 checks=2). AP startup suite: 6/6 checks in
-  9.82 s (139-byte trampoline, CPU1 APIC 1 stack `0xad8000`, IST1 `0x124000`,
-  TSS `0x28`, irqs 114 → 245, timer_ticks 294 → 386, `AP_CALIBRATION cpu=1
-  per_tick=622517 counts=6225172 ticks=10 bsp_per_tick=624466`, CPU0 irqs
-  143 → 264, switches=36; same IPI/xcpu markers). AP
-  interrupt suite: 6/6 checks in 10.4 s (`-smp 4`: 4 online of 4, CPUs 1–3
-  online and timed, AP stacks `0xad8000`, `0xadd000`, `0xae2000`, AP IST1s
-  `0x124000`, `0x126000`, `0x128000`, CPU0 stack `0x1ba000` and IST1
-  `0x143000`; each AP's 10-tick calibration matches `percpu`
-  (631633/6316330, 631568/6315680, 639939/6399390 vs BSP 631877/3159385);
-  over ~0.6 s AP ticks and AP IRQs advance by +151/150/146, BSP
-  +139 ticks/+153 IRQs; BSP switches 17 → 38, AP switches 0 in this pre-demo
+  12.32 s (139-byte trampoline, CPU1 APIC 1 stack `0xad9000`, IST1 `0x125000`,
+  TSS `0x28`, irqs 112 → 232, timer_ticks 112 → 232, `AP_CALIBRATION cpu=1
+  per_tick=625065 counts=6250652 ticks=10 bsp_per_tick=625352`, CPU0 irqs
+  143 → 265, switches=36; same IPI/xcpu markers). AP
+  interrupt suite: 6/6 checks in 12.32 s (`-smp 4`: 4 online of 4, CPUs 1–3
+  online and timed, AP stacks `0xad9000`, `0xade000`, `0xae3000`, AP IST1s
+  `0x125000`, `0x127000`, `0x129000`, CPU0 stack `0x1bb000` and IST1
+  `0x144000`; each AP's 10-tick calibration matches `percpu`
+  (624180/6241802, 623610/6236107, 624298/6242987 vs BSP 624629/3123145);
+  over ~0.6 s AP ticks and AP IRQs advance by +160/161/162, BSP
+  +145 ticks/+159 IRQs; BSP switches 17 → 38, AP switches 0 in this pre-demo
   suite; IPI selftest seq=5, xcpu busy=3 acquired=3 checks=6; `hardening`
-  reports `ap_ist1=unmapped`). IPI suite: 5/5 checks in 13.12 s (`-smp 4`: IPI
+  reports `ap_ist1=unmapped`). IPI suite: 5/5 checks in 16.87 s (`-smp 4`: IPI
   selftest cpus=4 acked=3 ipis=3 seq=5, xcpu busy=3 acquired=3 checks=6 cpus=4;
   AP ipis 7/5/3, BSP ipis=0, tlb_seq=7 after boot; user demo completes with
-  seq +14, total IPI delivery +42 (AP deltas +13/+13/+14, BSP +2), tlb_seq=21
-  and AP ipis 20/18/17; AP switches frozen at 4/8/11, AP reschedule counters
-  frozen at 7/1/7, BSP switches 55 → 75, AP timer ticks +138/135/133 over
-  0.5 s). SMP scheduler suite: 6/6 checks in 17.62 s (`-smp 4`: AP
-  switches/dispatches and reschedule counters 0 at baseline; demo done
-  `spawned=7 exited=5 faults=2 free_pages=61479`; post-demo AP user dispatches
-  3/5/4 (total 12), AP switches 5/6/7, AP last PIDs 1/2/5, BSP dispatches 3;
-  idle APs woken by vector 49 reschedule IPIs with
-  `resched_ipis`/`resched_wakes` 2/1/5 and 2/1/5 (BSP 0); APs back on idle
+  seq +14, total IPI delivery +42 (AP deltas +12/+14/+14, BSP +2), tlb_seq=21
+  and AP ipis 19/19/17; AP switches frozen at 5/5/11, AP reschedule counters
+  frozen, BSP switches 66 → 86, AP timer ticks +182/181/187 over 0.5 s). SMP
+  scheduler suite: 6/6 checks in 17.47 s (`-smp 4`: AP switches/dispatches and
+  reschedule counters 0 at baseline; demo done `spawned=7 exited=5 faults=2`;
+  post-demo AP user dispatches 3/6/3 (total 12), AP switches 5/7/5, AP last
+  PIDs 1/5/2, BSP dispatches 6; idle APs woken by vector 49 reschedule IPIs
+  with `resched_ipis`/`resched_wakes` 2/2/6 and 2/2/6 (BSP 0); APs back on idle
   stacks with shared `tlb_seq=21`; over 0.5 s AP switches/dispatches frozen at
-  5/6/7, IPIs at 19/19/17, reschedule counters at 2/1/5, AP timer ticks
-  +136/133/133, BSP switches 73 → 127, shell responsive). Stress suite: 5/5
-  checks in 14.06 s (`-smp 4`: baseline `tlb_seq=7`, AP IPIs 7/5/3, AP
+  5/7/5, IPIs at 19/19/17, reschedule counters at 2/2/6, AP timer ticks
+  +139/139/138, BSP switches 84 → 137, shell responsive). Stress suite: 5/5
+  checks in 17.48 s (`-smp 4`: baseline `tlb_seq=7`, AP IPIs 7/5/3, AP
   switches=0; `YEEYEEOS_SMP_STRESS result=PASS cpus=4 rounds=32
   lock_ops=3072 pmm_ops=3072 heap_ops=3072 guard_ops=128 fail=0`; `tlb_seq`
   7 → 167 (+160 = 32 barriers + 128 guard shootdowns), AP IPI deltas +160
   each, BSP delta 0, AP switches 0, stacks/TSS/IST1 guards stable; PMM free
-  pages 61,479 → 61,479 and heap 0 KB/0 blocks → 0 KB/0 blocks; hardening PASS
+  pages 61,478 → 61,478 and heap 0 KB/0 blocks → 0 KB/0 blocks; hardening PASS
   with `ap_ist1=unmapped`, status 4 online of 4, shell answers `echo stress
-  alive`). Kernel-task AP suite: 5/5 checks in 21.0 s (`-smp 4`: baseline AP
-  kernel dispatches 0; `ktasks` PASS with `ap_dispatches=3 ap_cpus=1
-  owner_cpu=1 loops_before=6 loops_after=9`; AP1 `kernel_dispatches=3
-  switches=6 last_kernel_slot=2`, CPU2/3 delta 0, all user dispatch deltas 0;
-  after disable AP kernel dispatches frozen [3,0,0], AP switches [6,0,0], AP
-  user dispatches [0,0,0], kworker back on CPU0 loops 13 → 19, AP timer ticks
-  +263/265/270; later `user` demo AP user dispatches [5,3,6] with AP kernel
-  dispatches frozen [3,0,0]). Hardening suite: 10/10 checks in 59.76 s;
-  `hardening` reports text=RX, rodata=R-NX, data=RW-NX, nx=active, and all
-  guards unmapped (shell, IST, idle/kworker/user kstacks, AP IST1).
+  alive`). Kernel-task AP suite: 5/5 checks in 23.46 s (`-smp 4`: baseline AP
+  kernel dispatches 0; `ktasks` PASS with `ap_dispatches=3 ap_cpus=3
+  owner_cpu=2 loops_before=6 loops_after=9`; per-AP dispatch [1,1,1], kernel
+  dispatches [1,1,1], switches [2,2,2], user dispatch deltas all 0; after
+  disable AP counters frozen [1,1,1] and switches [2,2,2], kworker back on CPU0
+  loops 13 → 19, AP timer ticks +271/277/278; later `user` demo AP user
+  dispatches [2,7,4] with AP kernel dispatches frozen [1,1,1]). Call-IPI
+  suite: 5/5 checks in 19.38 s (`-smp 4`: baseline call_ipis=[0,0,0,0] and
+  call_seq=[0,0,0,0]; `callipi` PASS with broadcasts=16 singles=3 callbacks=51
+  seq_delta=19 bad=0 rejected=4; AP call_ipis=[17,17,17] and call_seq deltas
+  [17,18,19], CPU0 zero, legacy ipis=[0,7,5,3] and tlb_seq=[7,7,7,7]
+  unchanged; idle AP timer ticks +160/163/163 with call/legacy counters frozen;
+  later user demo AP user dispatches [3,5,6] with call_ipis=[17,17,17]).
+  Hardening suite: 10/10 checks in 72.89 s; `hardening` reports text=RX,
+  rodata=R-NX, data=RW-NX, nx=active, and all guards unmapped (shell, IST,
+  idle/kworker/user kstacks, AP IST1).
 - **Documentation and evidence:** this file, README, ARCHITECTURE, BUILD,
   SYSCALLS, SECURITY, HARDWARE_COMPATIBILITY, ROADMAP, fresh
   `documentation/test-evidence/boot-test-results.json`,
   `apic-test-results.json`, `percpu-test-results.json`,
   `smp-test-results.json`, `apirq-test-results.json`, `ipi-test-results.json`,
   `smp-sched-test-results.json`, `stress-test-results.json`,
-  `ktask-test-results.json`, `hardening-test-results.json`, local serial
-  logs, and five fresh screendumps. The regenerated screenshots were not
-  visually inspected in this increment.
+  `ktask-test-results.json`, `callipi-test-results.json`,
+  `hardening-test-results.json`, local serial logs, and five fresh
+  screendumps. The regenerated screenshots were not visually inspected in
+  this increment.
 
 ## Not built or not verified in 0.3.0 (honest gaps)
 
@@ -627,10 +684,11 @@ ACPI MADT parsing, the LAPIC timer, IOAPIC keyboard routing, SMP groundwork
 low-memory trampoline, per-AP GDT/TSS/IST1 tables, per-AP timer calibration
 and LAPIC timer idle loops, vector 48 IPIs with TLB shootdown, a cross-CPU spinlock contention
 probe, multi-CPU scheduling of ring-3 user tasks, per-CPU syscall/TSS state,
-vector 49 reschedule IPIs that wake idle APs, shared identity-map lock coverage
-(`g_vmm_lock`), the bounded cross-CPU `stress` command/suite, and an opt-in
-kernel-task AP dispatch path (`sched_set_ap_kernel_dispatch()`, `ktasks` suite)
-that runs kworker on APs are now implemented and verified. The items below are
+vector 49 reschedule IPIs that wake idle APs, vector 50 synchronous
+call-function IPIs with the `callipi` QA command/suite, shared identity-map
+lock coverage (`g_vmm_lock`), the bounded cross-CPU `stress` command/suite, and
+an opt-in kernel-task AP dispatch path (`sched_set_ap_kernel_dispatch()`,
+`ktasks` suite) that runs kworker on APs are now implemented and verified. The items below are
 **not** implemented
 or not verified, so 0.3.0 is not a complete closure of every roadmap bullet:
 
@@ -652,8 +710,9 @@ or not verified, so 0.3.0 is not a complete closure of every roadmap bullet:
   `g_stress_lock`/`g_pmm_lock`/`g_kheap_lock`). Still
   not implemented or not verified: AP kernel dispatch is opt-in and currently
   dispatches only kworker (shell/global idle stay CPU0); default-on kernel-task
-  AP dispatch beyond that QA path, a call IPI, and cross-CPU kernel preemption
-  are absent (vector 49 only wakes idle APs); there is no load balancer beyond
+  AP dispatch beyond that QA path and cross-CPU kernel preemption are absent
+  (vector 49 only wakes idle APs; vector 50 call IPIs run bounded callbacks in
+  interrupt context and cannot sleep or nest); there is no load balancer beyond
   round-robin pulling; one global scheduler spinlock (`g_sched_lock`) is held
   across context switches, so scheduling and blocking syscalls from different
   CPUs serialize; the bounded `stress` command covers shared identity-map
@@ -689,9 +748,9 @@ or not verified, so 0.3.0 is not a complete closure of every roadmap bullet:
   lock/PMM/heap operations plus 128 guard/unguard shootdowns, with PMM and heap
   returning to baseline) are tested. Remaining limits: the scheduler lock
   serializes scheduling and blocking syscalls; AP kernel dispatch is opt-in
-  and kworker-only (shell/global idle stay CPU0); there is no call IPI or
-  cross-CPU kernel preemption (vector 49 reschedule IPIs only wake idle APs);
-  the stress command is bounded and
+  and kworker-only (shell/global idle stay CPU0); vector 50 call IPIs run
+  bounded interrupt-context callbacks, and there is no cross-CPU kernel
+  preemption (vector 49 reschedule IPIs only wake idle APs); the stress command is bounded and
   shell-triggered, not continuous; `g_vmm_lock` covers only shared identity-map
   mutators, not per-process page-table mutations; calibration under sustained
   host load and long-duration memory-ordering stress are unverified.
@@ -716,7 +775,7 @@ or not verified, so 0.3.0 is not a complete closure of every roadmap bullet:
 ## Reproducible build
 
 `make clean && make image yef` was run twice on 2026-12-27 with
-`SOURCE_DATE_EPOCH=1767225600` after the kernel-task AP dispatch changes. Both clean builds
+`SOURCE_DATE_EPOCH=1767225600` after the call-function IPI changes. Both clean builds
 and the tested ISO produced identical hashes for `kernel.elf`, `efiboot.img`,
 the ISO, `ap_trampoline.bin`, `demo.bin`, `child.elf`, `BOOTX64.EFI`, and `yef`
 (hashes are in the table above).

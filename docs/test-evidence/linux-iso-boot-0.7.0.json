@@ -1,11 +1,11 @@
 {
   "iso": "/workspace/chats/8207515a5ea64b463d6ad46a/build/iso-out/yeeyeeos-0.7.0-dev-x86_64.iso",
-  "iso_sha256": "f77b264098bd25a5b3f79cb29814f03bd210597f45d02f8107994155f6972f04",
+  "iso_sha256": "2264c4b74a3ad79f77738266ea67cd15b060c7f0749673b6a2be6240f95b7dd4",
   "emulator": "qemu-system-x86_64",
   "firmware": "/workspace/homes/8207515a5ea64b463d6ad46a/toolchain/root/usr/share/OVMF",
   "acceleration": "kvm",
   "suite": "linux-iso-boot",
-  "duration_seconds": 135.54,
+  "duration_seconds": 181.08,
   "failures": [],
   "checks": [
     {
@@ -51,17 +51,17 @@
     {
       "name": "The YeeYeeOS login manager shows the login screen on tty1 (labwc + ext-session-lock)",
       "ok": true,
-      "detail": "login screen rendered (1280x800, lit=55.26%, accent=0.08%), yee-lockscreen running, yee-shell not started"
+      "detail": "login screen rendered (1280x800, lit=55.26%, accent=0.23%), yee-lockscreen running, yee-shell not started"
     },
     {
-      "name": "The login screen rejects a wrong password and keeps the desktop locked",
+      "name": "The login screen ignores typing until the password field is clicked, then rejects a wrong password",
       "ok": true,
-      "detail": "wrong password rejected by PAM, login screen stayed up, error shown (diff 0.360%)"
+      "detail": "click outside unfocused the field (diff 0.17%), typing ignored=True, click on field focused it (diff 0.17%); wrong password rejected by PAM, login screen stayed up, error shown (diff 2.22%)"
     },
     {
-      "name": "The correct password signs in and starts the YeeYeeOS desktop session",
+      "name": "Typing the correct password after clicking the password field signs in and starts the desktop session",
       "ok": true,
-      "detail": "PAM sign-in accepted, yee-session started, login greeter exited"
+      "detail": "clicked password field, PAM sign-in accepted, yee-session started, login greeter exited"
     },
     {
       "name": "labwc and the layer-shell yee-shell run on tty1 with Wayland + software Qt Quick",
@@ -126,17 +126,32 @@
     {
       "name": "Super+L locks the session with the YeeYeeOS lock screen (ext-session-lock)",
       "ok": true,
-      "detail": "lock screen active, screen diff 49.7% vs desktop, lit=54.31%, accent=0.08%"
+      "detail": "lock screen active, screen diff 49.7% vs desktop, lit=54.31%, accent=0.23%"
     },
     {
-      "name": "The lock screen rejects a wrong password and unlocks with the correct one",
+      "name": "The lock screen ignores typing until the password field is clicked; wrong stays locked, right unlocks",
       "ok": true,
-      "detail": "wrong password rejected by PAM (error diff 0.360%), still locked=True; correct password unlocked, desktop restored (diff 0.0%)"
+      "detail": "click outside unfocused (diff 0.40%), typing ignored=True; click on field + wrong password rejected by PAM (error diff 2.18%), still locked=True; click on field + correct password unlocked, desktop restored (diff 0.0%)"
     },
     {
       "name": "The Power panel opens by mouse click and its Lock button locks the session",
       "ok": true,
       "detail": "Power panel open (screen diff 4.4% vs desktop); Lock click -> lock screen active (diff 49.7% vs desktop); password unlock -> desktop restored (diff 0.0%)"
+    },
+    {
+      "name": "Mouse click on the dock Start button opens the Start launcher and its Settings row opens YeeYee Settings",
+      "ok": true,
+      "detail": "Start click opened the launcher (diff 18.0% vs desktop); Settings row click opened YeeYee Settings (diff 28.0% vs desktop)"
+    },
+    {
+      "name": "Mouse click on the dock Settings button opens YeeYee Settings",
+      "ok": true,
+      "detail": "dock Settings click opened YeeYee Settings (diff 28.4% vs desktop)"
+    },
+    {
+      "name": "Mouse click on the dock Files button opens YeeYee Files",
+      "ok": true,
+      "detail": "dock Files click opened YeeYee Files (diff 10.6% vs desktop)"
     }
   ]
 }

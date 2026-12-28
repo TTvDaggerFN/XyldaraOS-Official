@@ -187,8 +187,8 @@ def run_test(args: argparse.Namespace) -> int:
         "yee-hwd reports CPU, memory, GPU, network, storage, audio and firmware data",
         "yee-files lists folders from the live image",
         "The YeeYeeOS login manager shows the login screen on tty1 (labwc + ext-session-lock)",
-        "The login screen rejects a wrong password and keeps the desktop locked",
-        "The correct password signs in and starts the YeeYeeOS desktop session",
+        "The login screen ignores typing until the password field is clicked, then rejects a wrong password",
+        "Typing the correct password after clicking the password field signs in and starts the desktop session",
         "labwc and the layer-shell yee-shell run on tty1 with Wayland + software Qt Quick",
         "PipeWire and WirePlumber audio services are running",
         "NetworkManager manages the wired device with DHCP (yee-settings --network-json)",
@@ -202,8 +202,11 @@ def run_test(args: argparse.Namespace) -> int:
         "Alt+F4 closes the Settings window and returns to the desktop",
         "Super+E launches YeeYee Files and its window renders",
         "Super+L locks the session with the YeeYeeOS lock screen (ext-session-lock)",
-        "The lock screen rejects a wrong password and unlocks with the correct one",
+        "The lock screen ignores typing until the password field is clicked; wrong stays locked, right unlocks",
         "The Power panel opens by mouse click and its Lock button locks the session",
+        "Mouse click on the dock Start button opens the Start launcher and its Settings row opens YeeYee Settings",
+        "Mouse click on the dock Settings button opens YeeYee Settings",
+        "Mouse click on the dock Files button opens YeeYee Files",
     ]
 
     def fail_rest(reason: str) -> None:
@@ -582,13 +585,42 @@ def run_test(args: argparse.Namespace) -> int:
             check(names[8], login_ok,
                   login_detail if login_ok else f"login screen failed ({login_detail})")
 
-            # Wrong password must be rejected by PAM and keep the desktop locked.
+            # Wrong password: typing is ignored until the password field is
+            # clicked (the lock surface starts with the field focused; a click
+            # outside unfocuses it, a click on the field focuses it again).
             login_reject_ok = False
             login_reject_detail = "login screen not ready"
             login_fail_base = journal_count("YEEYEEOS_LOGIN_FAILED") if login_ok else 0
             if login_ok:
                 qmp_key("f10")  # labwc keybinds must not act behind the login screen
                 time.sleep(0.4)
+                qmp_mouse(200, 620)  # click outside the password field
+                time.sleep(0.6)
+                unfocused_ppm = artifacts / "yee-login-unfocused.ppm"
+                unfocused_png = artifacts / "yee-login-unfocused.png"
+                unfocus_diff = 0.0
+                unfocus_ok = False
+                if qmp_screendump(str(unfocused_ppm)) and unfocused_ppm.is_file():
+                    ppm_to_png(unfocused_ppm, unfocused_png)
+                    unfocus_diff = ppm_diff_ratio(login_ppm, unfocused_ppm)
+                    unfocus_ok = unfocus_diff >= 0.0005
+                qmp_type("wrong")  # must be ignored while the field is unfocused
+                qmp_key("ret")
+                time.sleep(1.2)
+                ignored = (
+                    journal_count("YEEYEEOS_LOGIN_FAILED") == login_fail_base
+                    and proc_running("yee-lockscreen") and not proc_running("yee-shell")
+                )
+                qmp_mouse(640, 431)  # click the password field to focus it
+                time.sleep(0.6)
+                focused_ppm = artifacts / "yee-login-focused.ppm"
+                focused_png = artifacts / "yee-login-focused.png"
+                focus_diff = 0.0
+                focus_ok = False
+                if unfocused_ppm.is_file() and qmp_screendump(str(focused_ppm)) and focused_ppm.is_file():
+                    ppm_to_png(focused_ppm, focused_png)
+                    focus_diff = ppm_diff_ratio(unfocused_ppm, focused_ppm)
+                    focus_ok = focus_diff >= 0.0005
                 qmp_type("wrong")
                 qmp_key("ret")
                 failed = wait_journal_count("YEEYEEOS_LOGIN_FAILED", login_fail_base + 1, 12.0)
@@ -600,18 +632,25 @@ def run_test(args: argparse.Namespace) -> int:
                 if failed and still_locked and qmp_screendump(str(err_ppm)) and err_ppm.is_file():
                     ppm_to_png(err_ppm, err_png)
                     err_diff = ppm_diff_ratio(login_ppm, err_ppm)
-                login_reject_ok = failed and still_locked and err_diff >= 0.0005
+                login_reject_ok = (
+                    unfocus_ok and ignored and focus_ok
+                    and failed and still_locked and err_diff >= 0.0005
+                )
                 login_reject_detail = (
-                    f"wrong password rejected by PAM, login screen stayed up, error shown (diff {err_diff:.3%})"
+                    f"click outside unfocused the field (diff {unfocus_diff:.2%}), typing ignored={ignored}, "
+                    f"click on field focused it (diff {focus_diff:.2%}); wrong password rejected by PAM, "
+                    f"login screen stayed up, error shown (diff {err_diff:.2%})"
                 )
             check(names[9], login_reject_ok,
                   login_reject_detail if login_reject_ok else f"login rejection failed ({login_reject_detail})")
 
-            # Correct password signs in and starts yee-session.
+            # Click the password field, then type the correct password.
             login_success = False
             login_success_detail = "login screen not ready"
             if login_ok:
                 login_ok_base = journal_count("YEEYEEOS_LOGIN_SUCCESS")
+                qmp_mouse(640, 431)  # click the password field before typing
+                time.sleep(0.5)
                 qmp_type("yeeyee")
                 qmp_key("ret")
                 signed = wait_journal_count("YEEYEEOS_LOGIN_SUCCESS", login_ok_base + 1, 12.0)
@@ -619,7 +658,7 @@ def run_test(args: argparse.Namespace) -> int:
                 greeter_gone = wait_gone("yee-lockscreen", 10.0) if signed else False
                 login_success = signed and session_marker and greeter_gone
                 login_success_detail = (
-                    "PAM sign-in accepted, yee-session started, login greeter exited"
+                    "clicked password field, PAM sign-in accepted, yee-session started, login greeter exited"
                 )
             check(names[10], login_success,
                   login_success_detail if login_success else "sign-in did not start the desktop session")
@@ -998,13 +1037,33 @@ def run_test(args: argparse.Namespace) -> int:
             check(names[23], lock_ok,
                   lock_detail if lock_ok else f"Lock screen failed ({lock_detail})")
 
-            # Lock screen: wrong password stays locked (and keybinds are ignored),
-            # correct password unlocks back to the desktop.
+            # Lock screen: typing is ignored until the field is clicked, a
+            # wrong password stays locked, the correct one unlocks. Keybinds
+            # stay blocked.
             lock_auth_ok = False
             lock_auth_detail = "lock screen not active"
             if lock_ok:
                 qmp_key("f10")  # labwc keybinds must not reach the hidden shell
                 time.sleep(0.4)
+                qmp_mouse(200, 620)  # click outside the password field
+                time.sleep(0.6)
+                lunf_ppm = artifacts / "yee-lockscreen-unfocused.ppm"
+                lunf_png = artifacts / "yee-lockscreen-unfocused.png"
+                lunf_diff = 0.0
+                lunf_ok = False
+                if qmp_screendump(str(lunf_ppm)) and lunf_ppm.is_file():
+                    ppm_to_png(lunf_ppm, lunf_png)
+                    lunf_diff = ppm_diff_ratio(lock_ppm, lunf_ppm)
+                    lunf_ok = lunf_diff >= 0.0005
+                qmp_type("wrong")  # must be ignored while the field is unfocused
+                qmp_key("ret")
+                time.sleep(1.2)
+                lock_ignored = (
+                    journal_count("YEEYEEOS_LOCK_FAILED") == lock_fail_base
+                    and proc_running("yee-lockscreen")
+                )
+                qmp_mouse(640, 431)  # click the password field to focus it
+                time.sleep(0.5)
                 qmp_type("wrong")
                 qmp_key("ret")
                 lock_failed = wait_journal_count("YEEYEEOS_LOCK_FAILED", lock_fail_base + 1, 12.0)
@@ -1016,6 +1075,8 @@ def run_test(args: argparse.Namespace) -> int:
                 if lock_failed and still_locked and qmp_screendump(str(err_ppm)) and err_ppm.is_file():
                     ppm_to_png(err_ppm, err_png)
                     err_diff = ppm_diff_ratio(lock_ppm, err_ppm)
+                qmp_mouse(640, 431)  # click the password field before typing
+                time.sleep(0.4)
                 qmp_type("yeeyee")
                 qmp_key("ret")
                 unlocked = wait_journal_count("YEEYEEOS_LOCK_UNLOCKED", lock_unlock_base + 1, 12.0)
@@ -1029,12 +1090,14 @@ def run_test(args: argparse.Namespace) -> int:
                         ppm_to_png(restored_ppm, restored_png)
                         back_diff = ppm_diff_ratio(ppm, restored_ppm)
                 lock_auth_ok = (
-                    lock_failed and still_locked and err_diff >= 0.0005
+                    lunf_ok and lock_ignored and lock_failed and still_locked and err_diff >= 0.0005
                     and unlocked and gone and back_diff < 0.02
                 )
                 lock_auth_detail = (
-                    f"wrong password rejected by PAM (error diff {err_diff:.3%}), still locked={still_locked}; "
-                    f"correct password unlocked, desktop restored (diff {back_diff:.1%})"
+                    f"click outside unfocused (diff {lunf_diff:.2%}), typing ignored={lock_ignored}; "
+                    f"click on field + wrong password rejected by PAM (error diff {err_diff:.2%}), "
+                    f"still locked={still_locked}; click on field + correct password unlocked, "
+                    f"desktop restored (diff {back_diff:.1%})"
                 )
             check(names[24], lock_auth_ok,
                   lock_auth_detail if lock_auth_ok else f"Lock screen authentication failed ({lock_auth_detail})")
@@ -1077,6 +1140,8 @@ def run_test(args: argparse.Namespace) -> int:
                             and relock_png.stat().st_size > 8000
                         )
                     if relock_ok:
+                        qmp_mouse(640, 431)  # click the password field before typing
+                        time.sleep(0.4)
                         qmp_type("yeeyee")
                         qmp_key("ret")
                         unlocked2 = wait_journal_count("YEEYEEOS_LOCK_UNLOCKED", lock_unlock_base2 + 1, 12.0)
@@ -1101,6 +1166,101 @@ def run_test(args: argparse.Namespace) -> int:
             check(names[25], power_ok and power_lock_ok,
                   f"{power_detail}; {power_lock_detail}" if (power_ok and power_lock_ok)
                   else f"Power panel Lock failed ({power_detail}; {power_lock_detail})")
+
+            # Dock Start button + Start launcher row click open YeeYee Settings.
+            # Coordinates on the 1280x800 screen: dock Start (472, 749),
+            # Settings row in the launcher (640, 502).
+            row_panel_ppm = artifacts / "yee-start-panel-mouse.ppm"
+            row_panel_png = artifacts / "yee-start-panel-mouse.png"
+            row_settings_ppm = artifacts / "yee-settings-row-click.ppm"
+            row_settings_png = artifacts / "yee-settings-row-click.png"
+            start_row_ok = False
+            start_row_detail = "Power panel Lock check not passed"
+            if power_ok and power_lock_ok:
+                qmp_mouse(472, 749)  # Start button in the dock
+                time.sleep(1.0)
+                panel_diff = 0.0
+                panel_open = False
+                if qmp_screendump(str(row_panel_ppm)) and row_panel_ppm.is_file():
+                    ppm_to_png(row_panel_ppm, row_panel_png)
+                    panel_diff = ppm_diff_ratio(ppm, row_panel_ppm)
+                    panel_open = panel_diff >= 0.05 and row_panel_png.stat().st_size > 8000
+                start_row_detail = f"dock Start click did not open the launcher (diff {panel_diff:.1%} vs desktop)"
+                if panel_open:
+                    qmp_mouse(640, 502)  # Settings row in the Start launcher
+                    opened = wait_proc("yee-settings", 8.0)
+                    start_row_detail = "Settings row click did not start yee-settings"
+                    if opened:
+                        time.sleep(1.8)
+                        win_diff = 0.0
+                        win_ok = False
+                        if qmp_screendump(str(row_settings_ppm)) and row_settings_ppm.is_file():
+                            ppm_to_png(row_settings_ppm, row_settings_png)
+                            win_diff = ppm_diff_ratio(ppm, row_settings_ppm)
+                            win_ok = win_diff >= 0.20 and row_settings_png.stat().st_size > 8000
+                        start_row_ok = win_ok
+                        start_row_detail = (
+                            f"Start click opened the launcher (diff {panel_diff:.1%} vs desktop); "
+                            f"Settings row click opened YeeYee Settings (diff {win_diff:.1%} vs desktop)"
+                        )
+                        if win_ok:
+                            qmp_key("alt", "f4")
+                            wait_gone("yee-settings", 10.0)
+                            time.sleep(1.0)
+            check(names[26], start_row_ok,
+                  start_row_detail if start_row_ok else f"Dock Start / launcher row failed ({start_row_detail})")
+
+            # Dock Settings button opens YeeYee Settings.
+            dock_settings_ppm = artifacts / "yee-settings-dock-click.ppm"
+            dock_settings_png = artifacts / "yee-settings-dock-click.png"
+            dock_settings_ok = False
+            dock_settings_detail = "Start launcher row check not passed"
+            if start_row_ok:
+                qmp_mouse(595, 749)  # Settings button in the dock
+                opened = wait_proc("yee-settings", 8.0)
+                dock_settings_detail = "dock Settings click did not start yee-settings"
+                if opened:
+                    time.sleep(1.8)
+                    win_diff = 0.0
+                    win_ok = False
+                    if qmp_screendump(str(dock_settings_ppm)) and dock_settings_ppm.is_file():
+                        ppm_to_png(dock_settings_ppm, dock_settings_png)
+                        win_diff = ppm_diff_ratio(ppm, dock_settings_ppm)
+                        win_ok = win_diff >= 0.20 and dock_settings_png.stat().st_size > 8000
+                    dock_settings_ok = win_ok
+                    dock_settings_detail = f"dock Settings click opened YeeYee Settings (diff {win_diff:.1%} vs desktop)"
+                    if win_ok:
+                        qmp_key("alt", "f4")
+                        wait_gone("yee-settings", 10.0)
+                        time.sleep(1.0)
+            check(names[27], dock_settings_ok,
+                  dock_settings_detail if dock_settings_ok else f"Dock Settings button failed ({dock_settings_detail})")
+
+            # Dock Files button opens YeeYee Files.
+            dock_files_ppm = artifacts / "yee-files-dock-click.ppm"
+            dock_files_png = artifacts / "yee-files-dock-click.png"
+            dock_files_ok = False
+            dock_files_detail = "Dock Settings check not passed"
+            if dock_settings_ok:
+                qmp_mouse(707, 749)  # Files button in the dock
+                opened = wait_proc("yee-files", 8.0)
+                dock_files_detail = "dock Files click did not start yee-files"
+                if opened:
+                    time.sleep(1.8)
+                    win_diff = 0.0
+                    win_ok = False
+                    if qmp_screendump(str(dock_files_ppm)) and dock_files_ppm.is_file():
+                        ppm_to_png(dock_files_ppm, dock_files_png)
+                        win_diff = ppm_diff_ratio(ppm, dock_files_ppm)
+                        win_ok = win_diff >= 0.05 and dock_files_png.stat().st_size > 8000
+                    dock_files_ok = win_ok
+                    dock_files_detail = f"dock Files click opened YeeYee Files (diff {win_diff:.1%} vs desktop)"
+                    if win_ok:
+                        qmp_key("alt", "f4")
+                        wait_gone("yee-files", 10.0)
+                        time.sleep(1.0)
+            check(names[28], dock_files_ok,
+                  dock_files_detail if dock_files_ok else f"Dock Files button failed ({dock_files_detail})")
         else:
             for name in names[2:]:
                 check(name, False, "serial shell not ready")

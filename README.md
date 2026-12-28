@@ -51,8 +51,12 @@ ecosystem on top.
     screen does not).
   - The lock screen is started with **Super+L** or the Power panel's **Lock**
     button. While locked, labwc blocks its own keybinds; Esc clears the
-    password field, Enter submits. Keyboard input is exercised by the test;
-    clicking the password field with the mouse is not.
+    password field, Enter submits.
+  - The password field takes pointer focus: it starts focused (red ring), a
+    mouse click outside it unfocuses it and typing or Enter is ignored until
+    it is clicked again, and a click on the field focuses it and resets the
+    caret. The test clicks outside and on the password field on both the login
+    screen and the lock screen before typing.
 - **Window management and Wayland session**: `labwc` 0.20 (wlroots stacking
   compositor) runs on tty1 with the DRM output and the pixman software
   renderer. Applications open as normal windows with YeeYee titlebars (theme
@@ -69,7 +73,8 @@ ecosystem on top.
   - **Start launcher**: F10 or **Super+Space** toggles it; the dock takes
     keyboard focus while it is open. Up/Down selects, **Enter** opens YeeYee
     Settings or YeeYee Files, **Esc** closes. Mouse clicks on the launcher
-    rows and dock buttons also work (not exercised by the automated test).
+    rows and on the dock Start, Settings, and Files buttons open the apps
+    and are exercised by the test.
   - **Power panel**: Restart and Power off call `systemctl reboot` /
     `systemctl poweroff`; **Lock** starts `yee-lockscreen`. The automated test
     clicks Power in the dock and Lock in the panel with the mouse; Restart and
@@ -114,9 +119,10 @@ ecosystem on top.
   interfaces, audio PCI devices and ALSA cards, and firmware/microcode state.
   It does not install or load drivers.
 - **Audio (PipeWire)**: `pipewire` 1.6, `pipewire-pulse`, `pipewire-alsa`, and
-  `wireplumber` 0.5 are in the image. `yee-session` starts `pipewire` and
-  `wireplumber` directly in the session (the Arch user units skip root). In a
-  manual session `wpctl status` listed the emulated HDA sink.
+  `wireplumber` 0.5 are in the image. `yee-session` starts `pipewire` directly
+  and waits for its socket before starting `wireplumber` (the Arch user units
+  skip root; starting both at once made WirePlumber exit early). In a manual
+  session `wpctl status` listed the emulated HDA sink.
 - **Hardware enablement for real laptops (Lenovo B50 target)**:
   - `linux-firmware` default set, 402 MiB installed (all vendor packages
     except the 1.5 GiB `linux-firmware-amd` non-GPU package): Intel Wi-Fi,
@@ -130,18 +136,21 @@ ecosystem on top.
   (zstd), `/etc/os-release` 0.7.0, hostname `yee-live`,
   `yee-release.service`, `yee-welcome` banner, `yee-session`; tty1 runs
   `yee-login` (login screen → desktop session), and ttyS0 auto-logs in root.
-- **QEMU/OVMF boot and desktop test**: `tests/test-iso-boot.py` passes **26/26**
-  checks in 135.54 s with KVM: boot + serial shell, os-release/kernel/tools,
+- **QEMU/OVMF boot and desktop test**: `tests/test-iso-boot.py` passes **29/29**
+  checks in 181.08 s with KVM: boot + serial shell, os-release/kernel/tools,
   firmware/microcode/NetworkManager/resolved/login tools, `yee-hwd --json`,
-  `yee-files --list`, login screen (labwc + ext-session-lock, PAM), wrong
-  password rejected, sign-in starts `yee-session`, labwc + layer-shell
+  `yee-files --list`, login screen (labwc + ext-session-lock, PAM), typing
+  ignored while the field is unfocused, wrong password rejected, clicking the
+  password field and signing in starts `yee-session`, labwc + layer-shell
   `yee-shell` on Wayland, PipeWire + WirePlumber, NetworkManager wired DHCP,
   disconnect/reconnect + Wi-Fi radio actions, rendered 1280x800 desktop, F10
   Start launcher, Enter opening YeeYee Settings, switching to the Network
   pane, mouse clicks on Disconnect/Connect and the Wi-Fi radio button, Alt+F4
   closing it back to the desktop, Super+E opening YeeYee Files, Super+L lock
-  screen, wrong/right password on the lock screen, and mouse clicks on the
-  dock Power button and the Power panel Lock button.
+  screen, typing ignored until the lock password field is clicked, wrong and
+  right passwords on the lock screen, mouse clicks on the dock Power button
+  and the Power panel Lock button, mouse clicks on dock Start (opening the
+  launcher and its Settings row), dock Settings, and dock Files.
   Evidence: [results JSON](docs/test-evidence/linux-iso-boot-0.7.0.json),
   [serial log](docs/test-evidence/linux-iso-boot-0.7.0-serial.log).
 

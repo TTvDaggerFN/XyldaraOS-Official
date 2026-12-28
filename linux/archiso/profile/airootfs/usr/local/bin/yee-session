@@ -27,6 +27,14 @@ if [ -S "$XDG_RUNTIME_DIR/bus" ]; then
     export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus"
 fi
 pipewire >/dev/null 2>&1 &
+# Wait for the PipeWire socket before starting WirePlumber. WirePlumber 0.5
+# exits at once when the PipeWire daemon is not listening yet, so starting
+# both at the same time made the audio session racy.
+n=0
+while [ ! -S "$XDG_RUNTIME_DIR/pipewire-0" ] && [ "$n" -lt 50 ]; do
+    sleep 0.1
+    n=$((n + 1))
+done
 wireplumber >/dev/null 2>&1 &
 
 printf 'YEEYEEOS_SESSION_START version=0.7.0 compositor=labwc shell=yee-shell\n' > /dev/console 2>/dev/null || true

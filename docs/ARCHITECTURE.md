@@ -27,8 +27,8 @@ builds the experience, services, runtime, and ecosystem.
 | CPU microcode / firmware | `intel-ucode`, `amd-ucode`, `linux-firmware` default set without `linux-firmware-amd` (1.5 GiB non-GPU AMD) | Installed in the live root (402 MiB of firmware) |
 | Hardware detection | `yee-hwd` + enabled oneshot `yee-hwd.service` | Writes `/run/yeeyee/hardware.json` at boot; `--json` and `--summary` for tools and consoles |
 | Wi-Fi / network stack | `NetworkManager` 1.58 + `wpa_supplicant` + `systemd-resolved` (`dns=systemd-resolved`) | `NetworkManager` and `systemd-resolved` enabled; `iwd`, `systemd-networkd` (masked against the Arch preset), and `dhcpcd` removed. Wired DHCP and Wi-Fi radio control verified in QEMU; Wi-Fi scan/join untested on real hardware |
-| Audio | PipeWire 1.6 + WirePlumber 0.5 (`pipewire`, `pipewire-pulse`, `pipewire-alsa`, `wireplumber`) | Started by `yee-session`; XF86 volume/mute keys call `wpctl`; no mixer UI |
-| Login manager / lock screen | YeeYee own: `yee-login` + `yee-lockscreen` | `yee-login` (tty1) runs labwc with `/etc/yee-login/labwc/rc.xml` and `yee-lockscreen --login`; PAM service `yee-login` (`pam_unix`). Lock screen uses `ext-session-lock-v1` (Super+L / Power panel Lock). Qt offscreen + wl_shm drawing, xkbcommon keyboard |
+| Audio | PipeWire 1.6 + WirePlumber 0.5 (`pipewire`, `pipewire-pulse`, `pipewire-alsa`, `wireplumber`) | Started by `yee-session`, which waits for the PipeWire socket before starting WirePlumber; XF86 volume/mute keys call `wpctl`; no mixer UI |
+| Login manager / lock screen | YeeYee own: `yee-login` + `yee-lockscreen` | `yee-login` (tty1) runs labwc with `/etc/yee-login/labwc/rc.xml` and `yee-lockscreen --login`; PAM service `yee-login` (`pam_unix`). Lock screen uses `ext-session-lock-v1` (Super+L / Power panel Lock). Qt offscreen + wl_shm drawing, xkbcommon keyboard, wl_pointer focus for the password field |
 | Settings | `yee-settings` | Panes over live data (System, Hardware, Network, Audio, Display); Network pane has NetworkManager controls (Disconnect/Connect, Wi-Fi radio, Scan, join form). Other panes remain read-only |
 
 ## 0.7.0 desktop session
@@ -60,10 +60,17 @@ builds the experience, services, runtime, and ecosystem.
   login mode it writes `ok` to the result file; in lock mode it calls
   `unlock_and_destroy` and exits. labwc's default keybinds have
   `allowWhenLocked=false`, so global shortcuts do not act while locked.
+  Pointer input: the client binds `wl_pointer` and records the password field
+  rectangle per output during each render. The field starts focused (red
+  border); a left click inside it focuses it and resets the caret, a click
+  outside unfocuses it (grey border, caret hidden). Typing, Backspace, and
+  Enter are accepted only while the field is focused; Esc always clears the
+  field. A failed sign-in sets the error text and tints the field.
 - Session start: after sign-in, `yee-login` runs `/usr/local/bin/yee-session`.
-  The script sets the Wayland/Qt environment, starts `pipewire` and
-  `wireplumber` (the Arch user units skip root, so it runs the daemons
-  directly), and runs `labwc`, whose autostart starts `yee-shell`. The serial
+  The script sets the Wayland/Qt environment, starts `pipewire`, waits up to
+  5 s for the `$XDG_RUNTIME_DIR/pipewire-0` socket, starts `wireplumber` (the
+  Arch user units skip root, so it runs the daemons directly), and runs
+  `labwc`, whose autostart starts `yee-shell`. The serial
   console (`ttyS0`) remains a plain root shell.
 - labwc configuration: `/etc/xdg/labwc/rc.xml` enables the labwc default
   keybinds and mouse bindings (`<keyboard><default/></keyboard>`,
@@ -184,10 +191,10 @@ builds the experience, services, runtime, and ecosystem.
 6. On tty1, `/root/.bash_profile` runs `yee-login`, which starts labwc with
    `/etc/yee-login/labwc/rc.xml` and `yee-lockscreen --login`. The login
    screen waits for the password (`root` / `yeeyee`) and checks it with PAM.
-7. After sign-in, `yee-session` starts `pipewire` and `wireplumber`, then
-   `labwc`; labwc's autostart starts `yee-shell`, which loads the QML shell
-   over layer-shell and writes the `YEEYEEOS_SHELL_READY ...` marker. ttyS0
-   stays a root shell.
+7. After sign-in, `yee-session` starts `pipewire`, waits for its socket, then
+   starts `wireplumber` and `labwc`; labwc's autostart starts `yee-shell`,
+   which loads the QML shell over layer-shell and writes the
+   `YEEYEEOS_SHELL_READY ...` marker. ttyS0 stays a root shell.
 8. `NetworkManager` (with `wpa_supplicant`) and `systemd-resolved` run in the
    background. `systemd-networkd` is masked so the Arch preset cannot enable
    it; `iwd` and `dhcpcd` are not installed.

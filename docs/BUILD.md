@@ -104,7 +104,7 @@ python3 tests/test-iso-boot.py --iso build/iso-out/yeeyeeos-0.7.0-dev-x86_64.iso
 
 The test boots the ISO with OVMF (UEFI, KVM when available, `-m 1536`,
 `-smp 2`, virtio-gpu, virtio-net, virtio keyboard/tablet, and an emulated
-Intel HDA audio device with `-audiodev none`) and checks 26 items. Mouse
+Intel HDA audio device with `-audiodev none`) and checks 29 items. Mouse
 clicks go through QMP `input-send-event` to the virtio tablet as three
 separate calls (absolute motion, button press, button release); the
 coordinates are measured on the 1280x800 frames:
@@ -127,16 +127,23 @@ coordinates are measured on the 1280x800 frames:
 8. `yee-files --list /usr/share/yeeyee` lists `shell`, `settings`, and `files`;
 9. login screen: `yee-lockscreen --login` runs under the greeter's labwc,
    `YEEYEEOS_LOGIN_READY` is in the journal, `yee-shell` is not running, and
-   the 1280x800 screendump shows the login UI (saved as `yee-login.png`);
-10. wrong password is rejected through PAM (`YEEYEEOS_LOGIN_FAILED`, the
-    screen stays up, error text appears; saved as `yee-login-error.png`);
-11. signing in with `root`/`yeeyee` succeeds (`YEEYEEOS_LOGIN_SUCCESS`),
-    `yee-session` starts, and the greeter exits;
+   the 1280x800 screendump shows the login UI with the password field focused
+   (red ring, saved as `yee-login.png`);
+10. a mouse click outside the password field unfocuses it (grey ring, diff
+    0.17%, saved as `yee-login-unfocused.png`), typing "wrong" plus Enter is
+    ignored (no `YEEYEEOS_LOGIN_FAILED`), a mouse click on the field focuses
+    it again (red ring, diff 0.17%, saved as `yee-login-focused.png`), and a
+    wrong password is then rejected through PAM (`YEEYEEOS_LOGIN_FAILED`, the
+    screen stays up, error text and tinted field appear; saved as
+    `yee-login-error.png`);
+11. a mouse click on the password field followed by `root`/`yeeyee` succeeds
+    (`YEEYEEOS_LOGIN_SUCCESS`), `yee-session` starts, and the greeter exits;
 12. `labwc` and `yee-shell` are running with `WAYLAND_DISPLAY`,
     `XDG_SESSION_TYPE=wayland`, `QT_QPA_PLATFORM=wayland`,
     `QT_QUICK_BACKEND=software`, and the `YEEYEEOS_SHELL_READY version=0.7.0`
     journal marker;
-13. `pipewire` and `wireplumber` processes are running;
+13. `pipewire` and `wireplumber` processes are running (`yee-session` waits
+    for the PipeWire socket before starting WirePlumber);
 14. NetworkManager: service active, `yee-settings --network-json` reports
     `enp0s2` connected with IPv4 `10.0.2.15/24`, MAC `52:54:00:12:34:56`,
     connection `Wired connection 1`, and the nmcli version;
@@ -169,48 +176,76 @@ coordinates are measured on the 1280x800 frames:
     (`YEEYEEOS_LOCK_ACTIVE`), labwc keybinds (F10) do not act while locked,
     and the screen is redrawn (diff 49.7% vs desktop, saved as
     `yee-lockscreen.png`);
-25. the lock screen rejects a wrong password (`YEEYEEOS_LOCK_FAILED`, error
-    shown, still locked; saved as `yee-lockscreen-error.png`) and the correct
-    password unlocks it (`YEEYEEOS_LOCK_UNLOCKED`); the Files window is gone
-    and the desktop is restored (screen diff 0.0%, saved as
-    `yee-desktop-unlocked.png`);
+25. a mouse click outside the lock password field unfocuses it (diff 0.40%,
+    saved as `yee-lockscreen-unfocused.png`) and typing plus Enter is ignored
+    (no `YEEYEEOS_LOCK_FAILED`); a mouse click on the field followed by a
+    wrong password is rejected (`YEEYEEOS_LOCK_FAILED`, error shown, still
+    locked; saved as `yee-lockscreen-error.png`), and a mouse click on the
+    field followed by the correct password unlocks it
+    (`YEEYEEOS_LOCK_UNLOCKED`); the Files window is gone and the desktop is
+    restored (screen diff 0.0%, saved as `yee-desktop-unlocked.png`);
 26. a mouse click on **Power** in the dock opens the Power panel (screen diff
     4.4% vs desktop, saved as `yee-power-panel.png`), a mouse click on
     **Lock** starts `yee-lockscreen` (`YEEYEEOS_LOCK_ACTIVE`, diff 49.7% vs
-    desktop, saved as `yee-lockscreen-power.png`), and the password unlocks
-    it back to the desktop (diff 0.0%, saved as
-    `yee-desktop-power-unlocked.png`).
+    desktop, saved as `yee-lockscreen-power.png`), and a mouse click on the
+    password field plus the password unlocks it back to the desktop (diff
+    0.0%, saved as `yee-desktop-power-unlocked.png`);
+27. a mouse click on **Start** in the dock opens the Start launcher (diff
+    18.0% vs desktop, saved as `yee-start-panel-mouse.png`), and a mouse
+    click on the **Settings** row in the launcher starts `yee-settings` and
+    its window renders (diff 28.0% vs desktop, saved as
+    `yee-settings-row-click.png`); Alt+F4 closes it;
+28. a mouse click on **Settings** in the dock starts `yee-settings` and its
+    window renders (diff 28.4% vs desktop, saved as
+    `yee-settings-dock-click.png`); Alt+F4 closes it;
+29. a mouse click on **Files** in the dock starts `yee-files` and its window
+    renders (diff 10.6% vs desktop, saved as `yee-files-dock-click.png`);
+    Alt+F4 closes it.
 
 Artifacts go to `build/iso-test-artifacts/` (serial log, JSON results, PPM/PNG
 screenshots).
 
 ### Recorded result (2026-12-28, 0.7.0)
 
-- `tests/test-iso-boot.py`: **26/26 checks passed in 135.54 s** with KVM and
+- `tests/test-iso-boot.py`: **29/29 checks passed in 181.08 s** with KVM and
   OVMF, Linux 7.3.11-arch1-2 x86_64, hostname `yee-live`, ISO label/UUID
   `2026-01-01-00-00-00-00`, desktop 1280x800, `compositor=labwc`,
   `shell=yee-shell`, `platform=wayland`, Qt Quick software backend.
 - Login manager: `yee-login` starts labwc with `/etc/yee-login/labwc/rc.xml`
   and `yee-lockscreen --login --result /run/user/0/yee-login.result`.
   `YEEYEEOS_LOGIN_READY` appears in the journal, the login screen renders
-  (lit=55.26%, accent=0.08%, saved as `yee-login.png`), a wrong password
-  produces `YEEYEEOS_LOGIN_FAILED` and an error (diff 0.360% vs the login
-  screen), and `root`/`yeeyee` gives `YEEYEEOS_LOGIN_SUCCESS`; the greeter
-  exits and `yee-session` starts.
+  with the password field focused (lit=55.26%, accent=0.23%, saved as
+  `yee-login.png`). A mouse click outside unfocuses the field (diff 0.17%)
+  and typing "wrong" plus Enter is ignored; a mouse click on the field
+  focuses it (diff 0.17%), and the wrong password then produces
+  `YEEYEEOS_LOGIN_FAILED` and an error (diff 2.22% vs the login screen). A
+  mouse click on the field plus `root`/`yeeyee` gives
+  `YEEYEEOS_LOGIN_SUCCESS`; the greeter exits and `yee-session` starts.
 - Lock screen: Super+L starts `yee-lockscreen`; `YEEYEEOS_LOCK_ACTIVE` is
   logged, F10 does not open the Start launcher, and the lock screen renders
-  (diff 49.7% vs desktop, lit=54.31%, accent=0.08%). A wrong password gives
-  `YEEYEEOS_LOCK_FAILED` with an error (diff 0.360%) and stays locked;
-  `yeeyee` gives `YEEYEEOS_LOCK_UNLOCKED` and the desktop returns (diff
-  0.0%).
+  (diff 49.7% vs desktop, lit=54.31%, accent=0.23%). A click outside
+  unfocuses the field (diff 0.40%) and typing is ignored; a click on the
+  field plus a wrong password gives `YEEYEEOS_LOCK_FAILED` with an error
+  (diff 2.18%) and stays locked; a click on the field plus `yeeyee` gives
+  `YEEYEEOS_LOCK_UNLOCKED` and the desktop returns (diff 0.0%).
 - Mouse paths: a click on dock **Power** opens the Power panel (diff 4.4%
   vs desktop); a click on **Lock** in the panel shows the lock screen (diff
-  49.7%) and the password restores the desktop (diff 0.0%). In the Network
-  pane, a click on **Disconnect** drops `enp0s2` (UI diff 14.2%), a click on
+  49.7%) and a click on the password field plus the password restores the
+  desktop (diff 0.0%). A click on dock **Start** opens the Start launcher
+  (diff 18.0%); a click on its **Settings** row opens YeeYee Settings (diff
+  28.0%). A click on dock **Settings** opens Settings (diff 28.4%), and a
+  click on dock **Files** opens Files (diff 10.6%). In the Network pane, a
+  click on **Disconnect** drops `enp0s2` (UI diff 14.2%), a click on
   **Connect** brings DHCP back (UI diff 0.8%), and clicks on the Wi-Fi radio
   button turn it off (UI diff 0.8%) and on again (UI diff 0.05%). A result
   message bar appears after the first click and shifts the buttons down
   45 px; the test uses the shifted coordinates.
+- Audio: `pipewire` and `wireplumber` running in the session. `yee-session`
+  now waits for the `$XDG_RUNTIME_DIR/pipewire-0` socket before starting
+  WirePlumber: one test run hit a startup race where WirePlumber exited
+  while `pipewire` was running, and the wait fixed it. In a separate manual
+  debug session, `wpctl status` listed the emulated HDA device as
+  `Built-in Audio Analog Stereo`.
 - NetworkManager: `NetworkManager 1.58.1-3` active; `enp0s2` connected via
   DHCP with IPv4 `10.0.2.15/24`, MAC `52:54:00:12:34:56`, connection
   `Wired connection 1`. `yee-settings --network-action disconnect enp0s2`
@@ -220,25 +255,23 @@ screenshots).
   `enp0s2` (virtio_net), storage `/dev/sr0` (rom), 1 audio card (HDA Intel),
   microcode `intel` + `amd`, `linux_firmware: true`.
 - `yee-files --list /usr/share/yeeyee`: `shell`, `settings`, `files`.
-- Audio: `pipewire` and `wireplumber` running in the session. In a separate
-  manual debug session, `wpctl status` listed the emulated HDA device as
-  `Built-in Audio Analog Stereo`.
 - Desktop: `yee-desktop.png` lit=26.43%, accent=0.35%, bright=2.17%; F10
   Start launcher lit 26.43% → 43.83%; Enter opens Settings (diff 28.0% vs
   desktop); Down, Down switches to the Network pane (diff 16.4% vs System);
   Alt+F4 restores the desktop (diff 0.0%); Super+E opens Files (diff 10.2%).
 - ISO: `yeeyeeos-0.7.0-dev-x86_64.iso`, 1,144,385,536 bytes (1.07 GiB),
-  SHA-256 `f77b264098bd25a5b3f79cb29814f03bd210597f45d02f8107994155f6972f04`.
+  SHA-256 `2264c4b74a3ad79f77738266ea67cd15b060c7f0749673b6a2be6240f95b7dd4`.
 - Viewed screenshots: `docs/screenshots/yee-login-0.7.0.png`,
-  `yee-login-error-0.7.0.png`, `yee-desktop-0.7.0.png`,
-  `yee-start-panel-0.7.0.png`, `yee-settings-0.7.0.png`,
-  `yee-settings-network-0.7.0.png` (NetworkManager status, `enp0s2` card with
-  full MAC, Disconnect, Wi-Fi radio and Scan controls),
-  `yee-settings-network-disconnected-0.7.0.png` (Connect button and result
-  message), `yee-settings-network-wifi-off-0.7.0.png` (Turn Wi-Fi on),
-  `yee-files-0.7.0.png`, `yee-lockscreen-0.7.0.png`,
-  `yee-lockscreen-error-0.7.0.png`, `yee-power-panel-0.7.0.png`, and
-  `yee-lockscreen-power-0.7.0.png`.
+  `yee-login-unfocused-0.7.0.png` (grey field ring), `yee-login-focused-0.7.0.png`
+  (red focus ring), `yee-login-error-0.7.0.png`, `yee-desktop-0.7.0.png`,
+  `yee-start-panel-0.7.0.png`, `yee-start-panel-mouse-0.7.0.png`,
+  `yee-settings-0.7.0.png`, `yee-settings-network-0.7.0.png` (NetworkManager
+  status, `enp0s2` card with full MAC, Disconnect, Wi-Fi radio and Scan
+  controls), `yee-settings-network-disconnected-0.7.0.png` (Connect button
+  and result message), `yee-settings-network-wifi-off-0.7.0.png` (Turn Wi-Fi
+  on), `yee-files-0.7.0.png`, `yee-lockscreen-0.7.0.png`,
+  `yee-lockscreen-error-0.7.0.png`, `yee-lockscreen-power-0.7.0.png`, and
+  `yee-lockscreen-unfocused-0.7.0.png`.
 - Evidence: `docs/test-evidence/linux-iso-boot-0.7.0.json`,
   `docs/test-evidence/linux-iso-boot-0.7.0-serial.log`, and the screenshots
   above. Earlier 0.6.0 and 0.5.0 evidence remains in `docs/test-evidence/`
@@ -255,11 +288,10 @@ screenshots).
   `linux-firmware` on a larger disk to include it. `mkinitcpio` warns about
   missing `aic94xx` and `xhci_pci_renesas` firmware; that is non-fatal.
 - Not tested: physical hardware (including Lenovo B50), TCG (non-KVM) boot,
-  BIOS/legacy boot (UEFI only), mouse clicks on the login/lock password
-  field, the Scan button and Wi-Fi join form, dock Start/Settings/Files
-  buttons, Start launcher rows, Power panel Restart/Power off, and labwc
-  mouse window-management bindings (drag/resize); Power panel restart and
-  power-off; Settings Audio/Display/Hardware panes and text entry in the
+  BIOS/legacy boot (UEFI only), mouse clicks on the Scan button, the Wi-Fi
+  join form controls, the titlebar minimize/maximize/close buttons, and
+  labwc mouse window-management bindings (drag/resize); Power panel Restart
+  and Power off; Settings Audio/Display/Hardware panes and text entry in the
   Wi-Fi join form; Wi-Fi scan/join on real wireless hardware (QEMU has no
   Wi-Fi radio; only the radio on/off toggles were checked); logging in as a
   user other than `root`; `yee-login`'s console fallback after repeated fast

@@ -8,7 +8,10 @@
 //   yee-lockscreen --login      YeeYeeOS login screen, started by yee-login
 // Passwords are checked with PAM (service "yee-login") for the account that
 // runs the session. The screen is drawn with QPainter into wl_shm buffers, so
-// it needs no GPU and no extra toolkit.
+// it needs no GPU and no extra toolkit. Pointer input uses wl_pointer: a click
+// on the password field focuses it (red ring and blinking caret), a click
+// outside unfocuses it, and typing is accepted only while it is focused (it
+// starts focused, so keyboard-only sign-in still works at once).
 #include <QDateTime>
 #include <QFile>
 #include <QFont>
@@ -32,6 +35,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <fcntl.h>
+#include <linux/input-event-codes.h>
 #include <poll.h>
 #include <pwd.h>
 #include <sys/mman.h>
@@ -52,6 +56,7 @@ struct Output {
     int width = 0;
     int height = 0;
     bool configured = false;
+    QRectF fieldRect;
 };
 
 struct ShmBuffer {
@@ -71,6 +76,10 @@ struct State {
     wl_shm *shm = nullptr;
     wl_seat *seat = nullptr;
     wl_keyboard *keyboard = nullptr;
+    wl_pointer *pointer = nullptr;
+    Output *pointerOutput = nullptr;
+    double pointerX = 0.0;
+    double pointerY = 0.0;
     ext_session_lock_manager_v1 *lockManager = nullptr;
 
     std::vector<Output *> outputs;
@@ -86,6 +95,7 @@ struct State {
     QString password;
     QString error;
     bool caretOn = true;
+    bool fieldFocused = true;
     bool dirty = true;
     bool readyLogged = false;
 
@@ -160,7 +170,7 @@ bool authenticate(const QString &user, const QString &password)
 // Rendering (QPainter into a wl_shm buffer).
 // ---------------------------------------------------------------------------
 
-void drawLockScreen(QImage &img, const State &s, const QDateTime &now)
+void drawLockScreen(QImage &img, const State &s, const QDateTime &now, QRectF *fieldRectOut)
 {
     const int w = img.width();
     const int h = img.height();
@@ -304,8 +314,13 @@ void drawLockScreen(QImage &img, const State &s, const QDateTime &now)
     const qreal fieldW = 360;
     const qreal fieldH = 54;
     const QRectF field((w - fieldW) / 2.0, y, fieldW, fieldH);
-    p.setPen(QPen(s.error.isEmpty() ? QColor("#3A424E") : cRed, 1.5));
-    p.setBrush(QColor("#12161C"));
+    if (fieldRectOut)
+        *fieldRectOut = field;
+    const bool hasError = !s.error.isEmpty();
+    const QColor fieldBorder = hasError ? cRed
+                             : (s.fieldFocused ? QColor("#D62B2B") : QColor("#3A424E"));
+    p.setPen(QPen(fieldBorder, 1.5));
+    p.setBrush(hasError ? QColor("#1C1114") : QColor("#12161C"));
     p.drawRoundedRect(field, 12, 12);
     {
         QFont fieldFont(QString::fromLatin1(family));
@@ -324,7 +339,7 @@ void drawLockScreen(QImage &img, const State &s, const QDateTime &now)
             p.setBrush(cWhite);
             for (int i = 0; i < count; ++i)
                 p.drawEllipse(QPointF(startX + i * spacing, field.center().y()), 5.0, 5.0);
-            if (s.caretOn) {
+            if (s.fieldFocused && s.caretOn) {
                 p.setPen(QPen(cWhite, 2));
                 const qreal caretX = startX + total + 15.0;
                 p.drawLine(QPointF(caretX, field.center().y() - 11),
@@ -480,7 +495,9 @@ void renderOutput(State *s, Output *out)
     QImage img(static_cast<uchar *>(b->data), out->width, out->height, out->width * 4,
                QImage::Format_ARGB32_Premultiplied);
     img.fill(QColor("#0B0C0E"));
-    drawLockScreen(img, *s, QDateTime::currentDateTime());
+    QRectF fieldRect;
+    drawLockScreen(img, *s, QDateTime::currentDateTime(), &fieldRect);
+    out->fieldRect = fieldRect;
     wl_surface_attach(out->surface, b->buffer, 0, 0);
     if (s->compositorVersion >= 4)
         wl_surface_damage_buffer(out->surface, 0, 0, out->width, out->height);
@@ -575,6 +592,17 @@ void keyboardKey(void *data, wl_keyboard *, uint32_t, uint32_t, uint32_t key, ui
     if (keyState != WL_KEYBOARD_KEY_STATE_PRESSED || s->done || !s->xkbState)
         return;
     const xkb_keysym_t sym = xkb_state_key_get_one_sym(s->xkbState, key + 8);
+    if (sym == XKB_KEY_Escape) {
+        if (!s->password.isEmpty() || !s->error.isEmpty()) {
+            s->password.clear();
+            s->error.clear();
+            s->dirty = true;
+        }
+        return;
+    }
+    // Typing is accepted only while the password field has pointer focus.
+    if (!s->fieldFocused)
+        return;
     if (sym == XKB_KEY_Return || sym == XKB_KEY_KP_Enter) {
         submitPassword(s);
         return;
@@ -582,14 +610,6 @@ void keyboardKey(void *data, wl_keyboard *, uint32_t, uint32_t, uint32_t key, ui
     if (sym == XKB_KEY_BackSpace) {
         if (!s->password.isEmpty()) {
             s->password.chop(1);
-            s->error.clear();
-            s->dirty = true;
-        }
-        return;
-    }
-    if (sym == XKB_KEY_Escape) {
-        if (!s->password.isEmpty() || !s->error.isEmpty()) {
-            s->password.clear();
             s->error.clear();
             s->dirty = true;
         }
@@ -636,6 +656,60 @@ const wl_keyboard_listener keyboardListener = {keyboardKeymap, keyboardEnter, ke
                                                 keyboardKey, keyboardModifiers,
                                                 keyboardRepeatInfo};
 
+void pointerEnter(void *data, wl_pointer *, uint32_t, wl_surface *surface, wl_fixed_t sx,
+                  wl_fixed_t sy)
+{
+    auto *s = static_cast<State *>(data);
+    s->pointerOutput = nullptr;
+    for (Output *out : s->outputs) {
+        if (out->surface == surface) {
+            s->pointerOutput = out;
+            break;
+        }
+    }
+    s->pointerX = wl_fixed_to_double(sx);
+    s->pointerY = wl_fixed_to_double(sy);
+}
+
+void pointerLeave(void *data, wl_pointer *, uint32_t, wl_surface *)
+{
+    auto *s = static_cast<State *>(data);
+    s->pointerOutput = nullptr;
+}
+
+void pointerMotion(void *data, wl_pointer *, uint32_t, wl_fixed_t sx, wl_fixed_t sy)
+{
+    auto *s = static_cast<State *>(data);
+    s->pointerX = wl_fixed_to_double(sx);
+    s->pointerY = wl_fixed_to_double(sy);
+}
+
+void pointerButton(void *data, wl_pointer *, uint32_t, uint32_t, uint32_t button, uint32_t state)
+{
+    auto *s = static_cast<State *>(data);
+    if (button != BTN_LEFT || state != WL_POINTER_BUTTON_STATE_PRESSED || s->done)
+        return;
+    Output *out = s->pointerOutput;
+    if (!out || out->fieldRect.isEmpty())
+        return;
+    const bool onField = out->fieldRect.contains(s->pointerX, s->pointerY);
+    if (onField != s->fieldFocused) {
+        s->fieldFocused = onField;
+        s->dirty = true;
+    }
+    if (onField) {
+        s->caretOn = true;
+        s->dirty = true;
+    }
+}
+
+void pointerAxis(void *, wl_pointer *, uint32_t, uint32_t, wl_fixed_t)
+{
+}
+
+const wl_pointer_listener pointerListener = {pointerEnter, pointerLeave, pointerMotion,
+                                             pointerButton, pointerAxis};
+
 void seatCapabilities(void *data, wl_seat *seat, uint32_t caps)
 {
     auto *s = static_cast<State *>(data);
@@ -646,6 +720,15 @@ void seatCapabilities(void *data, wl_seat *seat, uint32_t caps)
     } else if (!hasKeyboard && s->keyboard) {
         wl_keyboard_release(s->keyboard);
         s->keyboard = nullptr;
+    }
+    const bool hasPointer = (caps & WL_SEAT_CAPABILITY_POINTER) != 0;
+    if (hasPointer && !s->pointer) {
+        s->pointer = wl_seat_get_pointer(seat);
+        wl_pointer_add_listener(s->pointer, &pointerListener, s);
+    } else if (!hasPointer && s->pointer) {
+        wl_pointer_release(s->pointer);
+        s->pointer = nullptr;
+        s->pointerOutput = nullptr;
     }
 }
 
@@ -753,6 +836,9 @@ void cleanup(State *s)
         delete out;
     }
     s->outputs.clear();
+    s->pointerOutput = nullptr;
+    if (s->pointer)
+        wl_pointer_release(s->pointer);
     if (s->lockManager)
         ext_session_lock_manager_v1_destroy(s->lockManager);
     if (s->registry)

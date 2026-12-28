@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: LicenseRef-YeeYeeOS-Proprietary
-// YeeYee Settings 0.7.0: reads the yee-hwd hardware report and runtime facts.
-// All values shown here come from the live system. There are no mock controls.
+// YeeYee Settings 0.7.0: reads the yee-hwd hardware report, runtime facts,
+// and NetworkManager state. The Network pane can scan Wi-Fi, join a network,
+// and disconnect or reconnect devices. Up/Down or Left/Right switch panes;
+// F5 refreshes. All values come from the live system.
 import QtQuick
 import QtQuick.Window
 
@@ -26,10 +28,20 @@ Window {
     property var rt: ({})
     property string lastRefresh: ""
 
+    // Network pane state (NetworkManager through nmcli).
+    property var net: ({})
+    property bool netBusy: false
+    property string netMessage: ""
+    property bool netMessageOk: true
+    property int selectedWifi: -1
+    property string wifiSsid: ""
+    property string wifiPassword: ""
+
+    readonly property var paneIds: ["system", "hardware", "network", "audio", "display"]
     readonly property var panes: [
         { id: "system", label: "System", glyph: "S", sub: "Operating system, kernel, and session identity" },
         { id: "hardware", label: "Hardware", glyph: "H", sub: "CPU, memory, graphics, storage, and firmware" },
-        { id: "network", label: "Network", glyph: "N", sub: "Interfaces and network hardware detected on this machine" },
+        { id: "network", label: "Network", glyph: "N", sub: "NetworkManager: devices, Wi-Fi scan, and connections" },
         { id: "audio", label: "Audio", glyph: "A", sub: "PipeWire stack and sound hardware" },
         { id: "display", label: "Display", glyph: "D", sub: "Output mode and rendering stack" }
     ]
@@ -45,7 +57,56 @@ Window {
         } catch (e) {
             rt = ({});
         }
+        refreshNetwork();
         lastRefresh = Qt.formatTime(new Date(), "HH:mm:ss");
+    }
+
+    function refreshNetwork() {
+        try {
+            net = JSON.parse(backend.networkJson());
+        } catch (e) {
+            net = ({});
+        }
+        var count = (net.wifi && net.wifi.length) ? net.wifi.length : 0;
+        if (selectedWifi >= count) {
+            selectedWifi = -1;
+            wifiSsid = "";
+            wifiPassword = "";
+        }
+        lastRefresh = Qt.formatTime(new Date(), "HH:mm:ss");
+    }
+
+    function selectPane(id) {
+        pane = id;
+        if (id === "network")
+            refreshNetwork();
+    }
+
+    function networkAction(action, a1, a2) {
+        if (netBusy)
+            return;
+        netBusy = true;
+        netMessage = "";
+        backend.networkAction(action, a1 || "", a2 || "");
+    }
+
+    function selectWifi(index, ssid) {
+        if (selectedWifi === index) {
+            selectedWifi = -1;
+            wifiSsid = "";
+            wifiPassword = "";
+        } else {
+            selectedWifi = index;
+            wifiSsid = ssid;
+            wifiPassword = "";
+        }
+        netMessage = "";
+    }
+
+    function submitWifi() {
+        if (netBusy || wifiSsid === "")
+            return;
+        networkAction("join", wifiSsid, wifiPassword);
     }
 
     property string paneSubtitle: {
@@ -75,7 +136,6 @@ Window {
         var cpu = d.cpu || {};
         var mem = d.memory || {};
         var gpus = d.gpus || [];
-        var net = d.network || {};
         var aud = d.audio || {};
         var fw = d.firmware || {};
         var disp = r.display || {};
@@ -88,7 +148,7 @@ Window {
             add("Architecture", sys.arch);
             add("Machine", [sys.vendor, sys.product].filter(function (x) { return x; }).join(" "));
             add("Product version", sys.product_version);
-            add("Desktop", "Wayland via labwc  ·  YeeYeeOS Qt 6 / QML shell");
+            add("Desktop", "Wayland via labwc  ·  YeeYeeOS Qt 6 / QML shell  ·  YeeYee login manager");
             add("License", "YeeYeeOS components are proprietary  ·  Linux kernel GPLv2  ·  Arch packages keep their own licenses");
         } else if (pane === "hardware") {
             add("CPU", (cpu.model || "Unknown CPU") + (cpu.cores ? "  ·  " + cpu.cores + " logical cores" : ""));
@@ -111,21 +171,6 @@ Window {
                 : "None detected");
             add("Firmware", "Linux firmware: " + (fw.linux_firmware ? "installed" : "missing")
                 + "  ·  CPU microcode: " + ((fw.ucode && fw.ucode.length) ? fw.ucode.join(", ") : "none"));
-        } else if (pane === "network") {
-            var ifaces = net.interfaces || [];
-            add("Interfaces", ifaces.length
-                ? ifaces.map(function (i) {
-                      return i.name + "  ·  " + (i.wireless ? "Wi-Fi" : "Ethernet")
-                          + "  ·  " + (i.state || "unknown")
-                          + (i.driver ? "  ·  " + i.driver : "")
-                          + ((i.ipv4 && i.ipv4.length) ? "  ·  " + i.ipv4.join(", ") : "")
-                          + "  ·  MAC " + (i.mac || "—");
-                  }).join("\n")
-                : "No network interface detected");
-            add("Network hardware", pciLines(net.pci) || "None detected");
-            add("Wired networking", "DHCP is automatic through systemd-networkd.");
-            add("Wi-Fi", "iwd is enabled. Join from a console with: iwctl station wlan0 connect \"SSID\"");
-            add("Services", "iwd  ·  systemd-networkd  ·  systemd-resolved");
         } else if (pane === "audio") {
             var cards = aud.cards || [];
             add("PipeWire", r.pipewire ? "Running" : "Not running");
@@ -150,6 +195,58 @@ Window {
             add("Rendering", "Software rendering in the live image (wlroots pixman renderer + Qt Quick software backend). Mesa GL/Vulkan drivers are installed for later acceleration work.");
         }
         return rows;
+    }
+
+    // Keyboard pane switching and refresh (the window takes keyboard focus
+    // when labwc activates it).
+    Item {
+        id: keyCatcher
+        anchors.fill: parent
+        z: -1
+        focus: true
+        Keys.onPressed: function (event) {
+            var idx = win.paneIds.indexOf(win.pane);
+            if (event.key === Qt.Key_Down || event.key === Qt.Key_Right) {
+                win.selectPane(win.paneIds[Math.min(win.paneIds.length - 1, idx + 1)]);
+                event.accepted = true;
+            } else if (event.key === Qt.Key_Up || event.key === Qt.Key_Left) {
+                win.selectPane(win.paneIds[Math.max(0, idx - 1)]);
+                event.accepted = true;
+            } else if (event.key === Qt.Key_F5) {
+                win.refresh();
+                event.accepted = true;
+            }
+        }
+    }
+
+    Connections {
+        target: win
+        function onActiveChanged() {
+            if (win.active)
+                keyCatcher.forceActiveFocus();
+        }
+    }
+
+    Connections {
+        target: backend
+        function onNetworkFinished(ok, message) {
+            win.netBusy = false;
+            win.netMessageOk = ok;
+            win.netMessage = message;
+            if (ok) {
+                win.wifiPassword = "";
+                win.selectedWifi = -1;
+                win.wifiSsid = "";
+            }
+            win.refreshNetwork();
+        }
+    }
+
+    Timer {
+        interval: 8000
+        repeat: true
+        running: win.pane === "network" && !win.netBusy
+        onTriggered: win.refreshNetwork()
     }
 
     Rectangle {
@@ -327,7 +424,7 @@ Window {
                         anchors.fill: parent
                         hoverEnabled: true
                         cursorShape: Qt.PointingHandCursor
-                        onClicked: win.pane = modelData.id
+                        onClicked: win.selectPane(modelData.id)
                     }
                     Row {
                         anchors.left: parent.left
@@ -363,7 +460,7 @@ Window {
             anchors.bottom: parent.bottom
             anchors.bottomMargin: 14
             wrapMode: Text.WordWrap
-            text: "YeeYeeOS Linux 0.7.0  ·  Live session"
+            text: "YeeYeeOS Linux 0.7.0  ·  Live session\n↑ ↓ panes  ·  F5 refresh"
             color: win.cMetalDim
             font.family: "DejaVu Sans"
             font.pixelSize: 11
@@ -402,6 +499,7 @@ Window {
             font.pixelSize: 12
         }
 
+        // Read-only fact panes (System, Hardware, Audio, Display).
         Flickable {
             id: rowsFlick
             anchors.top: paneSub.bottom
@@ -409,6 +507,7 @@ Window {
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.bottom: parent.bottom
+            visible: win.pane !== "network"
             contentWidth: width
             contentHeight: rowsCol.height + 8
             clip: true
@@ -468,7 +567,464 @@ Window {
                 }
             }
         }
+
+        // Network pane: NetworkManager devices, Wi-Fi scan/join, radio.
+        Flickable {
+            id: netFlick
+            anchors.top: paneSub.bottom
+            anchors.topMargin: 16
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.bottom: parent.bottom
+            visible: win.pane === "network"
+            contentWidth: width
+            contentHeight: netCol.height + 8
+            clip: true
+            boundsBehavior: Flickable.StopAtBounds
+
+            Column {
+                id: netCol
+                width: netFlick.width
+                spacing: 10
+
+                // Status card.
+                Rectangle {
+                    width: netCol.width
+                    height: 62
+                    radius: 10
+                    color: "#151920"
+                    border.width: 1
+                    border.color: "#232A33"
+
+                    Row {
+                        anchors.left: parent.left
+                        anchors.leftMargin: 16
+                        anchors.right: parent.right
+                        anchors.rightMargin: 16
+                        anchors.verticalCenter: parent.verticalCenter
+                        spacing: 10
+
+                        Rectangle {
+                            width: 9
+                            height: 9
+                            radius: 5
+                            color: !win.net.running ? "#6E7783"
+                                 : (win.net.state === "connected" ? "#4CC38A"
+                                 : (win.net.state === "connecting" ? "#E0A84C" : "#D62B2B"))
+                            anchors.verticalCenter: parent.verticalCenter
+                        }
+                        Column {
+                            anchors.verticalCenter: parent.verticalCenter
+                            spacing: 2
+                            Text {
+                                text: {
+                                    if (!win.net.running)
+                                        return "NetworkManager is not running";
+                                    var st = win.net.state || "unknown";
+                                    return st.charAt(0).toUpperCase() + st.slice(1)
+                                        + "  ·  connectivity: " + (win.net.connectivity || "unknown");
+                                }
+                                color: win.cWhite
+                                font.family: "DejaVu Sans"
+                                font.pixelSize: 13
+                                font.weight: Font.DemiBold
+                            }
+                            Text {
+                                text: win.net.running
+                                      ? ("NetworkManager " + (win.net.nm_version || "") + "  ·  DNS through systemd-resolved")
+                                      : (win.net.error || "nmcli is not available")
+                                color: win.cMetalDim
+                                font.family: "DejaVu Sans"
+                                font.pixelSize: 11
+                            }
+                        }
+                    }
+                }
+
+                // Result message.
+                Rectangle {
+                    visible: win.netMessage.length > 0
+                    width: netCol.width
+                    height: msgText.implicitHeight + 20
+                    radius: 8
+                    color: "#151920"
+                    border.width: 1
+                    border.color: win.netMessageOk ? "#2F6B4F" : "#7A2A2A"
+                    Text {
+                        id: msgText
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        anchors.leftMargin: 12
+                        anchors.rightMargin: 12
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: win.netMessage
+                        color: win.netMessageOk ? "#4CC38A" : "#F05A5A"
+                        font.family: "DejaVu Sans"
+                        font.pixelSize: 12
+                        wrapMode: Text.Wrap
+                    }
+                }
+
+                // Devices.
+                Text {
+                    text: "DEVICES"
+                    color: win.cMetal
+                    font.family: "DejaVu Sans"
+                    font.pixelSize: 11
+                    font.weight: Font.DemiBold
+                    font.letterSpacing: 1.2
+                }
+                Text {
+                    visible: !(win.net.devices && win.net.devices.length)
+                    text: win.net.running ? "No network devices found." : "Start NetworkManager to manage connections."
+                    color: win.cMetalDim
+                    font.family: "DejaVu Sans"
+                    font.pixelSize: 12
+                }
+                Repeater {
+                    model: win.net.devices || []
+                    Rectangle {
+                        width: netCol.width
+                        height: 74
+                        radius: 10
+                        color: "#151920"
+                        border.width: 1
+                        border.color: "#232A33"
+
+                        Column {
+                            anchors.left: parent.left
+                            anchors.right: devButtons.left
+                            anchors.rightMargin: 12
+                            anchors.leftMargin: 16
+                            anchors.verticalCenter: parent.verticalCenter
+                            spacing: 5
+
+                            Row {
+                                spacing: 8
+                                Text {
+                                    text: modelData.device
+                                    color: win.cWhite
+                                    font.family: "DejaVu Sans"
+                                    font.pixelSize: 13
+                                    font.weight: Font.DemiBold
+                                }
+                                Text {
+                                    text: modelData.type === "ethernet" ? "Ethernet"
+                                          : (modelData.type === "wifi" ? "Wi-Fi" : modelData.type)
+                                    color: win.cMetalDim
+                                    font.family: "DejaVu Sans"
+                                    font.pixelSize: 12
+                                }
+                                Rectangle {
+                                    width: devStateText.implicitWidth + 16
+                                    height: 20
+                                    radius: 10
+                                    color: "#1B2027"
+                                    border.width: 1
+                                    border.color: modelData.state === "connected" ? "#2F6B4F" : "#2C333D"
+                                    Text {
+                                        id: devStateText
+                                        anchors.centerIn: parent
+                                        text: modelData.state
+                                        color: modelData.state === "connected" ? "#4CC38A" : win.cMetal
+                                        font.family: "DejaVu Sans"
+                                        font.pixelSize: 10
+                                        font.weight: Font.DemiBold
+                                    }
+                                }
+                            }
+                            Text {
+                                width: parent.width
+                                text: (modelData.connection && modelData.connection.length
+                                          ? "Connection: " + modelData.connection
+                                          : "No active connection")
+                                      + (modelData.ip4 && modelData.ip4.length
+                                          ? "  ·  IPv4 " + modelData.ip4.join(", ")
+                                          : "  ·  no IPv4 address")
+                                      + (modelData.mac ? "  ·  MAC " + modelData.mac : "")
+                                color: win.cMetal
+                                font.family: "DejaVu Sans"
+                                font.pixelSize: 12
+                                wrapMode: Text.Wrap
+                            }
+                        }
+
+                        Row {
+                            id: devButtons
+                            anchors.right: parent.right
+                            anchors.rightMargin: 14
+                            anchors.verticalCenter: parent.verticalCenter
+                            spacing: 8
+                            NetButton {
+                                visible: modelData.managed && modelData.state === "connected"
+                                label: "Disconnect"
+                                enabled: !win.netBusy
+                                onClicked: win.networkAction("disconnect", modelData.device, "")
+                            }
+                            NetButton {
+                                visible: modelData.managed && modelData.state !== "connected"
+                                         && modelData.state !== "unavailable"
+                                         && modelData.state !== "unmanaged"
+                                label: "Connect"
+                                primary: true
+                                enabled: !win.netBusy
+                                onClicked: win.networkAction("connect", modelData.device, "")
+                            }
+                        }
+                    }
+                }
+
+                // Wi-Fi.
+                Text {
+                    text: "WI-FI"
+                    color: win.cMetal
+                    font.family: "DejaVu Sans"
+                    font.pixelSize: 11
+                    font.weight: Font.DemiBold
+                    font.letterSpacing: 1.2
+                }
+                Rectangle {
+                    width: netCol.width
+                    height: wifiCol.implicitHeight + 28
+                    radius: 10
+                    color: "#151920"
+                    border.width: 1
+                    border.color: "#232A33"
+
+                    Column {
+                        id: wifiCol
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        anchors.top: parent.top
+                        anchors.leftMargin: 14
+                        anchors.rightMargin: 14
+                        anchors.topMargin: 14
+                        spacing: 10
+
+                        Row {
+                            spacing: 10
+                            Rectangle {
+                                width: 9
+                                height: 9
+                                radius: 5
+                                color: win.net.wifi_radio ? "#4CC38A" : "#6E7783"
+                                anchors.verticalCenter: parent.verticalCenter
+                            }
+                            Text {
+                                text: win.net.has_wifi
+                                      ? (win.net.wifi_radio ? "Wi-Fi radio on" : "Wi-Fi radio off")
+                                      : "No Wi-Fi hardware detected"
+                                color: win.cWhite
+                                font.family: "DejaVu Sans"
+                                font.pixelSize: 13
+                                font.weight: Font.DemiBold
+                                anchors.verticalCenter: parent.verticalCenter
+                            }
+                            NetButton {
+                                label: win.net.wifi_radio ? "Turn Wi-Fi off" : "Turn Wi-Fi on"
+                                enabled: win.net.running === true && !win.netBusy
+                                anchors.verticalCenter: parent.verticalCenter
+                                onClicked: win.networkAction(win.net.wifi_radio ? "wifi-off" : "wifi-on", "", "")
+                            }
+                            NetButton {
+                                label: win.netBusy ? "Scanning…" : "Scan"
+                                enabled: win.net.running === true && win.net.has_wifi === true && !win.netBusy
+                                anchors.verticalCenter: parent.verticalCenter
+                                onClicked: win.networkAction("scan", "", "")
+                            }
+                        }
+
+                        Text {
+                            visible: !win.net.has_wifi
+                            width: wifiCol.width
+                            wrapMode: Text.Wrap
+                            text: "NetworkManager manages wired connections here. Wi-Fi controls appear when a wireless adapter is present. Wireless networks use wpa_supplicant; DNS uses systemd-resolved."
+                            color: win.cMetalDim
+                            font.family: "DejaVu Sans"
+                            font.pixelSize: 11
+                        }
+                        Text {
+                            visible: win.net.has_wifi && !(win.net.wifi && win.net.wifi.length)
+                            text: win.netBusy ? "Scanning for Wi-Fi networks…" : "No Wi-Fi networks in range. Press Scan to search again."
+                            color: win.cMetalDim
+                            font.family: "DejaVu Sans"
+                            font.pixelSize: 11
+                        }
+
+                        Repeater {
+                            model: win.net.wifi || []
+                            Rectangle {
+                                width: wifiCol.width
+                                height: 42
+                                radius: 8
+                                color: win.selectedWifi === index ? "#232830" : "#11151A"
+                                border.width: 1
+                                border.color: win.selectedWifi === index ? "#D62B2B" : "#232A33"
+
+                                MouseArea {
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: win.selectWifi(index, modelData.ssid)
+                                }
+                                Text {
+                                    anchors.left: parent.left
+                                    anchors.leftMargin: 12
+                                    anchors.right: wifiMeta.left
+                                    anchors.rightMargin: 10
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    text: modelData.ssid
+                                    elide: Text.ElideRight
+                                    color: win.cWhite
+                                    font.family: "DejaVu Sans"
+                                    font.pixelSize: 12
+                                    font.weight: Font.DemiBold
+                                }
+                                Row {
+                                    id: wifiMeta
+                                    anchors.right: parent.right
+                                    anchors.rightMargin: 12
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    spacing: 10
+                                    Text {
+                                        visible: modelData.in_use
+                                        text: "Connected"
+                                        color: "#4CC38A"
+                                        font.family: "DejaVu Sans"
+                                        font.pixelSize: 11
+                                        font.weight: Font.DemiBold
+                                        anchors.verticalCenter: parent.verticalCenter
+                                    }
+                                    Text {
+                                        text: (modelData.security && modelData.security.length ? modelData.security : "Open")
+                                        color: win.cMetalDim
+                                        font.family: "DejaVu Sans"
+                                        font.pixelSize: 11
+                                        anchors.verticalCenter: parent.verticalCenter
+                                    }
+                                    Text {
+                                        text: modelData.signal + "%"
+                                        color: win.cMetal
+                                        font.family: "DejaVu Sans"
+                                        font.pixelSize: 11
+                                        font.weight: Font.DemiBold
+                                        anchors.verticalCenter: parent.verticalCenter
+                                    }
+                                }
+                            }
+                        }
+
+                        // Join form for the selected Wi-Fi network.
+                        Rectangle {
+                            visible: win.selectedWifi >= 0 && win.wifiSsid !== ""
+                            width: wifiCol.width
+                            height: joinCol.implicitHeight + 24
+                            radius: 8
+                            color: "#11151A"
+                            border.width: 1
+                            border.color: "#3A424E"
+
+                            Column {
+                                id: joinCol
+                                anchors.left: parent.left
+                                anchors.right: parent.right
+                                anchors.top: parent.top
+                                anchors.leftMargin: 12
+                                anchors.rightMargin: 12
+                                anchors.topMargin: 10
+                                spacing: 8
+
+                                Text {
+                                    text: "Join \"" + win.wifiSsid + "\""
+                                    color: win.cWhite
+                                    font.family: "DejaVu Sans"
+                                    font.pixelSize: 12
+                                    font.weight: Font.DemiBold
+                                }
+                                Row {
+                                    spacing: 8
+                                    Rectangle {
+                                        width: 240
+                                        height: 32
+                                        radius: 8
+                                        color: "#0D1014"
+                                        border.width: 1
+                                        border.color: wifiInput.activeFocus ? "#D62B2B" : "#343B46"
+                                        TextInput {
+                                            id: wifiInput
+                                            anchors.fill: parent
+                                            anchors.leftMargin: 10
+                                            anchors.rightMargin: 10
+                                            verticalAlignment: TextInput.AlignVCenter
+                                            echoMode: TextInput.Password
+                                            passwordCharacter: "●"
+                                            color: win.cWhite
+                                            selectionColor: "#D62B2B"
+                                            font.family: "DejaVu Sans"
+                                            font.pixelSize: 12
+                                            clip: true
+                                            text: win.wifiPassword
+                                            onTextEdited: win.wifiPassword = text
+                                            onAccepted: win.submitWifi()
+                                        }
+                                        Text {
+                                            visible: wifiInput.text.length === 0
+                                            anchors.left: parent.left
+                                            anchors.leftMargin: 10
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            text: "Password"
+                                            color: win.cMetalDim
+                                            font.family: "DejaVu Sans"
+                                            font.pixelSize: 12
+                                        }
+                                    }
+                                    NetButton {
+                                        label: win.netBusy ? "Connecting…" : "Connect"
+                                        primary: true
+                                        enabled: !win.netBusy
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        onClicked: win.submitWifi()
+                                    }
+                                    NetButton {
+                                        label: "Cancel"
+                                        enabled: !win.netBusy
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        onClicked: win.selectWifi(-1, "")
+                                    }
+                                }
+                                Text {
+                                    text: "Open networks need no password. WPA/WPA2/WPA3 passwords go to NetworkManager (wpa_supplicant)."
+                                    color: win.cMetalDim
+                                    font.family: "DejaVu Sans"
+                                    font.pixelSize: 11
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Text {
+                    visible: win.netBusy
+                    text: "Talking to NetworkManager…"
+                    color: win.cMetalDim
+                    font.family: "DejaVu Sans"
+                    font.pixelSize: 11
+                }
+
+                Text {
+                    width: netCol.width
+                    wrapMode: Text.Wrap
+                    text: "Profile: /etc/NetworkManager/system-connections  ·  DHCP client: NetworkManager internal  ·  Wi-Fi backend: wpa_supplicant  ·  DNS: systemd-resolved"
+                    color: win.cMetalDim
+                    font.family: "DejaVu Sans"
+                    font.pixelSize: 11
+                }
+            }
+        }
     }
 
-    Component.onCompleted: refresh()
+    Component.onCompleted: {
+        refresh()
+        keyCatcher.forceActiveFocus()
+    }
 }

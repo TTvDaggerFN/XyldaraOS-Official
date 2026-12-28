@@ -1,0 +1,931 @@
+// SPDX-License-Identifier: LicenseRef-YeeYeeOS-Proprietary
+// YeeYeeOS lock screen and login screen (0.7.0).
+//
+// yee-lockscreen is a Wayland client for the ext-session-lock-v1 protocol.
+// labwc hides all normal windows and sends input only to the lock surface
+// while the session is locked. The same program serves two modes:
+//   yee-lockscreen              lock the running session (Super+L, Power > Lock)
+//   yee-lockscreen --login      YeeYeeOS login screen, started by yee-login
+// Passwords are checked with PAM (service "yee-login") for the account that
+// runs the session. The screen is drawn with QPainter into wl_shm buffers, so
+// it needs no GPU and no extra toolkit.
+#include <QDateTime>
+#include <QFile>
+#include <QFont>
+#include <QFontMetrics>
+#include <QGuiApplication>
+#include <QImage>
+#include <QLinearGradient>
+#include <QPainter>
+#include <QRadialGradient>
+#include <QString>
+
+#include <security/pam_appl.h>
+#include <wayland-client.h>
+#include <xkbcommon/xkbcommon.h>
+
+#include "ext-session-lock-v1-client-protocol.h"
+
+#include <algorithm>
+#include <cerrno>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <fcntl.h>
+#include <poll.h>
+#include <pwd.h>
+#include <sys/mman.h>
+#include <unistd.h>
+#include <vector>
+
+namespace {
+
+const char *kVersion = "0.7.0";
+
+struct Output {
+    uint32_t globalName = 0;
+    wl_output *output = nullptr;
+    int modeWidth = 0;
+    int modeHeight = 0;
+    wl_surface *surface = nullptr;
+    ext_session_lock_surface_v1 *lockSurface = nullptr;
+    int width = 0;
+    int height = 0;
+    bool configured = false;
+};
+
+struct ShmBuffer {
+    wl_buffer *buffer = nullptr;
+    void *data = nullptr;
+    size_t size = 0;
+};
+
+struct State {
+    bool loginMode = false;
+    QString resultPath;
+
+    wl_display *display = nullptr;
+    wl_registry *registry = nullptr;
+    wl_compositor *compositor = nullptr;
+    uint32_t compositorVersion = 1;
+    wl_shm *shm = nullptr;
+    wl_seat *seat = nullptr;
+    wl_keyboard *keyboard = nullptr;
+    ext_session_lock_manager_v1 *lockManager = nullptr;
+
+    std::vector<Output *> outputs;
+    ext_session_lock_v1 *lock = nullptr;
+    bool locked = false;
+    bool lockFailed = false;
+
+    xkb_context *xkbContext = nullptr;
+    xkb_keymap *xkbKeymap = nullptr;
+    xkb_state *xkbState = nullptr;
+
+    QString user;
+    QString password;
+    QString error;
+    bool caretOn = true;
+    bool dirty = true;
+    bool readyLogged = false;
+
+    bool done = false;
+    int exitCode = 0;
+};
+
+State *g_state = nullptr;
+
+void logLine(const QByteArray &line)
+{
+    fprintf(stderr, "%s\n", line.constData());
+    fflush(stderr);
+    const int fd = ::open("/dev/kmsg", O_WRONLY | O_APPEND | O_CLOEXEC);
+    if (fd >= 0) {
+        QByteArray msg = QByteArrayLiteral("<4>") + line + '\n';
+        const ssize_t ignored = ::write(fd, msg.constData(), size_t(msg.size()));
+        static_cast<void>(ignored);
+        ::close(fd);
+    }
+}
+
+// ---------------------------------------------------------------------------
+// PAM authentication.
+// ---------------------------------------------------------------------------
+
+int pamConversation(int numMsg, const struct pam_message **msg,
+                    struct pam_response **resp, void *data)
+{
+    const QByteArray *password = static_cast<const QByteArray *>(data);
+    auto *reply = static_cast<struct pam_response *>(
+        calloc(size_t(numMsg), sizeof(struct pam_response)));
+    if (!reply)
+        return PAM_BUF_ERR;
+    for (int i = 0; i < numMsg; ++i) {
+        const int style = msg[i]->msg_style;
+        if (style == PAM_PROMPT_ECHO_OFF || style == PAM_PROMPT_ECHO_ON) {
+            reply[i].resp = strdup(password->constData());
+            if (!reply[i].resp) {
+                for (int j = 0; j < i; ++j)
+                    free(reply[j].resp);
+                free(reply);
+                return PAM_BUF_ERR;
+            }
+        }
+        reply[i].resp_retcode = 0;
+    }
+    *resp = reply;
+    return PAM_SUCCESS;
+}
+
+bool authenticate(const QString &user, const QString &password)
+{
+    QByteArray pass = password.toUtf8();
+    struct pam_conv conv {};
+    conv.conv = &pamConversation;
+    conv.appdata_ptr = &pass;
+    pam_handle_t *pamh = nullptr;
+    const QByteArray name = user.toUtf8();
+    int rc = pam_start("yee-login", name.constData(), &conv, &pamh);
+    if (rc == PAM_SUCCESS)
+        rc = pam_authenticate(pamh, 0);
+    if (rc == PAM_SUCCESS)
+        rc = pam_acct_mgmt(pamh, 0);
+    if (pamh)
+        pam_end(pamh, rc);
+    pass.fill('\0');
+    return rc == PAM_SUCCESS;
+}
+
+// ---------------------------------------------------------------------------
+// Rendering (QPainter into a wl_shm buffer).
+// ---------------------------------------------------------------------------
+
+void drawLockScreen(QImage &img, const State &s, const QDateTime &now)
+{
+    const int w = img.width();
+    const int h = img.height();
+    QPainter p(&img);
+    p.setRenderHint(QPainter::Antialiasing, true);
+    p.setRenderHint(QPainter::TextAntialiasing, true);
+
+    const QColor cWhite("#F2F4F7");
+    const QColor cMetal("#AEB6C2");
+    const QColor cDim("#6E7783");
+    const QColor cRed("#D62B2B");
+    const QColor cRaised("#232830");
+    const char *family = "DejaVu Sans";
+
+    // Background gradient.
+    QLinearGradient bg(0, 0, 0, h);
+    bg.setColorAt(0.0, QColor("#151922"));
+    bg.setColorAt(0.55, QColor("#0E1116"));
+    bg.setColorAt(1.0, QColor("#0A0B0E"));
+    p.fillRect(0, 0, w, h, bg);
+
+    // Red accent glow at the top center.
+    QRadialGradient glow(w * 0.5, -h * 0.25, w * 0.62);
+    glow.setColorAt(0.0, QColor(214, 43, 43, 70));
+    glow.setColorAt(1.0, QColor(214, 43, 43, 0));
+    p.fillRect(0, 0, w, h, glow);
+
+    // Fine technical grid.
+    p.setPen(QPen(QColor(255, 255, 255, 8), 1));
+    for (int i = 1; i < 32; ++i)
+        p.drawLine(w * i / 32, 0, w * i / 32, h);
+    for (int i = 1; i < 20; ++i)
+        p.drawLine(0, h * i / 20, w, h * i / 20);
+
+    // Brand row.
+    {
+        const QRectF logo(48, 36, 30, 30);
+        p.setPen(Qt::NoPen);
+        p.setBrush(cRed);
+        p.drawRoundedRect(logo, 8, 8);
+        QFont yf(QString::fromLatin1(family));
+        yf.setPixelSize(17);
+        yf.setWeight(QFont::Bold);
+        p.setFont(yf);
+        p.setPen(Qt::white);
+        p.drawText(logo, Qt::AlignCenter, QStringLiteral("Y"));
+
+        QFont brand(QString::fromLatin1(family));
+        brand.setPixelSize(15);
+        brand.setWeight(QFont::DemiBold);
+        p.setFont(brand);
+        p.setPen(cWhite);
+        p.drawText(QPointF(90, 57), QStringLiteral("YeeYeeOS"));
+        p.setPen(QPen(QColor("#343B46"), 1));
+        p.drawLine(QPointF(186, 43), QPointF(186, 60));
+        QFont small(QString::fromLatin1(family));
+        small.setPixelSize(12);
+        p.setFont(small);
+        p.setPen(cDim);
+        p.drawText(QPointF(198, 56),
+                   s.loginMode ? QStringLiteral("Login") : QStringLiteral("Locked"));
+    }
+
+    // Top-right chip.
+    {
+        QFont small(QString::fromLatin1(family));
+        small.setPixelSize(11);
+        small.setWeight(QFont::DemiBold);
+        p.setFont(small);
+        const QString chip = QStringLiteral("Wayland  ·  labwc");
+        const int cw = QFontMetrics(small).horizontalAdvance(chip) + 32;
+        const QRectF r(w - 48 - cw, 37, cw, 26);
+        p.setPen(QPen(QColor("#2C333D"), 1));
+        p.setBrush(QColor("#1B2027"));
+        p.drawRoundedRect(r, 13, 13);
+        p.setPen(Qt::NoPen);
+        p.setBrush(QColor("#4CC38A"));
+        p.drawEllipse(QPointF(r.left() + 14, r.center().y()), 3, 3);
+        p.setPen(cMetal);
+        p.drawText(r.adjusted(26, 0, -6, 0), Qt::AlignVCenter | Qt::AlignLeft, chip);
+    }
+
+    int y = int(h * 0.17);
+
+    // Clock.
+    {
+        QFont timeFont(QString::fromLatin1(family));
+        timeFont.setPixelSize(88);
+        timeFont.setWeight(QFont::Bold);
+        p.setFont(timeFont);
+        p.setPen(cWhite);
+        const QFontMetrics fm(timeFont);
+        p.drawText(QRectF(0, y, w, fm.height()), Qt::AlignHCenter | Qt::AlignTop,
+                   now.toString(QStringLiteral("HH:mm")));
+        y += fm.height() - 10;
+    }
+
+    // Date.
+    {
+        QFont dateFont(QString::fromLatin1(family));
+        dateFont.setPixelSize(17);
+        p.setFont(dateFont);
+        p.setPen(cMetal);
+        const QFontMetrics fm(dateFont);
+        p.drawText(QRectF(0, y, w, fm.height()), Qt::AlignHCenter | Qt::AlignTop,
+                   now.toString(QStringLiteral("dddd, d MMMM yyyy")));
+        y += fm.height() + 34;
+    }
+
+    // Avatar.
+    const qreal avatarSize = 64;
+    const QRectF avatarRect((w - avatarSize) / 2.0, y, avatarSize, avatarSize);
+    p.setPen(QPen(QColor("#3A424E"), 1.5));
+    p.setBrush(cRaised);
+    p.drawEllipse(avatarRect);
+    {
+        QFont af(QString::fromLatin1(family));
+        af.setPixelSize(24);
+        af.setWeight(QFont::Bold);
+        p.setFont(af);
+        p.setPen(cWhite);
+        const QString initial = s.user.isEmpty() ? QStringLiteral("?")
+                                                 : s.user.left(1).toUpper();
+        p.drawText(avatarRect, Qt::AlignCenter, initial);
+    }
+    y += int(avatarSize) + 22;
+
+    // User name.
+    {
+        QFont userFont(QString::fromLatin1(family));
+        userFont.setPixelSize(16);
+        userFont.setWeight(QFont::DemiBold);
+        p.setFont(userFont);
+        p.setPen(cWhite);
+        const QFontMetrics fm(userFont);
+        p.drawText(QRectF(0, y, w, fm.height()), Qt::AlignHCenter, s.user);
+        y += fm.height() + 16;
+    }
+
+    // Password field.
+    const qreal fieldW = 360;
+    const qreal fieldH = 54;
+    const QRectF field((w - fieldW) / 2.0, y, fieldW, fieldH);
+    p.setPen(QPen(s.error.isEmpty() ? QColor("#3A424E") : cRed, 1.5));
+    p.setBrush(QColor("#12161C"));
+    p.drawRoundedRect(field, 12, 12);
+    {
+        QFont fieldFont(QString::fromLatin1(family));
+        fieldFont.setPixelSize(15);
+        p.setFont(fieldFont);
+        if (s.password.isEmpty()) {
+            p.setPen(cDim);
+            p.drawText(field.adjusted(22, 0, -22, 0), Qt::AlignVCenter | Qt::AlignLeft,
+                       QStringLiteral("Password"));
+        } else {
+            const int count = int(std::min<qsizetype>(s.password.size(), 18));
+            const qreal spacing = 16.0;
+            const qreal total = (count - 1) * spacing;
+            const qreal startX = field.center().x() - total / 2.0;
+            p.setPen(Qt::NoPen);
+            p.setBrush(cWhite);
+            for (int i = 0; i < count; ++i)
+                p.drawEllipse(QPointF(startX + i * spacing, field.center().y()), 5.0, 5.0);
+            if (s.caretOn) {
+                p.setPen(QPen(cWhite, 2));
+                const qreal caretX = startX + total + 15.0;
+                p.drawLine(QPointF(caretX, field.center().y() - 11),
+                           QPointF(caretX, field.center().y() + 11));
+            }
+        }
+    }
+    y += int(fieldH) + 16;
+
+    // Hint or error.
+    {
+        QFont hint(QString::fromLatin1(family));
+        hint.setPixelSize(12);
+        p.setFont(hint);
+        const QFontMetrics fm(hint);
+        if (!s.error.isEmpty()) {
+            p.setPen(QColor("#F05A5A"));
+            p.drawText(QRectF(0, y, w, fm.height()), Qt::AlignHCenter, s.error);
+        } else {
+            p.setPen(cDim);
+            p.drawText(QRectF(0, y, w, fm.height()), Qt::AlignHCenter,
+                       s.loginMode
+                           ? QStringLiteral("Enter the password to sign in  ·  Enter confirms  ·  Esc clears")
+                           : QStringLiteral("Enter the password to unlock  ·  Enter confirms  ·  Esc clears"));
+        }
+        y += fm.height() + 16;
+    }
+
+    // Developer preview hint on the login screen only (not on the lock screen).
+    if (s.loginMode) {
+        QFont hint(QString::fromLatin1(family));
+        hint.setPixelSize(11);
+        hint.setWeight(QFont::DemiBold);
+        p.setFont(hint);
+        const QString text = QStringLiteral("Developer preview live image  ·  root password: yeeyee");
+        const int tw = QFontMetrics(hint).horizontalAdvance(text) + 30;
+        const QRectF r((w - tw) / 2.0, y, tw, 28);
+        p.setPen(QPen(QColor("#343B46"), 1));
+        p.setBrush(QColor("#151920"));
+        p.drawRoundedRect(r, 14, 14);
+        p.setPen(cMetal);
+        p.drawText(r, Qt::AlignCenter, text);
+    }
+
+    // Footer.
+    {
+        QFont foot(QString::fromLatin1(family));
+        foot.setPixelSize(11);
+        p.setFont(foot);
+        p.setPen(cDim);
+        const QFontMetrics fm(foot);
+        const QString text = QStringLiteral(
+            "YeeYeeOS Linux 0.7.0 Developer Preview  ·  PAM sign-in  ·  ext-session-lock");
+        p.drawText(QRectF(0, h - 44, w, fm.height()), Qt::AlignHCenter, text);
+    }
+    p.end();
+}
+
+// ---------------------------------------------------------------------------
+// Wayland callbacks.
+// ---------------------------------------------------------------------------
+
+void bufferRelease(void *data, wl_buffer *)
+{
+    auto *b = static_cast<ShmBuffer *>(data);
+    if (b->buffer)
+        wl_buffer_destroy(b->buffer);
+    if (b->data && b->data != MAP_FAILED)
+        munmap(b->data, b->size);
+    delete b;
+}
+
+const wl_buffer_listener bufferListener = {bufferRelease};
+
+void lockSurfaceConfigure(void *data, ext_session_lock_surface_v1 *surface,
+                          uint32_t serial, uint32_t width, uint32_t height)
+{
+    auto *out = static_cast<Output *>(data);
+    ext_session_lock_surface_v1_ack_configure(surface, serial);
+    out->width = int(width);
+    out->height = int(height);
+    out->configured = true;
+    if (g_state)
+        g_state->dirty = true;
+}
+
+const ext_session_lock_surface_v1_listener lockSurfaceListener = {lockSurfaceConfigure};
+
+void outputGeometry(void *, wl_output *, int32_t, int32_t, int32_t, int32_t, int32_t,
+                    const char *, const char *, int32_t)
+{
+}
+
+void outputMode(void *data, wl_output *, uint32_t flags, int32_t width, int32_t height,
+                int32_t)
+{
+    auto *out = static_cast<Output *>(data);
+    if ((flags & WL_OUTPUT_MODE_CURRENT) && width > 0 && height > 0) {
+        out->modeWidth = width;
+        out->modeHeight = height;
+    }
+}
+
+void outputDone(void *, wl_output *)
+{
+}
+
+void outputScale(void *, wl_output *, int32_t)
+{
+}
+
+const wl_output_listener outputListener = {outputGeometry, outputMode, outputDone,
+                                           outputScale, nullptr, nullptr};
+
+ShmBuffer *createShmBuffer(State *s, int width, int height)
+{
+    if (!s->shm || width <= 0 || height <= 0)
+        return nullptr;
+    const int stride = width * 4;
+    const size_t size = size_t(stride) * size_t(height);
+    const int fd = memfd_create("yee-lockscreen", MFD_CLOEXEC);
+    if (fd < 0)
+        return nullptr;
+    if (ftruncate(fd, off_t(size)) < 0) {
+        close(fd);
+        return nullptr;
+    }
+    void *data = mmap(nullptr, size, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+    if (data == MAP_FAILED) {
+        close(fd);
+        return nullptr;
+    }
+    wl_shm_pool *pool = wl_shm_create_pool(s->shm, fd, int32_t(size));
+    wl_buffer *buffer = wl_shm_pool_create_buffer(pool, 0, width, height, stride,
+                                                  WL_SHM_FORMAT_ARGB8888);
+    wl_shm_pool_destroy(pool);
+    close(fd);
+    auto *b = new ShmBuffer;
+    b->buffer = buffer;
+    b->data = data;
+    b->size = size;
+    wl_buffer_add_listener(buffer, &bufferListener, b);
+    return b;
+}
+
+void renderOutput(State *s, Output *out)
+{
+    if (!out->surface || !out->configured || out->width <= 0 || out->height <= 0)
+        return;
+    ShmBuffer *b = createShmBuffer(s, out->width, out->height);
+    if (!b)
+        return;
+    QImage img(static_cast<uchar *>(b->data), out->width, out->height, out->width * 4,
+               QImage::Format_ARGB32_Premultiplied);
+    img.fill(QColor("#0B0C0E"));
+    drawLockScreen(img, *s, QDateTime::currentDateTime());
+    wl_surface_attach(out->surface, b->buffer, 0, 0);
+    if (s->compositorVersion >= 4)
+        wl_surface_damage_buffer(out->surface, 0, 0, out->width, out->height);
+    else
+        wl_surface_damage(out->surface, 0, 0, out->width, out->height);
+    wl_surface_commit(out->surface);
+}
+
+void createLockSurfaceForOutput(State *s, Output *out)
+{
+    if (!s->lock || !s->compositor || out->lockSurface)
+        return;
+    out->surface = wl_compositor_create_surface(s->compositor);
+    out->lockSurface = ext_session_lock_v1_get_lock_surface(s->lock, out->surface, out->output);
+    ext_session_lock_surface_v1_add_listener(out->lockSurface, &lockSurfaceListener, out);
+}
+
+void unlockAndExit(State *s)
+{
+    if (s->lock && s->locked) {
+        ext_session_lock_v1_unlock_and_destroy(s->lock);
+        s->lock = nullptr;
+    } else if (s->lock) {
+        ext_session_lock_v1_destroy(s->lock);
+        s->lock = nullptr;
+    }
+    s->done = true;
+}
+
+void submitPassword(State *s)
+{
+    if (s->done || !s->locked)
+        return;
+    if (s->password.isEmpty()) {
+        s->error = QStringLiteral("Enter the password to continue.");
+        s->dirty = true;
+        return;
+    }
+    const bool ok = authenticate(s->user, s->password);
+    const QByteArray user = s->user.toUtf8();
+    if (ok) {
+        if (s->loginMode) {
+            if (!s->resultPath.isEmpty()) {
+                QFile result(s->resultPath);
+                if (result.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+                    result.write("ok\n");
+                    result.close();
+                }
+            }
+            logLine("YEEYEEOS_LOGIN_SUCCESS version=" + QByteArray(kVersion)
+                    + " mode=login compositor=labwc user=" + user);
+        } else {
+            logLine("YEEYEEOS_LOCK_UNLOCKED version=" + QByteArray(kVersion)
+                    + " mode=lock user=" + user);
+        }
+        s->password.clear();
+        unlockAndExit(s);
+    } else {
+        logLine(QByteArray(s->loginMode ? "YEEYEEOS_LOGIN_FAILED" : "YEEYEEOS_LOCK_FAILED")
+                + " version=" + QByteArray(kVersion)
+                + (s->loginMode ? " mode=login user=" : " mode=lock user=") + user);
+        s->password.clear();
+        s->error = QStringLiteral("Incorrect password. Try again.");
+        s->dirty = true;
+    }
+}
+
+void keyboardKeymap(void *data, wl_keyboard *, uint32_t format, int32_t fd, uint32_t size)
+{
+    auto *s = static_cast<State *>(data);
+    if (format == WL_KEYBOARD_KEYMAP_FORMAT_XKB_V1 && size > 0) {
+        void *map = mmap(nullptr, size, PROT_READ, MAP_PRIVATE, fd, 0);
+        if (map != MAP_FAILED) {
+            xkb_keymap *keymap = xkb_keymap_new_from_string(
+                s->xkbContext, static_cast<const char *>(map),
+                XKB_KEYMAP_FORMAT_TEXT_V1, XKB_KEYMAP_COMPILE_NO_FLAGS);
+            munmap(map, size);
+            if (keymap) {
+                xkb_keymap_unref(s->xkbKeymap);
+                xkb_state_unref(s->xkbState);
+                s->xkbKeymap = keymap;
+                s->xkbState = xkb_state_new(keymap);
+            }
+        }
+    }
+    close(fd);
+}
+
+void keyboardKey(void *data, wl_keyboard *, uint32_t, uint32_t, uint32_t key, uint32_t keyState)
+{
+    auto *s = static_cast<State *>(data);
+    if (keyState != WL_KEYBOARD_KEY_STATE_PRESSED || s->done || !s->xkbState)
+        return;
+    const xkb_keysym_t sym = xkb_state_key_get_one_sym(s->xkbState, key + 8);
+    if (sym == XKB_KEY_Return || sym == XKB_KEY_KP_Enter) {
+        submitPassword(s);
+        return;
+    }
+    if (sym == XKB_KEY_BackSpace) {
+        if (!s->password.isEmpty()) {
+            s->password.chop(1);
+            s->error.clear();
+            s->dirty = true;
+        }
+        return;
+    }
+    if (sym == XKB_KEY_Escape) {
+        if (!s->password.isEmpty() || !s->error.isEmpty()) {
+            s->password.clear();
+            s->error.clear();
+            s->dirty = true;
+        }
+        return;
+    }
+    char buffer[16];
+    const int n = xkb_state_key_get_utf8(s->xkbState, key + 8, buffer, sizeof(buffer));
+    if (n <= 0)
+        return;
+    const QString text = QString::fromUtf8(buffer, n);
+    if (text.isEmpty())
+        return;
+    const QChar ch = text.at(0);
+    if (ch.unicode() < 0x20 || ch.unicode() == 0x7f)
+        return;
+    if (s->password.size() >= 64)
+        return;
+    s->password.append(text);
+    s->error.clear();
+    s->dirty = true;
+}
+
+void keyboardModifiers(void *data, wl_keyboard *, uint32_t, uint32_t depressed,
+                       uint32_t latched, uint32_t locked, uint32_t group)
+{
+    auto *s = static_cast<State *>(data);
+    if (s->xkbState)
+        xkb_state_update_mask(s->xkbState, depressed, latched, locked, 0, 0, group);
+}
+
+void keyboardEnter(void *, wl_keyboard *, uint32_t, wl_surface *, wl_array *)
+{
+}
+
+void keyboardLeave(void *, wl_keyboard *, uint32_t, wl_surface *)
+{
+}
+
+void keyboardRepeatInfo(void *, wl_keyboard *, int32_t, int32_t)
+{
+}
+
+const wl_keyboard_listener keyboardListener = {keyboardKeymap, keyboardEnter, keyboardLeave,
+                                                keyboardKey, keyboardModifiers,
+                                                keyboardRepeatInfo};
+
+void seatCapabilities(void *data, wl_seat *seat, uint32_t caps)
+{
+    auto *s = static_cast<State *>(data);
+    const bool hasKeyboard = (caps & WL_SEAT_CAPABILITY_KEYBOARD) != 0;
+    if (hasKeyboard && !s->keyboard) {
+        s->keyboard = wl_seat_get_keyboard(seat);
+        wl_keyboard_add_listener(s->keyboard, &keyboardListener, s);
+    } else if (!hasKeyboard && s->keyboard) {
+        wl_keyboard_release(s->keyboard);
+        s->keyboard = nullptr;
+    }
+}
+
+void seatName(void *, wl_seat *, const char *)
+{
+}
+
+const wl_seat_listener seatListener = {seatCapabilities, seatName};
+
+void lockLocked(void *data, ext_session_lock_v1 *)
+{
+    auto *s = static_cast<State *>(data);
+    s->locked = true;
+    for (Output *out : s->outputs)
+        createLockSurfaceForOutput(s, out);
+    s->dirty = true;
+}
+
+void lockFinished(void *data, ext_session_lock_v1 *)
+{
+    auto *s = static_cast<State *>(data);
+    if (s->locked) {
+        // The compositor ended the lock (for example during shutdown).
+        // The protocol requires unlock_and_destroy after the locked event.
+        if (s->lock) {
+            ext_session_lock_v1_unlock_and_destroy(s->lock);
+            s->lock = nullptr;
+        }
+        s->done = true;
+        return;
+    }
+    s->lockFailed = true;
+    s->exitCode = 2;
+    s->done = true;
+}
+
+const ext_session_lock_v1_listener lockListener = {lockLocked, lockFinished};
+
+void registryGlobal(void *data, wl_registry *registry, uint32_t name, const char *interface,
+                    uint32_t version)
+{
+    auto *s = static_cast<State *>(data);
+    if (std::strcmp(interface, wl_compositor_interface.name) == 0) {
+        s->compositorVersion = std::min(version, 4u);
+        s->compositor = static_cast<wl_compositor *>(
+            wl_registry_bind(registry, name, &wl_compositor_interface, s->compositorVersion));
+    } else if (std::strcmp(interface, wl_shm_interface.name) == 0) {
+        s->shm = static_cast<wl_shm *>(wl_registry_bind(registry, name, &wl_shm_interface, 1));
+    } else if (std::strcmp(interface, wl_seat_interface.name) == 0) {
+        s->seat = static_cast<wl_seat *>(
+            wl_registry_bind(registry, name, &wl_seat_interface, std::min(version, 4u)));
+        wl_seat_add_listener(s->seat, &seatListener, s);
+    } else if (std::strcmp(interface, wl_output_interface.name) == 0) {
+        auto *out = new Output;
+        out->globalName = name;
+        out->output = static_cast<wl_output *>(
+            wl_registry_bind(registry, name, &wl_output_interface, std::min(version, 3u)));
+        wl_output_add_listener(out->output, &outputListener, out);
+        s->outputs.push_back(out);
+        if (s->locked)
+            createLockSurfaceForOutput(s, out);
+    } else if (std::strcmp(interface, ext_session_lock_manager_v1_interface.name) == 0) {
+        s->lockManager = static_cast<ext_session_lock_manager_v1 *>(wl_registry_bind(
+            registry, name, &ext_session_lock_manager_v1_interface, 1));
+    }
+}
+
+void registryGlobalRemove(void *data, wl_registry *, uint32_t name)
+{
+    auto *s = static_cast<State *>(data);
+    for (auto it = s->outputs.begin(); it != s->outputs.end(); ++it) {
+        Output *out = *it;
+        if (out->globalName != name)
+            continue;
+        if (out->lockSurface) {
+            ext_session_lock_surface_v1_destroy(out->lockSurface);
+            out->lockSurface = nullptr;
+        }
+        if (out->surface) {
+            wl_surface_destroy(out->surface);
+            out->surface = nullptr;
+        }
+        if (out->output) {
+            wl_output_destroy(out->output);
+            out->output = nullptr;
+        }
+        delete out;
+        s->outputs.erase(it);
+        s->dirty = true;
+        break;
+    }
+}
+
+const wl_registry_listener registryListener = {registryGlobal, registryGlobalRemove};
+
+void cleanup(State *s)
+{
+    for (Output *out : s->outputs) {
+        if (out->lockSurface)
+            ext_session_lock_surface_v1_destroy(out->lockSurface);
+        if (out->surface)
+            wl_surface_destroy(out->surface);
+        if (out->output)
+            wl_output_destroy(out->output);
+        delete out;
+    }
+    s->outputs.clear();
+    if (s->lockManager)
+        ext_session_lock_manager_v1_destroy(s->lockManager);
+    if (s->registry)
+        wl_registry_destroy(s->registry);
+    if (s->shm)
+        wl_shm_destroy(s->shm);
+    if (s->compositor)
+        wl_compositor_destroy(s->compositor);
+    if (s->xkbState)
+        xkb_state_unref(s->xkbState);
+    if (s->xkbKeymap)
+        xkb_keymap_unref(s->xkbKeymap);
+    if (s->xkbContext)
+        xkb_context_unref(s->xkbContext);
+}
+
+void printUsage()
+{
+    std::printf("Usage: yee-lockscreen [--login] [--result PATH]\n"
+                "  (no options)   lock the running YeeYeeOS session\n"
+                "  --login        show the YeeYeeOS login screen and exit 0 after sign-in\n");
+}
+
+} // namespace
+
+int main(int argc, char **argv)
+{
+    State st;
+    for (int i = 1; i < argc; ++i) {
+        if (std::strcmp(argv[i], "--login") == 0) {
+            st.loginMode = true;
+        } else if (std::strcmp(argv[i], "--result") == 0 && i + 1 < argc) {
+            st.resultPath = QString::fromLocal8Bit(argv[++i]);
+        } else if (std::strcmp(argv[i], "--help") == 0) {
+            printUsage();
+            return 0;
+        } else {
+            std::fprintf(stderr, "yee-lockscreen: unknown option %s\n", argv[i]);
+            printUsage();
+            return 64;
+        }
+    }
+    if (st.loginMode && st.resultPath.isEmpty()) {
+        st.resultPath = QString::fromLocal8Bit(qgetenv("YEE_LOGIN_RESULT"));
+        if (st.resultPath.isEmpty())
+            st.resultPath = QStringLiteral("/run/yee-login/result");
+    }
+
+    // The lock screen draws with QPainter; the Qt offscreen platform keeps
+    // Qt from opening a second Wayland connection.
+    qputenv("QT_QPA_PLATFORM", "offscreen");
+    QGuiApplication app(argc, argv);
+    app.setApplicationName(QStringLiteral("yee-lockscreen"));
+    app.setApplicationVersion(QString::fromLatin1(kVersion));
+
+    struct passwd *pw = getpwuid(getuid());
+    st.user = pw ? QString::fromLocal8Bit(pw->pw_name) : QString::number(getuid());
+    st.xkbContext = xkb_context_new(XKB_CONTEXT_NO_FLAGS);
+    g_state = &st;
+
+    const QByteArray mode = st.loginMode ? QByteArrayLiteral("login") : QByteArrayLiteral("lock");
+
+    st.display = wl_display_connect(nullptr);
+    if (!st.display) {
+        logLine("YEEYEEOS_LOGIN_ERROR version=" + QByteArray(kVersion) + " mode=" + mode
+                + " reason=no-wayland-display");
+        return 3;
+    }
+    st.registry = wl_display_get_registry(st.display);
+    wl_registry_add_listener(st.registry, &registryListener, &st);
+    if (wl_display_roundtrip(st.display) < 0) {
+        logLine("YEEYEEOS_LOGIN_ERROR version=" + QByteArray(kVersion) + " mode=" + mode
+                + " reason=wayland-registry-failed");
+        wl_display_disconnect(st.display);
+        cleanup(&st);
+        return 3;
+    }
+    // Second roundtrip: output modes and the seat/keyboard keymap.
+    wl_display_roundtrip(st.display);
+    if (!st.compositor || !st.shm || !st.lockManager) {
+        logLine("YEEYEEOS_LOGIN_ERROR version=" + QByteArray(kVersion) + " mode=" + mode
+                + " reason=missing-globals");
+        wl_display_disconnect(st.display);
+        cleanup(&st);
+        return 3;
+    }
+
+    st.lock = ext_session_lock_manager_v1_lock(st.lockManager);
+    ext_session_lock_v1_add_listener(st.lock, &lockListener, &st);
+
+    int lastMinute = -1;
+    bool lastBlink = true;
+    while (!st.done) {
+        while (wl_display_prepare_read(st.display) != 0) {
+            if (wl_display_dispatch_pending(st.display) < 0) {
+                st.done = true;
+                break;
+            }
+        }
+        if (st.done)
+            break;
+        wl_display_flush(st.display);
+
+        struct pollfd pfd {};
+        pfd.fd = wl_display_get_fd(st.display);
+        pfd.events = POLLIN;
+        const int pr = poll(&pfd, 1, 250);
+        if (pr < 0 && errno != EINTR) {
+            st.done = true;
+            break;
+        }
+        if (pr > 0 && (pfd.revents & POLLIN)) {
+            if (wl_display_read_events(st.display) < 0) {
+                st.done = true;
+                break;
+            }
+        } else {
+            wl_display_cancel_read(st.display);
+        }
+        if (wl_display_dispatch_pending(st.display) < 0 || wl_display_get_error(st.display)) {
+            st.done = true;
+            break;
+        }
+        if (st.done)
+            break;
+
+        // Clock and caret animation.
+        const QDateTime now = QDateTime::currentDateTime();
+        const int minute = int(now.toSecsSinceEpoch() / 60);
+        const bool blink = ((now.toMSecsSinceEpoch() / 500) % 2) == 0;
+        if (st.locked && (minute != lastMinute || blink != lastBlink)) {
+            lastMinute = minute;
+            lastBlink = blink;
+            st.caretOn = blink;
+            st.dirty = true;
+        }
+        if (st.dirty && st.locked) {
+            for (Output *out : st.outputs)
+                renderOutput(&st, out);
+            st.dirty = false;
+            if (!st.readyLogged && !st.outputs.empty()) {
+                bool allConfigured = true;
+                for (Output *out : st.outputs)
+                    if (!out->configured)
+                        allConfigured = false;
+                if (allConfigured) {
+                    st.readyLogged = true;
+                    const QByteArray user = st.user.toUtf8();
+                    if (st.loginMode) {
+                        logLine("YEEYEEOS_LOGIN_READY version=" + QByteArray(kVersion)
+                                + " mode=login compositor=labwc user=" + user);
+                    } else {
+                        logLine("YEEYEEOS_LOCK_ACTIVE version=" + QByteArray(kVersion)
+                                + " mode=lock compositor=labwc user=" + user);
+                    }
+                }
+            }
+        }
+    }
+
+    if (st.display) {
+        wl_display_flush(st.display);
+        if (st.exitCode == 0 && !st.lockFailed)
+            wl_display_roundtrip(st.display);
+    }
+    cleanup(&st);
+    if (st.display)
+        wl_display_disconnect(st.display);
+    if (st.lockFailed) {
+        logLine(QByteArray(st.loginMode ? "YEEYEEOS_LOGIN_ERROR" : "YEEYEEOS_LOCK_ERROR")
+                + " version=" + QByteArray(kVersion) + " mode=" + mode
+                + " reason=lock-refused");
+        return 2;
+    }
+    return st.exitCode;
+}

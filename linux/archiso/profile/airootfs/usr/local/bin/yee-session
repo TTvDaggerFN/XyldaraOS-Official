@@ -1,8 +1,9 @@
 #!/bin/sh
 # SPDX-License-Identifier: LicenseRef-YeeYeeOS-Proprietary
-# Start the YeeYeeOS graphical session on tty1:
+# Start the YeeYeeOS desktop session on tty1 after a successful PAM sign-in:
 # labwc (wlroots stacking Wayland compositor with window management) plus
-# yee-shell (desktop, top bar, dock, Start launcher).
+# yee-shell (desktop, top bar, dock, Start launcher). Started by yee-login;
+# Super+L locks the session with yee-lockscreen (ext-session-lock).
 uid=$(id -u)
 if [ -d "/run/user/$uid" ]; then
     export XDG_RUNTIME_DIR="/run/user/$uid"

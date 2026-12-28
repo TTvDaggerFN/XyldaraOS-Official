@@ -11,10 +11,10 @@ Status date: 2026-12-28. Only tested configurations are listed as verified.
 | Boot media | El Torito UEFI CD-ROM (ISO with attached FAT EFI system partition, systemd-boot) | Verified | ISO boot test |
 | CPU | x86_64 virtual CPU (host passthrough under KVM), 2 cores | Verified | `yee-hwd --json`, kernel log |
 | Memory | 1447 MiB visible to the live system | Verified | `yee-hwd --json` |
-| Display | QEMU virtio-gpu, 1280x800 DRM output, labwc with wlroots pixman renderer, Qt Quick software rendering | Verified | QMP screendumps of the desktop, Start launcher, Settings, and Files windows |
-| Input | QEMU virtio keyboard: F10, Enter, Alt+F4, and Super+E checked with QMP `send-key`; virtio tablet is attached | Keyboard verified; mouse clicks not exercised | Start launcher, Settings, Files, and close tests |
+| Display | QEMU virtio-gpu, 1280x800 DRM output, labwc with wlroots pixman renderer, Qt Quick software rendering | Verified | QMP screendumps of the login screen (twice: initial and error), lock screen (initial and error), desktop, Start launcher, Settings (System and Network panes), Files, and unlocked desktop |
+| Input | QEMU virtio keyboard: typing passwords, Enter, Esc-free flow, F10, Alt+F4, Super+E, and Super+L checked with QMP `send-key`; virtio tablet is attached | Keyboard verified; mouse clicks not exercised | Login and lock screen password tests, Start launcher, Settings, Files, lock, and close tests |
 | Audio device | QEMU Intel HDA (`intel-hda` + `hda-duplex`, `-audiodev none`) | Verified that PipeWire + WirePlumber run and list the sink; no sound output check | Boot test, manual `wpctl status` |
-| Network device | QEMU virtio-net (`enp0s2`, 10.0.2.15/24 via DHCP) | Verified | `yee-hwd --json` |
+| Network device | QEMU virtio-net (`enp0s2`), NetworkManager 1.58, DHCP `10.0.2.15/24`, MAC `52:54:00:12:34:56` | Verified: DHCP, disconnect, reconnect, Wi-Fi radio off/on; no Wi-Fi radio present in QEMU | Boot test via `yee-settings --network-json` and `--network-action` |
 
 ## Hardware support in the 0.7.0 live image
 
@@ -32,16 +32,30 @@ Status date: 2026-12-28. Only tested configurations are listed as verified.
   firmware that are not in the included set.
 - **CPU microcode:** `intel-ucode` and `amd-ucode` are installed and included
   by the initramfs `microcode` hook.
-- **Networking:** `iwd`, `systemd-networkd`, and `systemd-resolved` are
-  enabled. DHCP is configured for `en*`, `eth*`, and `wl*` interfaces.
-  `dhcpcd` is also installed. On a live console (ttyS0) you can connect Wi-Fi
-  with `iwctl` (for example `iwctl station wlan0 connect "<SSID>"`). There is
-  no NetworkManager and no graphical Wi-Fi panel yet.
+- **Networking:** `NetworkManager` 1.58 is enabled with `wpa_supplicant` for
+  Wi-Fi and `systemd-resolved` for DNS (`dns=systemd-resolved` in
+  `/etc/NetworkManager/NetworkManager.conf`). `iwd`, `systemd-networkd`, and
+  `dhcpcd` were removed; the `systemd-networkd` units are masked to `/dev/null`
+  because the Arch `systemd` preset would otherwise enable them. Wired
+  Ethernet gets DHCP automatically. In QEMU the virtio NIC (`enp0s2`) came up
+  as `Wired connection 1` with `10.0.2.15/24`; disconnect, reconnect, and the
+  Wi-Fi radio off/on switch were verified through `yee-settings`. YeeYee
+  Settings → Network shows devices, Wi-Fi state, Scan, and a join form (SSID
+  and password) that call `nmcli`; on a console you can also run `nmcli device
+  wifi connect "<SSID>" password "<password>"`. Scanning and joining an
+  actual Wi-Fi network are **untested** because QEMU has no wireless radio.
 - **Audio:** `pipewire` 1.6, `pipewire-pulse`, `pipewire-alsa`, and
   `wireplumber` 0.5 are installed. `yee-session` starts `pipewire` and
   `wireplumber` directly (the Arch user units skip root). The labwc XF86
   volume/mute keys call `wpctl`. There is no mixer UI and no Bluetooth
   service (BlueZ is not installed).
+- **Login and lock screen:** tty1 shows the YeeYeeOS login screen
+  (`yee-login` + `yee-lockscreen`, PAM service `yee-login`); the live image
+  uses `root` with password `yeeyee`. The lockscreen uses
+  `ext-session-lock-v1`, so it works under labwc without extra compositor
+  plugins. Keyboard sign-in, rejection of a wrong password, session start,
+  Super+L locking, and unlock were verified in QEMU; mouse clicks and other
+  user accounts are not part of this preview.
 - **Hardware detection:** `yee-hwd.service` writes `/run/yeeyee/hardware.json`
   at boot. `yee-hwd --summary` prints a short text report and
   `yee-hwd --json` prints the full JSON report (system, CPU, memory, GPUs,
@@ -62,14 +76,19 @@ is meaningful. It is **not verified** yet: no B50 boot report exists for the
 Linux ISO. When trying it:
 
 1. Boot in UEFI mode with Secure Boot disabled (the ISO is unsigned).
-2. Use the serial or tty1 console; the desktop runs on tty1 with software
-   rendering, so a GPU that is not accelerated still draws the shell.
-3. Wi-Fi needs `iwctl` from a console; wired Ethernet should get DHCP
-   automatically with `systemd-networkd`.
+2. Sign in on the tty1 login screen as `root` with password `yeeyee` (shown
+   on the login screen's live-image hint). The desktop runs with software
+   rendering, so a GPU that is not accelerated still draws the shell. The
+   serial console (ttyS0) is a root shell throughout.
+3. Wired Ethernet should get DHCP automatically from NetworkManager. For
+   Wi-Fi, open YeeYee Settings → Network (Scan, select the network, enter the
+   password, Join) or run `nmcli device wifi connect "<SSID>" password
+   "<password>"` in a console; then check `nmcli device status` or `ip addr`.
 4. Please record the B50 model, the output of `yee-hwd --summary` (or
    `/run/yeeyee/hardware.json`), `uname -r`, `lsusb`, `lspci -nnk`, whether
    `/usr/lib/firmware` loads firmware (`dmesg | grep -i firmware`), whether
-   `wpctl status` shows an audio sink, and a screenshot or serial log.
+   `wpctl status` shows an audio sink, whether the login screen, desktop,
+   lock screen, and Network pane render, and a screenshot or serial log.
 
 ## Target hardware classes (not yet verified with the Linux ISO)
 
@@ -78,8 +97,9 @@ Linux ISO. When trying it:
 - Intel, AMD, and (where supported) NVIDIA graphics.
 - Wi-Fi, Bluetooth, USB peripherals, audio devices, multiple displays.
 
-These rely on Linux kernel drivers. The live image has no installer, no
-login manager, and no desktop network or audio controls yet.
+These rely on Linux kernel drivers. The live image has no installer and no
+Bluetooth service; audio and display controls in YeeYee Settings are not
+implemented yet (the Network pane has NetworkManager controls).
 
 ## Previous kernel compatibility note
 
@@ -90,7 +110,8 @@ verification.
 
 ## Planned compatibility work
 
-- NetworkManager / desktop network UI and audio controls in YeeYee Settings.
+- Wi-Fi scan/join verification on real wireless hardware and audio/display
+  controls in YeeYee Settings.
 - Compatibility database built from `yee-hwd` reports (0.8.0+).
 - Driver recommendations in YeeYee Setup with explicit user approval only.
 - Physical-machine test reports with serial logs and photos before any

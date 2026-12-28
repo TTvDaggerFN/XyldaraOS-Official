@@ -11,7 +11,9 @@ printf '  ------------------------------------------------------------\n'
 printf '  Kernel : Linux %s (x86_64)\n' "$KERNEL"
 printf '  Base   : Arch Linux userland, systemd, UEFI systemd-boot\n'
 printf '  Desktop: Wayland (labwc) + Qt 6/QML shell on tty1 (0.7.0)\n'
-printf '  Apps   : yee-settings, yee-files, yee-hwd (hardware report)\n'
+printf '  Login  : YeeYeeOS login screen on tty1 (root password: yeeyee)\n'
+printf '  Apps   : yee-settings, yee-files, yee-hwd, yee-lockscreen\n'
+printf '  Network: NetworkManager (nmcli) + systemd-resolved\n'
 printf '  Host   : %s\n' "$(cat /etc/hostname 2>/dev/null || echo yee-live)"
 printf '  Mode   : live ISO, RAM only; no installer yet\n'
 printf '  Help   : yee-welcome, yee-hwd --summary, cat /etc/os-release\n'

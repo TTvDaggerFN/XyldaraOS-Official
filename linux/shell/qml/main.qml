@@ -194,7 +194,7 @@ Window {
             }
 
             Text {
-                text: "Start or F10 opens the launcher  ·  Super+Return: Settings  ·  Super+E: Files  ·  Alt+F4: close window"
+                text: "Start or F10 opens the launcher  ·  Super+Return: Settings  ·  Super+E: Files  ·  Super+L: lock  ·  Alt+F4: close window"
                 color: desktop.cMetalDim
                 font.family: "DejaVu Sans"
                 font.pixelSize: 12
@@ -571,7 +571,7 @@ Window {
             anchors.right: parent.right
             anchors.bottom: dock.top
             anchors.bottomMargin: 14
-            width: 264
+            width: 310
             height: 170
             radius: 14
             color: "#F5171A1F"
@@ -602,6 +602,13 @@ Window {
                 }
                 Row {
                     spacing: 10
+                    YeeButton {
+                        label: "Lock"
+                        onClicked: {
+                            shell.closePanels();
+                            systemActions.lockScreen();
+                        }
+                    }
                     YeeButton {
                         label: "Restart"
                         onClicked: systemActions.reboot()

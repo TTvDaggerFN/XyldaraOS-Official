@@ -23,6 +23,10 @@ file_permissions=(
   ["/usr/local/bin/yee-hwd"]="0:0:755"
   ["/usr/local/bin/yee-settings"]="0:0:755"
   ["/usr/local/bin/yee-files"]="0:0:755"
+  ["/usr/local/bin/yee-login"]="0:0:755"
+  ["/usr/local/bin/yee-lockscreen"]="0:0:755"
   ["/etc/xdg/labwc/autostart"]="0:0:755"
+  ["/etc/yee-login/labwc/rc.xml"]="0:0:644"
+  ["/etc/pam.d/yee-login"]="0:0:644"
   ["/root/.bash_profile"]="0:0:644"
 )

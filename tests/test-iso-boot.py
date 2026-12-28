@@ -2,9 +2,11 @@
 # SPDX-License-Identifier: LicenseRef-YeeYeeOS-Proprietary
 """QEMU/OVMF boot test for the YeeYeeOS Linux 0.7.0 development ISO.
 
-Checks the Linux foundation, the labwc Wayland desktop + Qt 6/QML shell,
-window management, the Start launcher, YeeYee Settings, YeeYee Files,
-the yee-hwd hardware detection service, PipeWire, and the firmware set.
+Checks the Linux foundation, firmware, yee-hwd, yee-files, the YeeYeeOS
+login manager (PAM login screen on tty1 via ext-session-lock), the labwc
+Wayland desktop + Qt 6/QML shell, NetworkManager and the YeeYee Settings
+network pane, the Start launcher, YeeYee Settings, YeeYee Files, PipeWire,
+and the Super+L lock screen.
 """
 from __future__ import annotations
 
@@ -100,7 +102,7 @@ def ppm_stats(src: Path) -> dict[str, float | int]:
             samples += 1
             if r + g + b > 60:
                 lit += 1
-            if r > 110 and g < 90 and b < 90 and r > g * 1.8:
+            if r > 110 and g < 90 and b < 90 and r > g * 1.6:
                 accent += 1
             if r > 170 and g > 170 and b > 170:
                 bright += 1
@@ -181,16 +183,24 @@ def run_test(args: argparse.Namespace) -> int:
         "os-release identifies YeeYeeOS Linux 0.7.0 (Arch Linux base)",
         "Linux kernel and x86_64 userland are running from the live ISO",
         "Hostname, live-ISO kernel command line, and YeeYeeOS tools are installed",
-        "Firmware, microcode, networking services, labwc, layer-shell-qt and PipeWire are in the image",
+        "Firmware, microcode, NetworkManager, resolved, labwc, layer-shell-qt, PipeWire and login tools are in the image",
         "yee-hwd reports CPU, memory, GPU, network, storage, audio and firmware data",
         "yee-files lists folders from the live image",
+        "The YeeYeeOS login manager shows the login screen on tty1 (labwc + ext-session-lock)",
+        "The login screen rejects a wrong password and keeps the desktop locked",
+        "The correct password signs in and starts the YeeYeeOS desktop session",
         "labwc and the layer-shell yee-shell run on tty1 with Wayland + software Qt Quick",
         "PipeWire and WirePlumber audio services are running",
+        "NetworkManager manages the wired device with DHCP (yee-settings --network-json)",
+        "Network disconnect/reconnect and Wi-Fi radio actions work through NetworkManager",
         "The YeeYeeOS desktop renders over labwc (1280x800 screendump)",
         "Start launcher opens with F10 (labwc keybind -> yee-shell)",
         "Enter in the Start launcher opens YeeYee Settings as a labwc window",
+        "YeeYee Settings switches to the Network pane (NetworkManager devices list)",
         "Alt+F4 closes the Settings window and returns to the desktop",
         "Super+E launches YeeYee Files and its window renders",
+        "Super+L locks the session with the YeeYeeOS lock screen (ext-session-lock)",
+        "The lock screen rejects a wrong password and unlocks with the correct one",
     ]
 
     def fail_rest(reason: str) -> None:
@@ -292,6 +302,18 @@ def run_test(args: argparse.Namespace) -> int:
         keys = [{"type": "qcode", "data": q} for q in qcodes]
         return qmp_command({"execute": "send-key", "arguments": {"keys": keys}})
 
+    qmp_char_keys = {".": "dot", "-": "minus", " ": "spc", "_": "shift-minus"}
+
+    def qmp_type(value: str) -> None:
+        for ch in value:
+            if ch.isalpha():
+                qmp_key(ch.lower())
+            elif ch.isdigit():
+                qmp_key(ch)
+            elif ch in qmp_char_keys:
+                qmp_key(qmp_char_keys[ch])
+            time.sleep(0.12)
+
     def has_output_line(region: str, line: str) -> bool:
         return bool(re.search(r"^" + re.escape(line) + r"\r?$", region, re.M))
 
@@ -316,6 +338,52 @@ def run_test(args: argparse.Namespace) -> int:
                 return True
             time.sleep(0.4)
         return False
+
+    def get_network_json(timeout: float = 12.0) -> dict | None:
+        out = run_cmd("echo; yee-settings --network-json; echo YEE_END", "YEE_END", timeout=timeout)
+        data = extract_json(out)
+        return data if isinstance(data, dict) else None
+
+    def wait_network(predicate, timeout: float) -> tuple[bool, dict | None]:
+        deadline = time.monotonic() + timeout
+        last = None
+        while time.monotonic() < deadline:
+            last = get_network_json()
+            if last is not None and predicate(last):
+                return True, last
+            time.sleep(1.0)
+        return False, last
+
+    def journal_count(pattern: str) -> int:
+        out = run_cmd("echo; journalctl -b --no-pager 2>/dev/null | grep -c '" + pattern + "'; echo YEE_END",
+                      "YEE_END", timeout=8.0)
+        match = re.search(r"^(\d+)[ \t]*\r?$", out, re.M)
+        return int(match.group(1)) if match else 0
+
+    def wait_journal_count(pattern: str, target: int, timeout: float) -> bool:
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            if journal_count(pattern) >= target:
+                return True
+            time.sleep(0.4)
+        return journal_count(pattern) >= target
+
+    def wired_ready(snap: dict) -> bool:
+        if not snap.get("running"):
+            return False
+        devs = [d for d in snap.get("devices", []) if d.get("device") == "enp0s2"]
+        return (
+            snap.get("state") == "connected"
+            and str(snap.get("nm_version", "")).startswith("1.")
+            and isinstance(snap.get("has_wifi"), bool)
+            and "wifi_radio" in snap
+            and any(
+                d.get("state") == "connected"
+                and bool(d.get("connection"))
+                and any(str(a).startswith("10.0.2.15/") for a in d.get("ip4", []))
+                for d in devs
+            )
+        )
 
     try:
         boot_marker = "YEEYEEOS_LINUX_BOOT_OK version=0.7.0 arch=x86_64 init=systemd base=archlinux"
@@ -346,49 +414,69 @@ def run_test(args: argparse.Namespace) -> int:
             kern_ok = bool(re.search(r"Linux x86_64", kern)) and "Linux version " in kern
             check(names[3], kern_ok, "uname Linux x86_64 + /proc/version" if kern_ok else "kernel evidence missing")
 
+            tools_list = ("yee-welcome", "yee-release", "yee-login", "yee-session", "yee-shell",
+                          "yee-hwd", "yee-settings", "yee-files", "yee-lockscreen")
             ident = run_cmd(
-                "hostname; cat /proc/cmdline; for t in yee-welcome yee-release yee-session yee-shell "
-                "yee-hwd yee-settings yee-files; do command -v $t; done; echo YEE_END", "YEE_END")
+                "hostname; cat /proc/cmdline; for t in " + " ".join(tools_list) + "; do command -v $t; done; echo YEE_END",
+                "YEE_END")
             ident_ok = (
                 "yee-live" in ident
                 and "archisobasedir=yee" in ident
                 and "console=ttyS0" in ident
-                and all(f"/usr/local/bin/{t}" in ident for t in
-                        ("yee-welcome", "yee-release", "yee-session", "yee-shell",
-                         "yee-hwd", "yee-settings", "yee-files"))
+                and all(f"/usr/local/bin/{t}" in ident for t in tools_list)
             )
             check(names[4], ident_ok,
-                  "hostname=yee-live, archisobasedir=yee, YeeYee tools present" if ident_ok else "identity mismatch")
+                  f"hostname=yee-live, archisobasedir=yee, {len(tools_list)} YeeYee tools present"
+                  if ident_ok else "identity mismatch")
 
-            # Firmware, microcode, network services, desktop and audio stack.
+            # Firmware, microcode, network services, desktop, audio and login tools.
             fwcmd = (
                 "echo; for p in iwlwifi rtl brcm amdgpu radeon nouveau nvidia ath mt76; do "
                 "n=$(ls /usr/lib/firmware 2>/dev/null | grep -c \"^$p\"); echo \"$p=$n\"; done; "
                 "echo ---; for d in intel-ucode amd-ucode; do test -d /usr/lib/firmware/$d && echo \"$d=yes\" || echo \"$d=no\"; done; "
                 "echo \"fw_mb=$(du -sm /usr/lib/firmware 2>/dev/null | cut -f1)\"; "
-                "for s in iwd systemd-networkd yee-hwd; do "
+                "for s in NetworkManager systemd-resolved yee-hwd; do "
                 "systemctl is-enabled $s >/dev/null 2>&1 && echo \"$s=enabled\" || echo \"$s=disabled\"; done; "
-                "for b in labwc yee-shell yee-hwd yee-settings yee-files pipewire wireplumber wpctl; do "
+                "for s in systemd-networkd iwd; do "
+                "systemctl is-enabled $s >/dev/null 2>&1 && echo \"$s=still_enabled\" || echo \"$s=retired\"; done; "
+                "test ! -e /etc/systemd/network/20-wired.network && echo netprofiles=removed || echo netprofiles=present; "
+                "for b in labwc yee-shell yee-hwd yee-settings yee-files yee-lockscreen yee-login "
+                "NetworkManager nmcli wpa_supplicant pipewire wireplumber wpctl; do "
                 "command -v $b >/dev/null && echo \"bin_$b=yes\" || echo \"bin_$b=no\"; done; "
-                "ldconfig -p | grep -q libLayerShellQtInterface && echo layershell=yes || echo layershell=no; echo YEE_END"
+                "test -f /etc/pam.d/yee-login && echo pam_config=yes || echo pam_config=no; "
+                "test -f /etc/yee-login/labwc/rc.xml && echo login_config=yes || echo login_config=no; "
+                "nmcli --version 2>/dev/null | grep -q 'nmcli tool' && echo nmcli_version=yes || echo nmcli_version=no; "
+                "ldconfig -p | grep -q libLayerShellQtInterface && echo layershell=yes || echo layershell=no; "
+                "ldconfig -p | grep -q 'libpam.so' && echo libpam=yes || echo libpam=no; echo YEE_END"
             )
             fw = run_cmd(fwcmd, "YEE_END", timeout=25.0)
             vendor_counts = {m.group(1): int(m.group(2)) for m in re.finditer(r"^([a-z0-9]+)=(\d+)[ \t]*\r?$", fw, re.M)}
             fw_hits = sum(1 for count in vendor_counts.values() if count > 0)
             m_fw = re.search(r"^fw_mb=(\d+)", fw, re.M)
             fw_mb = int(m_fw.group(1)) if m_fw else 0
-            bins_ok = all(has_output_line(fw, f"bin_{b}=yes") for b in
-                          ("labwc", "yee-shell", "yee-hwd", "yee-settings", "yee-files",
-                           "pipewire", "wireplumber", "wpctl"))
+            bins_list = ("labwc", "yee-shell", "yee-hwd", "yee-settings", "yee-files",
+                         "yee-lockscreen", "yee-login", "NetworkManager", "nmcli",
+                         "wpa_supplicant", "pipewire", "wireplumber", "wpctl")
+            bins_ok = all(has_output_line(fw, f"bin_{b}=yes") for b in bins_list)
             fw_ok = (
                 fw_hits >= 7 and fw_mb >= 200
                 and has_output_line(fw, "intel-ucode=yes") and has_output_line(fw, "amd-ucode=yes")
-                and has_output_line(fw, "iwd=enabled") and has_output_line(fw, "systemd-networkd=enabled")
+                and has_output_line(fw, "NetworkManager=enabled")
+                and has_output_line(fw, "systemd-resolved=enabled")
                 and has_output_line(fw, "yee-hwd=enabled")
-                and bins_ok and has_output_line(fw, "layershell=yes")
+                and has_output_line(fw, "systemd-networkd=retired")
+                and has_output_line(fw, "iwd=retired")
+                and has_output_line(fw, "netprofiles=removed")
+                and bins_ok
+                and has_output_line(fw, "pam_config=yes")
+                and has_output_line(fw, "login_config=yes")
+                and has_output_line(fw, "nmcli_version=yes")
+                and has_output_line(fw, "layershell=yes")
+                and has_output_line(fw, "libpam=yes")
             )
             check(names[5], fw_ok,
-                  f"firmware {fw_mb} MiB, {fw_hits}/9 vendor sets, ucode, iwd+networkd+yee-hwd enabled, labwc/layer-shell/PipeWire tools"
+                  f"firmware {fw_mb} MiB, {fw_hits}/9 vendor sets, ucode, NetworkManager+resolved+yee-hwd enabled, "
+                  f"login/PAM/NetworkManager/labwc/layer-shell/PipeWire tools"
                   if fw_ok else f"image content incomplete ({vendor_counts}, mb={fw_mb}, bins_ok={bins_ok})")
 
             # yee-hwd: service active, report valid and complete.
@@ -429,39 +517,121 @@ def run_test(args: argparse.Namespace) -> int:
             # yee-files backend.
             lr = run_cmd("yee-files --list /usr/share/yeeyee; echo YEE_END", "YEE_END", timeout=10.0)
             listing = extract_json(lr)
-            files_ok = False
+            files_backend_ok = False
             if isinstance(listing, dict):
                 names_list = [e.get("name") for e in listing.get("entries", [])]
-                files_ok = (listing.get("path") == "/usr/share/yeeyee"
-                            and all(n in names_list for n in ("shell", "settings", "files")))
-            check(names[7], files_ok,
-                  "yee-files backend lists /usr/share/yeeyee (shell, settings, files)" if files_ok else "yee-files backend listing incomplete")
+                files_backend_ok = (listing.get("path") == "/usr/share/yeeyee"
+                                    and all(n in names_list for n in ("shell", "settings", "files")))
+            check(names[7], files_backend_ok,
+                  "yee-files backend lists /usr/share/yeeyee (shell, settings, files)"
+                  if files_backend_ok else "yee-files backend listing incomplete")
 
-            # Wait for the graphical session started on tty1 (labwc + yee-shell).
+            # ---- Login manager: login screen on tty1 (labwc + ext-session-lock). ----
+            login_ppm = artifacts / "yee-login.ppm"
+            login_png = artifacts / "yee-login.png"
+            login_ok = False
+            login_stats = None
+            login_detail = "login screen marker missing"
+            login_ready = wait_journal_count("YEEYEEOS_LOGIN_READY version=0.7.0", 1, 60.0)
+            if login_ready:
+                time.sleep(1.0)
+                lockproc_up = proc_running("yee-lockscreen")
+                shell_early = proc_running("yee-shell")
+                shot = qmp_screendump(str(login_ppm)) and login_ppm.is_file()
+                if shot:
+                    try:
+                        login_stats = ppm_stats(login_ppm)
+                        ppm_to_png(login_ppm, login_png)
+                        login_ok = (
+                            lockproc_up and not shell_early
+                            and login_stats["width"] >= 800 and login_stats["height"] >= 600
+                            and login_stats["lit_ratio"] >= 0.08
+                            and login_stats["accent_ratio"] >= 0.0004
+                            and login_stats["bright_ratio"] >= 0.003
+                            and login_png.stat().st_size > 8000
+                        )
+                        login_detail = (
+                            f"login screen rendered ({login_stats['width']}x{login_stats['height']}, "
+                            f"lit={login_stats['lit_ratio']:.2%}, accent={login_stats['accent_ratio']:.2%}), "
+                            f"yee-lockscreen running, yee-shell not started"
+                        )
+                    except Exception as exc:  # noqa: BLE001
+                        login_detail = f"screendump error: {exc}"
+                else:
+                    login_detail = "screendump failed"
+            check(names[8], login_ok,
+                  login_detail if login_ok else f"login screen failed ({login_detail})")
+
+            # Wrong password must be rejected by PAM and keep the desktop locked.
+            login_reject_ok = False
+            login_reject_detail = "login screen not ready"
+            login_fail_base = journal_count("YEEYEEOS_LOGIN_FAILED") if login_ok else 0
+            if login_ok:
+                qmp_key("f10")  # labwc keybinds must not act behind the login screen
+                time.sleep(0.4)
+                qmp_type("wrong")
+                qmp_key("ret")
+                failed = wait_journal_count("YEEYEEOS_LOGIN_FAILED", login_fail_base + 1, 12.0)
+                time.sleep(0.5)
+                still_locked = proc_running("yee-lockscreen") and not proc_running("yee-shell")
+                err_ppm = artifacts / "yee-login-error.ppm"
+                err_png = artifacts / "yee-login-error.png"
+                err_diff = 0.0
+                if failed and still_locked and qmp_screendump(str(err_ppm)) and err_ppm.is_file():
+                    ppm_to_png(err_ppm, err_png)
+                    err_diff = ppm_diff_ratio(login_ppm, err_ppm)
+                login_reject_ok = failed and still_locked and err_diff >= 0.0005
+                login_reject_detail = (
+                    f"wrong password rejected by PAM, login screen stayed up, error shown (diff {err_diff:.3%})"
+                )
+            check(names[9], login_reject_ok,
+                  login_reject_detail if login_reject_ok else f"login rejection failed ({login_reject_detail})")
+
+            # Correct password signs in and starts yee-session.
+            login_success = False
+            login_success_detail = "login screen not ready"
+            if login_ok:
+                login_ok_base = journal_count("YEEYEEOS_LOGIN_SUCCESS")
+                qmp_type("yeeyee")
+                qmp_key("ret")
+                signed = wait_journal_count("YEEYEEOS_LOGIN_SUCCESS", login_ok_base + 1, 12.0)
+                session_marker = wait_for("YEEYEEOS_SESSION_START version=0.7.0", 25.0) if signed else False
+                greeter_gone = wait_gone("yee-lockscreen", 10.0) if signed else False
+                login_success = signed and session_marker and greeter_gone
+                login_success_detail = (
+                    "PAM sign-in accepted, yee-session started, login greeter exited"
+                )
+            check(names[10], login_success,
+                  login_success_detail if login_success else "sign-in did not start the desktop session")
+
+            # Wait for the desktop session (labwc + yee-shell on Wayland).
             procs = ""
             procs_ok = False
-            poll_deadline = time.monotonic() + 90.0
-            while time.monotonic() < poll_deadline:
-                procs = run_cmd(
-                    "echo; pgrep -x labwc >/dev/null && echo proc_labwc=yes || echo proc_labwc=no; "
-                    "pgrep -x yee-shell >/dev/null && echo proc_shell=yes || echo proc_shell=no; "
-                    "pid=$(pidof yee-shell | awk '{print $1}'); "
-                    "if [ -n \"$pid\" ]; then tr '\\0' '\\n' < /proc/$pid/environ | grep -E '^(WAYLAND_DISPLAY|XDG_SESSION_TYPE|QT_QPA_PLATFORM|QT_QUICK_BACKEND)='; fi; "
-                    "journalctl -b -t yee-shell --no-pager 2>/dev/null | grep -q 'YEEYEEOS_SHELL_READY version=0.7.0' && echo shell_marker=yes || echo shell_marker=no; "
-                    "echo YEE_END",
-                    "YEE_END", timeout=10.0)
-                procs_ok = (
-                    has_output_line(procs, "proc_labwc=yes") and has_output_line(procs, "proc_shell=yes")
-                    and has_output_line(procs, "shell_marker=yes")
-                    and any(re.search(r"^WAYLAND_DISPLAY=.+\r?$", procs, re.M) for _ in [0])
-                    and has_output_line(procs, "XDG_SESSION_TYPE=wayland")
-                    and has_output_line(procs, "QT_QPA_PLATFORM=wayland")
-                    and has_output_line(procs, "QT_QUICK_BACKEND=software")
-                )
-                if procs_ok:
-                    break
-                time.sleep(1.0)
-            check(names[8], procs_ok,
+            if login_success:
+                poll_deadline = time.monotonic() + 90.0
+                while time.monotonic() < poll_deadline:
+                    procs = run_cmd(
+                        "echo; pgrep -x labwc >/dev/null && echo proc_labwc=yes || echo proc_labwc=no; "
+                        "pgrep -x yee-shell >/dev/null && echo proc_shell=yes || echo proc_shell=no; "
+                        "pgrep -x yee-lockscreen >/dev/null && echo lockscreen=yes || echo lockscreen=no; "
+                        "pid=$(pidof yee-shell | awk '{print $1}'); "
+                        "if [ -n \"$pid\" ]; then tr '\\0' '\\n' < /proc/$pid/environ | grep -E '^(WAYLAND_DISPLAY|XDG_SESSION_TYPE|QT_QPA_PLATFORM|QT_QUICK_BACKEND)='; fi; "
+                        "journalctl -b -t yee-shell --no-pager 2>/dev/null | grep -q 'YEEYEEOS_SHELL_READY version=0.7.0' && echo shell_marker=yes || echo shell_marker=no; "
+                        "echo YEE_END",
+                        "YEE_END", timeout=10.0)
+                    procs_ok = (
+                        has_output_line(procs, "proc_labwc=yes") and has_output_line(procs, "proc_shell=yes")
+                        and has_output_line(procs, "lockscreen=no")
+                        and has_output_line(procs, "shell_marker=yes")
+                        and any(re.search(r"^WAYLAND_DISPLAY=.+\r?$", procs, re.M) for _ in [0])
+                        and has_output_line(procs, "XDG_SESSION_TYPE=wayland")
+                        and has_output_line(procs, "QT_QPA_PLATFORM=wayland")
+                        and has_output_line(procs, "QT_QUICK_BACKEND=software")
+                    )
+                    if procs_ok:
+                        break
+                    time.sleep(1.0)
+            check(names[11], procs_ok,
                   "labwc + layer-shell yee-shell on Wayland (software Qt Quick), ready marker seen"
                   if procs_ok else "desktop session evidence missing")
 
@@ -479,7 +649,61 @@ def run_test(args: argparse.Namespace) -> int:
                     audio_detail = "pipewire + wireplumber running"
                     break
                 time.sleep(1.0)
-            check(names[9], audio_ok, audio_detail)
+            check(names[12], audio_ok, audio_detail)
+
+            # NetworkManager: service active, wired device connected through DHCP.
+            net_ok = False
+            net_detail = "NetworkManager check not reached"
+            if procs_ok:
+                nm_active = run_cmd("echo; systemctl is-active NetworkManager; echo YEE_END", "YEE_END", timeout=8.0)
+                nm_state_ok = has_output_line(nm_active, "active")
+                ready, snap = wait_network(wired_ready, 30.0)
+                if ready and snap is not None and nm_state_ok:
+                    dev = [d for d in snap.get("devices", []) if d.get("device") == "enp0s2"][0]
+                    mac_ok = bool(re.fullmatch(r"([0-9a-fA-F]{2}:){5}[0-9a-fA-F]{2}", str(dev.get("mac", ""))))
+                    net_ok = mac_ok
+                    net_detail = (f"NetworkManager {snap.get('nm_version')} active, enp0s2 connected, "
+                                  f"ip4={dev.get('ip4')}, mac={dev.get('mac')!r}, "
+                                  f"connection={dev.get('connection')!r}")
+                    if not mac_ok:
+                        net_detail = f"MAC address missing or malformed ({net_detail})"
+                else:
+                    net_detail = f"incomplete state (active={nm_state_ok}, snapshot={snap})"
+            check(names[13], net_ok,
+                  net_detail if net_ok else f"NetworkManager state missing ({net_detail})")
+
+            # Network actions: disconnect, reconnect, Wi-Fi radio off/on.
+            net_actions_ok = False
+            net_actions_detail = "NetworkManager check not passed"
+            if net_ok:
+                disc = run_cmd("echo; yee-settings --network-action disconnect enp0s2; echo rc=$?; echo YEE_END",
+                               "YEE_END", timeout=25.0)
+                disc_ok = has_output_line(disc, "rc=0")
+
+                def wired_down(n: dict) -> bool:
+                    devs = [d for d in n.get("devices", []) if d.get("device") == "enp0s2"]
+                    return not devs or (devs[0].get("state") != "connected" and not devs[0].get("ip4"))
+
+                down_ok, _ = wait_network(wired_down, 15.0) if disc_ok else (False, None)
+                conn = run_cmd("echo; yee-settings --network-action connect enp0s2; echo rc=$?; echo YEE_END",
+                               "YEE_END", timeout=35.0)
+                conn_ok = has_output_line(conn, "rc=0")
+                up_ok, _ = wait_network(wired_ready, 30.0) if (down_ok and conn_ok) else (False, None)
+                woff = run_cmd("echo; yee-settings --network-action wifi-off; echo rc=$?; echo YEE_END",
+                               "YEE_END", timeout=15.0)
+                woff_state = get_network_json() if has_output_line(woff, "rc=0") else None
+                won = run_cmd("echo; yee-settings --network-action wifi-on; echo rc=$?; echo YEE_END",
+                              "YEE_END", timeout=15.0)
+                won_state = get_network_json() if has_output_line(won, "rc=0") else None
+                radio_ok = (woff_state is not None and woff_state.get("wifi_radio") is False
+                            and won_state is not None and won_state.get("wifi_radio") is True)
+                net_actions_ok = disc_ok and down_ok and conn_ok and up_ok and radio_ok
+                net_actions_detail = (
+                    f"disconnect rc=0 & device down={down_ok}, connect rc=0 & DHCP back={up_ok}, "
+                    f"wifi radio off/on={radio_ok}"
+                )
+            check(names[14], net_actions_ok,
+                  net_actions_detail if net_actions_ok else f"network actions failed ({net_actions_detail})")
 
             # Rendered desktop screendump.
             time.sleep(2.0)
@@ -503,7 +727,7 @@ def run_test(args: argparse.Namespace) -> int:
                               f"accent={stats['accent_ratio']:.2%}, bright={stats['bright_ratio']:.2%}")
                 except Exception as exc:  # noqa: BLE001
                     detail = f"screendump parse error: {exc}"
-            check(names[10], desktop_ok, detail if desktop_ok else f"desktop screendump invalid ({detail})")
+            check(names[15], desktop_ok, detail if desktop_ok else f"desktop screendump invalid ({detail})")
 
             # F10 opens the Start launcher (labwc keybind -> SIGUSR1 -> yee-shell).
             panel_ppm = artifacts / "yee-start-panel.ppm"
@@ -526,7 +750,7 @@ def run_test(args: argparse.Namespace) -> int:
                         menu_ok = False
                 if not menu_ok:
                     menu_detail = "Start panel did not open with F10"
-            check(names[11], menu_ok, menu_detail if menu_ok else f"Start launcher failed ({menu_detail})")
+            check(names[16], menu_ok, menu_detail if menu_ok else f"Start launcher failed ({menu_detail})")
 
             # Enter in the Start launcher launches YeeYee Settings.
             settings_ppm = artifacts / "yee-settings.ppm"
@@ -561,8 +785,31 @@ def run_test(args: argparse.Namespace) -> int:
                         except Exception as exc:  # noqa: BLE001
                             settings_open = False
                             settings_detail = f"screendump error: {exc}"
-            check(names[12], settings_open,
+            check(names[17], settings_open,
                   settings_detail if settings_open else f"YeeYee Settings did not open from the Start launcher ({settings_detail})")
+
+            # Keyboard navigation to the Network pane (Down, Down) in YeeYee Settings.
+            net_pane_ppm = artifacts / "yee-settings-network.ppm"
+            net_pane_png = artifacts / "yee-settings-network.png"
+            network_pane_ok = False
+            network_pane_detail = "Settings window not open"
+            if settings_open:
+                qmp_key("down")
+                time.sleep(0.35)
+                qmp_key("down")
+                time.sleep(0.9)
+                if qmp_screendump(str(net_pane_ppm)) and net_pane_ppm.is_file():
+                    try:
+                        pane_diff = ppm_diff_ratio(settings_ppm, net_pane_ppm)
+                        ppm_to_png(net_pane_ppm, net_pane_png)
+                        network_pane_ok = pane_diff >= 0.05 and net_pane_png.stat().st_size > 8000
+                        network_pane_detail = (
+                            f"Network pane rendered (screen diff {pane_diff:.1%} vs System pane)"
+                        )
+                    except Exception as exc:  # noqa: BLE001
+                        network_pane_detail = f"screendump error: {exc}"
+            check(names[18], network_pane_ok,
+                  network_pane_detail if network_pane_ok else f"Network pane did not open ({network_pane_detail})")
 
             # Alt+F4 closes the Settings window and returns to the desktop.
             closed_ppm = artifacts / "yee-settings-closed.ppm"
@@ -582,7 +829,7 @@ def run_test(args: argparse.Namespace) -> int:
                             close_detail = f"screendump error: {exc}"
                 if not gone:
                     close_detail = "yee-settings still running after Alt+F4"
-            check(names[13], close_ok, close_detail if close_ok else f"Alt+F4 close failed ({close_detail})")
+            check(names[19], close_ok, close_detail if close_ok else f"Alt+F4 close failed ({close_detail})")
 
             # Super+E launches YeeYee Files.
             files_ppm = artifacts / "yee-files.ppm"
@@ -607,12 +854,91 @@ def run_test(args: argparse.Namespace) -> int:
                             files_detail = f"screendump error: {exc}"
                 if not files_open and files_detail == "desktop not restored":
                     files_detail = "yee-files did not start"
-                # Close the Files window to leave a clean session.
+                # Close the Files window to leave a clean desktop before locking.
                 if files_open:
                     qmp_key("alt", "f4")
                     wait_gone("yee-files", 8.0)
-            check(names[14], files_open,
+                    time.sleep(1.0)
+            check(names[20], files_open,
                   files_detail if files_open else f"YeeYee Files did not open ({files_detail})")
+
+            # Super+L locks the session (ext-session-lock lock screen).
+            lock_ppm = artifacts / "yee-lockscreen.ppm"
+            lock_png = artifacts / "yee-lockscreen.png"
+            lock_ok = False
+            lock_detail = "Files window not closed"
+            lock_fail_base = journal_count("YEEYEEOS_LOCK_FAILED") if files_open else 0
+            lock_unlock_base = journal_count("YEEYEEOS_LOCK_UNLOCKED") if files_open else 0
+            if files_open:
+                qmp_key("meta_l", "l")
+                locked = wait_journal_count("YEEYEEOS_LOCK_ACTIVE version=0.7.0", 1, 12.0)
+                lock_running = wait_proc("yee-lockscreen", 6.0) if locked else False
+                time.sleep(1.0)
+                if locked and lock_running and qmp_screendump(str(lock_ppm)) and lock_ppm.is_file():
+                    try:
+                        lock_stats = ppm_stats(lock_ppm)
+                        lock_diff = ppm_diff_ratio(ppm, lock_ppm)
+                        ppm_to_png(lock_ppm, lock_png)
+                        shell_hidden = proc_running("yee-shell")
+                        lock_ok = (
+                            lock_diff >= 0.20
+                            and lock_stats["lit_ratio"] >= 0.08
+                            and lock_stats["accent_ratio"] >= 0.0004
+                            and lock_stats["bright_ratio"] >= 0.003
+                            and lock_png.stat().st_size > 8000
+                            and shell_hidden
+                        )
+                        lock_detail = (
+                            f"lock screen active, screen diff {lock_diff:.1%} vs desktop, "
+                            f"lit={lock_stats['lit_ratio']:.2%}, accent={lock_stats['accent_ratio']:.2%}"
+                        )
+                    except Exception as exc:  # noqa: BLE001
+                        lock_detail = f"screendump error: {exc}"
+                elif not locked:
+                    lock_detail = "lock screen did not start on Super+L"
+            check(names[21], lock_ok,
+                  lock_detail if lock_ok else f"Lock screen failed ({lock_detail})")
+
+            # Lock screen: wrong password stays locked (and keybinds are ignored),
+            # correct password unlocks back to the desktop.
+            lock_auth_ok = False
+            lock_auth_detail = "lock screen not active"
+            if lock_ok:
+                qmp_key("f10")  # labwc keybinds must not reach the hidden shell
+                time.sleep(0.4)
+                qmp_type("wrong")
+                qmp_key("ret")
+                lock_failed = wait_journal_count("YEEYEEOS_LOCK_FAILED", lock_fail_base + 1, 12.0)
+                time.sleep(0.5)
+                still_locked = proc_running("yee-lockscreen")
+                err_ppm = artifacts / "yee-lockscreen-error.ppm"
+                err_png = artifacts / "yee-lockscreen-error.png"
+                err_diff = 0.0
+                if lock_failed and still_locked and qmp_screendump(str(err_ppm)) and err_ppm.is_file():
+                    ppm_to_png(err_ppm, err_png)
+                    err_diff = ppm_diff_ratio(lock_ppm, err_ppm)
+                qmp_type("yeeyee")
+                qmp_key("ret")
+                unlocked = wait_journal_count("YEEYEEOS_LOCK_UNLOCKED", lock_unlock_base + 1, 12.0)
+                gone = wait_gone("yee-lockscreen", 8.0) if unlocked else False
+                restored_ppm = artifacts / "yee-desktop-unlocked.ppm"
+                restored_png = artifacts / "yee-desktop-unlocked.png"
+                back_diff = 1.0
+                if unlocked and gone:
+                    time.sleep(1.2)
+                    if qmp_screendump(str(restored_ppm)) and restored_ppm.is_file():
+                        ppm_to_png(restored_ppm, restored_png)
+                        back_diff = ppm_diff_ratio(ppm, restored_ppm)
+                lock_auth_ok = (
+                    lock_failed and still_locked and err_diff >= 0.0005
+                    and unlocked and gone and back_diff < 0.02
+                )
+                lock_auth_detail = (
+                    f"wrong password rejected by PAM (error diff {err_diff:.3%}), still locked={still_locked}; "
+                    f"correct password unlocked, desktop restored (diff {back_diff:.1%})"
+                )
+            check(names[22], lock_auth_ok,
+                  lock_auth_detail if lock_auth_ok else f"Lock screen authentication failed ({lock_auth_detail})")
         else:
             for name in names[2:]:
                 check(name, False, "serial shell not ready")

@@ -9,10 +9,14 @@ ecosystem on top.
 - Version: **0.7.0 Developer Preview (System Integration)**
 - Architecture: x86_64, UEFI
 - Base: Arch Linux, systemd, Linux kernel 7.3
-- Status: live development ISO boots in QEMU/OVMF to a labwc Wayland desktop
-  with the layer-shell YeeYeeOS Qt 6/QML shell, window management, a Start
-  launcher that opens YeeYee Settings and YeeYee Files, the `yee-hwd` hardware
-  report, and PipeWire audio. No installer or login manager yet.
+- Status: live development ISO boots in QEMU/OVMF to a YeeYeeOS login screen
+  (PAM sign-in over labwc + ext-session-lock), then a labwc Wayland desktop
+  with the layer-shell YeeYeeOS Qt 6/QML shell, window management, a Super+L
+  lock screen, a Start launcher that opens YeeYee Settings and YeeYee Files,
+  NetworkManager with network controls in YeeYee Settings, the `yee-hwd`
+  hardware report, and PipeWire audio. No installer yet.
+
+![YeeYeeOS Linux 0.7.0 login screen](docs/screenshots/yee-login-0.7.0.png)
 
 ![YeeYeeOS Linux 0.7.0 desktop](docs/screenshots/yee-desktop-0.7.0.png)
 
@@ -20,10 +24,35 @@ ecosystem on top.
 
 ![YeeYee Settings window over labwc](docs/screenshots/yee-settings-0.7.0.png)
 
+![YeeYee Settings Network pane with NetworkManager](docs/screenshots/yee-settings-network-0.7.0.png)
+
+![YeeYeeOS lock screen](docs/screenshots/yee-lockscreen-0.7.0.png)
+
 ![YeeYee Files window over labwc](docs/screenshots/yee-files-0.7.0.png)
 
 ## What works today (0.7.0)
 
+- **Login manager and lock screen (`yee-login`, `yee-lockscreen`)**:
+  - `/usr/local/bin/yee-login` runs on tty1 from `/root/.bash_profile`. It
+    starts a private labwc compositor with `/etc/yee-login/labwc/rc.xml` (no
+    autostart, so no desktop process starts before sign-in) and runs
+    `yee-lockscreen --login` as its primary client.
+  - `yee-lockscreen` is a Wayland client for `ext-session-lock-v1`. It draws
+    the login/lock UI with QPainter into wl_shm buffers (Qt offscreen
+    platform) and reads the keyboard through xkbcommon. It works in two modes:
+    the login greeter, and the session lock screen (no arguments).
+  - Sign-in is checked with PAM using the service `yee-login`
+    (`/etc/pam.d/yee-login`, `pam_unix`). A wrong password keeps the screen up
+    and shows "Incorrect password. Try again."; the right password writes the
+    result file, the greeter exits, labwc exits, and `yee-login` starts
+    `yee-session`. When the session ends, tty1 returns to the login screen.
+  - The live image root account is `root` with password `yeeyee`; the login
+    screen shows this as a "Developer preview live image" chip (the lock
+    screen does not).
+  - The lock screen is started with **Super+L** or the Power panel's **Lock**
+    button. While locked, labwc blocks its own keybinds; Esc clears the
+    password field, Enter submits. Keyboard input is exercised by the test;
+    mouse clicks are not.
 - **Window management and Wayland session**: `labwc` 0.20 (wlroots stacking
   compositor) runs on tty1 with the DRM output and the pixman software
   renderer. Applications open as normal windows with YeeYee titlebars (theme
@@ -42,16 +71,37 @@ ecosystem on top.
     Settings or YeeYee Files, **Esc** closes. Mouse clicks on the launcher
     rows and dock buttons also work (not exercised by the automated test).
   - **Power panel**: Restart and Power off call `systemctl reboot` /
-    `systemctl poweroff` (buttons not pressed in the automated test).
+    `systemctl poweroff`; **Lock** starts `yee-lockscreen` (buttons are not
+    clicked in the automated test — locking is tested through Super+L).
 - **labwc shortcuts** (`/etc/xdg/labwc/rc.xml`): F10 / Super+Space toggle the
   Start launcher; **Super+Return** opens YeeYee Settings; **Super+E** opens
-  YeeYee Files; **Ctrl+Super+Left/Right** switch virtual desktops; the
-  XF86 audio keys call `wpctl` for volume and mute.
+  YeeYee Files; **Super+L** locks the session; **Ctrl+Super+Left/Right** switch
+  virtual desktops; the XF86 audio keys call `wpctl` for volume and mute.
 - **YeeYee Settings (`yee-settings`)**: a 1000x560 window with System,
-  Hardware, Network, Audio, and Display panes. Every value comes from the live
+  Hardware, Network, Audio, and Display panes. Up/Down (or Left/Right) switch
+  panes; F5 or **Refresh** re-reads live data. Every value comes from the live
   system: the `yee-hwd --json` report, running processes, the Qt screen and
-  platform, and the session environment. A Refresh button re-reads them. There
-  are no mock controls and no change buttons yet.
+  platform, the session environment, and NetworkManager. System, Hardware,
+  Audio, and Display are read-only facts. The **Network** pane has real
+  NetworkManager controls: connectivity summary, device cards (type, state,
+  connection, IPv4, MAC) with **Disconnect**/**Connect**, a **Wi-Fi** section
+  with radio **Turn Wi-Fi off/on**, **Scan**, a network list, and a join form
+  (SSID and password) with result messages. The same backend also exposes
+  `yee-settings --network-json` and `yee-settings --network-action
+  <scan|join|connect|disconnect|wifi-on|wifi-off> [args]` on the command line.
+  Mouse clicks on Settings buttons and the Wi-Fi join form were not exercised
+  in QEMU (there is no wireless hardware in the test VM); the CLI actions
+  were.
+- **Networking (NetworkManager)**: `NetworkManager` 1.58 replaces `iwd`,
+  `systemd-networkd`, and `dhcpcd` (all removed from the image; the
+  systemd-networkd units are masked so the Arch preset cannot re-enable
+  them). `wpa_supplicant` is installed for Wi-Fi, and `systemd-resolved`
+  handles DNS (`dns=systemd-resolved` in
+  `/etc/NetworkManager/NetworkManager.conf`). Wired Ethernet gets DHCP
+  automatically: in QEMU, `enp0s2` comes up connected on `10.0.2.15/24`. The
+  boot test checks `nmcli`, NetworkManager's live JSON snapshot through
+  `yee-settings --network-json`, and the disconnect, reconnect, and Wi-Fi
+  radio off/on actions through `yee-settings --network-action`.
 - **YeeYee Files (`yee-files`)**: a 1000x560 read-only file browser with a
   Places sidebar (Home, Root, System config, Shared data, YeeYee, Temporary),
   folder navigation, and text/image/binary preview. `yee-files --list PATH`
@@ -71,18 +121,23 @@ ecosystem on top.
     Realtek, Broadcom, Atheros, MediaTek, AMD/NVIDIA GPUs, audio and more;
   - `intel-ucode` and `amd-ucode` CPU microcode with the initramfs microcode
     hook;
-  - `iwd`, `systemd-networkd`, and `systemd-resolved` enabled, DHCP profiles
-    for `en*`/`eth*`/`wl*`. Wi-Fi can be joined from a console with `iwctl`.
-- **Linux foundation**: Linux 7.3.11, systemd 263, UEFI systemd-boot, squashfs
-  live root (zstd), `/etc/os-release` 0.7.0, hostname `yee-live`,
-  `yee-release.service`, `yee-welcome` banner, `yee-session`, autologin on tty1
-  and serial ttyS0.
-- **QEMU/OVMF boot and desktop test**: `tests/test-iso-boot.py` passes **15/15**
-  checks in 46.94 s with KVM: boot marker, serial shell + banner, os-release,
-  kernel, identity, firmware/ucode/tools, `yee-hwd --json`, `yee-files --list`,
-  labwc + layer-shell shell ready, PipeWire + WirePlumber, rendered 1280x800
-  desktop, F10 Start launcher, Enter opening YeeYee Settings as a labwc window,
-  Alt+F4 closing it back to the desktop, and Super+E opening YeeYee Files.
+  - `NetworkManager` + `wpa_supplicant` + `systemd-resolved` enabled, as
+    described above. Wi-Fi can be joined from YeeYee Settings → Network or
+    from a console with `nmcli device wifi connect "<SSID>" password "..."`.
+- **Linux foundation**: Linux 7.3.11, UEFI systemd-boot, squashfs live root
+  (zstd), `/etc/os-release` 0.7.0, hostname `yee-live`,
+  `yee-release.service`, `yee-welcome` banner, `yee-session`; tty1 runs
+  `yee-login` (login screen → desktop session), and ttyS0 auto-logs in root.
+- **QEMU/OVMF boot and desktop test**: `tests/test-iso-boot.py` passes **23/23**
+  checks in 94.68 s with KVM: boot + serial shell, os-release/kernel/tools,
+  firmware/microcode/NetworkManager/resolved/login tools, `yee-hwd --json`,
+  `yee-files --list`, login screen (labwc + ext-session-lock, PAM), wrong
+  password rejected, sign-in starts `yee-session`, labwc + layer-shell
+  `yee-shell` on Wayland, PipeWire + WirePlumber, NetworkManager wired DHCP,
+  disconnect/reconnect + Wi-Fi radio actions, rendered 1280x800 desktop, F10
+  Start launcher, Enter opening YeeYee Settings, switching to the Network
+  pane, Alt+F4 closing it back to the desktop, Super+E opening YeeYee Files,
+  Super+L lock screen, and wrong/right password on the lock screen.
   Evidence: [results JSON](docs/test-evidence/linux-iso-boot-0.7.0.json),
   [serial log](docs/test-evidence/linux-iso-boot-0.7.0-serial.log).
 
@@ -91,9 +146,10 @@ ecosystem on top.
 ```
 linux/archiso/profile/   archiso profile: packages, branding, boot config, live overlay
 linux/shell/             yee-shell: layer-shell desktop, top bar, dock, Start launcher
-linux/settings/          yee-settings: YeeYee Settings window
+linux/settings/          yee-settings: YeeYee Settings window, NetworkManager backend, CLI
 linux/files/             yee-files: YeeYee Files browser and --list backend
 linux/hwd/               yee-hwd: hardware detection tool and --json report
+linux/login/             yee-lockscreen: login greeter and session lock screen (Wayland client)
 linux/scripts/           setup-arch-env.sh (Arch + Qt 6 toolchain), build-iso.sh (ISO builder)
 tests/test-iso-boot.py   QEMU/OVMF boot + desktop test for the ISO
 docs/                    architecture, migration, roadmap, build, branding, licensing, hardware, evidence
@@ -106,7 +162,7 @@ YeeYeeAI/                existing YeeYee AI 0.2.0 project (preserved for later O
 # 1. Prepare the Arch build environment (network required the first time)
 linux/scripts/setup-arch-env.sh
 
-# 2. Build the live development ISO (about 4-6 minutes with a warm package cache)
+# 2. Build the live development ISO (about 5-7 minutes with a warm package cache)
 linux/scripts/build-iso.sh
 # -> build/iso-out/yeeyeeos-0.7.0-dev-x86_64.iso (+ .sha256)
 
@@ -120,28 +176,37 @@ The same commands work on a normal Linux host with `qemu-system-x86_64`, OVMF,
 
 ## Live image at a glance
 
-- UEFI El Torito ISO (1.05 GiB) with an attached FAT EFI system partition,
-  systemd-boot, Linux 7.3.11, squashfs live root.
-- tty1 starts `yee-session` → PipeWire/WirePlumber + `labwc` → `yee-shell`
-  (1280x800 in QEMU). ttyS0 gives a root shell with the `yee-welcome` banner.
+- UEFI El Torito ISO (about 1.07 GiB) with an attached FAT EFI system
+  partition, systemd-boot, Linux 7.3.11, squashfs live root.
+- tty1 starts `yee-login`: labwc + the `yee-lockscreen` login screen. Sign in
+  with root / `yeeyee` (PAM service `yee-login`); then `yee-session` starts
+  PipeWire/WirePlumber and `labwc` → `yee-shell` (1280x800 in QEMU). ttyS0
+  gives a root shell with the `yee-welcome` banner.
 - Kernel command line: `archisobasedir=yee archisosearchuuid=... console=tty0 console=ttyS0,115200 systemd.firstboot=0`.
 - Markers: `YEEYEEOS_LINUX_BOOT_OK version=0.7.0 ... desktop=wayland-qt6`
-  from `yee-release.service`; `YEEYEEOS_SESSION_START version=0.7.0
-  compositor=labwc shell=yee-shell` from `yee-session`;
-  `YEEYEEOS_SHELL_READY version=0.7.0 compositor=labwc shell=yee-shell
-  qml=loaded platform=wayland windows=3` from `yee-shell` (stderr and kernel
-  log).
+  from `yee-release.service`; `YEEYEEOS_LOGIN_READY version=0.7.0 mode=login
+  compositor=labwc user=root`, `YEEYEEOS_LOGIN_FAILED`, and
+  `YEEYEEOS_LOGIN_SUCCESS` from `yee-lockscreen` in login mode;
+  `YEEYEEOS_SESSION_START version=0.7.0 compositor=labwc shell=yee-shell` from
+  `yee-session`; `YEEYEEOS_SHELL_READY version=0.7.0 compositor=labwc
+  shell=yee-shell qml=loaded platform=wayland windows=3` from `yee-shell`;
+  and `YEEYEEOS_LOCK_ACTIVE version=0.7.0 mode=lock compositor=labwc
+  user=root`, `YEEYEEOS_LOCK_FAILED`, and `YEEYEEOS_LOCK_UNLOCKED` from the
+  lock screen (all written to stderr and the kernel log; errors add
+  `YEEYEEOS_LOGIN_ERROR`/`YEEYEEOS_LOCK_ERROR ... reason=`).
 
 ## Trying the ISO on a Lenovo B50
 
 1. Write `yeeyeeos-0.7.0-dev-x86_64.iso` to a USB stick or CD/DVD, or attach
    it as a CD-ROM. Boot in UEFI mode with Secure Boot off (the ISO is
    unsigned).
-2. The desktop starts on tty1 with software rendering; the serial console
-   (or tty1 shell after the session exits) gives a root shell.
-3. Wired network uses DHCP automatically. For Wi-Fi, run `iwctl` in a console
-   (for example `iwctl station wlan0 connect "<SSID>"`), then check
-   `ip addr` / `ping`.
+2. The login screen appears on tty1 with software rendering. Sign in as `root`
+   with password `yeeyee`; the serial console (or tty1 shell after the session
+   exits) also gives a root shell.
+3. Wired Ethernet gets DHCP automatically from NetworkManager. For Wi-Fi, use
+   YeeYee Settings → Network (Scan, pick a network, enter the password, Join)
+   or run `nmcli device wifi connect "<SSID>" password "<password>"` in a
+   console; then check `nmcli device status` / `ip addr`.
 4. The image has no installer, so it runs from RAM only.
 
 The Lenovo B50 test is still **unverified**: no physical-machine report exists
@@ -150,10 +215,15 @@ for what to record.
 
 ## Not built yet
 
-- Login manager and lock screen; NetworkManager or a desktop Wi-Fi panel;
-  change controls in YeeYee Settings (the panes show live facts only).
+- Change controls in YeeYee Settings for audio and display (System, Hardware,
+  Audio, and Display panes show live facts only).
+- Wi-Fi join on real wireless hardware: the NetworkManager UI, Scan, and join
+  form exist, but the QEMU test VM has no Wi-Fi radio, so scanning and joining
+  an actual access point is untested.
 - YeeYee Setup, YeeYee Runtime (YYR), `.yee` packages, YeeYee Store, YeeYee
   Browser, YeeYee Defender, YeeYee AI integration into the OS.
+- Bluetooth (no BlueZ service), a mixer UI, and multiple user accounts (the
+  login screen signs in as `root` with PAM).
 - Graphical installer, recovery environment, disk installation, persistence,
   YeeYeeFS management layer.
 - Windows compatibility (no Wine/Proton backend yet; no compatibility claims).
@@ -172,8 +242,8 @@ See [docs/ROADMAP.md](docs/ROADMAP.md):
   shell screen, Start overview, Power panel, firmware/microcode/network tools.
 - **0.7.0 System Integration** — in progress in QEMU: labwc window management,
   layer-shell desktop shell, Start launcher, YeeYee Settings, YeeYee Files,
-  hardware detection service, PipeWire audio. Still missing: login manager,
-  NetworkManager, desktop network UI.
+  hardware detection service, PipeWire audio, login manager and lock screen,
+  NetworkManager with a network UI in YeeYee Settings.
 - **0.8.0 YeeYee Ecosystem** — YYR, `.yee` packages, Store, Browser, Defender.
 - **0.9.0 Installation and Testing** — graphical installer, recovery, hardware
   compatibility, performance and security testing.

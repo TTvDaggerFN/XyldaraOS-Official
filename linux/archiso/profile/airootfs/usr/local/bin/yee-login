@@ -1,0 +1,53 @@
+#!/bin/sh
+# SPDX-License-Identifier: LicenseRef-YeeYeeOS-Proprietary
+# YeeYeeOS login manager for tty1. It starts a labwc compositor that shows
+# only the YeeYeeOS login screen (yee-lockscreen --login, ext-session-lock),
+# checks the password with PAM, and then starts the desktop session with
+# yee-session. When the desktop session ends, the login screen comes back.
+uid=$(id -u)
+if [ -d "/run/user/$uid" ]; then
+    export XDG_RUNTIME_DIR="/run/user/$uid"
+else
+    export XDG_RUNTIME_DIR="/run/yee-session"
+    mkdir -p "$XDG_RUNTIME_DIR"
+    chmod 700 "$XDG_RUNTIME_DIR"
+fi
+export XDG_SESSION_TYPE=wayland
+export XDG_SESSION_DESKTOP=yeeyee
+export XDG_CURRENT_DESKTOP=YeeYee
+export WLR_RENDERER=pixman
+export LIBGL_ALWAYS_SOFTWARE=1
+
+RESULT="$XDG_RUNTIME_DIR/yee-login.result"
+
+while true; do
+    signed_in=0
+    failures=0
+    while [ "$signed_in" = 0 ]; do
+        rm -f "$RESULT"
+        started=$(date +%s)
+        labwc -C /etc/yee-login/labwc \
+            -S "/usr/local/bin/yee-lockscreen --login --result $RESULT" \
+            2>&1 | logger -t yee-login
+        if [ -f "$RESULT" ] && grep -q '^ok' "$RESULT" 2>/dev/null; then
+            rm -f "$RESULT"
+            signed_in=1
+            continue
+        fi
+        # The greeter exited without a sign-in. If it fails right away three
+        # times in a row (for example no DRM output), fall back to a console.
+        elapsed=$(( $(date +%s) - started ))
+        if [ "$elapsed" -lt 3 ]; then
+            failures=$((failures + 1))
+        else
+            failures=0
+        fi
+        if [ "$failures" -ge 3 ]; then
+            echo "YeeYeeOS login manager could not start; falling back to a console shell." >&2
+            exit 1
+        fi
+        sleep 1
+    done
+    /usr/local/bin/yee-session
+    sleep 1
+done

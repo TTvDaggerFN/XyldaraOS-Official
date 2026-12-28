@@ -2,10 +2,13 @@
 
 The visual direction comes from the earlier YeeYeeOS desktop preview. It was
 first implemented in the 0.6.0 `yee-shell` QML screen and now covers the
-0.7.0 desktop, top bar, dock, Start launcher, YeeYee Settings, YeeYee Files,
-and the labwc window theme (`/usr/share/themes/YeeYee/openbox-3/`). See
-`docs/screenshots/yee-desktop-0.7.0.png`, `yee-start-panel-0.7.0.png`,
-`yee-settings-0.7.0.png`, and `yee-files-0.7.0.png`.
+0.7.0 login screen, lock screen, desktop, top bar, dock, Start launcher,
+YeeYee Settings (including the Network pane), YeeYee Files, and the labwc
+window theme (`/usr/share/themes/YeeYee/openbox-3/`). See
+`docs/screenshots/yee-login-0.7.0.png`, `yee-lockscreen-0.7.0.png`,
+`yee-desktop-0.7.0.png`, `yee-start-panel-0.7.0.png`,
+`yee-settings-0.7.0.png`, `yee-settings-network-0.7.0.png`, and
+`yee-files-0.7.0.png`.
 
 ## Direction
 
@@ -49,5 +52,9 @@ and the labwc window theme (`/usr/share/themes/YeeYee/openbox-3/`). See
 - Live image hostname: `yee-live`
 - Window theme: `YeeYee` (labwc/openbox-3), red active border, silver title
   text, minimize/maximize/close icons on the right
+- Login and lock screen: `yee-login` (login manager script),
+  `yee-lockscreen` (login greeter and session lock screen), PAM service
+  `yee-login`; the same dark grid backdrop, red YeeYee logo tile, large clock
+  and date, and red focus/error ring are shared by both modes
 - Components: YeeYee Desktop, YeeYee Setup, YeeYee Runtime (YYR), YeeYee
   Browser, YeeYee Defender, YeeYee Store, YeeYee AI

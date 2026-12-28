@@ -1,0 +1,37 @@
+<?xml version="1.0"?>
+<!-- SPDX-License-Identifier: LicenseRef-YeeYeeOS-Proprietary -->
+<!-- YeeYeeOS login screen compositor configuration (labwc).
+     yee-login runs labwc with this config dir and uses yee-lockscreen in
+     login mode as the session primary client. There is no autostart file
+     here, so no desktop process starts before sign-in. -->
+<labwc_config>
+  <core>
+    <decoration>server</decoration>
+  </core>
+  <placement>
+    <policy>center</policy>
+  </placement>
+  <theme>
+    <name>YeeYee</name>
+    <cornerRadius>10</cornerRadius>
+    <font place="ActiveWindow">
+      <name>DejaVu Sans</name>
+      <size>10</size>
+      <weight>bold</weight>
+    </font>
+    <font place="InactiveWindow">
+      <name>DejaVu Sans</name>
+      <size>10</size>
+    </font>
+    <font place="OnScreenDisplay">
+      <name>DejaVu Sans</name>
+      <size>10</size>
+    </font>
+  </theme>
+  <keyboard>
+    <default />
+  </keyboard>
+  <mouse>
+    <default />
+  </mouse>
+</labwc_config>

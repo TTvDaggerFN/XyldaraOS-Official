@@ -31,8 +31,10 @@ if [ ! -x "$PROOT" ] || [ ! -x "$ROOTS/usr/bin/pacman" ]; then
     echo "Arch build environment is missing; run linux/scripts/setup-arch-env.sh first." >&2
     exit 1
 fi
-if [ ! -x "$ROOTS/usr/bin/g++" ] || [ ! -x "$ROOTS/usr/bin/cmake" ] || [ ! -d "$ROOTS/usr/lib/cmake/Qt6Quick" ] || [ ! -d "$ROOTS/usr/lib/cmake/LayerShellQt" ]; then
-    echo "Qt 6 / layer-shell-qt build tools are missing; run linux/scripts/setup-arch-env.sh to update the build environment." >&2
+if [ ! -x "$ROOTS/usr/bin/g++" ] || [ ! -x "$ROOTS/usr/bin/cmake" ] || [ ! -d "$ROOTS/usr/lib/cmake/Qt6Quick" ] || [ ! -d "$ROOTS/usr/lib/cmake/LayerShellQt" ] \
+    || [ ! -x "$ROOTS/usr/bin/wayland-scanner" ] || [ ! -f "$ROOTS/usr/include/security/pam_appl.h" ] \
+    || [ ! -f "$ROOTS/usr/share/wayland-protocols/staging/ext-session-lock/ext-session-lock-v1.xml" ]; then
+    echo "Qt 6 / layer-shell-qt / Wayland / PAM build tools are missing; run linux/scripts/setup-arch-env.sh to update the build environment." >&2
     exit 1
 fi
 
@@ -74,6 +76,10 @@ ln -sfn ../run/systemd/resolve/stub-resolv.conf "$AIROOT/etc/resolv.conf"
     set -e
     if [ -x /usr/bin/ldconfig ]; then /usr/bin/ldconfig; fi
     if [ -x /usr/bin/systemd-sysusers ]; then /usr/bin/systemd-sysusers; fi
+    # Live image desktop password (root). The login manager and lock screen
+    # check it with PAM; docs/README and the login screen show it for this
+    # developer preview live image.
+    printf "root:yeeyee\\n" | /usr/bin/chpasswd
     KVER=$(ls /usr/lib/modules | head -n 1)
     /usr/bin/depmod -a "$KVER"
     cp /usr/lib/modules/"$KVER"/vmlinuz /boot/vmlinuz-linux
@@ -122,21 +128,31 @@ build_component linux/shell yee-shell shell
 build_component linux/hwd yee-hwd ""
 build_component linux/settings yee-settings settings
 build_component linux/files yee-files files
+build_component linux/login yee-lockscreen ""
 
 for unit in \
-    "$AIROOT/usr/lib/systemd/system/iwd.service" \
-    "$AIROOT/usr/lib/systemd/system/systemd-networkd.service" \
+    "$AIROOT/usr/lib/systemd/system/NetworkManager.service" \
     "$AIROOT/usr/lib/systemd/system/systemd-resolved.service" \
+    "$AIROOT/usr/local/bin/yee-login" \
+    "$AIROOT/usr/local/bin/yee-lockscreen" \
     "$AIROOT/usr/local/bin/yee-shell" \
     "$AIROOT/usr/local/bin/yee-hwd" \
     "$AIROOT/usr/local/bin/yee-settings" \
     "$AIROOT/usr/local/bin/yee-files" \
     "$AIROOT/usr/share/yeeyee/shell/main.qml" \
     "$AIROOT/usr/share/yeeyee/settings/main.qml" \
+    "$AIROOT/usr/share/yeeyee/settings/NetButton.qml" \
     "$AIROOT/usr/share/yeeyee/files/main.qml" \
     "$AIROOT/usr/bin/labwc" \
+    "$AIROOT/usr/bin/NetworkManager" \
+    "$AIROOT/usr/bin/nmcli" \
+    "$AIROOT/usr/bin/wpa_supplicant" \
     "$AIROOT/usr/bin/pipewire" \
     "$AIROOT/usr/bin/wireplumber" \
+    "$AIROOT/usr/lib/security/pam_unix.so" \
+    "$AIROOT/etc/pam.d/yee-login" \
+    "$AIROOT/etc/yee-login/labwc/rc.xml" \
+    "$AIROOT/etc/NetworkManager/NetworkManager.conf" \
     "$AIROOT/etc/xdg/labwc/rc.xml" \
     "$AIROOT/etc/xdg/labwc/autostart" \
     "$AIROOT/usr/share/themes/YeeYee/openbox-3/themerc"; do

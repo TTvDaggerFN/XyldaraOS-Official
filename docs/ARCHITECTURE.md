@@ -26,31 +26,53 @@ builds the experience, services, runtime, and ecosystem.
 | Graphics | virtio-gpu/DRM with wlroots pixman renderer and Mesa included; hardware GL/Vulkan not exercised | Software rendering only in tests |
 | CPU microcode / firmware | `intel-ucode`, `amd-ucode`, `linux-firmware` default set without `linux-firmware-amd` (1.5 GiB non-GPU AMD) | Installed in the live root (402 MiB of firmware) |
 | Hardware detection | `yee-hwd` + enabled oneshot `yee-hwd.service` | Writes `/run/yeeyee/hardware.json` at boot; `--json` and `--summary` for tools and consoles |
-| Wi-Fi / network stack | `iwd` + `systemd-networkd` + `systemd-resolved`, DHCP on `en*`/`eth*`/`wl*` | Services enabled; no NetworkManager and no desktop network UI yet |
+| Wi-Fi / network stack | `NetworkManager` 1.58 + `wpa_supplicant` + `systemd-resolved` (`dns=systemd-resolved`) | `NetworkManager` and `systemd-resolved` enabled; `iwd`, `systemd-networkd` (masked against the Arch preset), and `dhcpcd` removed. Wired DHCP and Wi-Fi radio control verified in QEMU; Wi-Fi scan/join untested on real hardware |
 | Audio | PipeWire 1.6 + WirePlumber 0.5 (`pipewire`, `pipewire-pulse`, `pipewire-alsa`, `wireplumber`) | Started by `yee-session`; XF86 volume/mute keys call `wpctl`; no mixer UI |
-| Login manager / lock screen | YeeYee own | Not started (agetty autologin starts the tty1 session) |
-| Settings | `yee-settings` | Read-only panes (System, Hardware, Network, Audio, Display) over live data |
+| Login manager / lock screen | YeeYee own: `yee-login` + `yee-lockscreen` | `yee-login` (tty1) runs labwc with `/etc/yee-login/labwc/rc.xml` and `yee-lockscreen --login`; PAM service `yee-login` (`pam_unix`). Lock screen uses `ext-session-lock-v1` (Super+L / Power panel Lock). Qt offscreen + wl_shm drawing, xkbcommon keyboard |
+| Settings | `yee-settings` | Panes over live data (System, Hardware, Network, Audio, Display); Network pane has NetworkManager controls (Disconnect/Connect, Wi-Fi radio, Scan, join form). Other panes remain read-only |
 
 ## 0.7.0 desktop session
 
 - Sources: `linux/shell/` (`src/main.cpp`, `qml/main.qml`, `qml/YeeButton.qml`,
-  `qml/YeeChip.qml`), `linux/settings/`, `linux/files/`, `linux/hwd/`.
-  `build-iso.sh` compiles each component with CMake in the Arch build
-  environment and installs `/usr/local/bin/yee-shell|yee-settings|yee-files|yee-hwd`
-  plus QML files under `/usr/share/yeeyee/{shell,settings,files}/`.
-- Session start: `/root/.bash_profile` starts `/usr/local/bin/yee-session`
-  only on `/dev/tty1`. The script sets the Wayland/Qt environment, starts
-  `pipewire` and `wireplumber` (the Arch user units skip root, so it runs the
-  daemons directly), and runs `labwc`. The serial console (`ttyS0`) remains a
-  plain root shell.
+  `qml/YeeChip.qml`), `linux/settings/`, `linux/files/`, `linux/hwd/`, and
+  `linux/login/` (`yee-lockscreen`). `build-iso.sh` compiles each component
+  with CMake in the Arch build environment and installs
+  `/usr/local/bin/yee-shell|yee-settings|yee-files|yee-hwd|yee-lockscreen`
+  plus QML files under `/usr/share/yeeyee/{shell,settings,files}/` and the
+  `yee-login` shell script.
+- Login manager: `/root/.bash_profile` runs `/usr/local/bin/yee-login` on
+  `/dev/tty1`. `yee-login` creates a result file path in `XDG_RUNTIME_DIR`,
+  then loops: it starts `labwc -C /etc/yee-login/labwc -S "yee-lockscreen
+  --login --result <path>"` (private config dir with no autostart; labwc
+  exits when its primary client exits), reads `ok` from the result file, and
+  runs `yee-session`. When the session ends it returns to the login screen;
+  after three fast failures it falls back to a console. The live image sets
+  `root:yeeyee` during the build (`chpasswd` in `build-iso.sh` phase 2) and
+  the login screen shows that hint; the lock screen does not.
+- Lock screen and login screen (`yee-lockscreen`): one Wayland client for
+  `ext-session-lock-v1` (generated with `wayland-scanner`). It runs under
+  `QT_QPA_PLATFORM=offscreen`, binds `wl_compositor`, `wl_shm`, `wl_seat`
+  (keyboard via xkbcommon), and each `wl_output`, then creates an
+  `ext_session_lock_surface_v1` per output and paints the UI with QPainter
+  into wl_shm buffers (double-buffered, redrawn on key events and timers).
+  Authentication is synchronous `pam_authenticate` with `pam_start("yee-login",
+  user, ...)`; `/etc/pam.d/yee-login` uses `pam_unix` only. On success in
+  login mode it writes `ok` to the result file; in lock mode it calls
+  `unlock_and_destroy` and exits. labwc's default keybinds have
+  `allowWhenLocked=false`, so global shortcuts do not act while locked.
+- Session start: after sign-in, `yee-login` runs `/usr/local/bin/yee-session`.
+  The script sets the Wayland/Qt environment, starts `pipewire` and
+  `wireplumber` (the Arch user units skip root, so it runs the daemons
+  directly), and runs `labwc`, whose autostart starts `yee-shell`. The serial
+  console (`ttyS0`) remains a plain root shell.
 - labwc configuration: `/etc/xdg/labwc/rc.xml` enables the labwc default
   keybinds and mouse bindings (`<keyboard><default/></keyboard>`,
   `<mouse><default/></mouse>`) and adds the YeeYee shortcuts: F10 and
   Super+Space run `pkill -USR1 -x yee-shell` (toggle Start), Super+Return
-  opens `yee-settings`, Super+E opens `yee-files`, Ctrl+Super+Left/Right
-  switch virtual desktops, and XF86AudioLowerVolume/RaiseVolume/Mute call
-  `wpctl`. `/etc/xdg/labwc/autostart` runs `yee-shell`. Window placement is
-  centered.
+  opens `yee-settings`, Super+E opens `yee-files`, Super+L runs
+  `yee-lockscreen` (lock the session), Ctrl+Super+Left/Right switch virtual
+  desktops, and XF86AudioLowerVolume/RaiseVolume/Mute call `wpctl`.
+  `/etc/xdg/labwc/autostart` runs `yee-shell`. Window placement is centered.
 - Rendering: `WLR_RENDERER=pixman` (wlroots software renderer) and
   `QT_QUICK_BACKEND=software` (Qt Quick software backend). No GPU driver or
   OpenGL is required for the shell or the apps to draw. Mesa is in the image
@@ -77,6 +99,15 @@ builds the experience, services, runtime, and ecosystem.
 - YeeYee Settings: `hardwareJson()` runs `yee-hwd --json` (falling back to
   `/run/yeeyee/hardware.json`); `runtimeJson()` reports PipeWire process state,
   the Qt screen geometry, Qt platform name, and `QT_QUICK_BACKEND`.
+  `networkJson()` builds a snapshot with `nmcli` terse queries (`general`
+  state/connectivity, version, `radio wifi`, `device status`, per-device
+  `IP4.ADDRESS` and `GENERAL.HWADDR`, and a deduplicated Wi-Fi list) and
+  returns JSON to QML. `networkAction(action, arg1, arg2)` runs one `nmcli`
+  command asynchronously (scan, join, connect, disconnect, wifi-on, wifi-off)
+  and emits `networkFinished(ok, message)`. The same argument builder is used
+  by `yee-settings --network-json` and `--network-action ...` for scripts.
+  In QML a full-window `keyCatcher` item gets active focus to handle
+  Up/Down/Left/Right pane switching and F5 refresh.
 - YeeYee Files: `list()`, `preview()`, and `places()` return JSON strings to
   QML. `yee-files --list PATH` runs the same backend under `QCoreApplication`
   and prints the listing without a display.
@@ -89,15 +120,19 @@ builds the experience, services, runtime, and ecosystem.
   compositor=labwc shell=yee-shell` to `/dev/console` and the kernel log;
   `yee-shell` prints `YEEYEEOS_SHELL_READY version=0.7.0 compositor=labwc
   shell=yee-shell qml=loaded platform=wayland windows=3` to stderr and the
-  kernel log.
+  kernel log. `yee-lockscreen` prints `YEEYEEOS_LOGIN_READY version=0.7.0
+  mode=login compositor=labwc user=root` / `YEEYEEOS_LOGIN_FAILED` /
+  `YEEYEEOS_LOGIN_SUCCESS` in login mode and `YEEYEEOS_LOCK_ACTIVE
+  version=0.7.0 mode=lock compositor=labwc user=root` / `YEEYEEOS_LOCK_FAILED`
+  / `YEEYEEOS_LOCK_UNLOCKED` in lock mode (stderr and kernel log; failures
+  add `YEEYEEOS_LOGIN_ERROR`/`YEEYEEOS_LOCK_ERROR ... reason=`).
 
 ## Planned layers (later releases)
 
 | Layer | Choice | State |
 | --- | --- | --- |
-| Networking UI / NetworkManager | NetworkManager or a YeeYee network panel | Not started; console `iwctl` only |
-| Login manager / lock screen | YeeYee own | Not started |
-| Settings change controls | Network, audio, display controls in `yee-settings` | Not started (panes are read-only) |
+| Settings change controls | Audio and display controls in `yee-settings` | Not started (System, Hardware, Audio, and Display panes are read-only; Network controls exist) |
+| Multi-user login | PAM accounts beyond `root`, session picker | Not started (login screen signs in as `root` with PAM) |
 | File operations | Copy, move, rename, delete in `yee-files` | Not started (read-only live image) |
 
 ## YeeYee layers (planned)
@@ -146,9 +181,13 @@ builds the experience, services, runtime, and ecosystem.
    `yee-hwd.service` writes `/run/yeeyee/hardware.json`.
 5. agetty auto-logs in `root` on tty1 and ttyS0; `/etc/profile.d` runs
    `yee-welcome` to show the YeeYeeOS Linux banner.
-6. On tty1, `/root/.bash_profile` runs `yee-session`: it starts `pipewire`
-   and `wireplumber`, then `labwc`. labwc's autostart starts `yee-shell`,
-   which loads the QML shell over layer-shell and writes the
-   `YEEYEEOS_SHELL_READY ...` marker. ttyS0 stays a root shell.
-7. `iwd`, `systemd-networkd`, and `systemd-resolved` run in the background
-   (enabled services) for wired and wireless networking on real hardware.
+6. On tty1, `/root/.bash_profile` runs `yee-login`, which starts labwc with
+   `/etc/yee-login/labwc/rc.xml` and `yee-lockscreen --login`. The login
+   screen waits for the password (`root` / `yeeyee`) and checks it with PAM.
+7. After sign-in, `yee-session` starts `pipewire` and `wireplumber`, then
+   `labwc`; labwc's autostart starts `yee-shell`, which loads the QML shell
+   over layer-shell and writes the `YEEYEEOS_SHELL_READY ...` marker. ttyS0
+   stays a root shell.
+8. `NetworkManager` (with `wpa_supplicant`) and `systemd-resolved` run in the
+   background. `systemd-networkd` is masked so the Arch preset cannot enable
+   it; `iwd` and `dhcpcd` are not installed.

@@ -50,6 +50,10 @@
     <keybind key="W-e">
       <action name="Execute" command="/usr/local/bin/yee-files" />
     </keybind>
+    <!-- Lock the session (ext-session-lock lock screen). -->
+    <keybind key="W-l">
+      <action name="Execute" command="/usr/local/bin/yee-lockscreen" />
+    </keybind>
     <!-- Virtual desktops. -->
     <keybind key="C-W-Left">
       <action name="GoToDesktop" to="left" wrap="yes" />

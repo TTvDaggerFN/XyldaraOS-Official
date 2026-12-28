@@ -1,7 +1,8 @@
 # YeeYeeOS Linux 0.7.0 live image packages (x86_64, UEFI-only development ISO).
 # Base userland, Linux kernel, archiso initramfs hooks, networking, disk tools,
 # firmware/microcode for physical laptops (Lenovo B50 target), and the
-# Wayland + Qt 6/QML desktop: labwc compositor, layer-shell shell, PipeWire.
+# Wayland + Qt 6/QML desktop: labwc compositor, layer-shell shell, PipeWire,
+# and NetworkManager for wired and Wi-Fi connections.
 base
 linux
 mkinitcpio
@@ -15,7 +16,6 @@ util-linux
 procps-ng
 iproute2
 iputils
-dhcpcd
 sudo
 nano
 kmod
@@ -26,7 +26,6 @@ e2fsprogs
 parted
 gptfdisk
 arch-install-scripts
-iwd
 
 # CPU microcode and Linux firmware for physical hardware (Wi-Fi, Bluetooth,
 # Ethernet, GPUs, audio). This is the linux-firmware default set without the
@@ -64,3 +63,7 @@ pipewire
 pipewire-pulse
 pipewire-alsa
 wireplumber
+
+# 0.7.0 networking: NetworkManager (with wpa_supplicant for Wi-Fi) manages
+# wired and wireless connections. systemd-resolved provides DNS.
+networkmanager

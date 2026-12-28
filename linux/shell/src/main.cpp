@@ -40,6 +40,14 @@ public:
         QProcess::startDetached(QStringLiteral("systemctl"), {QStringLiteral("reboot")});
     }
 
+    // Lock the running session with the YeeYeeOS lock screen
+    // (ext-session-lock-v1). The lock screen checks the password with PAM.
+    Q_INVOKABLE void lockScreen()
+    {
+        if (!QProcess::startDetached(QStringLiteral("/usr/local/bin/yee-lockscreen"), {}))
+            qWarning() << "yee-shell: failed to launch yee-lockscreen";
+    }
+
     Q_INVOKABLE void launchApp(const QString &app)
     {
         static const QHash<QString, QString> binaries = {

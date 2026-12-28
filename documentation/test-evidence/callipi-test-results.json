@@ -1,12 +1,12 @@
 {
   "iso": "/workspace/chats/8207515a5ea64b463d6ad46a/build/YeeYeeOS-0.3.0-devpreview-x86_64.iso",
-  "iso_sha256": "edab28d2d04148e075cbd8a97559f0df448fca56892babcfb9b896c1121dcb1a",
+  "iso_sha256": "8b727df4909dcc46c057ad1f337160531e3fdddde8fcc2e6c3c1d0ba5becf746",
   "emulator": "qemu-system-x86_64",
   "firmware": "/workspace/homes/8207515a5ea64b463d6ad46a/toolchain/root/usr/share/OVMF",
   "acceleration": "kvm",
   "smp": 4,
   "suite": "callipi",
-  "duration_seconds": 15.97,
+  "duration_seconds": 15.01,
   "failures": [],
   "checks": [
     {
@@ -27,12 +27,12 @@
     {
       "name": "After callipi, call and legacy IPI counters freeze while AP timers advance and shell stays responsive",
       "ok": true,
-      "detail": "ap_timer_ticks +[144, 145, 145], ap_call_ipis frozen at [0, 17, 17, 17], ap_call_seq frozen at [0, 17, 18, 19], shell_alive=True"
+      "detail": "ap_timer_ticks +[141, 142, 141], ap_call_ipis frozen at [0, 17, 17, 17], ap_call_seq frozen at [0, 17, 18, 19], shell_alive=True"
     },
     {
       "name": "User demo still runs on APs after callipi and hardening/status stay healthy",
       "ok": true,
-      "detail": "proc_done=True, ap_user_dispatches=[3, 1, 5], ap_call_ipis=[17, 17, 17], hardening=True, status=True"
+      "detail": "proc_done=True, ap_user_dispatches=[5, 4, 5], ap_call_ipis=[17, 17, 17], hardening=True, status=True"
     }
   ]
 }

@@ -1,12 +1,12 @@
 {
   "iso": "/workspace/chats/8207515a5ea64b463d6ad46a/build/YeeYeeOS-0.3.0-devpreview-x86_64.iso",
-  "iso_sha256": "edab28d2d04148e075cbd8a97559f0df448fca56892babcfb9b896c1121dcb1a",
+  "iso_sha256": "8b727df4909dcc46c057ad1f337160531e3fdddde8fcc2e6c3c1d0ba5becf746",
   "emulator": "qemu-system-x86_64",
   "firmware": "/workspace/homes/8207515a5ea64b463d6ad46a/toolchain/root/usr/share/OVMF",
   "acceleration": "kvm",
   "smp": 4,
   "suite": "ipi",
-  "duration_seconds": 12.46,
+  "duration_seconds": 10.6,
   "failures": [],
   "checks": [
     {
@@ -22,12 +22,12 @@
     {
       "name": "User demo completes with all APs online and triggers TLB shootdowns",
       "ok": true,
-      "detail": "user_done=True, seq +14, ap_ipi_deltas=[13, 13, 14], bsp_ipis=2, total_delivery=+42 (expected +42), tlb_seq=21"
+      "detail": "user_done=True, seq +14, ap_ipi_deltas=[12, 14, 14], bsp_ipis=2, total_delivery=+42 (expected +42), tlb_seq=21"
     },
     {
       "name": "APs return to idle with frozen switches and IPIs while timer IRQs advance",
       "ok": true,
-      "detail": "ap_ticks +[151, 151, 151], ap_switches frozen at [4, 5, 8], ap_ipis frozen at [20, 18, 17], bsp_switches 65 -> 86"
+      "detail": "ap_ticks +[135, 136, 136], ap_switches frozen at [6, 2, 7], ap_ipis frozen at [19, 19, 17], bsp_switches 62 -> 82"
     },
     {
       "name": "Hardening reports AP IST1 guards unmapped; status shows 4 online CPUs",

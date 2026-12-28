@@ -1,12 +1,12 @@
 {
   "iso": "/workspace/chats/8207515a5ea64b463d6ad46a/build/YeeYeeOS-0.3.0-devpreview-x86_64.iso",
-  "iso_sha256": "edab28d2d04148e075cbd8a97559f0df448fca56892babcfb9b896c1121dcb1a",
+  "iso_sha256": "8b727df4909dcc46c057ad1f337160531e3fdddde8fcc2e6c3c1d0ba5becf746",
   "emulator": "qemu-system-x86_64",
   "firmware": "/workspace/homes/8207515a5ea64b463d6ad46a/toolchain/root/usr/share/OVMF",
   "acceleration": "kvm",
   "smp": 4,
   "suite": "ktask",
-  "duration_seconds": 19.51,
+  "duration_seconds": 17.84,
   "failures": [],
   "checks": [
     {
@@ -27,12 +27,12 @@
     {
       "name": "After ktasks, AP kernel/user switches freeze while timers advance and kworker returns to CPU0",
       "ok": true,
-      "detail": "ap_ticks +[267, 265, 253], ap_kernel_dispatches frozen at [3, 0, 0], ap_switches frozen at [6, 0, 0], kworker cpu=0 loops 13->19, shell_alive=True"
+      "detail": "ap_ticks +[257, 256, 256], ap_kernel_dispatches frozen at [3, 0, 0], ap_switches frozen at [6, 0, 0], kworker cpu=0 loops 13->19, shell_alive=True"
     },
     {
       "name": "User demo still runs on APs after ktasks and hardening/status stay healthy",
       "ok": true,
-      "detail": "proc_done=True, ap_user_dispatches=[4, 1, 5], ap_kernel_dispatches=[3, 0, 0], hardening=True, status=True"
+      "detail": "proc_done=True, ap_user_dispatches=[4, 3, 4], ap_kernel_dispatches=[3, 0, 0], hardening=True, status=True"
     }
   ]
 }

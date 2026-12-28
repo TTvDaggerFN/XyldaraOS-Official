@@ -1,16 +1,16 @@
 {
   "iso": "/workspace/chats/8207515a5ea64b463d6ad46a/build/YeeYeeOS-0.3.0-devpreview-x86_64.iso",
-  "iso_sha256": "edab28d2d04148e075cbd8a97559f0df448fca56892babcfb9b896c1121dcb1a",
+  "iso_sha256": "8b727df4909dcc46c057ad1f337160531e3fdddde8fcc2e6c3c1d0ba5becf746",
   "emulator": "qemu-system-x86_64",
   "firmware": "/workspace/homes/8207515a5ea64b463d6ad46a/toolchain/root/usr/share/OVMF",
   "acceleration": "kvm",
-  "duration_seconds": 16.9,
+  "duration_seconds": 14.45,
   "failures": [],
   "checks": [
     {
       "name": "UEFI bootloader reaches splash",
       "ok": true,
-      "detail": "3.44s"
+      "detail": "1.97s"
     },
     {
       "name": "UEFI splash screendump captured",
@@ -100,7 +100,7 @@
     {
       "name": "Kernel console screendump captured",
       "ok": true,
-      "detail": "32099 bytes"
+      "detail": "32103 bytes"
     },
     {
       "name": "Kernel idle task and kworker kernel thread run",
@@ -135,12 +135,12 @@
     {
       "name": "Shell command: sched shows priority scheduler and kworker loops",
       "ok": true,
-      "detail": "kworker loops=13"
+      "detail": "kworker loops=11"
     },
     {
       "name": "Shell session screendump captured",
       "ok": true,
-      "detail": "32336 bytes"
+      "detail": "32265 bytes"
     },
     {
       "name": "Ring-3 user demo completes",
@@ -195,7 +195,7 @@
     {
       "name": "Blocking console read waits for keyboard input",
       "ok": true,
-      "detail": "block_at=1124 wake_at=1519"
+      "detail": "block_at=1124 wake_at=1546"
     },
     {
       "name": "Keyboard IRQ wakes read and copy_to_user delivers bytes",
@@ -230,7 +230,7 @@
     {
       "name": "Kernel process scheduler screendump captured",
       "ok": true,
-      "detail": "32829 bytes"
+      "detail": "32756 bytes"
     },
     {
       "name": "Shell resumes after user demo",
@@ -245,7 +245,7 @@
     {
       "name": "Kernel panic screendump captured",
       "ok": true,
-      "detail": "12925 bytes"
+      "detail": "12912 bytes"
     }
   ]
 }

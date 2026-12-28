@@ -152,9 +152,10 @@ YeeYeeOS is secure against a determined attacker.
   by the IRQ-safe `g_mouse_lock`; queue overflow drops new events. Shell
   commands ignore mouse events, and the desktop preview flushes stale events at
   entry and exit. Mouse input is kernel-internal hardware input:
-  window/dock hit-testing, cursor/window clamping, burst acceleration, wheel
-  scroll bounds, and focus stepping are bounded by screen/work-area coordinates
-  and window counts, with no user pointers or syscall surface. Left clicks
+  window/dock hit-testing, cursor/window clamping, acceleration curves, wheel
+  scroll bounds, and focus-history stacks are bounded by screen/work-area
+  coordinates, window counts, and 16-entry stack limits, with no user pointers
+  or syscall surface. Left clicks
   hit-test topmost visible windows: title-bar/body clicks focus and raise,
   dock-tile clicks focus/raise visible windows and reopen minimized/closed
   ones, title-bar drags move windows, title-bar button clicks (minimize,
@@ -163,21 +164,26 @@ YeeYeeOS is secure against a determined attacker.
   sizes; right/middle buttons only set marker bits and trigger no action.
   Minimize and close hide only the preview window (no process or task is
   terminated) and hand focus to the topmost remaining visible window; hidden
-  windows are skipped by hit-testing, TAB focus, WASD, and side-button focus
-  stepping. Wheel input applies only to the topmost visible window under the
-  cursor: the static Explorer list clamps its row offset to 0..7 and redraws
-  one damage rectangle, while other windows report `max_scroll=0` and produce
-  no damage; horizontal scroll is ignored. Side-button presses step focus
-  backward/forward through visible windows in z-order without counting as
-  clicks; motion bursts use the raw relative delta with a fixed 1x/1x/2x/2x/3x
-  gain inside a 160 ms tick window and reset on pause, wheel, or button change.
+  windows are skipped by hit-testing, TAB focus, WASD, and focus history.
+  Wheel input applies only to the topmost visible window under the cursor: the
+  static Explorer list clamps its row offset to 0..7 and the static Settings
+  list clamps its row offset to 0..8, each redrawing one damage rectangle,
+  while windows without lists report `max_scroll=0` and produce no damage;
+  horizontal scroll is ignored. Side-button presses navigate 16-entry
+  back/forward focus-history stacks over visible preview windows: new explicit
+  focus clears the forward stack, an empty stack is a zero-damage no-op, and
+  side presses never count as clicks. Motion bursts use the raw relative delta
+  with the selected acceleration curve (`burst` 1x/1x/2x/2x/3x+, `linear`
+  1x/2x/3x+, `off` always 1x from `desktop accel=...`, default `burst`; `C`
+  cycles the curve inside the preview) inside a 160 ms tick window and reset on
+  pause, wheel, or button change.
   **Limits:** the driver assumes the QEMU-compatible 8042 auxiliary port and
   the IntelliMouse probe sequence; a device without wheel/side support falls
   back to 3-byte packets (not exercised in QEMU); PIC fallback is implemented
-  but not tested; acceleration is a fixed curve with no configuration; wheel
-  scrolling only affects the static Explorer list; side buttons only step
-  focus among four windows (no history/navigation); there is no absolute
-  tablet, USB pointer device, or hotplug.
+  but not tested; acceleration curves apply only during the preview with no
+  persisted sensitivity or per-axis curve; wheel scrolling only affects the
+  static Explorer and Settings lists; side buttons only navigate the preview
+  focus history; there is no absolute tablet, USB pointer device, or hotplug.
 - **Process lifecycle:** `fork` clones pages, fds (with pipe refcounts),
   priority, heap bounds, and FPU state; failure paths free allocations. `exec`
   validates ELF64 strictly before switching CR3 and frees the old address space
@@ -217,8 +223,8 @@ YeeYeeOS is secure against a determined attacker.
   checks (`-smp 2`), 6 QEMU AP startup checks (`-smp 2`), 6 QEMU AP interrupt
   checks (`-smp 4`), 5 QEMU IPI checks (`-smp 4`), 6 QEMU SMP scheduler checks
   (`-smp 4`), 5 QEMU stress checks (`-smp 4`), 5 QEMU kernel-task AP checks
-  (`-smp 4`), 5 QEMU call-IPI checks (`-smp 4`), 20 QEMU desktop preview checks
-  (`-smp 1`), and 10 QEMU hardening checks (126 QEMU checks total). The boot suite covers malformed ELF headers, priority aging, negative
+  (`-smp 4`), 5 QEMU call-IPI checks (`-smp 4`), 22 QEMU desktop preview checks
+  (`-smp 1`), and 10 QEMU hardening checks (128 QEMU checks total). The boot suite covers malformed ELF headers, priority aging, negative
   pointer/call/fd checks, `brk` rejection, user fault isolation, the
   spinlock/per-CPU self-tests, the single-CPU SMP self-test and single-CPU
   IPI/XCPU skip markers, and the UD2 panic path. The APIC suite checks MADT
@@ -242,15 +248,15 @@ YeeYeeOS is secure against a determined attacker.
   spinlock contention markers, per-AP IPI counts and shared TLB sequence,
   runs the ring-3 user demo with all APs online and verifies that 14 TLB
   shootdowns advance the shared sequence to 21 and deliver 42 IPIs in total
-  (AP deltas +13/+13/+14, BSP +2), and that during idle AP context switches
-  (frozen at 4/5/8), AP IPI counts (frozen at 20/18/17), and stacks stay fixed
+  (AP deltas +12/+14/+14, BSP +2), and that during idle AP context switches
+  (frozen at 6/2/7), AP IPI counts (frozen at 19/19/17), and stacks stay fixed
   while AP timer IRQs advance; it also checks `hardening` and `status`. The SMP scheduler suite
   boots four CPUs, checks zero AP switches/dispatches and zero reschedule
   counters at baseline, runs the ring-3 demo and verifies the blocking pipe
   read, faults, SSE/AVX, and all demo markers, checks that APs dispatch user
-  tasks (`user_dispatches=7/3/4`, `switches=12/4/7`, last PIDs 5/6/2), that idle
+  tasks (`user_dispatches=3/1/4`, `switches=6/2/7`, last PIDs 5/2/1), that idle
   APs receive vector 49 reschedule IPIs that wake them from idle wait
-  (`resched_ipis`/`resched_wakes` 5/3/4, BSP 0), that APs return to idle stacks
+  (`resched_ipis`/`resched_wakes` 7/1/4, BSP 0), that APs return to idle stacks
   with TSS `0x28` and unmapped guards, and that during idle AP
   switches/dispatches, IPIs, and reschedule counters freeze while AP timer ticks
   and BSP switching advance and the shell responds. The stress suite boots four
@@ -258,7 +264,7 @@ YeeYeeOS is secure against a determined attacker.
   `stress` and verifies `lock_ops=3072`, `pmm_ops=3072`, `heap_ops=3072`,
   `guard_ops=128`, `fail=0`, `tlb_seq` 7 → 167, AP IPI deltas +160 each, BSP
   delta 0, AP switches 0, stable stacks/TSS/IST1 guards, unchanged PMM free
-  pages (61,469) and heap (0 KB, 0 blocks), and healthy `hardening`, `percpu`,
+  pages (61,467) and heap (0 KB, 0 blocks), and healthy `hardening`, `percpu`,
   and shell commands. The kernel-task AP suite boots four CPUs, checks that AP
   kernel/user dispatch counters start at zero, runs `ktasks` and verifies
   `ap_dispatches=3 ap_cpus=1 owner_cpu=1 loops_before=6 loops_after=9`, AP
@@ -271,22 +277,24 @@ YeeYeeOS is secure against a determined attacker.
   AP `call_ipis` 17/17/17 and final `call_seq` deltas 17/18/19 with CPU0 and
   legacy counters unchanged, frozen call/legacy counters at idle with advancing
   AP timers and a responsive shell, and a later user demo with healthy
-  hardening/status. The desktop preview suite boots one CPU, runs four `desktop` sessions
-  in one boot (keyboard, PS/2 mouse, window controls, and pointer input), and
-  verifies 20 checks. Every session result ends with `raster_pixels` and
+  hardening/status. The desktop preview suite boots one CPU, runs five `desktop` sessions
+  in one boot (keyboard, PS/2 mouse, window controls, pointer depth, and
+  acceleration curves), and
+  verifies 22 checks. Every session result ends with `raster_pixels` and
   `rastercheck` (plus the pointer-input counters `wheels`, `scrolls`, `sides`,
-  `accel_events`, and `max_gain`):
+  `accel_events`, and `max_gain`; the result also reports `curve` and
+  `accel_cycles`):
   the compositor clips each damage rectangle and re-renders only those
   rectangles, and at exit an FNV-1a checksum of the incrementally rasterized
-  backbuffer must match a full-scene redraw. The twentieth check confirms
+  backbuffer must match a full-scene redraw. The twenty-second check confirms
   `raster_pixels == flushed_pixels < frames * 1,024,000` and `rastercheck=ok`
-  in all four sessions. The keyboard session checks entry, four preview
-  windows, the 4,096,000-byte PMM backbuffer at `0xadd000`, the initial
+  in all five sessions. The keyboard session checks entry, four preview
+  windows, the 4,096,000-byte PMM backbuffer at `0xadf000`, the initial
   full-screen rasterization and flush (1 rectangle, 1,024,000 pixels, the only
   frame that covers the whole screen), TAB focus damage (4 rectangles,
   446,492 pixels), merged D/S move rectangles (149,732/151,380 pixels),
-  backbuffer/framebuffer sample-pixel checks, freed backbuffer pages (61,508 →
-  61,508), `bad=0`, mouse_events=0, `raster_pixels=1771604`, `rastercheck=ok`,
+  backbuffer/framebuffer sample-pixel checks, freed backbuffer pages (61,506 →
+  61,506), `bad=0`, mouse_events=0, `raster_pixels=1771604`, `rastercheck=ok`,
   `wheels=0 scrolls=0 sides=0 accel_events=0 max_gain=0`, restored console,
   and palette pixels in the screendump. The mouse session checks that the PS/2 mouse is ready, the
   initial cursor at (640,400) with white fill/black tip, a 60x40 move to
@@ -300,7 +308,7 @@ YeeYeeOS is secure against a determined attacker.
   drag, the final `mouse_events=21 clicks=4 drags=1 raster_pixels=2443543
   rastercheck=ok wheels=0 scrolls=0 sides=0 accel_events=0 max_gain=1` PASS
   result, freed
-  backbuffer pages (61,508 → 61,508), `bad=0`, restored console, and the five
+  backbuffer pages (61,506 → 61,506), `bad=0`, restored console, and the five
   mouse screendumps. The window-controls session checks the Explorer minimize
   button hiding the unfocused window with 2 rectangles/224,395 pixels, focus
   staying shell, and a dimmed dock tile; a dock click reopening/focusing it
@@ -315,21 +323,42 @@ YeeYeeOS is secure against a determined attacker.
   minimizes=1, maximizes=1, restores=1, closes=1, opens=2, resizes=1,
   wheels=0 scrolls=0 sides=0 accel_events=0 max_gain=1; freed
   backbuffer pages, restored console, and the eight window-control
-  screendumps. The pointer-input session boots with the mouse in IMEX mode
-  (`YEEYEEOS_MOUSE detected=1 protocol=imex`), moves the cursor to Explorer,
-  and checks that eight wheel-down notches scroll rows 1 through 7 with one
-  rectangle/132,235 pixels each and an eighth notch clamps at row 7 with zero
-  damage, eight wheel-up notches scroll back and clamp at row 0, and wheel
-  turns over Settings report `scroll=0 max_scroll=0` with zero damage; it then
-  sends QMP side-button presses that step focus shell→settings→shell with 4
-  rectangles/569,996 pixels each and zero clicks, and a six-event QMP +10
-  motion burst that reports gains [1, 1, 2, 2, 3, 3] and dx [10, 10, 20, 20,
-  30, 30] before a 0.4 s pause resets the gain to 1. The final PASS has
-  frames=32, moves=0, focus_changes=2, rects_total=50, flushed_pixels=4022008,
-  raster_pixels=4022008, rastercheck=ok, mouse_events=36, clicks=0, drags=0,
-  wheels=17, scrolls=14, sides=2, accel_events=4, max_gain=3; freed
-  backbuffer pages (61,508 → 61,508), restored console, and the four
-  pointer-input screendumps.
+  screendumps. The pointer-depth session boots with the mouse in IMEX mode
+  (`YEEYEEOS_MOUSE detected=1 protocol=imex`) and `accel=burst`; it moves the
+  cursor to Explorer and checks that eight wheel-down notches scroll rows 1
+  through 7 with one rectangle/132,235 pixels each and a ninth notch clamps at
+  row 7 with zero damage, eight wheel-up notches scroll back and a ninth clamps
+  at row 0, and wheel turns over Settings scroll its 16-row list to rows 1..8
+  (`max_scroll=8`, one rectangle/109,940 pixels each) with zero-damage clamps
+  on the ninth notch in each direction; keys 2/3/1 focus Launcher, Explorer,
+  and Shell, and QMP side-button presses walk that history back through
+  Explorer, Launcher, and Shell (4 rectangles each; 593,797, 422,575, 446,492
+  pixels), a fourth back with an empty back stack is a zero-damage
+  `target=none`, one forward returns to Launcher, a new focus change (key 4 →
+  Settings, 3 rectangles/413,844 pixels) clears the forward stack (forward is
+  `target=none`), and two back presses return to Launcher (3
+  rectangles/413,844 pixels) and Shell (4 rectangles/446,492 pixels), with
+  zero clicks; a six-event QMP +10 motion burst reports gains [1, 1, 2, 2, 3,
+  3] and dx [10, 10, 20, 20, 30, 30] before a 0.4 s pause resets the gain to 1.
+  The final PASS has frames=56, moves=0, focus_changes=10, rects_total=96,
+  flushed_pixels=9287456, raster_pixels=9287456, rastercheck=ok,
+  mouse_events=65, clicks=0, drags=0, wheels=34, scrolls=30, sides=8,
+  accel_events=4, max_gain=3, curve=burst, accel_cycles=0; freed backbuffer
+  pages (61,506 → 61,506), restored console, and the four wheel/side
+  screendumps. The acceleration-curve session runs `desktop accel=linear`
+  (ENTER reports `accel=linear`), checks six rapid +10 moves with gains [1, 2,
+  3, 3, 3, 3] and dx [10, 20, 30, 30, 30, 30] before a 0.4 s pause resets gain
+  to 1, presses `C` to switch to `off` (`YEEYEEOS_DESKTOP_ACCEL prev=linear
+  current=off frame=9 damage_rects=1 flushed_pixels=109940 accel_cycles=1`) and
+  checks six +10 moves stay at 1x, presses `C` to switch to `burst` (`prev=off
+  current=burst frame=16 damage_rects=1 flushed_pixels=109940 accel_cycles=2`)
+  and checks gains [1, 1, 2, 2, 3, 3] before a paused move uses gain 1; the
+  final PASS has frames=23, rects_total=32, flushed_pixels=1252582,
+  raster_pixels=1252582, rastercheck=ok, mouse_events=20, clicks=0, drags=0,
+  wheels=0, scrolls=0, sides=0, accel_events=9, max_gain=3, curve=burst,
+  accel_cycles=2; freed backbuffer pages (61,506 → 61,506), restored console,
+  and the two pointer-depth screendumps (`desktop-settings-scroll.png`,
+  `desktop-accel-linear.png`).
   The hardening
   suite checks `hardening` status and injects faults on the shell
   stack guard, IST1 guard, allocated user kernel-stack guard, RX text write, R/NX

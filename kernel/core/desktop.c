@@ -2,8 +2,9 @@
 /*
  * YeeYee Desktop preview: a kernel-mode software compositor and keyboard +
  * mouse window manager for the 0.4.0 graphics milestone. The compositor
- * renders the whole scene into a PMM-backed 32-bit pixel backbuffer, records
- * damaged rectangles, and copies only those rectangles to the real GOP
+ * renders into a PMM-backed 32-bit pixel backbuffer, records damaged
+ * rectangles, rasterizes the scene only inside those rectangles (using the
+ * shared draw clip), and copies the same rectangles to the real GOP
  * framebuffer. The four windows (Shell, Launcher, Explorer, Settings) are
  * previews, not full applications. TAB/1-4 change focus, WASD moves the
  * focused window, the PS/2 mouse moves the cursor, clicks focus/raise a
@@ -120,6 +121,8 @@ static u64 g_restores;
 static u64 g_closes;
 static u64 g_opens;
 static u64 g_resizes;
+static u64 g_raster_pixels;
+static int g_raster_check;
 static int g_resize_window;
 static int g_resize_off_x;
 static int g_resize_off_y;
@@ -223,6 +226,23 @@ static u32 framebuffer_pixel(int x, int y) {
     const volatile u32 *row = (const volatile u32 *)(g_fb_screen->base +
         (u64)(u32)y * g_fb_screen->bi->fb_pitch);
     return row[x];
+}
+
+/* FNV-1a checksum of the backbuffer, used at preview exit to verify the
+ * incrementally rasterized frame against a full-scene redraw. */
+static u64 desktop_backbuffer_checksum(void) {
+    u64 hash = 1469598103934665603ULL;
+    int y, x;
+
+    for (y = 0; y < g_screen_h; y++) {
+        const volatile u32 *row = (const volatile u32 *)(g_bb_screen.base +
+            (u64)(u32)y * g_bb_info.fb_pitch);
+        for (x = 0; x < g_screen_w; x++) {
+            hash ^= (u64)row[x];
+            hash *= 1099511628211ULL;
+        }
+    }
+    return hash;
 }
 
 static int desktop_pixel_check(void) {
@@ -499,7 +519,7 @@ static void render_shell_content(const DesktopWindow *w, int y0) {
         "YeeYeeOS 0.3.0 // Down South",
         "YeeYee Desktop 0.4.0 preview",
         "Compositor: software pixel backbuffer",
-        "Damage: tracked rectangles",
+        "Damage: clipped region redraw",
         "Input: keyboard + PS/2 mouse",
         "Min/max/close + corner resize",
         "yee> _"
@@ -589,7 +609,7 @@ static void render_settings_content(const DesktopWindow *w, int y0) {
                (unsigned)g_screen_w, (unsigned)g_screen_h);
     values[0] = display;
     values[1] = "SOFTWARE BACKBUFFER";
-    values[2] = "DIRTY RECTANGLES";
+    values[2] = "CLIPPED DAMAGE REDRAW";
     values[3] = "MATTE BLACK";
     values[4] = "ELECTRIC GREEN + GOLD";
     values[5] = "KEYBOARD + MOUSE";
@@ -698,6 +718,24 @@ static void render_scene(void) {
     render_cursor();
 }
 
+/* Rasterize only the damaged rectangles: redraw the scene once per rectangle
+ * with the shared draw clip set to that rectangle instead of redrawing the
+ * full screen. */
+static u64 desktop_raster_damage(void) {
+    u64 area = 0;
+    int i;
+
+    for (i = 0; i < g_damage_count; i++) {
+        DamageRect d = g_damage[i];
+        yee_set_clip(&g_bb_screen, d.x, d.y, d.w, d.h);
+        render_scene();
+        area += (u64)(u32)d.w * (u64)(u32)d.h;
+    }
+    yee_clear_clip(&g_bb_screen);
+    g_raster_pixels += area;
+    return area;
+}
+
 static u64 desktop_flush_frame(int *rects_out) {
     int rects = g_damage_count;
     u64 pixels = 0;
@@ -725,6 +763,11 @@ static u64 desktop_flush_frame(int *rects_out) {
     g_frames++;
     g_total_flushed += pixels;
     return pixels;
+}
+
+static u64 desktop_present_frame(int *rects_out) {
+    if (g_damage_count > 0) (void)desktop_raster_damage();
+    return desktop_flush_frame(rects_out);
 }
 
 static int desktop_init(void) {
@@ -835,6 +878,11 @@ static void desktop_focus_window(int index, int raise) {
             damage_add(prev->x, prev->y, prev->w, prev->h);
         }
         damage_add(next->x, next->y, next->w, next->h);
+        /* The Launcher marks the focused window tile inside its own window. */
+        if (window_visible(WIN_LAUNCHER)) {
+            DesktopWindow *lw = &g_windows[WIN_LAUNCHER];
+            damage_add(lw->x, lw->y, lw->w, lw->h);
+        }
         damage_add(0, 0, g_screen_w, g_panel_h + 2);
         damage_add(0, g_screen_h - g_dock_h, g_screen_w, g_dock_h);
     } else {
@@ -846,8 +894,7 @@ static void desktop_focus_window(int index, int raise) {
         g_focus = index;
         g_focus_changes++;
     }
-    render_scene();
-    pixels = desktop_flush_frame(&rects);
+    pixels = desktop_present_frame(&rects);
     if (pixels == 0u || pixels > full_pixels || !desktop_cursor_check()) {
         g_bad++;
     }
@@ -914,8 +961,7 @@ static void desktop_move_window(int dx, int dy) {
     w->norm_x = nx;
     w->norm_y = ny;
     g_moves++;
-    render_scene();
-    pixels = desktop_flush_frame(&rects);
+    pixels = desktop_present_frame(&rects);
     if (pixels == 0u || pixels > full_pixels || !desktop_cursor_check()) {
         g_bad++;
     }
@@ -1068,8 +1114,9 @@ static void desktop_mouse_apply(int dx, int dy, u32 buttons) {
         }
     }
 
-    /* Cursor movement damage; while dragging or resizing, window rects carry it. */
-    if (moved && !drag_changed && !resize_changed) {
+    /* Always damage old and new cursor rects: window rects do not always cover
+     * the whole arrow (for example at the bottom-right resize grip). */
+    if (moved) {
         damage_add(old_x, old_y, DESKTOP_CURSOR_W, DESKTOP_CURSOR_H);
         damage_add(nx, ny, DESKTOP_CURSOR_W, DESKTOP_CURSOR_H);
     }
@@ -1084,6 +1131,10 @@ static void desktop_mouse_apply(int dx, int dy, u32 buttons) {
             if (window_visible(focus_target)) {
                 DesktopWindow *next = &g_windows[focus_target];
                 damage_add(next->x, next->y, next->w, next->h);
+            }
+            if (window_visible(WIN_LAUNCHER)) {
+                DesktopWindow *lw = &g_windows[WIN_LAUNCHER];
+                damage_add(lw->x, lw->y, lw->w, lw->h);
             }
             damage_add(0, 0, g_screen_w, g_panel_h + 2);
             damage_add(0, g_screen_h - g_dock_h, g_screen_w, g_dock_h);
@@ -1157,6 +1208,10 @@ static void desktop_mouse_apply(int dx, int dy, u32 buttons) {
                 DesktopWindow *nw = &g_windows[nf];
                 damage_add(nw->x, nw->y, nw->w, nw->h);
             }
+            if (window_visible(WIN_LAUNCHER)) {
+                DesktopWindow *lw = &g_windows[WIN_LAUNCHER];
+                damage_add(lw->x, lw->y, lw->w, lw->h);
+            }
             g_focus = nf;
             g_focus_changes++;
             hide_focus_changed = 1;
@@ -1195,8 +1250,7 @@ static void desktop_mouse_apply(int dx, int dy, u32 buttons) {
     }
 
     if (g_damage_count > 0) {
-        render_scene();
-        pixels = desktop_flush_frame(&rects);
+        pixels = desktop_present_frame(&rects);
         if (pixels == 0u || pixels > full_pixels || !desktop_cursor_check()) {
             g_bad++;
         }
@@ -1324,12 +1378,14 @@ int desktop_run_preview(void) {
     g_closes = 0u;
     g_opens = 0u;
     g_resizes = 0u;
+    g_raster_pixels = 0u;
+    g_raster_check = 0;
     for (i = 0; i < DESKTOP_WINDOW_COUNT; i++) g_zorder[i] = i;
     mouse_flush_events();
 
     free_before = pmm_free_pages_count();
     if (desktop_init() != 0) {
-        kprintf("YEEYEEOS_DESKTOP result=FAIL windows=0 frames=0 moves=0 focus_changes=0 rects_total=0 flushed_pixels=0 full_pixels=0 free_before=%llu free_after=%llu pixcheck=fail bad=1 mouse_events=0 clicks=0 drags=0 minimizes=0 maximizes=0 restores=0 closes=0 opens=0 resizes=0\n",
+        kprintf("YEEYEEOS_DESKTOP result=FAIL windows=0 frames=0 moves=0 focus_changes=0 rects_total=0 flushed_pixels=0 full_pixels=0 free_before=%llu free_after=%llu pixcheck=fail bad=1 mouse_events=0 clicks=0 drags=0 minimizes=0 maximizes=0 restores=0 closes=0 opens=0 resizes=0 raster_pixels=0 rastercheck=fail\n",
                 (unsigned long long)free_before,
                 (unsigned long long)pmm_free_pages_count());
         return 0;
@@ -1341,9 +1397,8 @@ int desktop_run_preview(void) {
     g_mouse_y = g_screen_h / 2;
     full_pixels = (u64)(u32)g_screen_w * (u64)(u32)g_screen_h;
     desktop_reset_windows();
-    render_scene();
     damage_add(0, 0, g_screen_w, g_screen_h);
-    initial_pixels = desktop_flush_frame(&initial_rects);
+    initial_pixels = desktop_present_frame(&initial_rects);
     initial_pixcheck = desktop_pixel_check();
     if (initial_pixels != full_pixels || initial_rects != 1 ||
         initial_pixcheck == 0) {
@@ -1396,11 +1451,21 @@ int desktop_run_preview(void) {
     }
     mouse_flush_events();
 
+    /* Verify the incrementally rasterized backbuffer against a full-scene
+     * redraw: the pixel checksums must match. */
+    {
+        u64 incremental = desktop_backbuffer_checksum();
+        yee_clear_clip(&g_bb_screen);
+        render_scene();
+        g_raster_check = (desktop_backbuffer_checksum() == incremental) ? 1 : 0;
+    }
+    if (!g_raster_check) g_bad++;
+
     desktop_release();
     free_after = pmm_free_pages_count();
     if (free_after != free_before) g_bad++;
     result = (g_bad == 0u && g_frames > 0u && initial_pixcheck != 0) ? 1 : 0;
-    kprintf("YEEYEEOS_DESKTOP result=%s windows=%d frames=%llu moves=%llu focus_changes=%llu rects_total=%llu flushed_pixels=%llu full_pixels=%llu free_before=%llu free_after=%llu pixcheck=%s bad=%llu mouse_events=%llu clicks=%llu drags=%llu minimizes=%llu maximizes=%llu restores=%llu closes=%llu opens=%llu resizes=%llu\n",
+    kprintf("YEEYEEOS_DESKTOP result=%s windows=%d frames=%llu moves=%llu focus_changes=%llu rects_total=%llu flushed_pixels=%llu full_pixels=%llu free_before=%llu free_after=%llu pixcheck=%s bad=%llu mouse_events=%llu clicks=%llu drags=%llu minimizes=%llu maximizes=%llu restores=%llu closes=%llu opens=%llu resizes=%llu raster_pixels=%llu rastercheck=%s\n",
             result ? "PASS" : "FAIL", DESKTOP_WINDOW_COUNT,
             (unsigned long long)g_frames,
             (unsigned long long)g_moves,
@@ -1420,6 +1485,8 @@ int desktop_run_preview(void) {
             (unsigned long long)g_restores,
             (unsigned long long)g_closes,
             (unsigned long long)g_opens,
-            (unsigned long long)g_resizes);
+            (unsigned long long)g_resizes,
+            (unsigned long long)g_raster_pixels,
+            g_raster_check ? "ok" : "fail");
     return result;
 }

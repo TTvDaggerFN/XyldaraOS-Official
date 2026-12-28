@@ -53,7 +53,8 @@ RESULT_RE = re.compile(
     r"focus_changes=(\d+) rects_total=(\d+) flushed_pixels=(\d+) full_pixels=(\d+) "
     r"free_before=(\d+) free_after=(\d+) pixcheck=(ok|fail) bad=(\d+) "
     r"mouse_events=(\d+) clicks=(\d+) drags=(\d+) minimizes=(\d+) maximizes=(\d+) "
-    r"restores=(\d+) closes=(\d+) opens=(\d+) resizes=(\d+)"
+    r"restores=(\d+) closes=(\d+) opens=(\d+) resizes=(\d+) "
+    r"raster_pixels=(\d+) rastercheck=(ok|fail)"
 )
 MINIMIZE_RE = re.compile(
     r"YEEYEEOS_DESKTOP_MINIMIZE window=(\w+) frame=(\d+) damage_rects=(\d+) "
@@ -197,6 +198,7 @@ def run_test(args: argparse.Namespace) -> int:
         "close button hides the focused Explorer window and moves focus to Settings",
         "dock click reopens the closed Explorer window and restores its focus and pixels",
         "corner drag resizes Explorer with merged damage, restores old pixels, and ESC exits with PASS",
+        "damage-region rasterization redraws only damaged rectangles and matches a full-scene redraw",
     ]
 
     def fail_rest(reason: str) -> None:
@@ -431,6 +433,8 @@ def run_test(args: argparse.Namespace) -> int:
                     "pixcheck": rm.group(11), "bad": int(rm.group(12)),
                     "mouse_events": int(rm.group(13)), "clicks": int(rm.group(14)),
                     "drags": int(rm.group(15)),
+                    "raster_pixels": int(rm.group(22)),
+                    "rastercheck": rm.group(23),
                 }
             console_ppm = artifacts / "desktop-console-after.ppm"
             cw, ch, console_px = capture_ppm(q, console_ppm)
@@ -459,6 +463,9 @@ def run_test(args: argparse.Namespace) -> int:
                 and result["mouse_events"] == 0
                 and result["clicks"] == 0
                 and result["drags"] == 0
+                and result["raster_pixels"] == 1771604
+                and result["raster_pixels"] < result["frames"] * FULL_PIXELS
+                and result["rastercheck"] == "ok"
                 and cw == 1280 and ch == 800
                 and pixel(console_px, cw, 10, 50) == CHARCOAL
                 and shell_wait
@@ -594,13 +601,13 @@ def run_test(args: argparse.Namespace) -> int:
                 and click["target"] == "explorer" and click["x"] == 300
                 and click["y"] == 385 and click["title"] == 1
                 and click["focus"] == "explorer" and click["frame"] == 7
-                and click["damage_rects"] == 3
-                and click["flushed_pixels"] == 449377
+                and click["damage_rects"] == 4
+                and click["flushed_pixels"] == 593797
                 and click["clicks"] == 1
                 and focus2["prev"] == "shell" and focus2["current"] == "explorer"
                 and focus2["window"] == 2 and focus2["frame"] == 7
-                and focus2["damage_rects"] == 3
-                and focus2["flushed_pixels"] == 449377
+                and focus2["damage_rects"] == 4
+                and focus2["flushed_pixels"] == 593797
                 and focus2["focus_changes"] == 1
                 and fw2 == 1280 and fh2 == 800
                 and pixel(focus_px, fw2, 500, 385) == GREEN
@@ -711,13 +718,13 @@ def run_test(args: argparse.Namespace) -> int:
                 and dock_click["x"] == 862 and dock_click["y"] == 764
                 and dock_click["title"] == 0 and dock_click["focus"] == "settings"
                 and dock_click["frame"] == 14 and dock_click["damage_rects"] == 3
-                and dock_click["flushed_pixels"] == 393430
+                and dock_click["flushed_pixels"] == 653082
                 and dock_click["clicks"] == 3
                 and dock_focus["prev"] == "explorer"
                 and dock_focus["current"] == "settings"
                 and dock_focus["window"] == 3 and dock_focus["frame"] == 14
                 and dock_focus["damage_rects"] == 3
-                and dock_focus["flushed_pixels"] == 393430
+                and dock_focus["flushed_pixels"] == 653082
                 and dock_focus["focus_changes"] == 2
                 and kw == 1280 and kh == 800
                 and pixel(dock_px, kw, 900, 435) == GOLD
@@ -773,6 +780,8 @@ def run_test(args: argparse.Namespace) -> int:
                     "pixcheck": rm2.group(11), "bad": int(rm2.group(12)),
                     "mouse_events": int(rm2.group(13)), "clicks": int(rm2.group(14)),
                     "drags": int(rm2.group(15)),
+                    "raster_pixels": int(rm2.group(22)),
+                    "rastercheck": rm2.group(23),
                 }
             console2_ppm = artifacts / "desktop-mouse-console-after.ppm"
             cw2, ch2, cpx2 = capture_ppm(q, console2_ppm)
@@ -797,8 +806,8 @@ def run_test(args: argparse.Namespace) -> int:
                 and result2["frames"] == 16
                 and result2["moves"] == 0
                 and result2["focus_changes"] == 2
-                and result2["rects_total"] == 31
-                and result2["flushed_pixels"] == 2039471
+                and result2["rects_total"] == 32
+                and result2["flushed_pixels"] == 2443543
                 and result2["full_pixels"] == FULL_PIXELS
                 and result2["free_before"] > 1000
                 and result2["free_after"] == result2["free_before"]
@@ -807,6 +816,9 @@ def run_test(args: argparse.Namespace) -> int:
                 and result2["mouse_events"] == 21
                 and result2["clicks"] == 4
                 and result2["drags"] == 1
+                and result2["raster_pixels"] == 2443543
+                and result2["raster_pixels"] < result2["frames"] * FULL_PIXELS
+                and result2["rastercheck"] == "ok"
                 and cw2 == 1280 and ch2 == 800
                 and pixel(cpx2, cw2, 10, 50) == CHARCOAL
                 and shell2_wait
@@ -981,8 +993,8 @@ def run_test(args: argparse.Namespace) -> int:
                 and ctl_open["window"] == "explorer" and ctl_open["state"] == "normal"
                 and ctl_open["x"] == 140 and ctl_open["y"] == 370
                 and ctl_open["w"] == 499 and ctl_open["h"] == 265
-                and ctl_open["frame"] == 7 and ctl_open["damage_rects"] == 3
-                and ctl_open["flushed_pixels"] == 449377 and ctl_open["opens"] == 1
+                and ctl_open["frame"] == 7 and ctl_open["damage_rects"] == 4
+                and ctl_open["flushed_pixels"] == 593797 and ctl_open["opens"] == 1
                 and ctl_open_focus["prev"] == "shell"
                 and ctl_open_focus["current"] == "explorer"
                 and ctl_open_focus["window"] == 2
@@ -1173,7 +1185,7 @@ def run_test(args: argparse.Namespace) -> int:
                 and ctl_close_click is not None
                 and ctl_close["window"] == "explorer" and ctl_close["frame"] == 23
                 and ctl_close["damage_rects"] == 4
-                and ctl_close["flushed_pixels"] == 388095
+                and ctl_close["flushed_pixels"] == 546079
                 and ctl_close["focus"] == "settings" and ctl_close["closed"] == 1
                 and ctl_close_focus["prev"] == "explorer"
                 and ctl_close_focus["current"] == "settings"
@@ -1257,7 +1269,7 @@ def run_test(args: argparse.Namespace) -> int:
                 and ctl_reopen2["w"] == 499 and ctl_reopen2["h"] == 265
                 and ctl_reopen2["frame"] == 27
                 and ctl_reopen2["damage_rects"] == 4
-                and ctl_reopen2["flushed_pixels"] == 388095
+                and ctl_reopen2["flushed_pixels"] == 546079
                 and ctl_reopen2["opens"] == 2
                 and ctl_reopen2_focus["prev"] == "settings"
                 and ctl_reopen2_focus["current"] == "explorer"
@@ -1358,6 +1370,8 @@ def run_test(args: argparse.Namespace) -> int:
                     "closes": int(ctl_rm3.group(19)),
                     "opens": int(ctl_rm3.group(20)),
                     "resizes": int(ctl_rm3.group(21)),
+                    "raster_pixels": int(ctl_rm3.group(22)),
+                    "rastercheck": ctl_rm3.group(23),
                 }
             ctl_console_ppm = artifacts / "desktop-controls-console-after.ppm"
             ctl_c3w, ctl_c3h, ctl_console_px = capture_ppm(q, ctl_console_ppm)
@@ -1383,7 +1397,7 @@ def run_test(args: argparse.Namespace) -> int:
                 and ctl_resize["dw"] == -40 and ctl_resize["dh"] == -30
                 and ctl_resize["frame"] == 30
                 and ctl_resize["damage_rects"] == 1
-                and ctl_resize["flushed_pixels"] == 132235
+                and ctl_resize["flushed_pixels"] == 140390
                 and ctl_resize["resizes"] == 1
                 and ctl_rzw == 1280 and ctl_rzh == 800
                 and pixel(ctl_resize_px, ctl_rzw, 400, 385) == GREEN
@@ -1395,8 +1409,8 @@ def run_test(args: argparse.Namespace) -> int:
                 and ctl_result["result"] == "PASS" and ctl_result["windows"] == 4
                 and ctl_result["frames"] == 30 and ctl_result["moves"] == 0
                 and ctl_result["focus_changes"] == 3
-                and ctl_result["rects_total"] == 60
-                and ctl_result["flushed_pixels"] == 4345249
+                and ctl_result["rects_total"] == 61
+                and ctl_result["flushed_pixels"] == 4813792
                 and ctl_result["full_pixels"] == FULL_PIXELS
                 and ctl_result["free_before"] > 1000
                 and ctl_result["free_after"] == ctl_result["free_before"]
@@ -1406,6 +1420,9 @@ def run_test(args: argparse.Namespace) -> int:
                 and ctl_result["maximizes"] == 1 and ctl_result["restores"] == 1
                 and ctl_result["closes"] == 1 and ctl_result["opens"] == 2
                 and ctl_result["resizes"] == 1
+                and ctl_result["raster_pixels"] == 4813792
+                and ctl_result["raster_pixels"] < ctl_result["frames"] * FULL_PIXELS
+                and ctl_result["rastercheck"] == "ok"
                 and ctl_c3w == 1280 and ctl_c3h == 800
                 and pixel(ctl_console_px, ctl_c3w, 10, 50) == CHARCOAL
                 and ctl_shell_wait
@@ -1431,6 +1448,35 @@ def run_test(args: argparse.Namespace) -> int:
                 f"old_corner={pixel(ctl_resize_px, ctl_rzw, 633, 629)}, "
                 f"new_grip={pixel(ctl_resize_px, ctl_rzw, 589, 599)}, "
                 f"bad={ctl_result['bad'] if ctl_result else 'missing'}",
+            )
+
+            # All three preview sessions must report that the rasterized area
+            # equals the flushed damage area, is smaller than full-screen
+            # per-frame redraws, and matches a full-scene redraw at exit.
+            raster_ok = (
+                result is not None and result2 is not None
+                and ctl_result is not None
+                and result["raster_pixels"] == result["flushed_pixels"]
+                and result2["raster_pixels"] == result2["flushed_pixels"]
+                and ctl_result["raster_pixels"] == ctl_result["flushed_pixels"]
+                and result["raster_pixels"] < result["frames"] * FULL_PIXELS
+                and result2["raster_pixels"] < result2["frames"] * FULL_PIXELS
+                and ctl_result["raster_pixels"] < ctl_result["frames"] * FULL_PIXELS
+                and result["rastercheck"] == "ok"
+                and result2["rastercheck"] == "ok"
+                and ctl_result["rastercheck"] == "ok"
+            )
+            check(
+                names[16], raster_ok,
+                f"keyboard={result['raster_pixels'] if result else 'missing'}"
+                f"/{result['frames'] * FULL_PIXELS if result else 'missing'} "
+                f"pixels, mouse={result2['raster_pixels'] if result2 else 'missing'}"
+                f"/{result2['frames'] * FULL_PIXELS if result2 else 'missing'} "
+                f"pixels, controls={ctl_result['raster_pixels'] if ctl_result else 'missing'}"
+                f"/{ctl_result['frames'] * FULL_PIXELS if ctl_result else 'missing'} "
+                f"pixels, rastercheck={result['rastercheck'] if result else 'missing'}"
+                f"/{result2['rastercheck'] if result2 else 'missing'}"
+                f"/{ctl_result['rastercheck'] if ctl_result else 'missing'}",
             )
     except Exception as exc:  # noqa: BLE001 - report any test harness failure
         fail_rest(str(exc))

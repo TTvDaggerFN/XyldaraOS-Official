@@ -64,13 +64,17 @@ This repository contains two proprietary products developed by YeeYeeDevelopment
   IRQ12 fallback), an on-screen arrow cursor, click-to-focus/raise, title-bar
   dragging, dock-tile clicks, and dynamic z-order. The window-controls increment
   adds title-bar minimize, maximize/restore, and close buttons, a bottom-right
-  corner resize grip, hidden-window dock reopen, and focus handoff, extending
-  the desktop suite to 16 checks. The automated QEMU
+  corner resize grip, hidden-window dock reopen, and focus handoff. The
+  damage-rasterization increment adds a draw clip to the shared graphics
+  helpers, rasterizes only damaged rectangles instead of redrawing the full
+  scene, fixes Launcher focus-highlight and resize-grip cursor damage, and
+  checks at exit that the incrementally rasterized backbuffer matches a
+  full-scene redraw, extending the desktop suite to 17 checks. The automated QEMU
   tests pass **48/48 boot checks, 5/5 APIC
   checks, 5/5 per-CPU checks, 6/6 AP startup checks, 6/6 AP interrupt checks,
   5/5 IPI checks, 6/6 SMP scheduler checks, 5/5 stress checks, 5/5 kernel-task
-  AP checks, 5/5 call-IPI checks, 16/16 desktop preview checks, and 10/10 hardening
-  checks** (122 QEMU checks total); remaining
+  AP checks, 5/5 call-IPI checks, 17/17 desktop preview checks, and 10/10 hardening
+  checks** (123 QEMU checks total); remaining
   multi-CPU limits and other items are listed in
   [PROJECT_STATUS.md](PROJECT_STATUS.md).
 
@@ -197,9 +201,9 @@ otherwise:
   7; the parent verifies both, reaps it with `waitpid`, then exercises SSE/AVX
   steps. PID 5 blocks in console `read`, echoes `hi`, PID 6 checks `brk`,
   `setprio`, and `sleep`, and PIDs 3/4 trigger isolated RX-write and NX-stack
-  faults. Result on `-smp 1`: 7 spawned, 5 exited, 2 faults, 61,506 free pages
+  faults. Result on `-smp 1`: 7 spawned, 5 exited, 2 faults, 61,505 free pages
   after reaping (the 4 GiB W^X split uses 2,048 page-table pages); on `-smp 4`
-  the same demo reports `free_pages=61467` and tasks run on the APs. The
+  the same demo reports `free_pages=61466` and tasks run on the APs. The
   automated test drives the keyboard and checks all markers.
 - **Stack canary**: the kernel is compiled with `-fstack-protector-strong` and
   a global guard seeded from RDTSC in `arch.S` before the first C frame;
@@ -265,10 +269,10 @@ otherwise:
   stack top and online flag, and enters the scheduler idle loop, which pulls
   READY user tasks (and, when AP kernel dispatch is enabled, AP-eligible kernel
   tasks). With QEMU `-smp 2`, `percpu` reports 2 online of 2: CPU0
-  (APIC 0, stack `0x1c6000`, IST1 `0x14e000`) and CPU1 (APIC 1, stack `0xae4000`,
-  IST1 `0x12f000`, zero switches before any user task exists) while both timers
+  (APIC 0, stack `0x1c7000`, IST1 `0x14f000`) and CPU1 (APIC 1, stack `0xae5000`,
+  IST1 `0x130000`, zero switches before any user task exists) while both timers
   run; `YEEYEEOS_AP_TRAMPOLINE`, `YEEYEEOS_AP_ONLINE`, `YEEYEEOS_AP_CALIBRATION`
-  (`cpu=1 per_tick=621116 counts=6211165 ticks=10 bsp_per_tick=615492`),
+  (`cpu=1 per_tick=612802 counts=6128026 ticks=10 bsp_per_tick=614507`),
   `YEEYEEOS_AP_TIMER`, and `YEEYEEOS_SMP_SELFTEST result=PASS present=2
   online=2 aps_started=1 ap_timers=1` record the boot result. **Limits:** each
   AP calibrates against the shared 100 Hz system tick, not a per-AP PIT; idle
@@ -286,11 +290,11 @@ otherwise:
   the per-CPU IRQ/timer counters and sending EOI; only CPU0 advances the system
   tick and wakes sleepers. With QEMU `-smp 4`, `YEEYEEOS_SMP_SELFTEST
   result=PASS present=4 online=4 aps_started=3 ap_timers=3`: APIC 1–3 use
-  stacks `0xae4000`, `0xae9000`, `0xaee000` and IST1 stacks `0x12f000`,
-  `0x131000`, `0x133000` (CPU0 stack `0x1c6000`, IST1 `0x14e000`); each AP
-  calibrated its own rate (`per_tick=613918`/`601482`/`613797` vs BSP `613994`);
+  stacks `0xae5000`, `0xaea000`, `0xaef000` and IST1 stacks `0x130000`,
+  `0x132000`, `0x134000` (CPU0 stack `0x1c7000`, IST1 `0x14f000`); each AP
+  calibrated its own rate (`per_tick=632651`/`632555`/`632815` vs BSP `633437`);
   in the pre-demo AP interrupt suite each AP's timer ticks and IRQs advance by
-  146/149/145 over 0.6 s with `switches=0` while the BSP scheduler switches
+  154/154/155 over 0.6 s with `switches=0` while the BSP scheduler switches
   (17 → 38); `hardening` reports `ap_ist1=unmapped`. APs switch and run tasks once user
   tasks exist (see the multi-CPU scheduler increment below). **Limits:** only
   xAPIC mode is supported; user-mode GS/TLS is unsupported. Vector 50 runs
@@ -309,8 +313,8 @@ otherwise:
   APs 1–3 have `ipis=7/5/3` with `tlb_seq=7`; the `user` demo on `-smp 4`
   triggers 14 more shootdowns (`tlb_seq=21`, total delivery +42: AP deltas
   +13/+14/+14, BSP +1, AP totals 20/19/17), after which AP switches are frozen
-  at 2/6/11, AP timer ticks advance by 134/134/134, and the BSP scheduler
-  switches (57 → 77). Shared identity-map
+  at 9/8/3, AP timer ticks advance by 145/149/150, and the BSP scheduler
+  switches (65 → 85). Shared identity-map
   mutation paths (`vmm_guard_page`, `vmm_unguard_page`, `vmm_make_identity_rx`,
   `vmm_harden_kernel_image`) take an IRQ-safe `g_vmm_lock` (lock order:
   `g_vmm_lock` → `g_ipi_lock` → `g_stress_lock`/`g_pmm_lock`/`g_kheap_lock`).
@@ -332,11 +336,11 @@ otherwise:
   paths send it to APs waiting in their idle loop, so new work is picked up at
   once instead of on the next timer tick. Idle APs count received reschedule
   IPIs and idle wakes in `CpuState`. On QEMU `-smp 4`, after the `user` demo
-  APs report `user_dispatches=4/2/4` (total 10), `switches=8/3/7`, last PIDs
-  5/5/1, `resched_ipis=7/2/5` with matching `resched_wakes=7/2/5` (BSP 0), and
+  APs report `user_dispatches=2/3/3` (total 8), `switches=4/4/5`, last PIDs
+  1/2/1, `resched_ipis=5/1/9` with matching `resched_wakes=5/1/9` (BSP 0), and
   return to their idle stacks with `tlb_seq=21`; over a 0.5 s idle interval AP
   switches/dispatches, IPIs, and reschedule counters stay frozen while AP timer
-  ticks advance by 134/135/134 and the BSP keeps switching (73 → 127).
+  ticks advance by 143/150/143 and the BSP keeps switching (84 → 138).
   **Limits:** AP kernel dispatch is opt-in and off by default; shell/global idle
   stay on CPU0; one global scheduler lock is held across context switches; no
   cross-CPU kernel preemption (vector 50 call IPIs run bounded callbacks in
@@ -353,7 +357,7 @@ otherwise:
   rounds=32 lock_ops=3072 pmm_ops=3072 heap_ops=3072 guard_ops=128 fail=0`;
   the shared `tlb_seq` advances 7 → 167 (32 stress barriers + 128 guard
   shootdowns), every AP receives 160 more IPIs, the BSP receives none, AP
-  switches stay 0, PMM free pages return to 61,467, and the heap returns to
+  switches stay 0, PMM free pages return to 61,466, and the heap returns to
   0 KB in 0 blocks. `tests/stress_test.py` checks these values and that
   hardening, `percpu`, and the shell stay healthy. **Limits:** bounded,
   shell-triggered QA workload, not a continuous fuzzer; per-process page-table
@@ -365,10 +369,11 @@ otherwise:
   Default off keeps normal boot, user-demo and idle behavior deterministic.
   The `ktasks` shell command enables the path while the shell keeps CPU0 busy,
   waits for three kworker dispatches on APs, disables it, and reports
-  `YEEYEEOS_AP_KTASK result=PASS cpus=4 ap_dispatches=3 ap_cpus=1 owner_cpu=1
-  loops_before=6 loops_after=9` plus per-AP dispatch deltas. AP1 reports
-  `kernel_dispatches=3`, `switches=6`, `last_kernel_slot=2`, and zero user
-  dispatches; its idle stack is restored, kworker returns to CPU0 after the
+  `YEEYEEOS_AP_KTASK result=PASS cpus=4 ap_dispatches=3 ap_cpus=2 owner_cpu=2
+  loops_before=6 loops_after=9` plus per-AP dispatch deltas. AP2 reports
+  `kernel_dispatches=2`, `switches=4`, `last_kernel_slot=2`, and AP1 reports
+  `kernel_dispatches=1`, `switches=2`, both with zero user
+  dispatches; idle stacks are restored, kworker returns to CPU0 after the
   path is disabled, and a later `user` demo still runs on all APs with AP
   kernel dispatches frozen. **Limits:** opt-in QA path only (off by default),
   shell/global idle stay on CPU0, kernel tasks are not preempted.
@@ -399,8 +404,8 @@ otherwise:
   status. **Limits:** callback scope is one bounded function per request and
   runs in interrupt context; there is no cross-CPU kernel preemption, no
   asynchronous queue, and no nested call IPI.
-- **0.4.0 desktop preview, pointer, and window-controls increment** (`desktop.c`, `shell.c`,
-  `keyboard.c`, `mouse.c`, `kernel.h`, `desktop_test.py`, `-smp 1` test): the
+- **0.4.0 desktop preview, pointer, window-controls, and damage-rasterization increments** (`desktop.c`, `shell.c`,
+  `keyboard.c`, `mouse.c`, `kernel.h`, `shared/yeedraw.h`, `desktop_test.py`, `-smp 1` test): the
   `desktop` command opens a kernel-mode software compositor and keyboard-and-mouse
   window manager. It allocates a 4,096,000-byte (4 MiB) PMM-backed 32-bit pixel
   backbuffer, renders a matte black desktop with a subtle grid, a charcoal top
@@ -433,36 +438,53 @@ otherwise:
   `opens`, and `resizes`. Damage
   rectangles are clipped, merged when they overlap or touch, capped at 32, and
   only damaged regions are copied from the backbuffer to the GOP framebuffer
-  with pixel-format conversion. TAB or keys 1-4 change focus, WASD moves the
-  focused window in 16-pixel steps inside the desktop work area, and ESC exits,
-  frees the backbuffer, and restores the kernel console. The final QEMU run
-  reports a keyboard session with an initial full-screen flush of 1,024,000
-  pixels in one rectangle, a TAB focus flush of 446,492 pixels in four
-  rectangles, merged one-rectangle moves of 149,732 and 151,380 pixels, and a
-  PASS result with free pages 61,506 → 61,506 and `bad=0`; a second session
-  checks the PS/2 mouse (mouse move 60x40 to (700,440) with 2 damage rectangles
-  and 456 pixels, Explorer title click focusing/raising with 3 rectangles and
-  449,377 pixels, title-bar drag 64x32 moving Explorer to (204,402) with 1
-  rectangle and 167,211 pixels, Settings dock click focusing/raising with 3
-  rectangles and 393,430 pixels, a body click with zero damage and no drag, and
-  the final `mouse_events=21 clicks=4 drags=1` PASS result). A third session
-  checks window controls: minimizing the unfocused Explorer button hides it with
-  2 rectangles/224,395 pixels and dims its dock tile; a dock click reopens and
-  focuses it with 3 rectangles/449,377 pixels; maximize fills (8,42,1264,684)
+  with pixel-format conversion. The damage-rasterization increment adds clip
+  fields to `YeeScreen` (`yee_set_clip()`/`yee_clear_clip()`) so every shared
+  draw helper (pixel, fill, rect, line, hex, emblem, text) respects a screen
+  clip rectangle; the preview now sets the clip to each damage rectangle and
+  re-renders the scene once per rectangle instead of redrawing the whole
+  backbuffer. Focus changes also damage the Launcher window (its tiles mark the
+  focused window), and cursor movement always damages the old and new arrow
+  rectangles so a cursor at the resize grip cannot leave stale pixels. At exit
+  the preview compares an FNV-1a checksum of the incrementally rasterized
+  backbuffer with a full-scene redraw and reports `raster_pixels` and
+  `rastercheck=ok|fail` at the end of the result line. TAB or keys 1-4 change
+  focus, WASD moves the focused window in 16-pixel steps inside the desktop
+  work area, and ESC exits, frees the backbuffer, and restores the kernel
+  console. The final QEMU run reports a keyboard session with an initial
+  full-screen raster/flush of 1,024,000 pixels in one rectangle, a TAB focus
+  flush of 446,492 pixels in four rectangles, merged one-rectangle moves of
+  149,732 and 151,380 pixels, and a PASS result with free pages 61,505 →
+  61,505, `bad=0`, `raster_pixels=1771604`, and `rastercheck=ok`; a second
+  session checks the PS/2 mouse (mouse move 60x40 to (700,440) with 2 damage
+  rectangles and 456 pixels, Explorer title click focusing/raising with 4
+  rectangles and 593,797 pixels, title-bar drag 64x32 moving Explorer to
+  (204,402) with 1 rectangle and 167,211 pixels, Settings dock click
+  focusing/raising with 3 rectangles and 653,082 pixels, a body click with zero
+  damage and no drag, and the final `mouse_events=21 clicks=4 drags=1` PASS
+  result with `rects_total=32`, `flushed_pixels=2443543`,
+  `raster_pixels=2443543`, `rastercheck=ok`). A third session checks window
+  controls: minimizing the unfocused Explorer button hides it with 2
+  rectangles/224,395 pixels and dims its dock tile; a dock click reopens and
+  focuses it with 4 rectangles/593,797 pixels; maximize fills (8,42,1264,684)
   with 1 rectangle/864,576 pixels and restore returns (140,370,499,265) with 1
   rectangle/864,576 pixels; closing focused Explorer moves focus to Settings
-  with 4 rectangles/388,095 pixels; a dock click reopens the closed window with
-  4 rectangles/388,095 pixels; a corner-grip drag shrinks Explorer to
-  (140,370,459,235) with 1 merged rectangle/132,235 pixels; ESC exits with PASS
-  frames=30 rects_total=60 flushed_pixels=4345249 mouse_events=37 clicks=7
-  drags=0 minimizes=1 maximizes=1 restores=1 closes=1 opens=2 resizes=1.
+  with 4 rectangles/546,079 pixels; a dock click reopens the closed window with
+  4 rectangles/546,079 pixels; a corner-grip drag shrinks Explorer to
+  (140,370,459,235) with 1 merged rectangle/140,390 pixels; ESC exits with PASS
+  frames=30 rects_total=61 flushed_pixels=4813792 mouse_events=37 clicks=7
+  drags=0 minimizes=1 maximizes=1 restores=1 closes=1 opens=2 resizes=1
+  raster_pixels=4813792 rastercheck=ok. Across the three sessions the rasterized
+  area equals the flushed damage area and is far below one full screen per
+  frame.
   **Limits:** preview only (static demo content; no mouse wheel or side-button
   actions, cursor acceleration, absolute tablet, USB mouse/touchpad, hotplug,
   real applications, filesystem behind Explorer, user-space toolkit, GPU
-  acceleration, or framebuffer cache attributes); the whole scene is redrawn
-  into the backbuffer on each change and only the framebuffer flush is
-  damage-limited; closing a window keeps its dock tile and reopens the same
-  static preview rather than terminating an application.
+  acceleration, or framebuffer cache attributes); each damage rectangle
+  rasterizes the whole scene under one clip rectangle (no occlusion culling
+  inside the rectangle or per-window clipping), and only the initial frame
+  covers the full screen; closing a window keeps its dock tile and reopens the
+  same static preview rather than terminating an application.
 
 - **CPU-state hardening increment**: CPUID leaf 1/7 and 0xD checks; per-task
   XSAVE/XRSTOR areas (FXSAVE fallback) for x87, SSE, and AVX YMM state;
@@ -489,8 +511,8 @@ otherwise:
   checks, 5 QEMU/OVMF per-CPU checks and 6 QEMU/OVMF AP startup checks (`-smp 2`), 6 QEMU/OVMF AP interrupt checks (`-smp 4`), 5 QEMU/OVMF IPI
   checks (`-smp 4`), 6 QEMU/OVMF SMP scheduler checks (`-smp 4`), 5 QEMU/OVMF
   stress checks (`-smp 4`), 5 QEMU/OVMF kernel-task AP checks (`-smp 4`), 5 QEMU/OVMF call-IPI checks (`-smp 4`),
-  16 QEMU/OVMF desktop preview checks, 10 QEMU/OVMF hardening fault-injection
-  checks, and 17 host YEF checks (122 QEMU checks total).
+  17 QEMU/OVMF desktop preview checks, 10 QEMU/OVMF hardening fault-injection
+  checks, and 17 host YEF checks (123 QEMU checks total).
 
 ## Not built yet
 
@@ -572,8 +594,8 @@ The kernel console is **not** YeeYee Desktop. It is a diagnostic interface; the
 All nineteen images are real QEMU screendumps from `tests/boot_test.py` and
 `tests/desktop_test.py` (the five mouse frames come from the desktop mouse
 session, and the eight `desktop-controls-*` frames come from the window-controls
-session). They were regenerated by the final test run but were not visually
-inspected in this increment.
+  session). They were regenerated by the final test run but were not visually
+  inspected in this damage-rasterization increment.
 
 ## Build, run, and test
 

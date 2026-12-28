@@ -13,6 +13,10 @@
 typedef struct {
     BootInfo *bi;
     volatile uint8_t *base;
+    int clip_x;
+    int clip_y;
+    int clip_w;
+    int clip_h;
 } YeeScreen;
 
 static inline uint32_t yee_rgb(uint8_t r, uint8_t g, uint8_t b) {
@@ -83,11 +87,43 @@ static inline uint32_t yee_fb_convert(const BootInfo *bi, uint32_t rgb) {
 static inline void yee_screen_init(YeeScreen *s, BootInfo *bi) {
     s->bi = bi;
     s->base = (volatile uint8_t *)(uintptr_t)bi->fb_base;
+    s->clip_x = 0;
+    s->clip_y = 0;
+    s->clip_w = (int)bi->fb_width;
+    s->clip_h = (int)bi->fb_height;
+}
+
+/* Limit drawing to a screen-space rectangle (clamped to the framebuffer). */
+static inline void yee_set_clip(YeeScreen *s, int x, int y, int w, int h) {
+    int x1 = x + w;
+    int y1 = y + h;
+
+    if (x < 0) x = 0;
+    if (y < 0) y = 0;
+    if (x1 > (int)s->bi->fb_width) x1 = (int)s->bi->fb_width;
+    if (y1 > (int)s->bi->fb_height) y1 = (int)s->bi->fb_height;
+    if (x1 < x) x1 = x;
+    if (y1 < y) y1 = y;
+    s->clip_x = x;
+    s->clip_y = y;
+    s->clip_w = x1 - x;
+    s->clip_h = y1 - y;
+}
+
+static inline void yee_clear_clip(YeeScreen *s) {
+    s->clip_x = 0;
+    s->clip_y = 0;
+    s->clip_w = (int)s->bi->fb_width;
+    s->clip_h = (int)s->bi->fb_height;
 }
 
 static inline void yee_pixel(YeeScreen *s, int x, int y, uint32_t rgb) {
     if (x < 0 || y < 0 ||
         (uint32_t)x >= s->bi->fb_width || (uint32_t)y >= s->bi->fb_height) {
+        return;
+    }
+    if (x < s->clip_x || y < s->clip_y ||
+        x >= s->clip_x + s->clip_w || y >= s->clip_y + s->clip_h) {
         return;
     }
     *(volatile uint32_t *)(s->base + (uint64_t)(uint32_t)y * s->bi->fb_pitch +
@@ -104,6 +140,10 @@ static inline void yee_fill_rect(YeeScreen *s, int x, int y, int w, int h, uint3
 
     if (x1 > (int)s->bi->fb_width) x1 = (int)s->bi->fb_width;
     if (y1 > (int)s->bi->fb_height) y1 = (int)s->bi->fb_height;
+    if (x0 < s->clip_x) x0 = s->clip_x;
+    if (y0 < s->clip_y) y0 = s->clip_y;
+    if (x1 > s->clip_x + s->clip_w) x1 = s->clip_x + s->clip_w;
+    if (y1 > s->clip_y + s->clip_h) y1 = s->clip_y + s->clip_h;
     if (x0 >= x1 || y0 >= y1) {
         return;
     }

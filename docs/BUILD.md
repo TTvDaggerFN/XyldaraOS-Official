@@ -104,7 +104,7 @@ python3 tests/test-iso-boot.py --iso build/iso-out/yeeyeeos-0.7.0-dev-x86_64.iso
 
 The test boots the ISO with OVMF (UEFI, KVM when available, `-m 1536`,
 `-smp 2`, virtio-gpu, virtio-net, virtio keyboard/tablet, and an emulated
-Intel HDA audio device with `-audiodev none`) and checks 29 items. Mouse
+Intel HDA audio device with `-audiodev none`) and checks 30 items. Mouse
 clicks go through QMP `input-send-event` to the virtio tablet as three
 separate calls (absolute motion, button press, button release); the
 coordinates are measured on the 1280x800 frames:
@@ -200,14 +200,20 @@ coordinates are measured on the 1280x800 frames:
     `yee-settings-dock-click.png`); Alt+F4 closes it;
 29. a mouse click on **Files** in the dock starts `yee-files` and its window
     renders (diff 10.6% vs desktop, saved as `yee-files-dock-click.png`);
-    Alt+F4 closes it.
+    Alt+F4 closes it;
+30. as the final check, a mouse click on **Power** in the dock opens the Power
+    panel (diff 4.4% vs desktop, saved as `yee-power-panel-poweroff.png`), a
+    mouse click on **Power off** calls `systemctl poweroff`, and the VM shuts
+    down cleanly: QEMU exits with code 0 in 4.3 s and the serial console shows
+    the systemd power-off sequence ("Reached target System Power Off") ending
+    in `reboot: Power down`.
 
 Artifacts go to `build/iso-test-artifacts/` (serial log, JSON results, PPM/PNG
 screenshots).
 
 ### Recorded result (2026-12-28, 0.7.0)
 
-- `tests/test-iso-boot.py`: **29/29 checks passed in 181.08 s** with KVM and
+- `tests/test-iso-boot.py`: **30/30 checks passed in 183.75 s** with KVM and
   OVMF, Linux 7.3.11-arch1-2 x86_64, hostname `yee-live`, ISO label/UUID
   `2026-01-01-00-00-00-00`, desktop 1280x800, `compositor=labwc`,
   `shell=yee-shell`, `platform=wayland`, Qt Quick software backend.
@@ -240,6 +246,12 @@ screenshots).
   button turn it off (UI diff 0.8%) and on again (UI diff 0.05%). A result
   message bar appears after the first click and shifts the buttons down
   45 px; the test uses the shifted coordinates.
+- Power off: the final check clicks **Power** in the dock (Power panel open,
+  diff 4.4% vs desktop, saved as `yee-power-panel-poweroff.png`) and then
+  **Power off** in the panel. QEMU exits with code 0 after 4.3 s. The serial
+  log shows the systemd shutdown sequence (services stopped, `/tmp`
+  unmounted, "Reached target System Power Off") and ends with
+  `reboot: Power down`.
 - Audio: `pipewire` and `wireplumber` running in the session. `yee-session`
   now waits for the `$XDG_RUNTIME_DIR/pipewire-0` socket before starting
   WirePlumber: one test run hit a startup race where WirePlumber exited
@@ -270,8 +282,9 @@ screenshots).
   controls), `yee-settings-network-disconnected-0.7.0.png` (Connect button
   and result message), `yee-settings-network-wifi-off-0.7.0.png` (Turn Wi-Fi
   on), `yee-files-0.7.0.png`, `yee-lockscreen-0.7.0.png`,
-  `yee-lockscreen-error-0.7.0.png`, `yee-lockscreen-power-0.7.0.png`, and
-  `yee-lockscreen-unfocused-0.7.0.png`.
+  `yee-lockscreen-error-0.7.0.png`, `yee-lockscreen-power-0.7.0.png`,
+  `yee-lockscreen-unfocused-0.7.0.png`, and `yee-power-panel-poweroff-0.7.0.png`
+  (Power panel with the red Power off button, captured just before the click).
 - Evidence: `docs/test-evidence/linux-iso-boot-0.7.0.json`,
   `docs/test-evidence/linux-iso-boot-0.7.0-serial.log`, and the screenshots
   above. Earlier 0.6.0 and 0.5.0 evidence remains in `docs/test-evidence/`
@@ -290,8 +303,8 @@ screenshots).
 - Not tested: physical hardware (including Lenovo B50), TCG (non-KVM) boot,
   BIOS/legacy boot (UEFI only), mouse clicks on the Scan button, the Wi-Fi
   join form controls, the titlebar minimize/maximize/close buttons, and
-  labwc mouse window-management bindings (drag/resize); Power panel Restart
-  and Power off; Settings Audio/Display/Hardware panes and text entry in the
+  labwc mouse window-management bindings (drag/resize); Power panel Restart;
+  Settings Audio/Display/Hardware panes and text entry in the
   Wi-Fi join form; Wi-Fi scan/join on real wireless hardware (QEMU has no
   Wi-Fi radio; only the radio on/off toggles were checked); logging in as a
   user other than `root`; `yee-login`'s console fallback after repeated fast

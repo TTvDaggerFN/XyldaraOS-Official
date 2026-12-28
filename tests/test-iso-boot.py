@@ -207,6 +207,7 @@ def run_test(args: argparse.Namespace) -> int:
         "Mouse click on the dock Start button opens the Start launcher and its Settings row opens YeeYee Settings",
         "Mouse click on the dock Settings button opens YeeYee Settings",
         "Mouse click on the dock Files button opens YeeYee Files",
+        "Mouse click on the Power off button in the Power panel shuts the VM down cleanly",
     ]
 
     def fail_rest(reason: str) -> None:
@@ -1261,6 +1262,50 @@ def run_test(args: argparse.Namespace) -> int:
                         time.sleep(1.0)
             check(names[28], dock_files_ok,
                   dock_files_detail if dock_files_ok else f"Dock Files button failed ({dock_files_detail})")
+
+            # Final check: dock Power -> Power off button -> clean VM shutdown.
+            # Coordinates on the 1280x800 screen: dock Power (814, 749),
+            # Power off button in the Power panel (923, 627).
+            po_panel_ppm = artifacts / "yee-power-panel-poweroff.ppm"
+            po_panel_png = artifacts / "yee-power-panel-poweroff.png"
+            poweroff_ok = False
+            poweroff_detail = "Dock Files check not passed"
+            if dock_files_ok:
+                qmp_mouse(814, 749)  # Power button in the dock
+                time.sleep(0.9)
+                panel_open = False
+                panel_diff = 0.0
+                if qmp_screendump(str(po_panel_ppm)) and po_panel_ppm.is_file():
+                    ppm_to_png(po_panel_ppm, po_panel_png)
+                    panel_diff = ppm_diff_ratio(ppm, po_panel_ppm)
+                    panel_open = panel_diff >= 0.02 and po_panel_png.stat().st_size > 8000
+                if not panel_open:
+                    poweroff_detail = f"Power panel did not open (diff {panel_diff:.1%} vs desktop)"
+                else:
+                    t_click = time.monotonic()
+                    qmp_mouse(923, 627)  # "Power off" button in the Power panel
+                    deadline = time.monotonic() + 45.0
+                    while time.monotonic() < deadline and proc.poll() is None:
+                        time.sleep(0.2)
+                    shutdown_secs = time.monotonic() - t_click
+                    if proc.poll() is None:
+                        poweroff_detail = "VM did not power off within 45 s after the Power off click"
+                    else:
+                        thread.join(timeout=3.0)
+                        shutdown_log = text()
+                        markers = [
+                            m for m in ("reboot: Power down", "systemd-shutdown",
+                                        "Reached target Power-Off", "Powering off")
+                            if m in shutdown_log
+                        ]
+                        poweroff_ok = proc.returncode == 0 and bool(markers)
+                        poweroff_detail = (
+                            f"Power off click -> QEMU exited in {shutdown_secs:.1f} s with code "
+                            f"{proc.returncode}; serial shutdown markers: "
+                            f"{', '.join(markers) if markers else 'none'}"
+                        )
+            check(names[29], poweroff_ok,
+                  poweroff_detail if poweroff_ok else f"Power off failed ({poweroff_detail})")
         else:
             for name in names[2:]:
                 check(name, False, "serial shell not ready")

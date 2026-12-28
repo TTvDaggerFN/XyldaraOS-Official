@@ -5,7 +5,7 @@
   "firmware": "/workspace/homes/8207515a5ea64b463d6ad46a/toolchain/root/usr/share/OVMF",
   "acceleration": "kvm",
   "suite": "linux-iso-boot",
-  "duration_seconds": 181.08,
+  "duration_seconds": 183.75,
   "failures": [],
   "checks": [
     {
@@ -56,7 +56,7 @@
     {
       "name": "The login screen ignores typing until the password field is clicked, then rejects a wrong password",
       "ok": true,
-      "detail": "click outside unfocused the field (diff 0.17%), typing ignored=True, click on field focused it (diff 0.17%); wrong password rejected by PAM, login screen stayed up, error shown (diff 2.22%)"
+      "detail": "click outside unfocused the field (diff 0.17%), typing ignored=True, click on field focused it (diff 0.17%); wrong password rejected by PAM, login screen stayed up, error shown (diff 1.95%)"
     },
     {
       "name": "Typing the correct password after clicking the password field signs in and starts the desktop session",
@@ -111,7 +111,7 @@
     {
       "name": "The mouse Wi-Fi button in YeeYee Settings turns the Wi-Fi radio off and on",
       "ok": true,
-      "detail": "Wi-Fi click -> radio off=True (UI diff 0.8%), click again -> radio on=True (UI diff 0.05%)"
+      "detail": "Wi-Fi click -> radio off=True (UI diff 0.8%), click again -> radio on=True (UI diff 0.06%)"
     },
     {
       "name": "Alt+F4 closes the Settings window and returns to the desktop",
@@ -131,7 +131,7 @@
     {
       "name": "The lock screen ignores typing until the password field is clicked; wrong stays locked, right unlocks",
       "ok": true,
-      "detail": "click outside unfocused (diff 0.40%), typing ignored=True; click on field + wrong password rejected by PAM (error diff 2.18%), still locked=True; click on field + correct password unlocked, desktop restored (diff 0.0%)"
+      "detail": "click outside unfocused (diff 0.17%), typing ignored=True; click on field + wrong password rejected by PAM (error diff 1.95%), still locked=True; click on field + correct password unlocked, desktop restored (diff 0.0%)"
     },
     {
       "name": "The Power panel opens by mouse click and its Lock button locks the session",
@@ -152,6 +152,11 @@
       "name": "Mouse click on the dock Files button opens YeeYee Files",
       "ok": true,
       "detail": "dock Files click opened YeeYee Files (diff 10.6% vs desktop)"
+    },
+    {
+      "name": "Mouse click on the Power off button in the Power panel shuts the VM down cleanly",
+      "ok": true,
+      "detail": "Power off click -> QEMU exited in 4.3 s with code 0; serial shutdown markers: reboot: Power down"
     }
   ]
 }

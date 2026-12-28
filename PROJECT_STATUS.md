@@ -1159,9 +1159,10 @@ and docs record the first full run).
   dispatch increment is `a2dc0f2`, the synchronous call-function IPI
   increment is `0691243`, the 0.4.0 desktop compositor preview increment is
   `51c39dc`, the PS/2 mouse/pointer desktop increment is `966dfd7`, the
-  window-controls desktop increment is `b9626c5`, and the damage-region
-  rasterization desktop increment is `383cf9c` (published on `main` on the
-  same branch).
+  window-controls desktop increment is `b9626c5`, the damage-region
+  rasterization desktop increment is `383cf9c`, and the pointer-input desktop
+  increment (wheel, side buttons, burst cursor acceleration) is `b10fdbf`
+  (published on `main` on the same branch).
 - Prior local commits: `5ef3a2d` (VMM lock + cross-CPU stress), `dc91437`
   (per-AP timer calibration), `056aab1`
   (reschedule IPI), `7a93974` (multi-CPU scheduling), `9d48c43` (per-AP

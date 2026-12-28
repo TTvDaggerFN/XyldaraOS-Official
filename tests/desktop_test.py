@@ -52,7 +52,32 @@ RESULT_RE = re.compile(
     r"YEEYEEOS_DESKTOP result=(PASS|FAIL) windows=(\d+) frames=(\d+) moves=(\d+) "
     r"focus_changes=(\d+) rects_total=(\d+) flushed_pixels=(\d+) full_pixels=(\d+) "
     r"free_before=(\d+) free_after=(\d+) pixcheck=(ok|fail) bad=(\d+) "
-    r"mouse_events=(\d+) clicks=(\d+) drags=(\d+)"
+    r"mouse_events=(\d+) clicks=(\d+) drags=(\d+) minimizes=(\d+) maximizes=(\d+) "
+    r"restores=(\d+) closes=(\d+) opens=(\d+) resizes=(\d+)"
+)
+MINIMIZE_RE = re.compile(
+    r"YEEYEEOS_DESKTOP_MINIMIZE window=(\w+) frame=(\d+) damage_rects=(\d+) "
+    r"flushed_pixels=(\d+) focus=(\w+) minimized=(\d+)"
+)
+MAXIMIZE_RE = re.compile(
+    r"YEEYEEOS_DESKTOP_MAXIMIZE window=(\w+) x=(-?\d+) y=(-?\d+) w=(\d+) h=(\d+) "
+    r"frame=(\d+) damage_rects=(\d+) flushed_pixels=(\d+) focus=(\w+) maximized=(\d+)"
+)
+RESTORE_RE = re.compile(
+    r"YEEYEEOS_DESKTOP_RESTORE window=(\w+) x=(-?\d+) y=(-?\d+) w=(\d+) h=(\d+) "
+    r"frame=(\d+) damage_rects=(\d+) flushed_pixels=(\d+) focus=(\w+) restores=(\d+)"
+)
+CLOSE_RE = re.compile(
+    r"YEEYEEOS_DESKTOP_CLOSE window=(\w+) frame=(\d+) damage_rects=(\d+) "
+    r"flushed_pixels=(\d+) focus=(\w+) closed=(\d+)"
+)
+OPEN_RE = re.compile(
+    r"YEEYEEOS_DESKTOP_OPEN window=(\w+) state=(normal|maximized) x=(-?\d+) y=(-?\d+) "
+    r"w=(\d+) h=(\d+) frame=(\d+) damage_rects=(\d+) flushed_pixels=(\d+) opens=(\d+)"
+)
+RESIZE_RE = re.compile(
+    r"YEEYEEOS_DESKTOP_RESIZE window=(\w+) x=(-?\d+) y=(-?\d+) w=(\d+) h=(\d+) "
+    r"dw=(-?\d+) dh=(-?\d+) frame=(\d+) damage_rects=(\d+) flushed_pixels=(\d+) resizes=(\d+)"
 )
 
 FULL_PIXELS = 1280 * 800
@@ -60,6 +85,7 @@ CHARCOAL = (27, 31, 30)
 BLACK = (11, 13, 12)
 PANEL = (20, 24, 23)
 PANEL2 = (31, 37, 35)
+LINE = (48, 57, 53)
 GREEN = (60, 255, 80)
 GOLD = (212, 175, 55)
 WHITE = (236, 242, 238)
@@ -165,6 +191,12 @@ def run_test(args: argparse.Namespace) -> int:
         "dragging the Explorer title bar moves the window with merged damage and restored old pixels",
         "clicking the Settings dock tile focuses and raises Settings and updates title and dock colours",
         "body click does not drag, ESC exits with PASS, frees the backbuffer, and the shell answers",
+        "minimize button hides the unfocused Explorer window and dims its dock tile",
+        "dock click reopens the minimized Explorer window, focuses and raises it, and restores its pixels",
+        "maximize button fills the work area and the same button restores the previous geometry",
+        "close button hides the focused Explorer window and moves focus to Settings",
+        "dock click reopens the closed Explorer window and restores its focus and pixels",
+        "corner drag resizes Explorer with merged damage, restores old pixels, and ESC exits with PASS",
     ]
 
     def fail_rest(reason: str) -> None:
@@ -795,6 +827,610 @@ def run_test(args: argparse.Namespace) -> int:
                 f"free={result2['free_before'] if result2 else 'missing'}->"
                 f"{result2['free_after'] if result2 else 'missing'}, "
                 f"bad={result2['bad'] if result2 else 'missing'}",
+            )
+
+            # Third session: window controls (minimize, dock reopen, maximize,
+            # restore, close, reopen, corner resize) and final exit.
+            ctl_sp = len(q.serial_text())
+            q.send_text("desktop")
+            ctl_enter_wait = q.wait_for("YEEYEEOS_DESKTOP_ENTER", 8.0, start=ctl_sp)
+            ctl_frame_wait = q.wait_for("YEEYEEOS_DESKTOP_FRAME", 4.0, start=ctl_sp)
+            time.sleep(0.2)
+            ctl_enter_tx = q.serial_text()[ctl_sp:]
+            ctl_em = ENTER_RE.search(ctl_enter_tx)
+            ctl_fm = FRAME_RE.search(ctl_enter_tx)
+            ctl_enter_ok = bool(
+                ctl_enter_wait and ctl_frame_wait and ctl_em and ctl_fm
+                and ctl_em.group(9) == "ready"
+                and ctl_fm.group(1) == "1" and ctl_fm.group(5) == "ok"
+            )
+            ctl_init_ppm = artifacts / "desktop-controls-initial.ppm"
+            ctl_iw, ctl_ih, ctl_init_px = capture_ppm(q, ctl_init_ppm)
+            ppm_to_png(ctl_init_ppm, shots / "desktop-controls-initial.png")
+            ctl_init_ok = (
+                ctl_iw == 1280 and ctl_ih == 800
+                and pixel(ctl_init_px, ctl_iw, 336, 104) == GREEN
+                and pixel(ctl_init_px, ctl_iw, 400, 385) == PANEL2
+            )
+
+            def ctl_move(dx: int, dy: int) -> bool:
+                ok = True
+                while dx != 0 or dy != 0:
+                    sx = max(-127, min(127, dx))
+                    sy = max(-127, min(127, dy))
+                    step_ok, _ = send_mouse(f"mouse_move {sx} {sy}")
+                    ok = ok and step_ok
+                    dx -= sx
+                    dy -= sy
+                return ok
+
+            # Minimize Explorer through its title-bar minimize button.
+            ctl_min_move_wait = ctl_move(-47, -16)
+            ctl_p10 = len(q.serial_text())
+            q.monitor("mouse_button 1", settle=0.1)
+            ctl_min_wait = q.wait_for("YEEYEEOS_DESKTOP_MINIMIZE", 4.0, start=ctl_p10)
+            time.sleep(0.1)
+            ctl_min_tx = q.serial_text()[ctl_p10:]
+            ctl_mm = MINIMIZE_RE.search(ctl_min_tx)
+            ctl_mcm = CLICK_RE.search(ctl_min_tx)
+            ctl_min = None
+            ctl_min_click = None
+            if ctl_mm:
+                ctl_min = {
+                    "window": ctl_mm.group(1), "frame": int(ctl_mm.group(2)),
+                    "damage_rects": int(ctl_mm.group(3)),
+                    "flushed_pixels": int(ctl_mm.group(4)),
+                    "focus": ctl_mm.group(5), "minimized": int(ctl_mm.group(6)),
+                }
+            if ctl_mcm:
+                ctl_min_click = {
+                    "target": ctl_mcm.group(1), "x": int(ctl_mcm.group(2)),
+                    "y": int(ctl_mcm.group(3)), "title": int(ctl_mcm.group(4)),
+                    "focus": ctl_mcm.group(5), "frame": int(ctl_mcm.group(6)),
+                    "damage_rects": int(ctl_mcm.group(7)),
+                    "flushed_pixels": int(ctl_mcm.group(8)),
+                    "clicks": int(ctl_mcm.group(9)),
+                }
+            ctl_min_ppm = artifacts / "desktop-controls-minimize.ppm"
+            ctl_mnw, ctl_mnh, ctl_min_px = capture_ppm(q, ctl_min_ppm)
+            ppm_to_png(ctl_min_ppm, shots / "desktop-controls-minimize.png")
+            q.monitor("mouse_button 0", settle=0.1)
+            time.sleep(0.08)
+            ctl_min_ok = (
+                ctl_enter_ok and ctl_init_ok and ctl_min_move_wait and ctl_min_wait
+                and ctl_min is not None and ctl_min_click is not None
+                and "YEEYEEOS_DESKTOP_FOCUS" not in ctl_min_tx
+                and ctl_min["window"] == "explorer" and ctl_min["frame"] == 3
+                and ctl_min["damage_rects"] == 2
+                and ctl_min["flushed_pixels"] == 224395
+                and ctl_min["focus"] == "shell" and ctl_min["minimized"] == 1
+                and ctl_min_click["target"] == "explorer"
+                and ctl_min_click["x"] == 593 and ctl_min_click["y"] == 384
+                and ctl_min_click["title"] == 1 and ctl_min_click["focus"] == "shell"
+                and ctl_min_click["frame"] == 3 and ctl_min_click["clicks"] == 1
+                and ctl_mnw == 1280 and ctl_mnh == 800
+                and pixel(ctl_min_px, ctl_mnw, 400, 385) == PANEL
+                and pixel(ctl_min_px, ctl_mnw, 600, 620) == BLACK
+                and pixel(ctl_min_px, ctl_mnw, 655, 745) == BLACK
+                and pixel(ctl_min_px, ctl_mnw, 356, 745) == PANEL2
+                and pixel(ctl_min_px, ctl_mnw, 550, 300) == PANEL
+            )
+            check(
+                names[10], ctl_min_ok,
+                f"enter_ok={ctl_enter_ok}, "
+                f"window={ctl_min['window'] if ctl_min else 'missing'}, "
+                f"rects={ctl_min['damage_rects'] if ctl_min else 'missing'}, "
+                f"pixels={ctl_min['flushed_pixels'] if ctl_min else 'missing'}, "
+                f"focus={ctl_min['focus'] if ctl_min else 'missing'}, "
+                f"minimized={ctl_min['minimized'] if ctl_min else 'missing'}, "
+                f"hidden_spot={pixel(ctl_min_px, ctl_mnw, 600, 620)}, "
+                f"dock_tile={pixel(ctl_min_px, ctl_mnw, 655, 745)}, "
+                f"behind={pixel(ctl_min_px, ctl_mnw, 400, 385)}",
+            )
+
+            # Click the Explorer dock tile to reopen and focus it.
+            ctl_reopen_move_wait = ctl_move(121, 380)
+            ctl_p11 = len(q.serial_text())
+            q.monitor("mouse_button 1", settle=0.1)
+            ctl_open_wait = q.wait_for("YEEYEEOS_DESKTOP_OPEN", 4.0, start=ctl_p11)
+            ctl_open_focus_wait = q.wait_for("YEEYEEOS_DESKTOP_FOCUS", 2.0, start=ctl_p11)
+            time.sleep(0.1)
+            ctl_open_tx = q.serial_text()[ctl_p11:]
+            ctl_om = OPEN_RE.search(ctl_open_tx)
+            ctl_ofm = FOCUS_RE.search(ctl_open_tx)
+            ctl_ocm = CLICK_RE.search(ctl_open_tx)
+            ctl_open = None
+            ctl_open_focus = None
+            ctl_open_click = None
+            if ctl_om:
+                ctl_open = {
+                    "window": ctl_om.group(1), "state": ctl_om.group(2),
+                    "x": int(ctl_om.group(3)), "y": int(ctl_om.group(4)),
+                    "w": int(ctl_om.group(5)), "h": int(ctl_om.group(6)),
+                    "frame": int(ctl_om.group(7)),
+                    "damage_rects": int(ctl_om.group(8)),
+                    "flushed_pixels": int(ctl_om.group(9)),
+                    "opens": int(ctl_om.group(10)),
+                }
+            if ctl_ofm:
+                ctl_open_focus = {
+                    "prev": ctl_ofm.group(1), "current": ctl_ofm.group(2),
+                    "window": int(ctl_ofm.group(3)), "frame": int(ctl_ofm.group(4)),
+                    "damage_rects": int(ctl_ofm.group(5)),
+                    "flushed_pixels": int(ctl_ofm.group(6)),
+                    "focus_changes": int(ctl_ofm.group(7)),
+                }
+            if ctl_ocm:
+                ctl_open_click = {
+                    "target": ctl_ocm.group(1), "x": int(ctl_ocm.group(2)),
+                    "y": int(ctl_ocm.group(3)), "title": int(ctl_ocm.group(4)),
+                    "focus": ctl_ocm.group(5), "frame": int(ctl_ocm.group(6)),
+                    "damage_rects": int(ctl_ocm.group(7)),
+                    "flushed_pixels": int(ctl_ocm.group(8)),
+                    "clicks": int(ctl_ocm.group(9)),
+                }
+            ctl_open_ppm = artifacts / "desktop-controls-reopen.ppm"
+            ctl_ow, ctl_oh, ctl_open_px = capture_ppm(q, ctl_open_ppm)
+            ppm_to_png(ctl_open_ppm, shots / "desktop-controls-reopen.png")
+            q.monitor("mouse_button 0", settle=0.1)
+            time.sleep(0.08)
+            ctl_reopen_ok = (
+                ctl_reopen_move_wait and ctl_open_wait and ctl_open_focus_wait
+                and ctl_open is not None and ctl_open_focus is not None
+                and ctl_open_click is not None
+                and ctl_open["window"] == "explorer" and ctl_open["state"] == "normal"
+                and ctl_open["x"] == 140 and ctl_open["y"] == 370
+                and ctl_open["w"] == 499 and ctl_open["h"] == 265
+                and ctl_open["frame"] == 7 and ctl_open["damage_rects"] == 3
+                and ctl_open["flushed_pixels"] == 449377 and ctl_open["opens"] == 1
+                and ctl_open_focus["prev"] == "shell"
+                and ctl_open_focus["current"] == "explorer"
+                and ctl_open_focus["window"] == 2
+                and ctl_open_focus["frame"] == 7
+                and ctl_open_focus["focus_changes"] == 1
+                and ctl_open_click["target"] == "dock:explorer"
+                and ctl_open_click["x"] == 714 and ctl_open_click["y"] == 764
+                and ctl_open_click["title"] == 0
+                and ctl_open_click["focus"] == "explorer"
+                and ctl_open_click["clicks"] == 2
+                and ctl_ow == 1280 and ctl_oh == 800
+                and pixel(ctl_open_px, ctl_ow, 400, 385) == GREEN
+                and pixel(ctl_open_px, ctl_ow, 336, 104) == PANEL2
+                and pixel(ctl_open_px, ctl_ow, 600, 620) == PANEL
+                and pixel(ctl_open_px, ctl_ow, 655, 745) == PANEL2
+            )
+            check(
+                names[11], ctl_reopen_ok,
+                f"state={ctl_open['state'] if ctl_open else 'missing'}, "
+                f"geometry=({ctl_open['x'] if ctl_open else 'missing'},"
+                f"{ctl_open['y'] if ctl_open else 'missing'},"
+                f"{ctl_open['w'] if ctl_open else 'missing'},"
+                f"{ctl_open['h'] if ctl_open else 'missing'}), "
+                f"rects={ctl_open['damage_rects'] if ctl_open else 'missing'}, "
+                f"pixels={ctl_open['flushed_pixels'] if ctl_open else 'missing'}, "
+                f"focus={ctl_open_focus['prev'] if ctl_open_focus else 'missing'}->"
+                f"{ctl_open_focus['current'] if ctl_open_focus else 'missing'}, "
+                f"title={pixel(ctl_open_px, ctl_ow, 400, 385)}, "
+                f"body={pixel(ctl_open_px, ctl_ow, 600, 620)}, "
+                f"dock_tile={pixel(ctl_open_px, ctl_ow, 655, 745)}",
+            )
+
+            # Maximize Explorer, then click the same button to restore it.
+            ctl_max_move_wait = ctl_move(-105, -380)
+            ctl_p12 = len(q.serial_text())
+            q.monitor("mouse_button 1", settle=0.1)
+            ctl_max_wait = q.wait_for("YEEYEEOS_DESKTOP_MAXIMIZE", 4.0, start=ctl_p12)
+            time.sleep(0.1)
+            ctl_max_tx = q.serial_text()[ctl_p12:]
+            ctl_xm = MAXIMIZE_RE.search(ctl_max_tx)
+            ctl_xcm = CLICK_RE.search(ctl_max_tx)
+            ctl_max = None
+            ctl_max_click = None
+            if ctl_xm:
+                ctl_max = {
+                    "window": ctl_xm.group(1), "x": int(ctl_xm.group(2)),
+                    "y": int(ctl_xm.group(3)), "w": int(ctl_xm.group(4)),
+                    "h": int(ctl_xm.group(5)), "frame": int(ctl_xm.group(6)),
+                    "damage_rects": int(ctl_xm.group(7)),
+                    "flushed_pixels": int(ctl_xm.group(8)),
+                    "focus": ctl_xm.group(9), "maximized": int(ctl_xm.group(10)),
+                }
+            if ctl_xcm:
+                ctl_max_click = {
+                    "target": ctl_xcm.group(1), "x": int(ctl_xcm.group(2)),
+                    "y": int(ctl_xcm.group(3)), "title": int(ctl_xcm.group(4)),
+                    "focus": ctl_xcm.group(5), "frame": int(ctl_xcm.group(6)),
+                    "clicks": int(ctl_xcm.group(9)),
+                }
+            ctl_max_ppm = artifacts / "desktop-controls-maximize.ppm"
+            ctl_xw, ctl_xh, ctl_max_px = capture_ppm(q, ctl_max_ppm)
+            ppm_to_png(ctl_max_ppm, shots / "desktop-controls-maximize.png")
+            q.monitor("mouse_button 0", settle=0.1)
+            time.sleep(0.08)
+            ctl_max_ok = (
+                ctl_max_move_wait and ctl_max_wait
+                and ctl_max is not None and ctl_max_click is not None
+                and ctl_max["window"] == "explorer"
+                and ctl_max["x"] == 8 and ctl_max["y"] == 42
+                and ctl_max["w"] == 1264 and ctl_max["h"] == 684
+                and ctl_max["frame"] == 11 and ctl_max["damage_rects"] == 1
+                and ctl_max["flushed_pixels"] == 864576
+                and ctl_max["focus"] == "explorer" and ctl_max["maximized"] == 1
+                and ctl_max_click["x"] == 609 and ctl_max_click["y"] == 384
+                and ctl_max_click["title"] == 1 and ctl_max_click["clicks"] == 3
+                and ctl_xw == 1280 and ctl_xh == 800
+                and pixel(ctl_max_px, ctl_xw, 20, 200) == PANEL
+                and pixel(ctl_max_px, ctl_xw, 1000, 48) == GREEN
+                and pixel(ctl_max_px, ctl_xw, 609, 384) == BLACK
+                and pixel(ctl_max_px, ctl_xw, 612, 389) == WHITE
+            )
+            ctl_rest_move_wait = ctl_move(633, -328)
+            ctl_p12b = len(q.serial_text())
+            q.monitor("mouse_button 1", settle=0.1)
+            ctl_rest_wait = q.wait_for("YEEYEEOS_DESKTOP_RESTORE", 4.0, start=ctl_p12b)
+            time.sleep(0.1)
+            ctl_rest_tx = q.serial_text()[ctl_p12b:]
+            ctl_rm = RESTORE_RE.search(ctl_rest_tx)
+            ctl_rcm = CLICK_RE.search(ctl_rest_tx)
+            ctl_rest = None
+            ctl_rest_click = None
+            if ctl_rm:
+                ctl_rest = {
+                    "window": ctl_rm.group(1), "x": int(ctl_rm.group(2)),
+                    "y": int(ctl_rm.group(3)), "w": int(ctl_rm.group(4)),
+                    "h": int(ctl_rm.group(5)), "frame": int(ctl_rm.group(6)),
+                    "damage_rects": int(ctl_rm.group(7)),
+                    "flushed_pixels": int(ctl_rm.group(8)),
+                    "focus": ctl_rm.group(9), "restores": int(ctl_rm.group(10)),
+                }
+            if ctl_rcm:
+                ctl_rest_click = {
+                    "target": ctl_rcm.group(1), "x": int(ctl_rcm.group(2)),
+                    "y": int(ctl_rcm.group(3)), "title": int(ctl_rcm.group(4)),
+                    "clicks": int(ctl_rcm.group(9)),
+                }
+            ctl_rest_ppm = artifacts / "desktop-controls-restore.ppm"
+            ctl_rw, ctl_rh, ctl_rest_px = capture_ppm(q, ctl_rest_ppm)
+            ppm_to_png(ctl_rest_ppm, shots / "desktop-controls-restore.png")
+            q.monitor("mouse_button 0", settle=0.1)
+            time.sleep(0.08)
+            ctl_rest_ok = (
+                ctl_rest_move_wait and ctl_rest_wait
+                and ctl_rest is not None and ctl_rest_click is not None
+                and ctl_rest["window"] == "explorer"
+                and ctl_rest["x"] == 140 and ctl_rest["y"] == 370
+                and ctl_rest["w"] == 499 and ctl_rest["h"] == 265
+                and ctl_rest["frame"] == 17 and ctl_rest["damage_rects"] == 1
+                and ctl_rest["flushed_pixels"] == 864576
+                and ctl_rest["focus"] == "explorer" and ctl_rest["restores"] == 1
+                and ctl_rest_click["x"] == 1242 and ctl_rest_click["y"] == 56
+                and ctl_rest_click["title"] == 1 and ctl_rest_click["clicks"] == 4
+                and ctl_rw == 1280 and ctl_rh == 800
+                and pixel(ctl_rest_px, ctl_rw, 20, 200) == BLACK
+                and pixel(ctl_rest_px, ctl_rw, 400, 385) == GREEN
+                and pixel(ctl_rest_px, ctl_rw, 654, 166) == LINE
+            )
+            check(
+                names[12], ctl_max_ok and ctl_rest_ok,
+                f"max=({ctl_max['x'] if ctl_max else 'missing'},"
+                f"{ctl_max['y'] if ctl_max else 'missing'},"
+                f"{ctl_max['w'] if ctl_max else 'missing'},"
+                f"{ctl_max['h'] if ctl_max else 'missing'}) "
+                f"rects={ctl_max['damage_rects'] if ctl_max else 'missing'} "
+                f"pixels={ctl_max['flushed_pixels'] if ctl_max else 'missing'}; "
+                f"restore=({ctl_rest['x'] if ctl_rest else 'missing'},"
+                f"{ctl_rest['y'] if ctl_rest else 'missing'},"
+                f"{ctl_rest['w'] if ctl_rest else 'missing'},"
+                f"{ctl_rest['h'] if ctl_rest else 'missing'}) "
+                f"rects={ctl_rest['damage_rects'] if ctl_rest else 'missing'} "
+                f"pixels={ctl_rest['flushed_pixels'] if ctl_rest else 'missing'}; "
+                f"max_body={pixel(ctl_max_px, ctl_xw, 20, 200)}, "
+                f"restore_bg={pixel(ctl_rest_px, ctl_rw, 20, 200)}, "
+                f"restore_tile={pixel(ctl_rest_px, ctl_rw, 654, 166)}",
+            )
+
+            # Close the focused Explorer window: focus moves to Settings.
+            ctl_close_move_wait = ctl_move(-617, 328)
+            ctl_p13 = len(q.serial_text())
+            q.monitor("mouse_button 1", settle=0.1)
+            ctl_close_wait = q.wait_for("YEEYEEOS_DESKTOP_CLOSE", 4.0, start=ctl_p13)
+            ctl_close_focus_wait = q.wait_for("YEEYEEOS_DESKTOP_FOCUS", 2.0, start=ctl_p13)
+            time.sleep(0.1)
+            ctl_close_tx = q.serial_text()[ctl_p13:]
+            ctl_clm = CLOSE_RE.search(ctl_close_tx)
+            ctl_clfm = FOCUS_RE.search(ctl_close_tx)
+            ctl_clcm = CLICK_RE.search(ctl_close_tx)
+            ctl_close = None
+            ctl_close_focus = None
+            ctl_close_click = None
+            if ctl_clm:
+                ctl_close = {
+                    "window": ctl_clm.group(1), "frame": int(ctl_clm.group(2)),
+                    "damage_rects": int(ctl_clm.group(3)),
+                    "flushed_pixels": int(ctl_clm.group(4)),
+                    "focus": ctl_clm.group(5), "closed": int(ctl_clm.group(6)),
+                }
+            if ctl_clfm:
+                ctl_close_focus = {
+                    "prev": ctl_clfm.group(1), "current": ctl_clfm.group(2),
+                    "window": int(ctl_clfm.group(3)), "frame": int(ctl_clfm.group(4)),
+                    "focus_changes": int(ctl_clfm.group(7)),
+                }
+            if ctl_clcm:
+                ctl_close_click = {
+                    "target": ctl_clcm.group(1), "x": int(ctl_clcm.group(2)),
+                    "y": int(ctl_clcm.group(3)), "title": int(ctl_clcm.group(4)),
+                    "focus": ctl_clcm.group(5), "clicks": int(ctl_clcm.group(9)),
+                }
+            ctl_close_ppm = artifacts / "desktop-controls-close.ppm"
+            ctl_cw, ctl_ch, ctl_close_px = capture_ppm(q, ctl_close_ppm)
+            ppm_to_png(ctl_close_ppm, shots / "desktop-controls-close.png")
+            q.monitor("mouse_button 0", settle=0.1)
+            time.sleep(0.08)
+            ctl_close_ok = (
+                ctl_close_move_wait and ctl_close_wait and ctl_close_focus_wait
+                and ctl_close is not None and ctl_close_focus is not None
+                and ctl_close_click is not None
+                and ctl_close["window"] == "explorer" and ctl_close["frame"] == 23
+                and ctl_close["damage_rects"] == 4
+                and ctl_close["flushed_pixels"] == 388095
+                and ctl_close["focus"] == "settings" and ctl_close["closed"] == 1
+                and ctl_close_focus["prev"] == "explorer"
+                and ctl_close_focus["current"] == "settings"
+                and ctl_close_focus["window"] == 3
+                and ctl_close_focus["frame"] == 23
+                and ctl_close_focus["focus_changes"] == 2
+                and ctl_close_click["target"] == "explorer"
+                and ctl_close_click["x"] == 625 and ctl_close_click["y"] == 384
+                and ctl_close_click["title"] == 1
+                and ctl_close_click["focus"] == "settings"
+                and ctl_close_click["clicks"] == 5
+                and ctl_cw == 1280 and ctl_ch == 800
+                and pixel(ctl_close_px, ctl_cw, 600, 620) == BLACK
+                and pixel(ctl_close_px, ctl_cw, 400, 385) == PANEL
+                and pixel(ctl_close_px, ctl_cw, 900, 435) == GOLD
+                and pixel(ctl_close_px, ctl_cw, 336, 104) == PANEL2
+                and pixel(ctl_close_px, ctl_cw, 655, 745) == BLACK
+                and pixel(ctl_close_px, ctl_cw, 800, 745) == PANEL2
+            )
+            check(
+                names[13], ctl_close_ok,
+                f"window={ctl_close['window'] if ctl_close else 'missing'}, "
+                f"rects={ctl_close['damage_rects'] if ctl_close else 'missing'}, "
+                f"pixels={ctl_close['flushed_pixels'] if ctl_close else 'missing'}, "
+                f"focus={ctl_close_focus['prev'] if ctl_close_focus else 'missing'}->"
+                f"{ctl_close_focus['current'] if ctl_close_focus else 'missing'}, "
+                f"closed={ctl_close['closed'] if ctl_close else 'missing'}, "
+                f"hidden_spot={pixel(ctl_close_px, ctl_cw, 600, 620)}, "
+                f"settings_title={pixel(ctl_close_px, ctl_cw, 900, 435)}, "
+                f"dock_tile={pixel(ctl_close_px, ctl_cw, 655, 745)}",
+            )
+
+            # Click the dock tile of the closed window to reopen and focus it.
+            ctl_reopen2_move_wait = ctl_move(89, 380)
+            ctl_p14 = len(q.serial_text())
+            q.monitor("mouse_button 1", settle=0.1)
+            ctl_open2_wait = q.wait_for("YEEYEEOS_DESKTOP_OPEN", 4.0, start=ctl_p14)
+            ctl_open2_focus_wait = q.wait_for("YEEYEEOS_DESKTOP_FOCUS", 2.0, start=ctl_p14)
+            time.sleep(0.1)
+            ctl_open2_tx = q.serial_text()[ctl_p14:]
+            ctl_o2m = OPEN_RE.search(ctl_open2_tx)
+            ctl_o2fm = FOCUS_RE.search(ctl_open2_tx)
+            ctl_o2cm = CLICK_RE.search(ctl_open2_tx)
+            ctl_reopen2 = None
+            ctl_reopen2_focus = None
+            ctl_reopen2_click = None
+            if ctl_o2m:
+                ctl_reopen2 = {
+                    "window": ctl_o2m.group(1), "state": ctl_o2m.group(2),
+                    "x": int(ctl_o2m.group(3)), "y": int(ctl_o2m.group(4)),
+                    "w": int(ctl_o2m.group(5)), "h": int(ctl_o2m.group(6)),
+                    "frame": int(ctl_o2m.group(7)),
+                    "damage_rects": int(ctl_o2m.group(8)),
+                    "flushed_pixels": int(ctl_o2m.group(9)),
+                    "opens": int(ctl_o2m.group(10)),
+                }
+            if ctl_o2fm:
+                ctl_reopen2_focus = {
+                    "prev": ctl_o2fm.group(1), "current": ctl_o2fm.group(2),
+                    "window": int(ctl_o2fm.group(3)), "frame": int(ctl_o2fm.group(4)),
+                    "focus_changes": int(ctl_o2fm.group(7)),
+                }
+            if ctl_o2cm:
+                ctl_reopen2_click = {
+                    "target": ctl_o2cm.group(1), "x": int(ctl_o2cm.group(2)),
+                    "y": int(ctl_o2cm.group(3)), "title": int(ctl_o2cm.group(4)),
+                    "focus": ctl_o2cm.group(5), "clicks": int(ctl_o2cm.group(9)),
+                }
+            ctl_open2_ppm = artifacts / "desktop-controls-reopen-closed.ppm"
+            ctl_o2w, ctl_o2h, ctl_open2_px = capture_ppm(q, ctl_open2_ppm)
+            ppm_to_png(ctl_open2_ppm, shots / "desktop-controls-reopen-closed.png")
+            q.monitor("mouse_button 0", settle=0.1)
+            time.sleep(0.08)
+            ctl_reopen2_ok = (
+                ctl_reopen2_move_wait and ctl_open2_wait and ctl_open2_focus_wait
+                and ctl_reopen2 is not None and ctl_reopen2_focus is not None
+                and ctl_reopen2_click is not None
+                and ctl_reopen2["window"] == "explorer"
+                and ctl_reopen2["state"] == "normal"
+                and ctl_reopen2["x"] == 140 and ctl_reopen2["y"] == 370
+                and ctl_reopen2["w"] == 499 and ctl_reopen2["h"] == 265
+                and ctl_reopen2["frame"] == 27
+                and ctl_reopen2["damage_rects"] == 4
+                and ctl_reopen2["flushed_pixels"] == 388095
+                and ctl_reopen2["opens"] == 2
+                and ctl_reopen2_focus["prev"] == "settings"
+                and ctl_reopen2_focus["current"] == "explorer"
+                and ctl_reopen2_focus["window"] == 2
+                and ctl_reopen2_focus["frame"] == 27
+                and ctl_reopen2_focus["focus_changes"] == 3
+                and ctl_reopen2_click["target"] == "dock:explorer"
+                and ctl_reopen2_click["x"] == 714
+                and ctl_reopen2_click["y"] == 764
+                and ctl_reopen2_click["title"] == 0
+                and ctl_reopen2_click["focus"] == "explorer"
+                and ctl_reopen2_click["clicks"] == 6
+                and ctl_o2w == 1280 and ctl_o2h == 800
+                and pixel(ctl_open2_px, ctl_o2w, 400, 385) == GREEN
+                and pixel(ctl_open2_px, ctl_o2w, 900, 435) == PANEL2
+                and pixel(ctl_open2_px, ctl_o2w, 600, 620) == PANEL
+                and pixel(ctl_open2_px, ctl_o2w, 655, 745) == PANEL2
+            )
+            check(
+                names[14], ctl_reopen2_ok,
+                f"state={ctl_reopen2['state'] if ctl_reopen2 else 'missing'}, "
+                f"geometry=({ctl_reopen2['x'] if ctl_reopen2 else 'missing'},"
+                f"{ctl_reopen2['y'] if ctl_reopen2 else 'missing'},"
+                f"{ctl_reopen2['w'] if ctl_reopen2 else 'missing'},"
+                f"{ctl_reopen2['h'] if ctl_reopen2 else 'missing'}), "
+                f"rects={ctl_reopen2['damage_rects'] if ctl_reopen2 else 'missing'}, "
+                f"pixels={ctl_reopen2['flushed_pixels'] if ctl_reopen2 else 'missing'}, "
+                f"focus={ctl_reopen2_focus['prev'] if ctl_reopen2_focus else 'missing'}->"
+                f"{ctl_reopen2_focus['current'] if ctl_reopen2_focus else 'missing'}, "
+                f"title={pixel(ctl_open2_px, ctl_o2w, 400, 385)}, "
+                f"body={pixel(ctl_open2_px, ctl_o2w, 600, 620)}, "
+                f"dock_tile={pixel(ctl_open2_px, ctl_o2w, 655, 745)}",
+            )
+
+            # Drag Explorer's bottom-right grip to shrink it, then exit.
+            ctl_grip_move_wait = ctl_move(-81, -135)
+            ctl_p15 = len(q.serial_text())
+            q.monitor("mouse_button 1", settle=0.1)
+            ctl_grip_wait = q.wait_for("YEEYEEOS_DESKTOP_CLICK", 4.0, start=ctl_p15)
+            time.sleep(0.08)
+            ctl_gcm = CLICK_RE.search(q.serial_text()[ctl_p15:])
+            ctl_grip_click = None
+            if ctl_gcm:
+                ctl_grip_click = {
+                    "target": ctl_gcm.group(1), "x": int(ctl_gcm.group(2)),
+                    "y": int(ctl_gcm.group(3)), "title": int(ctl_gcm.group(4)),
+                    "focus": ctl_gcm.group(5), "frame": int(ctl_gcm.group(6)),
+                    "damage_rects": int(ctl_gcm.group(7)),
+                    "flushed_pixels": int(ctl_gcm.group(8)),
+                    "clicks": int(ctl_gcm.group(9)),
+                }
+            ctl_p15b = len(q.serial_text())
+            q.monitor("mouse_move -40 -30", settle=0.1)
+            ctl_resize_wait = q.wait_for("YEEYEEOS_DESKTOP_RESIZE", 4.0, start=ctl_p15b)
+            time.sleep(0.1)
+            ctl_rsm = RESIZE_RE.search(q.serial_text()[ctl_p15b:])
+            ctl_resize = None
+            if ctl_rsm:
+                ctl_resize = {
+                    "window": ctl_rsm.group(1), "x": int(ctl_rsm.group(2)),
+                    "y": int(ctl_rsm.group(3)), "w": int(ctl_rsm.group(4)),
+                    "h": int(ctl_rsm.group(5)), "dw": int(ctl_rsm.group(6)),
+                    "dh": int(ctl_rsm.group(7)), "frame": int(ctl_rsm.group(8)),
+                    "damage_rects": int(ctl_rsm.group(9)),
+                    "flushed_pixels": int(ctl_rsm.group(10)),
+                    "resizes": int(ctl_rsm.group(11)),
+                }
+            ctl_resize_ppm = artifacts / "desktop-controls-resize.ppm"
+            ctl_rzw, ctl_rzh, ctl_resize_px = capture_ppm(q, ctl_resize_ppm)
+            ppm_to_png(ctl_resize_ppm, shots / "desktop-controls-resize.png")
+            q.monitor("mouse_button 0", settle=0.1)
+            time.sleep(0.08)
+            ctl_xp = len(q.serial_text())
+            q.monitor("sendkey esc 12", settle=0.1)
+            ctl_exit_wait = q.wait_for("DESKTOP: PASS", 5.0, start=ctl_xp)
+            ctl_result_wait = q.wait_for("YEEYEEOS_DESKTOP result=PASS", 2.0, start=ctl_xp)
+            time.sleep(0.2)
+            ctl_etx = q.serial_text()[ctl_xp:]
+            ctl_rm3 = RESULT_RE.search(ctl_etx)
+            ctl_result = None
+            if ctl_rm3:
+                ctl_result = {
+                    "result": ctl_rm3.group(1), "windows": int(ctl_rm3.group(2)),
+                    "frames": int(ctl_rm3.group(3)), "moves": int(ctl_rm3.group(4)),
+                    "focus_changes": int(ctl_rm3.group(5)),
+                    "rects_total": int(ctl_rm3.group(6)),
+                    "flushed_pixels": int(ctl_rm3.group(7)),
+                    "full_pixels": int(ctl_rm3.group(8)),
+                    "free_before": int(ctl_rm3.group(9)),
+                    "free_after": int(ctl_rm3.group(10)),
+                    "pixcheck": ctl_rm3.group(11), "bad": int(ctl_rm3.group(12)),
+                    "mouse_events": int(ctl_rm3.group(13)),
+                    "clicks": int(ctl_rm3.group(14)),
+                    "drags": int(ctl_rm3.group(15)),
+                    "minimizes": int(ctl_rm3.group(16)),
+                    "maximizes": int(ctl_rm3.group(17)),
+                    "restores": int(ctl_rm3.group(18)),
+                    "closes": int(ctl_rm3.group(19)),
+                    "opens": int(ctl_rm3.group(20)),
+                    "resizes": int(ctl_rm3.group(21)),
+                }
+            ctl_console_ppm = artifacts / "desktop-controls-console-after.ppm"
+            ctl_c3w, ctl_c3h, ctl_console_px = capture_ppm(q, ctl_console_ppm)
+            ctl_shell_pos = len(q.serial_text())
+            q.send_text("echo controls alive")
+            ctl_shell_wait = q.wait_for("\ncontrols alive\n", 5.0, start=ctl_shell_pos)
+            ctl_shell_tx = q.serial_text()[ctl_shell_pos:]
+            ctl_resize_ok = (
+                ctl_grip_move_wait and ctl_grip_wait
+                and ctl_grip_click is not None
+                and ctl_grip_click["target"] == "explorer"
+                and ctl_grip_click["x"] == 633 and ctl_grip_click["y"] == 629
+                and ctl_grip_click["title"] == 0
+                and ctl_grip_click["focus"] == "explorer"
+                and ctl_grip_click["frame"] == 29
+                and ctl_grip_click["damage_rects"] == 0
+                and ctl_grip_click["flushed_pixels"] == 0
+                and ctl_grip_click["clicks"] == 7
+                and ctl_resize_wait and ctl_resize is not None
+                and ctl_resize["window"] == "explorer"
+                and ctl_resize["x"] == 140 and ctl_resize["y"] == 370
+                and ctl_resize["w"] == 459 and ctl_resize["h"] == 235
+                and ctl_resize["dw"] == -40 and ctl_resize["dh"] == -30
+                and ctl_resize["frame"] == 30
+                and ctl_resize["damage_rects"] == 1
+                and ctl_resize["flushed_pixels"] == 132235
+                and ctl_resize["resizes"] == 1
+                and ctl_rzw == 1280 and ctl_rzh == 800
+                and pixel(ctl_resize_px, ctl_rzw, 400, 385) == GREEN
+                and pixel(ctl_resize_px, ctl_rzw, 633, 629) == BLACK
+                and pixel(ctl_resize_px, ctl_rzw, 600, 620) == BLACK
+                and pixel(ctl_resize_px, ctl_rzw, 589, 599) == GREEN
+                and ctl_exit_wait and ctl_result_wait and ctl_result is not None
+                and "YEEYEEOS_KERNEL_PANIC" not in ctl_etx
+                and ctl_result["result"] == "PASS" and ctl_result["windows"] == 4
+                and ctl_result["frames"] == 30 and ctl_result["moves"] == 0
+                and ctl_result["focus_changes"] == 3
+                and ctl_result["rects_total"] == 60
+                and ctl_result["flushed_pixels"] == 4345249
+                and ctl_result["full_pixels"] == FULL_PIXELS
+                and ctl_result["free_before"] > 1000
+                and ctl_result["free_after"] == ctl_result["free_before"]
+                and ctl_result["pixcheck"] == "ok" and ctl_result["bad"] == 0
+                and ctl_result["mouse_events"] == 37 and ctl_result["clicks"] == 7
+                and ctl_result["drags"] == 0 and ctl_result["minimizes"] == 1
+                and ctl_result["maximizes"] == 1 and ctl_result["restores"] == 1
+                and ctl_result["closes"] == 1 and ctl_result["opens"] == 2
+                and ctl_result["resizes"] == 1
+                and ctl_c3w == 1280 and ctl_c3h == 800
+                and pixel(ctl_console_px, ctl_c3w, 10, 50) == CHARCOAL
+                and ctl_shell_wait
+                and "yee> echo controls alive" in ctl_shell_tx
+            )
+            check(
+                names[15], ctl_resize_ok,
+                f"grip_click=({ctl_grip_click['x'] if ctl_grip_click else 'missing'},"
+                f"{ctl_grip_click['y'] if ctl_grip_click else 'missing'}) "
+                f"title={ctl_grip_click['title'] if ctl_grip_click else 'missing'}, "
+                f"resize=({ctl_resize['x'] if ctl_resize else 'missing'},"
+                f"{ctl_resize['y'] if ctl_resize else 'missing'},"
+                f"{ctl_resize['w'] if ctl_resize else 'missing'},"
+                f"{ctl_resize['h'] if ctl_resize else 'missing'}) "
+                f"rects={ctl_resize['damage_rects'] if ctl_resize else 'missing'}, "
+                f"pixels={ctl_resize['flushed_pixels'] if ctl_resize else 'missing'}, "
+                f"result={ctl_result['result'] if ctl_result else 'missing'}, "
+                f"frames={ctl_result['frames'] if ctl_result else 'missing'}, "
+                f"rects_total={ctl_result['rects_total'] if ctl_result else 'missing'}, "
+                f"flushed_total={ctl_result['flushed_pixels'] if ctl_result else 'missing'}, "
+                f"opens={ctl_result['opens'] if ctl_result else 'missing'}, "
+                f"resizes={ctl_result['resizes'] if ctl_result else 'missing'}, "
+                f"old_corner={pixel(ctl_resize_px, ctl_rzw, 633, 629)}, "
+                f"new_grip={pixel(ctl_resize_px, ctl_rzw, 589, 599)}, "
+                f"bad={ctl_result['bad'] if ctl_result else 'missing'}",
             )
     except Exception as exc:  # noqa: BLE001 - report any test harness failure
         fail_rest(str(exc))

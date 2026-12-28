@@ -1,21 +1,21 @@
 {
   "iso": "/workspace/chats/8207515a5ea64b463d6ad46a/build/YeeYeeOS-0.3.0-devpreview-x86_64.iso",
-  "iso_sha256": "cb2ba0a1913fca61b9c27505aee401d82e0bf3d22ef130efbebe86b7a3295297",
+  "iso_sha256": "3a5fc870041d36dfe36e6dc993c58cda1c6399bdb8615810fcd5a346f22af54b",
   "emulator": "qemu-system-x86_64",
   "firmware": "/workspace/homes/8207515a5ea64b463d6ad46a/toolchain/root/usr/share/OVMF",
   "acceleration": "kvm",
-  "duration_seconds": 21.52,
+  "duration_seconds": 36.61,
   "failures": [],
   "checks": [
     {
       "name": "desktop enters preview with 4 windows, 4 MiB backbuffer, full initial flush, and pixel check",
       "ok": true,
-      "detail": "windows=4, backbuffer=0xadd000, bytes=4096000, initial_flush=1024000, pixcheck=ok, mouse=ready"
+      "detail": "windows=4, backbuffer=0xadf000, bytes=4096000, initial_flush=1024000, pixcheck=ok, mouse=ready"
     },
     {
       "name": "desktop screendump shows the YeeYee palette, top bar, dock, and focused/unfocused windows",
       "ok": true,
-      "detail": "size=1280x800, topbar=(27, 31, 30), background=(11, 13, 12), focused_title=(60, 255, 80), unfocused_title=(31, 37, 35), palette_green=1572, gold=502"
+      "detail": "size=1280x800, topbar=(27, 31, 30), background=(11, 13, 12), focused_title=(60, 255, 80), unfocused_title=(31, 37, 35), palette_green=1551, gold=502"
     },
     {
       "name": "TAB moves focus to Launcher with bounded damage rectangles and updated title-bar colours",
@@ -30,7 +30,7 @@
     {
       "name": "ESC exits with PASS, frees the backbuffer, restores the console, and keeps the shell responsive",
       "ok": true,
-      "detail": "result=PASS, frames=4, moves=2, focus_changes=1, rects_total=7, flushed_total=1771604, free=61508->61508, bad=0, mouse_events=0"
+      "detail": "result=PASS, frames=4, moves=2, focus_changes=1, rects_total=7, flushed_total=1771604, free=61506->61506, bad=0, mouse_events=0"
     },
     {
       "name": "PS/2 mouse moves the cursor with bounded cursor-rectangle damage and the screendump shows the arrow",
@@ -55,7 +55,37 @@
     {
       "name": "body click does not drag, ESC exits with PASS, frees the backbuffer, and the shell answers",
       "ok": true,
-      "detail": "body_click=settings title=0 rects=0, result=PASS, frames=16, rects_total=31, flushed_total=2039471, mouse_events=21, clicks=4, drags=1, free=61508->61508, bad=0"
+      "detail": "body_click=settings title=0 rects=0, result=PASS, frames=16, rects_total=31, flushed_total=2039471, mouse_events=21, clicks=4, drags=1, free=61506->61506, bad=0"
+    },
+    {
+      "name": "minimize button hides the unfocused Explorer window and dims its dock tile",
+      "ok": true,
+      "detail": "enter_ok=True, window=explorer, rects=2, pixels=224395, focus=shell, minimized=1, hidden_spot=(11, 13, 12), dock_tile=(11, 13, 12), behind=(20, 24, 23)"
+    },
+    {
+      "name": "dock click reopens the minimized Explorer window, focuses and raises it, and restores its pixels",
+      "ok": true,
+      "detail": "state=normal, geometry=(140,370,499,265), rects=3, pixels=449377, focus=shell->explorer, title=(60, 255, 80), body=(20, 24, 23), dock_tile=(31, 37, 35)"
+    },
+    {
+      "name": "maximize button fills the work area and the same button restores the previous geometry",
+      "ok": true,
+      "detail": "max=(8,42,1264,684) rects=1 pixels=864576; restore=(140,370,499,265) rects=1 pixels=864576; max_body=(20, 24, 23), restore_bg=(11, 13, 12), restore_tile=(48, 57, 53)"
+    },
+    {
+      "name": "close button hides the focused Explorer window and moves focus to Settings",
+      "ok": true,
+      "detail": "window=explorer, rects=4, pixels=388095, focus=explorer->settings, closed=1, hidden_spot=(11, 13, 12), settings_title=(212, 175, 55), dock_tile=(11, 13, 12)"
+    },
+    {
+      "name": "dock click reopens the closed Explorer window and restores its focus and pixels",
+      "ok": true,
+      "detail": "state=normal, geometry=(140,370,499,265), rects=4, pixels=388095, focus=settings->explorer, title=(60, 255, 80), body=(20, 24, 23), dock_tile=(31, 37, 35)"
+    },
+    {
+      "name": "corner drag resizes Explorer with merged damage, restores old pixels, and ESC exits with PASS",
+      "ok": true,
+      "detail": "grip_click=(633,629) title=0, resize=(140,370,459,235) rects=1, pixels=132235, result=PASS, frames=30, rects_total=60, flushed_total=4345249, opens=2, resizes=1, old_corner=(11, 13, 12), new_grip=(60, 255, 80), bad=0"
     }
   ]
 }

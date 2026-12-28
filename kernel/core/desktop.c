@@ -7,8 +7,10 @@
  * framebuffer. The four windows (Shell, Launcher, Explorer, Settings) are
  * previews, not full applications. TAB/1-4 change focus, WASD moves the
  * focused window, the PS/2 mouse moves the cursor, clicks focus/raise a
- * window or dock tile, dragging a title bar moves a window, and ESC returns
- * to the kernel console.
+ * window or dock tile, dragging a title bar moves a window, title-bar
+ * buttons minimize, maximize/restore, or close a window, dragging the
+ * bottom-right grip resizes a window, dock clicks reopen minimized or
+ * closed windows, and ESC returns to the kernel console.
  */
 #include "kernel.h"
 #include "io.h"
@@ -25,6 +27,16 @@
 #define DESKTOP_CLICK_NONE (-2)
 #define DESKTOP_CLICK_DESKTOP (-1)
 #define DESKTOP_CLICK_DOCK_BASE 100
+#define DESKTOP_BTN_SIZE 12
+#define DESKTOP_BTN_GAP 4
+#define DESKTOP_BTN_MARGIN 6
+
+enum {
+    WIN_BTN_NONE = 0,
+    WIN_BTN_MIN = 1,
+    WIN_BTN_MAX = 2,
+    WIN_BTN_CLOSE = 3
+};
 
 enum {
     WIN_SHELL = 0,
@@ -43,7 +55,11 @@ typedef struct {
     const char *title;
     u32 accent;
     int x, y, w, h;
+    int norm_x, norm_y, norm_w, norm_h;
     int kind;
+    int minimized;
+    int maximized;
+    int closed;
 } DesktopWindow;
 
 /* Cursor arrow: X = black outline, W = white fill, . = transparent. */
@@ -98,6 +114,38 @@ static int g_drag_off_y;
 static u64 g_mouse_events;
 static u64 g_clicks;
 static u64 g_drags;
+static u64 g_minimizes;
+static u64 g_maximizes;
+static u64 g_restores;
+static u64 g_closes;
+static u64 g_opens;
+static u64 g_resizes;
+static int g_resize_window;
+static int g_resize_off_x;
+static int g_resize_off_y;
+
+static int window_visible(int index) {
+    if (index < 0 || index >= DESKTOP_WINDOW_COUNT) return 0;
+    return !g_windows[index].minimized && !g_windows[index].closed;
+}
+
+static int topmost_visible(int exclude) {
+    int i;
+
+    for (i = DESKTOP_WINDOW_COUNT - 1; i >= 0; i--) {
+        int idx = g_zorder[i];
+        if (idx != exclude && window_visible(idx)) return idx;
+    }
+    return -1;
+}
+
+static const char *focus_id(void) {
+    return window_visible(g_focus) ? g_windows[g_focus].id : "none";
+}
+
+static const char *focus_tag(void) {
+    return window_visible(g_focus) ? g_windows[g_focus].tag : "NONE";
+}
 
 static int rect_union(const DamageRect *a, const DamageRect *b, DamageRect *out) {
     int x0 = a->x < b->x ? a->x : b->x;
@@ -190,6 +238,7 @@ static int desktop_pixel_check(void) {
     px[n] = g_screen_w - 4; py[n] = 4; n++;
     px[n] = 4; py[n] = g_screen_h - 4; n++;
     for (i = 0; i < DESKTOP_WINDOW_COUNT; i++) {
+        if (!window_visible(i)) continue;
         px[n] = g_windows[i].x + g_windows[i].w - 6;
         py[n] = g_windows[i].y + g_windows[i].h - 6;
         n++;
@@ -286,6 +335,13 @@ static void desktop_reset_windows(void) {
             w->y = g_screen_h - g_dock_h - 2 - w->h;
         }
         if (w->y < g_panel_h + 2) w->y = g_panel_h + 2;
+        w->norm_x = w->x;
+        w->norm_y = w->y;
+        w->norm_w = w->w;
+        w->norm_h = w->h;
+        w->minimized = 0;
+        w->maximized = 0;
+        w->closed = 0;
     }
 }
 
@@ -297,6 +353,58 @@ static int window_title_hit(const DesktopWindow *w, int x, int y) {
     int th = window_title_h(w);
     return x >= w->x + 2 && x < w->x + w->w - 2 &&
            y >= w->y + 2 && y < w->y + 2 + th;
+}
+
+static void window_button_rect(const DesktopWindow *w, int btn,
+                               int *bx, int *by) {
+    int inner_right = w->x + w->w - 2;
+    int close_x = inner_right - DESKTOP_BTN_MARGIN - DESKTOP_BTN_SIZE;
+    int bx0;
+
+    if (btn == WIN_BTN_CLOSE) bx0 = close_x;
+    else if (btn == WIN_BTN_MAX) bx0 = close_x - (DESKTOP_BTN_SIZE + DESKTOP_BTN_GAP);
+    else bx0 = close_x - 2 * (DESKTOP_BTN_SIZE + DESKTOP_BTN_GAP);
+    *bx = bx0;
+    *by = w->y + 2 + (window_title_h(w) - DESKTOP_BTN_SIZE) / 2;
+}
+
+static int window_button_at(const DesktopWindow *w, int x, int y) {
+    int btn;
+
+    for (btn = WIN_BTN_MIN; btn <= WIN_BTN_CLOSE; btn++) {
+        int bx, by;
+        window_button_rect(w, btn, &bx, &by);
+        if (x >= bx && x < bx + DESKTOP_BTN_SIZE &&
+            y >= by && y < by + DESKTOP_BTN_SIZE) {
+            return btn;
+        }
+    }
+    return WIN_BTN_NONE;
+}
+
+static int window_resize_hit(const DesktopWindow *w, int x, int y) {
+    if (w->maximized) return 0;
+    return x >= w->x + w->w - 18 && x < w->x + w->w - 2 &&
+           y >= w->y + w->h - 18 && y < w->y + w->h - 2;
+}
+
+static int window_min_w(const DesktopWindow *w) {
+    if (w->kind == WIN_SHELL) return 340;
+    if (w->kind == WIN_LAUNCHER) return 240;
+    if (w->kind == WIN_EXPLORER) return 420;
+    return 320;
+}
+
+static int window_min_h(const DesktopWindow *w) {
+    (void)w;
+    return 190;
+}
+
+static void window_work_area(int *x, int *y, int *w, int *h) {
+    *x = 8;
+    *y = g_panel_h + 2;
+    *w = g_screen_w - 16;
+    *h = g_screen_h - g_panel_h - g_dock_h - 4;
 }
 
 static void dock_layout(int *start, int *btn_w, int *btn_h, int *by) {
@@ -345,10 +453,10 @@ static void render_top_bar(void) {
     yee_fill_rect(&g_bb_screen, title_end + 10, 10, 1, ph - 20, YEE_C_LINE);
     title_end = yee_text(&g_bb_screen, title_end + 20, label_y,
                          "0.4.0 PREVIEW", YEE_C_GOLD, 1);
-    yee_format(focus, sizeof(focus), "FOCUS: %s", g_windows[g_focus].tag);
+    yee_format(focus, sizeof(focus), "FOCUS: %s", focus_tag());
     yee_text(&g_bb_screen, title_end + 28, label_y, focus, YEE_C_GREEN, 1);
     yee_text_right(&g_bb_screen, g_screen_w - 20, label_y,
-                   "MOUSE DRAG  TAB FOCUS  WASD MOVE  ESC EXIT", YEE_C_MUTED, 1);
+                   "BTNS  CORNER RESIZE  TAB FOCUS  ESC EXIT", YEE_C_MUTED, 1);
 }
 
 static void render_dock(void) {
@@ -364,19 +472,24 @@ static void render_dock(void) {
         yee_text(&g_bb_screen, 20, y0 + (g_dock_h - 8) / 2,
                  "YEEYEE 0.4.0", YEE_C_GOLD, 1);
         yee_text_right(&g_bb_screen, g_screen_w - 20, y0 + (g_dock_h - 8) / 2,
-                       "SOFTWARE COMPOSITOR + MOUSE", YEE_C_DIM, 1);
+                       "SOFTWARE COMPOSITOR + WINDOW CONTROLS", YEE_C_DIM, 1);
     }
     for (i = 0; i < DESKTOP_WINDOW_COUNT; i++) {
         int bx = start + i * (btn_w + 16);
-        int focused = (i == g_focus);
+        int visible = window_visible(i);
+        int focused = visible && (i == g_focus);
         yee_fill_rect(&g_bb_screen, bx, by, btn_w, btn_h,
+                      !visible ? YEE_C_BLACK :
                       focused ? YEE_C_PANEL2 : YEE_C_PANEL);
         yee_rect(&g_bb_screen, bx, by, btn_w, btn_h,
+                 !visible ? YEE_C_DIM :
                  focused ? YEE_C_GREEN : YEE_C_LINE);
         yee_fill_rect(&g_bb_screen, bx + 10, by + btn_h / 2 - 4, 8, 8,
-                      g_windows[i].accent);
+                      visible ? g_windows[i].accent : YEE_C_DIM);
         yee_text(&g_bb_screen, bx + 26, by + (btn_h - 8) / 2,
-                 g_windows[i].tag, focused ? YEE_C_WHITE : YEE_C_MUTED, 1);
+                 g_windows[i].tag,
+                 !visible ? YEE_C_DIM :
+                 focused ? YEE_C_WHITE : YEE_C_MUTED, 1);
     }
 }
 
@@ -388,7 +501,7 @@ static void render_shell_content(const DesktopWindow *w, int y0) {
         "Compositor: software pixel backbuffer",
         "Damage: tracked rectangles",
         "Input: keyboard + PS/2 mouse",
-        "Click focus  drag title  ESC exit",
+        "Min/max/close + corner resize",
         "yee> _"
     };
     int y = y0;
@@ -421,7 +534,7 @@ static void render_launcher_content(const DesktopWindow *w, int y0) {
     for (i = 0; i < DESKTOP_WINDOW_COUNT; i++) {
         int tx = x + (i % 2) * (tw + gap);
         int ty = y0 + (i / 2) * (th + gap);
-        int focused = (i == g_focus);
+        int focused = (i == g_focus) && window_visible(i);
         int er = th / 2 - 10;
         if (er > 18) er = 18;
         if (er < 10) er = 10;
@@ -512,6 +625,7 @@ static void render_window(const DesktopWindow *w, int index) {
     int focused = (index == g_focus);
     int title_h = window_title_h(w);
     int y0;
+    int b;
     u32 border = focused ? YEE_C_GREEN : YEE_C_LINE;
     u32 title_bg = focused ? w->accent : YEE_C_PANEL2;
     u32 title_fg = focused ? YEE_C_BLACK : YEE_C_MUTED;
@@ -525,15 +639,49 @@ static void render_window(const DesktopWindow *w, int index) {
                   focused ? YEE_C_GREEN : YEE_C_LINE);
     yee_text(&g_bb_screen, w->x + 12, w->y + 2 + (title_h - 8) / 2,
              w->title, title_fg, 1);
-    yee_fill_rect(&g_bb_screen, w->x + w->w - 20,
-                  w->y + 2 + (title_h - 8) / 2, 8, 8,
-                  focused ? YEE_C_BLACK : YEE_C_DIM);
+    for (b = WIN_BTN_MIN; b <= WIN_BTN_CLOSE; b++) {
+        int bx, by, gx, gy;
+        u32 btn_bg = focused ? YEE_C_BLACK : YEE_C_PANEL;
+        u32 btn_line = focused ? YEE_C_BLACK : YEE_C_LINE;
+        u32 glyph = focused ? w->accent : YEE_C_MUTED;
+
+        window_button_rect(w, b, &bx, &by);
+        yee_fill_rect(&g_bb_screen, bx, by, DESKTOP_BTN_SIZE,
+                      DESKTOP_BTN_SIZE, btn_bg);
+        yee_rect(&g_bb_screen, bx, by, DESKTOP_BTN_SIZE,
+                 DESKTOP_BTN_SIZE, btn_line);
+        gx = bx + 2;
+        gy = by + 2;
+        if (b == WIN_BTN_MIN) {
+            yee_fill_rect(&g_bb_screen, gx, gy + 5, 8, 2, glyph);
+        } else if (b == WIN_BTN_MAX) {
+            if (w->maximized) {
+                yee_rect(&g_bb_screen, gx + 2, gy, 6, 6, glyph);
+                yee_rect(&g_bb_screen, gx, gy + 2, 6, 6, glyph);
+            } else {
+                yee_rect(&g_bb_screen, gx, gy, 8, 8, glyph);
+            }
+        } else {
+            yee_line(&g_bb_screen, gx, gy, gx + 7, gy + 7, 1, glyph);
+            yee_line(&g_bb_screen, gx + 7, gy, gx, gy + 7, 1, glyph);
+        }
+    }
 
     y0 = w->y + 2 + title_h + 12;
     if (w->kind == WIN_SHELL) render_shell_content(w, y0);
     else if (w->kind == WIN_LAUNCHER) render_launcher_content(w, y0);
     else if (w->kind == WIN_EXPLORER) render_explorer_content(w, y0);
     else render_settings_content(w, y0);
+    if (!w->maximized) {
+        u32 gc = focused ? w->accent : YEE_C_LINE;
+        int right = w->x + w->w - 4;
+        int bottom = w->y + w->h - 4;
+        int k;
+        for (k = 4; k <= 12; k += 4) {
+            yee_line(&g_bb_screen, right - k, bottom, right,
+                     bottom - k, 1, gc);
+        }
+    }
 }
 
 static void render_scene(void) {
@@ -544,6 +692,7 @@ static void render_scene(void) {
     render_dock();
     for (i = 0; i < DESKTOP_WINDOW_COUNT; i++) {
         int idx = g_zorder[i];
+        if (!window_visible(idx)) continue;
         render_window(&g_windows[idx], idx);
     }
     render_cursor();
@@ -641,6 +790,7 @@ static int desktop_window_at(int x, int y) {
     for (i = DESKTOP_WINDOW_COUNT - 1; i >= 0; i--) {
         int idx = g_zorder[i];
         DesktopWindow *w = &g_windows[idx];
+        if (!window_visible(idx)) continue;
         if (x >= w->x && x < w->x + w->w && y >= w->y && y < w->y + w->h) {
             return idx;
         }
@@ -663,6 +813,7 @@ static int desktop_dock_button_at(int x, int y) {
 static void desktop_focus_window(int index, int raise) {
     DesktopWindow *prev;
     DesktopWindow *next;
+    const char *prev_id;
     int rects = 0;
     u64 pixels;
     u64 full_pixels = (u64)(u32)g_screen_w * (u64)(u32)g_screen_h;
@@ -671,14 +822,18 @@ static void desktop_focus_window(int index, int raise) {
     int raise_changed;
 
     if (index < 0 || index >= DESKTOP_WINDOW_COUNT) return;
+    if (!window_visible(index)) return;
     focus_changed = (index != old_focus);
     raise_changed = raise && (g_zorder[DESKTOP_WINDOW_COUNT - 1] != index);
     if (!focus_changed && !raise_changed) return;
 
-    prev = &g_windows[old_focus];
+    prev_id = window_visible(old_focus) ? g_windows[old_focus].id : "none";
+    prev = &g_windows[old_focus >= 0 ? old_focus : 0];
     next = &g_windows[index];
     if (focus_changed) {
-        damage_add(prev->x, prev->y, prev->w, prev->h);
+        if (window_visible(old_focus)) {
+            damage_add(prev->x, prev->y, prev->w, prev->h);
+        }
         damage_add(next->x, next->y, next->w, next->h);
         damage_add(0, 0, g_screen_w, g_panel_h + 2);
         damage_add(0, g_screen_h - g_dock_h, g_screen_w, g_dock_h);
@@ -698,7 +853,7 @@ static void desktop_focus_window(int index, int raise) {
     }
     if (focus_changed) {
         kprintf("YEEYEEOS_DESKTOP_FOCUS prev=%s current=%s window=%d frame=%llu damage_rects=%d flushed_pixels=%llu focus_changes=%llu\n",
-                prev->id, next->id, index, (unsigned long long)g_frames,
+                prev_id, next->id, index, (unsigned long long)g_frames,
                 rects, (unsigned long long)pixels,
                 (unsigned long long)g_focus_changes);
     } else {
@@ -708,19 +863,43 @@ static void desktop_focus_window(int index, int raise) {
     }
 }
 
+static void desktop_focus_step(int dir) {
+    int i;
+    int start = window_visible(g_focus) ? g_focus : -1;
+
+    for (i = 1; i <= DESKTOP_WINDOW_COUNT; i++) {
+        int idx = ((start + dir * i) % DESKTOP_WINDOW_COUNT +
+                   DESKTOP_WINDOW_COUNT) % DESKTOP_WINDOW_COUNT;
+        if (window_visible(idx)) {
+            desktop_focus_window(idx, 1);
+            return;
+        }
+    }
+}
+
 static void desktop_move_window(int dx, int dy) {
-    DesktopWindow *w = &g_windows[g_focus];
-    int old_x = w->x;
-    int old_y = w->y;
-    int nx = w->x + dx;
-    int ny = w->y + dy;
+    DesktopWindow *w;
+    int old_x;
+    int old_y;
+    int nx;
+    int ny;
     int min_x = 8;
-    int max_x = g_screen_w - 8 - w->w;
+    int max_x;
     int min_y = g_panel_h + 2;
-    int max_y = g_screen_h - g_dock_h - 2 - w->h;
+    int max_y;
     int rects = 0;
     u64 pixels;
     u64 full_pixels = (u64)(u32)g_screen_w * (u64)(u32)g_screen_h;
+
+    if (!window_visible(g_focus)) return;
+    w = &g_windows[g_focus];
+    if (w->maximized) return;
+    old_x = w->x;
+    old_y = w->y;
+    nx = w->x + dx;
+    ny = w->y + dy;
+    max_x = g_screen_w - 8 - w->w;
+    max_y = g_screen_h - g_dock_h - 2 - w->h;
 
     if (nx < min_x) nx = min_x;
     if (nx > max_x) nx = max_x;
@@ -732,6 +911,8 @@ static void desktop_move_window(int dx, int dy) {
     damage_add(nx, ny, w->w, w->h);
     w->x = nx;
     w->y = ny;
+    w->norm_x = nx;
+    w->norm_y = ny;
     g_moves++;
     render_scene();
     pixels = desktop_flush_frame(&rects);
@@ -743,6 +924,7 @@ static void desktop_move_window(int dx, int dy) {
             (unsigned long long)g_frames, rects,
             (unsigned long long)pixels, (unsigned long long)g_moves);
 }
+
 
 static void desktop_mouse_apply(int dx, int dy, u32 buttons) {
     int old_x = g_mouse_x;
@@ -765,7 +947,19 @@ static void desktop_mouse_apply(int dx, int dy, u32 buttons) {
     int drag_changed = 0;
     int drag_index = -1;
     DesktopWindow *drag_w = (DesktopWindow *)0;
+    int resize_changed = 0;
+    int resize_index = -1;
+    DesktopWindow *resize_w = (DesktopWindow *)0;
+    int resize_old_w = 0;
+    int resize_old_h = 0;
+    int resize_new_w = 0;
+    int resize_new_h = 0;
+    int btn_action = WIN_BTN_NONE;
+    int btn_index = -1;
+    int reopen_index = -1;
+    int hide_focus_changed = 0;
     int old_focus = g_focus;
+    const char *prev_focus_id = focus_id();
     int rects = 0;
     u64 pixels = 0;
     u64 full_pixels = (u64)(u32)g_screen_w * (u64)(u32)g_screen_h;
@@ -791,19 +985,35 @@ static void desktop_mouse_apply(int dx, int dy, u32 buttons) {
         int dock = desktop_dock_button_at(nx, ny);
 
         g_drag_window = DESKTOP_DRAG_NONE;
+        g_resize_window = DESKTOP_DRAG_NONE;
         if (win >= 0) {
             DesktopWindow *w = &g_windows[win];
+            int btn = window_button_at(w, nx, ny);
+
             click_target = win;
-            click_title = window_title_hit(w, nx, ny);
-            focus_target = win;
-            if (click_title) {
-                g_drag_window = win;
-                g_drag_off_x = nx - w->x;
-                g_drag_off_y = ny - w->y;
+            if (btn != WIN_BTN_NONE) {
+                click_title = 1;
+                btn_action = btn;
+                btn_index = win;
+                if (btn == WIN_BTN_MAX) focus_target = win;
+            } else if (window_resize_hit(w, nx, ny)) {
+                focus_target = win;
+                g_resize_window = win;
+                g_resize_off_x = (w->x + w->w) - nx;
+                g_resize_off_y = (w->y + w->h) - ny;
+            } else {
+                click_title = window_title_hit(w, nx, ny);
+                focus_target = win;
+                if (click_title && !w->maximized) {
+                    g_drag_window = win;
+                    g_drag_off_x = nx - w->x;
+                    g_drag_off_y = ny - w->y;
+                }
             }
         } else if (dock >= 0) {
             click_target = DESKTOP_CLICK_DOCK_BASE + dock;
             focus_target = dock;
+            if (!window_visible(dock)) reopen_index = dock;
         } else {
             click_target = DESKTOP_CLICK_DESKTOP;
         }
@@ -811,6 +1021,7 @@ static void desktop_mouse_apply(int dx, int dy, u32 buttons) {
     }
     if (released) {
         g_drag_window = DESKTOP_DRAG_NONE;
+        g_resize_window = DESKTOP_DRAG_NONE;
     }
 
     if (g_drag_window >= 0 && (buttons & MOUSE_BUTTON_LEFT) != 0u && moved) {
@@ -833,8 +1044,32 @@ static void desktop_mouse_apply(int dx, int dy, u32 buttons) {
         }
     }
 
-    /* Cursor movement damage; while dragging, the window rects carry it. */
-    if (moved && !drag_changed) {
+    if (g_resize_window >= 0 && (buttons & MOUSE_BUTTON_LEFT) != 0u && moved) {
+        int min_w, min_h, max_w, max_h;
+
+        resize_index = g_resize_window;
+        resize_w = &g_windows[resize_index];
+        resize_old_w = resize_w->w;
+        resize_old_h = resize_w->h;
+        resize_new_w = nx + g_resize_off_x - resize_w->x;
+        resize_new_h = ny + g_resize_off_y - resize_w->y;
+        min_w = window_min_w(resize_w);
+        min_h = window_min_h(resize_w);
+        max_w = g_screen_w - 8 - resize_w->x;
+        max_h = g_screen_h - g_dock_h - 2 - resize_w->y;
+        if (min_w > max_w) min_w = max_w;
+        if (min_h > max_h) min_h = max_h;
+        if (resize_new_w < min_w) resize_new_w = min_w;
+        if (resize_new_w > max_w) resize_new_w = max_w;
+        if (resize_new_h < min_h) resize_new_h = min_h;
+        if (resize_new_h > max_h) resize_new_h = max_h;
+        if (resize_new_w != resize_old_w || resize_new_h != resize_old_h) {
+            resize_changed = 1;
+        }
+    }
+
+    /* Cursor movement damage; while dragging or resizing, window rects carry it. */
+    if (moved && !drag_changed && !resize_changed) {
         damage_add(old_x, old_y, DESKTOP_CURSOR_W, DESKTOP_CURSOR_H);
         damage_add(nx, ny, DESKTOP_CURSOR_W, DESKTOP_CURSOR_H);
     }
@@ -842,10 +1077,14 @@ static void desktop_mouse_apply(int dx, int dy, u32 buttons) {
     if (focus_target >= 0) {
         int was_top = (g_zorder[DESKTOP_WINDOW_COUNT - 1] == focus_target);
         if (focus_target != old_focus) {
-            DesktopWindow *prev = &g_windows[old_focus];
-            DesktopWindow *next = &g_windows[focus_target];
-            damage_add(prev->x, prev->y, prev->w, prev->h);
-            damage_add(next->x, next->y, next->w, next->h);
+            if (window_visible(old_focus)) {
+                DesktopWindow *prev = &g_windows[old_focus];
+                damage_add(prev->x, prev->y, prev->w, prev->h);
+            }
+            if (window_visible(focus_target)) {
+                DesktopWindow *next = &g_windows[focus_target];
+                damage_add(next->x, next->y, next->w, next->h);
+            }
             damage_add(0, 0, g_screen_w, g_panel_h + 2);
             damage_add(0, g_screen_h - g_dock_h, g_screen_w, g_dock_h);
             focus_changed = 1;
@@ -862,6 +1101,11 @@ static void desktop_mouse_apply(int dx, int dy, u32 buttons) {
         damage_add(drag_old_x, drag_old_y, drag_w->w, drag_w->h);
         damage_add(drag_new_x, drag_new_y, drag_w->w, drag_w->h);
     }
+    if (resize_changed) {
+        resize_w = &g_windows[resize_index];
+        damage_add(resize_w->x, resize_w->y, resize_old_w, resize_old_h);
+        damage_add(resize_w->x, resize_w->y, resize_new_w, resize_new_h);
+    }
 
     if (focus_target >= 0) {
         if (focus_changed) {
@@ -873,7 +1117,81 @@ static void desktop_mouse_apply(int dx, int dy, u32 buttons) {
     if (drag_changed) {
         drag_w->x = drag_new_x;
         drag_w->y = drag_new_y;
+        drag_w->norm_x = drag_new_x;
+        drag_w->norm_y = drag_new_y;
         g_drags++;
+    }
+    if (resize_changed) {
+        resize_w->w = resize_new_w;
+        resize_w->h = resize_new_h;
+        resize_w->norm_w = resize_new_w;
+        resize_w->norm_h = resize_new_h;
+        g_resizes++;
+    }
+
+    /* Window-control actions and dock reopen happen after focus/raise. */
+    if (reopen_index >= 0) {
+        DesktopWindow *w = &g_windows[reopen_index];
+
+        w->minimized = 0;
+        w->closed = 0;
+        damage_add(w->x, w->y, w->w, w->h);
+        damage_add(0, g_screen_h - g_dock_h, g_screen_w, g_dock_h);
+        g_opens++;
+    }
+    if (btn_action == WIN_BTN_MIN || btn_action == WIN_BTN_CLOSE) {
+        DesktopWindow *w = &g_windows[btn_index];
+
+        damage_add(w->x, w->y, w->w, w->h);
+        if (btn_action == WIN_BTN_MIN) {
+            w->minimized = 1;
+            g_minimizes++;
+        } else {
+            w->closed = 1;
+            g_closes++;
+        }
+        damage_add(0, g_screen_h - g_dock_h, g_screen_w, g_dock_h);
+        if (g_focus == btn_index) {
+            int nf = topmost_visible(-1);
+            if (nf >= 0) {
+                DesktopWindow *nw = &g_windows[nf];
+                damage_add(nw->x, nw->y, nw->w, nw->h);
+            }
+            g_focus = nf;
+            g_focus_changes++;
+            hide_focus_changed = 1;
+            damage_add(0, 0, g_screen_w, g_panel_h + 2);
+        }
+    }
+    if (btn_action == WIN_BTN_MAX && btn_index >= 0) {
+        DesktopWindow *w = &g_windows[btn_index];
+
+        if (!w->maximized) {
+            int wx, wy, ww, wh;
+
+            w->norm_x = w->x;
+            w->norm_y = w->y;
+            w->norm_w = w->w;
+            w->norm_h = w->h;
+            damage_add(w->x, w->y, w->w, w->h);
+            window_work_area(&wx, &wy, &ww, &wh);
+            w->x = wx;
+            w->y = wy;
+            w->w = ww;
+            w->h = wh;
+            w->maximized = 1;
+            damage_add(w->x, w->y, w->w, w->h);
+            g_maximizes++;
+        } else {
+            damage_add(w->x, w->y, w->w, w->h);
+            w->x = w->norm_x;
+            w->y = w->norm_y;
+            w->w = w->norm_w;
+            w->h = w->norm_h;
+            w->maximized = 0;
+            damage_add(w->x, w->y, w->w, w->h);
+            g_restores++;
+        }
     }
 
     if (g_damage_count > 0) {
@@ -898,19 +1216,19 @@ static void desktop_mouse_apply(int dx, int dy, u32 buttons) {
             target = "desktop";
         }
         kprintf("YEEYEEOS_DESKTOP_CLICK target=%s x=%d y=%d title=%d focus=%s frame=%llu damage_rects=%d flushed_pixels=%llu clicks=%llu\n",
-                target, nx, ny, click_title, g_windows[g_focus].id,
+                target, nx, ny, click_title, focus_id(),
                 (unsigned long long)g_frames, rects,
                 (unsigned long long)pixels, (unsigned long long)g_clicks);
     }
-    if (focus_changed) {
+    if (focus_changed || hide_focus_changed) {
         kprintf("YEEYEEOS_DESKTOP_FOCUS prev=%s current=%s window=%d frame=%llu damage_rects=%d flushed_pixels=%llu focus_changes=%llu\n",
-                g_windows[old_focus].id, g_windows[g_focus].id, g_focus,
+                prev_focus_id, focus_id(), g_focus,
                 (unsigned long long)g_frames, rects,
                 (unsigned long long)pixels,
                 (unsigned long long)g_focus_changes);
     } else if (raise_changed) {
         kprintf("YEEYEEOS_DESKTOP_RAISE window=%s frame=%llu damage_rects=%d flushed_pixels=%llu\n",
-                g_windows[g_focus].id, (unsigned long long)g_frames, rects,
+                focus_id(), (unsigned long long)g_frames, rects,
                 (unsigned long long)pixels);
     }
     if (drag_changed) {
@@ -919,6 +1237,49 @@ static void desktop_mouse_apply(int dx, int dy, u32 buttons) {
                 drag_new_x - drag_old_x, drag_new_y - drag_old_y,
                 (unsigned long long)g_frames, rects,
                 (unsigned long long)pixels, (unsigned long long)g_drags);
+    }
+    if (resize_changed) {
+        kprintf("YEEYEEOS_DESKTOP_RESIZE window=%s x=%d y=%d w=%d h=%d dw=%d dh=%d frame=%llu damage_rects=%d flushed_pixels=%llu resizes=%llu\n",
+                resize_w->id, resize_w->x, resize_w->y, resize_w->w, resize_w->h,
+                resize_new_w - resize_old_w, resize_new_h - resize_old_h,
+                (unsigned long long)g_frames, rects,
+                (unsigned long long)pixels, (unsigned long long)g_resizes);
+    }
+    if (btn_action == WIN_BTN_MIN) {
+        DesktopWindow *w = &g_windows[btn_index];
+        kprintf("YEEYEEOS_DESKTOP_MINIMIZE window=%s frame=%llu damage_rects=%d flushed_pixels=%llu focus=%s minimized=%llu\n",
+                w->id, (unsigned long long)g_frames, rects,
+                (unsigned long long)pixels, focus_id(),
+                (unsigned long long)g_minimizes);
+    } else if (btn_action == WIN_BTN_MAX && btn_index >= 0) {
+        DesktopWindow *w = &g_windows[btn_index];
+        if (w->maximized) {
+            kprintf("YEEYEEOS_DESKTOP_MAXIMIZE window=%s x=%d y=%d w=%d h=%d frame=%llu damage_rects=%d flushed_pixels=%llu focus=%s maximized=%llu\n",
+                    w->id, w->x, w->y, w->w, w->h,
+                    (unsigned long long)g_frames, rects,
+                    (unsigned long long)pixels, focus_id(),
+                    (unsigned long long)g_maximizes);
+        } else {
+            kprintf("YEEYEEOS_DESKTOP_RESTORE window=%s x=%d y=%d w=%d h=%d frame=%llu damage_rects=%d flushed_pixels=%llu focus=%s restores=%llu\n",
+                    w->id, w->x, w->y, w->w, w->h,
+                    (unsigned long long)g_frames, rects,
+                    (unsigned long long)pixels, focus_id(),
+                    (unsigned long long)g_restores);
+        }
+    } else if (btn_action == WIN_BTN_CLOSE) {
+        DesktopWindow *w = &g_windows[btn_index];
+        kprintf("YEEYEEOS_DESKTOP_CLOSE window=%s frame=%llu damage_rects=%d flushed_pixels=%llu focus=%s closed=%llu\n",
+                w->id, (unsigned long long)g_frames, rects,
+                (unsigned long long)pixels, focus_id(),
+                (unsigned long long)g_closes);
+    }
+    if (reopen_index >= 0) {
+        DesktopWindow *w = &g_windows[reopen_index];
+        kprintf("YEEYEEOS_DESKTOP_OPEN window=%s state=%s x=%d y=%d w=%d h=%d frame=%llu damage_rects=%d flushed_pixels=%llu opens=%llu\n",
+                w->id, w->maximized ? "maximized" : "normal",
+                w->x, w->y, w->w, w->h,
+                (unsigned long long)g_frames, rects,
+                (unsigned long long)pixels, (unsigned long long)g_opens);
     }
     kprintf("YEEYEEOS_DESKTOP_MOUSE x=%d y=%d dx=%d dy=%d buttons=%u frame=%llu damage_rects=%d flushed_pixels=%llu mouse_events=%llu\n",
             nx, ny, nx - old_x, ny - old_y, (unsigned)buttons,
@@ -951,15 +1312,24 @@ int desktop_run_preview(void) {
     g_drag_window = DESKTOP_DRAG_NONE;
     g_drag_off_x = 0;
     g_drag_off_y = 0;
+    g_resize_window = DESKTOP_DRAG_NONE;
+    g_resize_off_x = 0;
+    g_resize_off_y = 0;
     g_mouse_events = 0u;
     g_clicks = 0u;
     g_drags = 0u;
+    g_minimizes = 0u;
+    g_maximizes = 0u;
+    g_restores = 0u;
+    g_closes = 0u;
+    g_opens = 0u;
+    g_resizes = 0u;
     for (i = 0; i < DESKTOP_WINDOW_COUNT; i++) g_zorder[i] = i;
     mouse_flush_events();
 
     free_before = pmm_free_pages_count();
     if (desktop_init() != 0) {
-        kprintf("YEEYEEOS_DESKTOP result=FAIL windows=0 frames=0 moves=0 focus_changes=0 rects_total=0 flushed_pixels=0 full_pixels=0 free_before=%llu free_after=%llu pixcheck=fail bad=1 mouse_events=0 clicks=0 drags=0\n",
+        kprintf("YEEYEEOS_DESKTOP result=FAIL windows=0 frames=0 moves=0 focus_changes=0 rects_total=0 flushed_pixels=0 full_pixels=0 free_before=%llu free_after=%llu pixcheck=fail bad=1 mouse_events=0 clicks=0 drags=0 minimizes=0 maximizes=0 restores=0 closes=0 opens=0 resizes=0\n",
                 (unsigned long long)free_before,
                 (unsigned long long)pmm_free_pages_count());
         return 0;
@@ -1003,7 +1373,7 @@ int desktop_run_preview(void) {
         if (c >= 0) {
             if (c == 27) break;
             if (c == '\t') {
-                desktop_focus_window((g_focus + 1) % DESKTOP_WINDOW_COUNT, 1);
+                desktop_focus_step(1);
             } else if (c >= '1' && c <= '4') {
                 desktop_focus_window(c - '1', 1);
             } else if (c == 'w' || c == 'W') {
@@ -1030,7 +1400,7 @@ int desktop_run_preview(void) {
     free_after = pmm_free_pages_count();
     if (free_after != free_before) g_bad++;
     result = (g_bad == 0u && g_frames > 0u && initial_pixcheck != 0) ? 1 : 0;
-    kprintf("YEEYEEOS_DESKTOP result=%s windows=%d frames=%llu moves=%llu focus_changes=%llu rects_total=%llu flushed_pixels=%llu full_pixels=%llu free_before=%llu free_after=%llu pixcheck=%s bad=%llu mouse_events=%llu clicks=%llu drags=%llu\n",
+    kprintf("YEEYEEOS_DESKTOP result=%s windows=%d frames=%llu moves=%llu focus_changes=%llu rects_total=%llu flushed_pixels=%llu full_pixels=%llu free_before=%llu free_after=%llu pixcheck=%s bad=%llu mouse_events=%llu clicks=%llu drags=%llu minimizes=%llu maximizes=%llu restores=%llu closes=%llu opens=%llu resizes=%llu\n",
             result ? "PASS" : "FAIL", DESKTOP_WINDOW_COUNT,
             (unsigned long long)g_frames,
             (unsigned long long)g_moves,
@@ -1044,6 +1414,12 @@ int desktop_run_preview(void) {
             (unsigned long long)g_bad,
             (unsigned long long)g_mouse_events,
             (unsigned long long)g_clicks,
-            (unsigned long long)g_drags);
+            (unsigned long long)g_drags,
+            (unsigned long long)g_minimizes,
+            (unsigned long long)g_maximizes,
+            (unsigned long long)g_restores,
+            (unsigned long long)g_closes,
+            (unsigned long long)g_opens,
+            (unsigned long long)g_resizes);
     return result;
 }

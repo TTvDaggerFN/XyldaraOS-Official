@@ -1,33 +1,33 @@
 {
   "iso": "/workspace/chats/8207515a5ea64b463d6ad46a/build/YeeYeeOS-0.3.0-devpreview-x86_64.iso",
-  "iso_sha256": "cb2ba0a1913fca61b9c27505aee401d82e0bf3d22ef130efbebe86b7a3295297",
+  "iso_sha256": "3a5fc870041d36dfe36e6dc993c58cda1c6399bdb8615810fcd5a346f22af54b",
   "emulator": "qemu-system-x86_64",
   "firmware": "/workspace/homes/8207515a5ea64b463d6ad46a/toolchain/root/usr/share/OVMF",
   "acceleration": "kvm",
   "smp": 2,
   "suite": "ap-startup",
-  "duration_seconds": 7.94,
+  "duration_seconds": 7.9,
   "failures": [],
   "checks": [
     {
       "name": "AP startup boot markers and self-test pass",
       "ok": true,
-      "detail": "trampoline=139 bytes, ap_stack=0xae2000, tss=0x28, ap_timer_ticks=2, aps_started=1"
+      "detail": "trampoline=139 bytes, ap_stack=0xae4000, tss=0x28, ap_timer_ticks=2, aps_started=1"
     },
     {
       "name": "Both CPUs are online in per-CPU slots with own TSS and IST1",
       "ok": true,
-      "detail": "present=2, online=2, gs=0x15c900, cpu0_stack=0x1c4000, cpu1_stack=0xae2000, cpu0_ist1=0x14c000, cpu1_ist1=0x12d000"
+      "detail": "present=2, online=2, gs=0x15e9c0, cpu0_stack=0x1c6000, cpu1_stack=0xae4000, cpu0_ist1=0x14e000, cpu1_ist1=0x12f000"
     },
     {
       "name": "AP runs its own LAPIC timer with zero switches while BSP runs scheduler",
       "ok": true,
-      "detail": "cpu0 irqs 128 -> 246, switched=36; cpu1 online, stack=0xae2000, irqs 89 -> 194, timer_ticks 89 -> 194, switches=0"
+      "detail": "cpu0 irqs 128 -> 247, switched=37; cpu1 online, stack=0xae4000, irqs 88 -> 193, timer_ticks 88 -> 193, switches=0"
     },
     {
       "name": "BSP timer still advances in APIC mode with AP online",
       "ok": true,
-      "detail": "interrupts=apic/lapic, ticks 279 -> 371 (delta=92)"
+      "detail": "interrupts=apic/lapic, ticks 278 -> 370 (delta=92)"
     },
     {
       "name": "Shell status reports 2 online CPUs of 2 per-CPU slots",
@@ -37,7 +37,7 @@
     {
       "name": "AP calibrates its own LAPIC timer rate and reports it in percpu",
       "ok": true,
-      "detail": "bsp_per_tick=614714 (ticks=5); cpu1:per_tick=614603 counts=6146030 ticks=10 bsp=614714"
+      "detail": "bsp_per_tick=615492 (ticks=5); cpu1:per_tick=621116 counts=6211165 ticks=10 bsp=615492"
     }
   ]
 }

@@ -149,11 +149,18 @@ YeeYeeOS is secure against a determined attacker.
   events, and the desktop preview flushes stale events at entry and exit. Mouse
   input is kernel-internal hardware input: window/dock hit-testing and
   cursor/window clamping are bounded by screen and work-area coordinates, with
-  no user pointers or syscall surface. Left clicks focus/raise windows or the
-  matching dock tile and title-bar drags move windows; right/middle buttons only
-  set marker bits and trigger no action. **Limits:** the driver assumes the
-  QEMU-compatible 8042 auxiliary port; PIC fallback is implemented but not
-  tested; there is no mouse wheel, cursor acceleration, or USB pointer device.
+  no user pointers or syscall surface. Left clicks hit-test topmost visible
+  windows: title-bar/body clicks focus and raise, dock-tile clicks focus/raise
+  visible windows and reopen minimized/closed ones, title-bar drags move
+  windows, title-bar button clicks (minimize, maximize/restore, close) change
+  only preview window state, and a bottom-right grip drag resizes the window
+  clamped to the work area and per-kind minimum sizes; right/middle buttons
+  only set marker bits and trigger no action. Minimize and close hide only the
+  preview window (no process or task is terminated) and hand focus to the
+  topmost remaining visible window; hidden windows are skipped by hit-testing,
+  TAB focus, and WASD. **Limits:** the driver assumes the QEMU-compatible 8042
+  auxiliary port; PIC fallback is implemented but not tested; there is no mouse
+  wheel, cursor acceleration, or USB pointer device.
 - **Process lifecycle:** `fork` clones pages, fds (with pipe refcounts),
   priority, heap bounds, and FPU state; failure paths free allocations. `exec`
   validates ELF64 strictly before switching CR3 and frees the old address space
@@ -193,8 +200,8 @@ YeeYeeOS is secure against a determined attacker.
   checks (`-smp 2`), 6 QEMU AP startup checks (`-smp 2`), 6 QEMU AP interrupt
   checks (`-smp 4`), 5 QEMU IPI checks (`-smp 4`), 6 QEMU SMP scheduler checks
   (`-smp 4`), 5 QEMU stress checks (`-smp 4`), 5 QEMU kernel-task AP checks
-  (`-smp 4`), 5 QEMU call-IPI checks (`-smp 4`), 10 QEMU desktop preview checks
-  (`-smp 1`), and 10 QEMU hardening checks (116 QEMU checks total). The boot suite covers malformed ELF headers, priority aging, negative
+  (`-smp 4`), 5 QEMU call-IPI checks (`-smp 4`), 16 QEMU desktop preview checks
+  (`-smp 1`), and 10 QEMU hardening checks (122 QEMU checks total). The boot suite covers malformed ELF headers, priority aging, negative
   pointer/call/fd checks, `brk` rejection, user fault isolation, the
   spinlock/per-CPU self-tests, the single-CPU SMP self-test and single-CPU
   IPI/XCPU skip markers, and the UD2 panic path. The APIC suite checks MADT
@@ -218,15 +225,15 @@ YeeYeeOS is secure against a determined attacker.
   spinlock contention markers, per-AP IPI counts and shared TLB sequence,
   runs the ring-3 user demo with all APs online and verifies that 14 TLB
   shootdowns advance the shared sequence to 21 and deliver 42 IPIs in total
-  (AP deltas +12/+14/+14, BSP +2), and that during idle AP context switches
-  (frozen at 7/5/7), AP IPI counts (frozen at 19/19/17), and stacks stay fixed
+  (AP deltas +13/+14/+14, BSP +1), and that during idle AP context switches
+  (frozen at 2/6/11), AP IPI counts (frozen at 20/19/17), and stacks stay fixed
   while AP timer IRQs advance; it also checks `hardening` and `status`. The SMP scheduler suite
   boots four CPUs, checks zero AP switches/dispatches and zero reschedule
   counters at baseline, runs the ring-3 demo and verifies the blocking pipe
   read, faults, SSE/AVX, and all demo markers, checks that APs dispatch user
-  tasks (`user_dispatches=4/1/6`, `switches=6/2/10`, last PIDs 5/2/5), that idle
+  tasks (`user_dispatches=4/2/4`, `switches=8/3/7`, last PIDs 5/5/1), that idle
   APs receive vector 49 reschedule IPIs that wake them from idle wait
-  (`resched_ipis`/`resched_wakes` 2/1/6, BSP 0), that APs return to idle stacks
+  (`resched_ipis`/`resched_wakes` 7/2/5, BSP 0), that APs return to idle stacks
   with TSS `0x28` and unmapped guards, and that during idle AP
   switches/dispatches, IPIs, and reschedule counters freeze while AP timer ticks
   and BSP switching advance and the shell responds. The stress suite boots four
@@ -234,7 +241,7 @@ YeeYeeOS is secure against a determined attacker.
   `stress` and verifies `lock_ops=3072`, `pmm_ops=3072`, `heap_ops=3072`,
   `guard_ops=128`, `fail=0`, `tlb_seq` 7 → 167, AP IPI deltas +160 each, BSP
   delta 0, AP switches 0, stable stacks/TSS/IST1 guards, unchanged PMM free
-  pages (61,469) and heap (0 KB, 0 blocks), and healthy `hardening`, `percpu`,
+  pages (61,467) and heap (0 KB, 0 blocks), and healthy `hardening`, `percpu`,
   and shell commands. The kernel-task AP suite boots four CPUs, checks that AP
   kernel/user dispatch counters start at zero, runs `ktasks` and verifies
   `ap_dispatches=3 ap_cpus=1 owner_cpu=1 loops_before=6 loops_after=9`, AP
@@ -247,24 +254,36 @@ YeeYeeOS is secure against a determined attacker.
   AP `call_ipis` 17/17/17 and final `call_seq` deltas 17/18/19 with CPU0 and
   legacy counters unchanged, frozen call/legacy counters at idle with advancing
   AP timers and a responsive shell, and a later user demo with healthy
-  hardening/status. The desktop preview suite boots one CPU, runs two `desktop` sessions
-  in one boot (keyboard and PS/2 mouse), and verifies 10 checks. The keyboard
-  session checks entry, four preview windows, the 4,096,000-byte PMM
-  backbuffer at `0xadd000`, the initial full-screen damage flush (1 rectangle,
-  1,024,000 pixels), TAB focus damage (4 rectangles, 446,492 pixels), merged
-  D/S move rectangles (149,732/151,380 pixels), backbuffer/framebuffer
-  sample-pixel checks, freed backbuffer pages (61,508 → 61,508), `bad=0`,
-  mouse_events=0, restored console, and palette pixels in the screendump. The
-  mouse session checks that the PS/2 mouse is ready, the initial cursor at
-  (640,400) with white fill/black tip, a 60x40 move to (700,440) with 2 damage
-  rectangles/456 pixels and restored old pixels, an Explorer title click at
-  (300,385) focusing shell→explorer and raising with 3 rectangles/449,377
-  pixels plus title-bar colour changes, a 64x32 title-bar drag to (204,402)
-  with 1 rectangle/167,211 pixels and restored old body pixels, a Settings
-  dock click at (862,764) focusing explorer→settings with 3 rectangles/393,430
-  pixels, a body click at (800,560) with zero damage and no drag, the final
-  `mouse_events=21 clicks=4 drags=1` PASS result, freed backbuffer pages
-  (61,508 → 61,508), `bad=0`, restored console, and the five mouse
+  hardening/status. The desktop preview suite boots one CPU, runs three `desktop` sessions
+  in one boot (keyboard, PS/2 mouse, and window controls), and verifies 16
+  checks. The keyboard session checks entry, four preview windows, the
+  4,096,000-byte PMM backbuffer at `0xadf000`, the initial full-screen damage
+  flush (1 rectangle, 1,024,000 pixels), TAB focus damage (4 rectangles,
+  446,492 pixels), merged D/S move rectangles (149,732/151,380 pixels),
+  backbuffer/framebuffer sample-pixel checks, freed backbuffer pages (61,506 →
+  61,506), `bad=0`, mouse_events=0, restored console, and palette pixels in the
+  screendump. The mouse session checks that the PS/2 mouse is ready, the
+  initial cursor at (640,400) with white fill/black tip, a 60x40 move to
+  (700,440) with 2 damage rectangles/456 pixels and restored old pixels, an
+  Explorer title click at (300,385) focusing shell→explorer and raising with 3
+  rectangles/449,377 pixels plus title-bar colour changes, a 64x32 title-bar
+  drag to (204,402) with 1 rectangle/167,211 pixels and restored old body
+  pixels, a Settings dock click at (862,764) focusing explorer→settings with 3
+  rectangles/393,430 pixels, a body click at (800,560) with zero damage and no
+  drag, the final `mouse_events=21 clicks=4 drags=1` PASS result, freed
+  backbuffer pages (61,506 → 61,506), `bad=0`, restored console, and the five
+  mouse screendumps. The window-controls session checks the Explorer minimize
+  button hiding the unfocused window with 2 rectangles/224,395 pixels, focus
+  staying shell, and a dimmed dock tile; a dock click reopening/focusing it
+  with 3 rectangles/449,377 pixels; maximize to (8,42,1264,684) and restore to
+  (140,370,499,265), each with 1 rectangle/864,576 pixels; close moving focus
+  explorer→settings with 4 rectangles/388,095 pixels; dock reopen of the closed
+  window with 4 rectangles/388,095 pixels; a corner-grip press with zero
+  damage and a (-40,-30) drag resizing Explorer to (140,370,459,235) with 1
+  merged rectangle/132,235 pixels; the final PASS with frames=30,
+  rects_total=60, flushed_pixels=4345249, mouse_events=37, clicks=7, drags=0,
+  minimizes=1, maximizes=1, restores=1, closes=1, opens=2, resizes=1; freed
+  backbuffer pages, restored console, and the eight window-control
   screendumps. The hardening
   suite checks `hardening` status and injects faults on the shell
   stack guard, IST1 guard, allocated user kernel-stack guard, RX text write, R/NX

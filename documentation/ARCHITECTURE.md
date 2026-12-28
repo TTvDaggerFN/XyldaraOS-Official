@@ -22,7 +22,7 @@ the source and from what has been run under QEMU + OVMF. Anything marked
 OVMF firmware
   -> El Torito EFI boot image (FAT12) -> \EFI\BOOT\BOOTX64.EFI  (PE32+, 23,161 bytes)
      -> GOP mode 1280x800, splash, boot.cfg (kernel path, cmdline, delay 800 ms)
-     -> read \EFI\YEEYEE\kernel.elf (188,912 bytes), validate ELF64, load at 0x100000
+     -> read \EFI\YEEYEE\kernel.elf (197,512 bytes), validate ELF64, load at 0x100000
      -> capture UEFI memory map (122 entries x 48 bytes), RSDP 0xfb7e014
      -> ExitBootServices, disable firmware W^X as needed, jump to entry 0x100000
         in long mode with the SysV ABI: RDI = BootInfo *, RSI = magic
@@ -386,8 +386,8 @@ rate, counts, ticks, and success flag in its `CpuState` and logs
   ipis=3`), and the two contention barriers produce sequences 6–7; AP `ipis` are
   7/5/3 and all CPUs share `tlb_seq=7`. The `-smp 4` IPI suite runs the `user`
   demo: 14 shootdowns advance `tlb_seq` to 21 and deliver 42 IPIs in total (AP
-  deltas +12/+14/+14, BSP +2, AP totals 19/19/17), after which AP switches are
-  frozen at 7/5/7 during idle.
+  deltas +13/+14/+14, BSP +1, AP totals 20/19/17), after which AP switches are
+  frozen at 2/6/11 during idle.
   **Reschedule IPI (vector 49):** `smp_resched_ipi_idle_aps()` runs under
   `g_sched_lock` from every wake path that makes a user task READY (spawn,
   fork, batch release, CPU0 sleeper wake, IPC/console wake, parent wake on
@@ -401,7 +401,7 @@ rate, counts, ticks, and success flag in its `CpuState` and logs
   `resched_wakes` when `idle_waiting` is set), sends LAPIC EOI, and returns to
   the pull loop, which picks READY work at once instead of waiting up to 10 ms
   for its timer tick. In the `-smp 4` SMP scheduler suite the demo leaves AP
-  `resched_ipis`/`resched_wakes` at 2/1/6 and 2/1/6 (BSP 0), frozen while idle.
+  `resched_ipis`/`resched_wakes` at 7/2/5 and 7/2/5 (BSP 0), frozen while idle.
   **Call-function IPI (vector 50):** `smp_call_function_all(fn, arg)` and
   `smp_call_function_cpu(cpu_id, fn, arg)` serialize one callback under the
   IRQ-safe `g_call_lock`, validate the target (reject null callback, self,
@@ -430,7 +430,7 @@ rate, counts, ticks, and success flag in its `CpuState` and logs
   `YEEYEEOS_SMP_STRESS result=PASS cpus=4 rounds=32 lock_ops=3072 pmm_ops=3072
   heap_ops=3072 guard_ops=128 fail=0`, `tlb_seq` 7 → 167 (+160: 32 barriers +
   128 guard shootdowns),   AP IPI deltas +160 each, BSP delta 0, AP switches stay
-  0, PMM free pages return to 61,469, and heap usage returns to 0 KB in 0
+  0, PMM free pages return to 61,467, and heap usage returns to 0 KB in 0
   blocks. `tests/stress_test.py` checks these values and hardening/`percpu`/shell
   health.
 - **Limits:** AP stacks are allocated per AP (4 pages plus an unmapped guard)
@@ -483,10 +483,10 @@ rate, counts, ticks, and success flag in its `CpuState` and logs
 
 - `pmm.c`: bitmap allocator over the low 4 GiB described by the UEFI memory
   map. In the 256 MiB QEMU configuration it tracks 249 MiB (63,944 pages). Boot
-  reports 63,588 free pages at PMM report (356 used). The W^X split allocates
+  reports 63,586 free pages at PMM report (358 used). The W^X split allocates
   2,048 page-table pages (8 MiB) and the 128 KiB heap uses 32 pages; after the
-  demo and reap on `-smp 1`, 61,508 pages remain free (2,436 used). On `-smp 4`
-  the same demo reports `free_pages=61469`.
+  demo and reap on `-smp 1`, 61,506 pages remain free (2,438 used). On `-smp 4`
+  the same demo reports `free_pages=61467`.
 - `kheap.c`: single 128 KiB kernel heap for small kernel allocations, with its
   own self-test. It is reset to 0 bytes used after the test.
 
@@ -917,7 +917,7 @@ RW/NX stack with guard). Header malformed self-test runs at boot.
   four rejected invalid requests, frozen counters at idle, and a later user
   demo. Limits: one bounded callback per request, no asynchronous queue, no
   nested call IPI, and no cross-CPU kernel preemption.
-- **Desktop preview and PS/2 mouse (`kernel/core/desktop.c`,
+- **Desktop preview, PS/2 mouse, and window controls (`kernel/core/desktop.c`,
   `kernel/core/shell.c`, `kernel/drivers/keyboard.c`,
   `kernel/drivers/mouse.c`, `tests/desktop_test.py`):** the `desktop` shell
   command runs a kernel-mode software compositor and keyboard-and-mouse
@@ -937,40 +937,70 @@ RW/NX stack with guard). Header malformed self-test runs at boot.
   queued outside the preview are flushed on entry). The mouse driver
   (`kernel/drivers/mouse.c`) programs the 8042 aux port (aux IRQ/clock,
   defaults, streaming) and decodes standard 3-byte packets into a 32-event
-  queue under `g_mouse_lock`. Left clicks hit-test topmost windows by z-order:
-  a title-bar or body click calls `desktop_focus_window()` (focus plus raise),
-  a dock tile click focuses and raises the matching window, and a left-button
-  drag that starts on a title bar calls `desktop_move_window()`, clamping the
-  window inside the work area with old/new damage merged. Body clicks do not
-  drag; right/middle button bits are tracked but unused. TAB and keys 1-4
-  change focus (and raise), WASD moves the focused window by 16 pixels inside
-  the work area, and ESC exits, frees all 1,000 backbuffer pages, flushes stale
+  queue under `g_mouse_lock`. Left clicks hit-test topmost visible windows by
+  z-order: a title-bar or body click calls `desktop_focus_window()` (focus plus
+  raise), a dock tile click focuses and raises a visible matching window,
+  and a left-button drag that starts on a title bar calls
+  `desktop_move_window()`, clamping the window inside the work area with
+  old/new damage merged. Body clicks do not drag; right/middle button bits are
+  tracked but unused. Each window also stores saved normal geometry plus
+  `minimized`, `maximized`, and `closed` flags. Three 12x12 title-bar buttons
+  (minimize, maximize/restore, close) and a bottom-right 16x16 corner grip are
+  hit-tested before the title/body regions; helper predicates define their
+  geometry, and hidden windows are skipped by hit-testing, z-order selection,
+  TAB focus, and WASD. Minimize and close clear visibility: an unfocused window
+  leaves focus unchanged, while a focused window calls the topmost-visible
+  focus fallback (`none` when no window is visible); dimmed dock tiles (black
+  fill plus DIM outline/icon/text) mark hidden windows, and clicking such a
+  dock tile reopens the window in its saved state, focuses, and raises it.
+  Maximize fills the work area (8,42,1264,684 at 1280x800) and the same button
+  restores the normal rectangle; title-bar drag and WASD move are ignored while
+  maximized. Corner-grip dragging resizes the window, clamped to the work area
+  and per-kind minimum sizes (Shell 340x190, Launcher 240x190, Explorer
+  420x190, Settings 320x190), merging old/new damage. TAB and keys 1-4 change
+  focus (and raise), WASD moves the focused window by 16 pixels inside the
+  work area, and ESC exits, frees all 1,000 backbuffer pages, flushes stale
   mouse events, and lets the shell restore the kernel console. Markers are
   `YEEYEEOS_DESKTOP_ENTER ... mouse=ready|off`, `YEEYEEOS_DESKTOP_FRAME`,
   `YEEYEEOS_DESKTOP_FOCUS`, `YEEYEEOS_DESKTOP_RAISE`,
   `YEEYEEOS_DESKTOP_MOVE`, `YEEYEEOS_DESKTOP_MOUSE`, `..._CLICK`, `..._DRAG`,
-  and `YEEYEEOS_DESKTOP result=PASS ...` with `mouse_events`, `clicks`, and
-  `drags`; the preview verifies eight sample pixels and the cursor pixels in the
-  backbuffer against the flushed framebuffer and checks that the PMM free-page
-  count returns to its entry value. The `-smp 1` suite passes 10/10 checks in
-  one QEMU boot: keyboard session (initial flush 1,024,000 pixels in one
-  rectangle; TAB focus frame 4 rectangles/446,492 pixels; D and S moves to
+  `..._MINIMIZE`, `..._MAXIMIZE`, `..._RESTORE`, `..._CLOSE`, `..._OPEN`,
+  `..._RESIZE`, and `YEEYEEOS_DESKTOP result=PASS ...` with `mouse_events`,
+  `clicks`, `drags`, `minimizes`, `maximizes`, `restores`, `closes`, `opens`,
+  and `resizes`; the preview verifies eight sample pixels and the cursor pixels
+  in the backbuffer against the flushed framebuffer and checks that the PMM
+  free-page count returns to its entry value. The `-smp 1` suite passes 16/16
+  checks in one QEMU boot: keyboard session (initial flush 1,024,000 pixels in
+  one rectangle; TAB focus frame 4 rectangles/446,492 pixels; D and S moves to
   (656,124)/(656,140) each in one merged rectangle, 149,732/151,380 pixels;
   4 frames, 2 moves, 1 focus change, 7 rectangles total, 1,771,604 flushed
-  pixels, bad=0, free pages 61,508 → 61,508, mouse_events=0) and mouse session
+  pixels, bad=0, free pages 61,506 → 61,506, mouse_events=0), mouse session
   (cursor at (640,400); move 60x40 to (700,440) with 2 rectangles/456 pixels;
   Explorer title click focuses shell→explorer with 3 rectangles/449,377 pixels;
   drag 64x32 moves Explorer to (204,402) with 1 rectangle/167,211 pixels;
   Settings dock click focuses explorer→settings with 3 rectangles/393,430
   pixels; body click title=0, no drag, zero damage; ESC PASS 16 frames, 2 focus
-  changes, 31 rectangles total, 2,039,471 flushed pixels, free pages 61,508 →
-  61,508, bad=0, mouse_events=21, clicks=4, drags=1; console restored); see
+  changes, 31 rectangles total, 2,039,471 flushed pixels, free pages 61,506 →
+  61,506, bad=0, mouse_events=21, clicks=4, drags=1), and window-controls
+  session (unfocused Explorer minimize hides it with 2 rectangles/224,395
+  pixels, focus stays shell, dock tile dims; dock click reopens at
+  (140,370,499,265), focuses shell→explorer with 3 rectangles/449,377 pixels;
+  maximize fills (8,42,1264,684) and restore returns (140,370,499,265), each 1
+  rectangle/864,576 pixels; close hides focused Explorer and moves focus to
+  Settings with 4 rectangles/388,095 pixels; dock click reopens the closed
+  window with 4 rectangles/388,095 pixels; corner-grip press reports title=0
+  and zero damage, then a (-40,-30) drag resizes Explorer to (140,370,459,235)
+  with 1 merged rectangle/132,235 pixels; ESC PASS 30 frames, 3 focus changes,
+  60 rectangles total, 4,345,249 flushed pixels, free pages 61,506 → 61,506,
+  bad=0, mouse_events=37, clicks=7, drags=0, minimizes=1, maximizes=1,
+  restores=1, closes=1, opens=2, resizes=1; console restored); see
   `tests/desktop_test.py`. **Limits:** preview only — static demo content, no
   mouse wheel or side-button actions, cursor acceleration, absolute tablet, USB
-  mouse/touchpad, hotplug, resize/close/minimize, real
-  Shell/Launcher/Explorer/Settings applications, filesystem behind Explorer,
-  user-space UI toolkit, GPU acceleration, or framebuffer PAT/cache-attribute
-  setup. The scene is fully rerasterized into the backbuffer on each change;
+  mouse/touchpad, hotplug, real Shell/Launcher/Explorer/Settings applications,
+  filesystem behind Explorer, user-space UI toolkit, GPU acceleration, or
+  framebuffer PAT/cache-attribute setup. Closing a preview window keeps its
+  dock tile and reopens the same static preview; it does not terminate a
+  process. The scene is fully rerasterized into the backbuffer on each change;
   only the framebuffer flush is damage-limited. The preview runs in the kernel
   (`-smp 1` tested), not as a ring-3 desktop process.
 
@@ -1003,7 +1033,8 @@ cache attributes, physical
 hardware validation, PCIe resource assignment or device drivers, storage,
 filesystem, network, full desktop applications (only the kernel-mode desktop
 preview exists), mouse wheel/side-button actions, cursor acceleration, USB
-mouse/touchpad input, window lifecycle (resize, close, minimize), a user-space
+mouse/touchpad input, real application window lifecycle (preview-level
+controls exist only for the static preview), a user-space
 UI toolkit, GPU acceleration, and all YeeYee applications. PCI configuration
 space is read for inventory only. [PROJECT_STATUS.md](../PROJECT_STATUS.md) lists
 the tested state and limits; [ROADMAP.md](ROADMAP.md) lists later work.

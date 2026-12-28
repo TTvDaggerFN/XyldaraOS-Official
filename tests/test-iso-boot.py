@@ -197,10 +197,13 @@ def run_test(args: argparse.Namespace) -> int:
         "Start launcher opens with F10 (labwc keybind -> yee-shell)",
         "Enter in the Start launcher opens YeeYee Settings as a labwc window",
         "YeeYee Settings switches to the Network pane (NetworkManager devices list)",
+        "Mouse clicks on the Disconnect and Connect buttons in YeeYee Settings work",
+        "The mouse Wi-Fi button in YeeYee Settings turns the Wi-Fi radio off and on",
         "Alt+F4 closes the Settings window and returns to the desktop",
         "Super+E launches YeeYee Files and its window renders",
         "Super+L locks the session with the YeeYeeOS lock screen (ext-session-lock)",
         "The lock screen rejects a wrong password and unlocks with the correct one",
+        "The Power panel opens by mouse click and its Lock button locks the session",
     ]
 
     def fail_rest(reason: str) -> None:
@@ -301,6 +304,23 @@ def run_test(args: argparse.Namespace) -> int:
     def qmp_key(*qcodes: str) -> bool:
         keys = [{"type": "qcode", "data": q} for q in qcodes]
         return qmp_command({"execute": "send-key", "arguments": {"keys": keys}})
+
+    def qmp_mouse(x: int, y: int) -> None:
+        # The virtio tablet reports 0..32767 on both axes for the 1280x800
+        # screen. Motion, press, and release must be separate QMP calls; in
+        # one batch the click is not delivered to the Wayland client.
+        ax = int(round(x * 32767 / 1280))
+        ay = int(round(y * 32767 / 800))
+        qmp_command({"execute": "input-send-event", "arguments": {"events": [
+            {"type": "abs", "data": {"axis": "x", "value": ax}},
+            {"type": "abs", "data": {"axis": "y", "value": ay}}]}})
+        time.sleep(0.25)
+        qmp_command({"execute": "input-send-event", "arguments": {"events": [
+            {"type": "btn", "data": {"down": True, "button": "left"}}]}})
+        time.sleep(0.12)
+        qmp_command({"execute": "input-send-event", "arguments": {"events": [
+            {"type": "btn", "data": {"down": False, "button": "left"}}]}})
+        time.sleep(0.4)
 
     qmp_char_keys = {".": "dot", "-": "minus", " ": "spc", "_": "shift-minus"}
 
@@ -811,6 +831,85 @@ def run_test(args: argparse.Namespace) -> int:
             check(names[18], network_pane_ok,
                   network_pane_detail if network_pane_ok else f"Network pane did not open ({network_pane_detail})")
 
+            # Mouse clicks on the Network pane: Disconnect, Connect, Wi-Fi radio.
+            # After the first click a result message bar appears and moves the
+            # buttons down 45 px; the coordinates below were measured from the
+            # rendered 1280x800 frames.
+            disc_ppm = artifacts / "yee-settings-network-disconnected.ppm"
+            disc_png = artifacts / "yee-settings-network-disconnected.png"
+            conn_ppm = artifacts / "yee-settings-network-reconnected.ppm"
+            conn_png = artifacts / "yee-settings-network-reconnected.png"
+            wifi_off_ppm = artifacts / "yee-settings-network-wifi-off.ppm"
+            wifi_off_png = artifacts / "yee-settings-network-wifi-off.png"
+            wifi_on_ppm = artifacts / "yee-settings-network-wifi-on.ppm"
+            wifi_on_png = artifacts / "yee-settings-network-wifi-on.png"
+            mouse_disc_ok = False
+            mouse_disc_detail = "Network pane not open"
+            mouse_wifi_ok = False
+            mouse_wifi_detail = "Disconnect/Connect click failed"
+            if network_pane_ok:
+                def enp0s2_down(n: dict) -> bool:
+                    devs = [d for d in n.get("devices", []) if d.get("device") == "enp0s2"]
+                    return bool(devs) and devs[0].get("state") != "connected" and not devs[0].get("ip4")
+
+                qmp_mouse(1051, 379)  # Disconnect button; no message bar yet
+                down_ok, _ = wait_network(enp0s2_down, 15.0)
+                time.sleep(1.0)
+                disc_ok = False
+                disc_diff = 0.0
+                if qmp_screendump(str(disc_ppm)) and disc_ppm.is_file():
+                    ppm_to_png(disc_ppm, disc_png)
+                    disc_diff = ppm_diff_ratio(net_pane_ppm, disc_ppm)
+                    disc_ok = disc_png.stat().st_size > 8000
+                qmp_mouse(1060, 423)  # Connect button, moved down by the message bar
+                up_ok, _ = wait_network(wired_ready, 30.0)
+                time.sleep(1.2)
+                reconn_ok = False
+                reconn_diff = 0.0
+                if qmp_screendump(str(conn_ppm)) and conn_ppm.is_file():
+                    ppm_to_png(conn_ppm, conn_png)
+                    reconn_diff = ppm_diff_ratio(disc_ppm, conn_ppm)
+                    reconn_ok = conn_png.stat().st_size > 8000
+                mouse_disc_ok = (
+                    down_ok and disc_ok and disc_diff >= 0.05
+                    and up_ok and reconn_ok and reconn_diff >= 0.002
+                )
+                mouse_disc_detail = (
+                    f"Disconnect click -> device down={down_ok} (UI diff {disc_diff:.1%}); "
+                    f"Connect click -> DHCP back={up_ok} (UI diff {reconn_diff:.1%})"
+                )
+                if mouse_disc_ok:
+                    qmp_mouse(660, 523)  # "Turn Wi-Fi off", shifted by the message bar
+                    woff_ok, _ = wait_network(lambda n: n.get("wifi_radio") is False, 12.0)
+                    time.sleep(1.2)
+                    woff_ok_shot = False
+                    woff_diff = 0.0
+                    if qmp_screendump(str(wifi_off_ppm)) and wifi_off_ppm.is_file():
+                        ppm_to_png(wifi_off_ppm, wifi_off_png)
+                        woff_diff = ppm_diff_ratio(conn_ppm, wifi_off_ppm)
+                        woff_ok_shot = wifi_off_png.stat().st_size > 8000
+                    qmp_mouse(660, 523)  # "Turn Wi-Fi on"
+                    won_ok, _ = wait_network(lambda n: n.get("wifi_radio") is True, 12.0)
+                    time.sleep(1.2)
+                    won_ok_shot = False
+                    won_diff = 0.0
+                    if qmp_screendump(str(wifi_on_ppm)) and wifi_on_ppm.is_file():
+                        ppm_to_png(wifi_on_ppm, wifi_on_png)
+                        won_diff = ppm_diff_ratio(wifi_off_ppm, wifi_on_ppm)
+                        won_ok_shot = wifi_on_png.stat().st_size > 8000
+                    mouse_wifi_ok = (
+                        woff_ok and woff_ok_shot and woff_diff >= 0.002
+                        and won_ok and won_ok_shot and won_diff >= 0.0002
+                    )
+                    mouse_wifi_detail = (
+                        f"Wi-Fi click -> radio off={woff_ok} (UI diff {woff_diff:.1%}), "
+                        f"click again -> radio on={won_ok} (UI diff {won_diff:.2%})"
+                    )
+            check(names[19], mouse_disc_ok,
+                  mouse_disc_detail if mouse_disc_ok else f"Network pane mouse Disconnect/Connect failed ({mouse_disc_detail})")
+            check(names[20], mouse_wifi_ok,
+                  mouse_wifi_detail if mouse_wifi_ok else f"Network pane mouse Wi-Fi button failed ({mouse_wifi_detail})")
+
             # Alt+F4 closes the Settings window and returns to the desktop.
             closed_ppm = artifacts / "yee-settings-closed.ppm"
             close_ok = False
@@ -829,7 +928,7 @@ def run_test(args: argparse.Namespace) -> int:
                             close_detail = f"screendump error: {exc}"
                 if not gone:
                     close_detail = "yee-settings still running after Alt+F4"
-            check(names[19], close_ok, close_detail if close_ok else f"Alt+F4 close failed ({close_detail})")
+            check(names[21], close_ok, close_detail if close_ok else f"Alt+F4 close failed ({close_detail})")
 
             # Super+E launches YeeYee Files.
             files_ppm = artifacts / "yee-files.ppm"
@@ -859,7 +958,7 @@ def run_test(args: argparse.Namespace) -> int:
                     qmp_key("alt", "f4")
                     wait_gone("yee-files", 8.0)
                     time.sleep(1.0)
-            check(names[20], files_open,
+            check(names[22], files_open,
                   files_detail if files_open else f"YeeYee Files did not open ({files_detail})")
 
             # Super+L locks the session (ext-session-lock lock screen).
@@ -896,7 +995,7 @@ def run_test(args: argparse.Namespace) -> int:
                         lock_detail = f"screendump error: {exc}"
                 elif not locked:
                     lock_detail = "lock screen did not start on Super+L"
-            check(names[21], lock_ok,
+            check(names[23], lock_ok,
                   lock_detail if lock_ok else f"Lock screen failed ({lock_detail})")
 
             # Lock screen: wrong password stays locked (and keybinds are ignored),
@@ -937,8 +1036,71 @@ def run_test(args: argparse.Namespace) -> int:
                     f"wrong password rejected by PAM (error diff {err_diff:.3%}), still locked={still_locked}; "
                     f"correct password unlocked, desktop restored (diff {back_diff:.1%})"
                 )
-            check(names[22], lock_auth_ok,
+            check(names[24], lock_auth_ok,
                   lock_auth_detail if lock_auth_ok else f"Lock screen authentication failed ({lock_auth_detail})")
+
+            # Power panel via mouse: click the dock Power button, then Lock.
+            power_ppm = artifacts / "yee-power-panel.ppm"
+            power_png = artifacts / "yee-power-panel.png"
+            power_ok = False
+            power_detail = "desktop not restored after Super+L unlock"
+            power_lock_ok = False
+            power_lock_detail = "Power panel did not open by mouse click"
+            if lock_auth_ok:
+                lock_active_base = journal_count("YEEYEEOS_LOCK_ACTIVE version=0.7.0")
+                lock_unlock_base2 = journal_count("YEEYEEOS_LOCK_UNLOCKED")
+                qmp_mouse(814, 749)  # Power button in the dock
+                time.sleep(0.8)
+                power_diff = 0.0
+                if qmp_screendump(str(power_ppm)) and power_ppm.is_file():
+                    ppm_to_png(power_ppm, power_png)
+                    power_diff = ppm_diff_ratio(ppm, power_ppm)
+                    power_ok = power_diff >= 0.02 and power_png.stat().st_size > 8000
+                    power_detail = f"Power panel open (screen diff {power_diff:.1%} vs desktop)"
+                else:
+                    power_detail = "Power panel screendump failed"
+                if power_ok:
+                    qmp_mouse(724, 627)  # Lock button in the Power panel
+                    locked2 = wait_journal_count("YEEYEEOS_LOCK_ACTIVE version=0.7.0", lock_active_base + 1, 12.0)
+                    lock_running2 = wait_proc("yee-lockscreen", 6.0) if locked2 else False
+                    time.sleep(1.0)
+                    relock_ppm = artifacts / "yee-lockscreen-power.ppm"
+                    relock_png = artifacts / "yee-lockscreen-power.png"
+                    relock_ok = False
+                    relock_diff = 0.0
+                    if locked2 and lock_running2 and qmp_screendump(str(relock_ppm)) and relock_ppm.is_file():
+                        ppm_to_png(relock_ppm, relock_png)
+                        relock_diff = ppm_diff_ratio(ppm, relock_ppm)
+                        relock_stats = ppm_stats(relock_ppm)
+                        relock_ok = (
+                            relock_diff >= 0.20 and relock_stats["lit_ratio"] >= 0.08
+                            and relock_png.stat().st_size > 8000
+                        )
+                    if relock_ok:
+                        qmp_type("yeeyee")
+                        qmp_key("ret")
+                        unlocked2 = wait_journal_count("YEEYEEOS_LOCK_UNLOCKED", lock_unlock_base2 + 1, 12.0)
+                        gone2 = wait_gone("yee-lockscreen", 8.0) if unlocked2 else False
+                        restored2_ppm = artifacts / "yee-desktop-power-unlocked.ppm"
+                        restored2_png = artifacts / "yee-desktop-power-unlocked.png"
+                        back2_diff = 1.0
+                        if unlocked2 and gone2:
+                            time.sleep(1.2)
+                            if qmp_screendump(str(restored2_ppm)) and restored2_ppm.is_file():
+                                ppm_to_png(restored2_ppm, restored2_png)
+                                back2_diff = ppm_diff_ratio(ppm, restored2_ppm)
+                        power_lock_ok = unlocked2 and gone2 and back2_diff < 0.02
+                        power_lock_detail = (
+                            f"Lock click -> lock screen active (diff {relock_diff:.1%} vs desktop); "
+                            f"password unlock -> desktop restored (diff {back2_diff:.1%})"
+                        )
+                    else:
+                        power_lock_detail = (
+                            f"Lock click did not show the lock screen (active={locked2}, running={lock_running2})"
+                        )
+            check(names[25], power_ok and power_lock_ok,
+                  f"{power_detail}; {power_lock_detail}" if (power_ok and power_lock_ok)
+                  else f"Power panel Lock failed ({power_detail}; {power_lock_detail})")
         else:
             for name in names[2:]:
                 check(name, False, "serial shell not ready")

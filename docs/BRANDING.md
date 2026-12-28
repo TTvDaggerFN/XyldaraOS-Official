@@ -6,9 +6,10 @@ first implemented in the 0.6.0 `yee-shell` QML screen and now covers the
 YeeYee Settings (including the Network pane), YeeYee Files, and the labwc
 window theme (`/usr/share/themes/YeeYee/openbox-3/`). See
 `docs/screenshots/yee-login-0.7.0.png`, `yee-lockscreen-0.7.0.png`,
-`yee-desktop-0.7.0.png`, `yee-start-panel-0.7.0.png`,
-`yee-settings-0.7.0.png`, `yee-settings-network-0.7.0.png`, and
-`yee-files-0.7.0.png`.
+`yee-desktop-0.7.0.png`, `yee-power-panel-0.7.0.png`,
+`yee-start-panel-0.7.0.png`, `yee-settings-0.7.0.png`,
+`yee-settings-network-0.7.0.png`,
+`yee-settings-network-disconnected-0.7.0.png`, and `yee-files-0.7.0.png`.
 
 ## Direction
 

@@ -104,7 +104,10 @@ python3 tests/test-iso-boot.py --iso build/iso-out/yeeyeeos-0.7.0-dev-x86_64.iso
 
 The test boots the ISO with OVMF (UEFI, KVM when available, `-m 1536`,
 `-smp 2`, virtio-gpu, virtio-net, virtio keyboard/tablet, and an emulated
-Intel HDA audio device with `-audiodev none`) and checks 23 items:
+Intel HDA audio device with `-audiodev none`) and checks 26 items. Mouse
+clicks go through QMP `input-send-event` to the virtio tablet as three
+separate calls (absolute motion, button press, button release); the
+coordinates are measured on the 1280x800 frames:
 
 1. boot under UEFI/OVMF to systemd with the YeeYeeOS 0.7.0 release marker;
 2. serial autologin root shell and `yee-welcome` banner;
@@ -149,26 +152,41 @@ Intel HDA audio device with `-audiodev none`) and checks 23 items:
 19. Down, Down switches Settings to the Network pane (screen diff 16.4% vs
     the System pane, NetworkManager data and Wi-Fi controls shown), saved as
     `yee-settings-network.png`;
-20. Alt+F4 closes the Settings window and the desktop returns (screen diff
+20. a mouse click on **Disconnect** disconnects `enp0s2` and redraws the
+    pane with a result message and a Connect button (UI diff 14.2%, saved as
+    `yee-settings-network-disconnected.png`); a mouse click on **Connect**
+    brings DHCP back (UI diff 0.8%, saved as
+    `yee-settings-network-reconnected.png`);
+21. a mouse click on **Turn Wi-Fi off** turns the radio off (UI diff 0.8%,
+    saved as `yee-settings-network-wifi-off.png`) and a second click on
+    **Turn Wi-Fi on** turns it back on (UI diff 0.05%, saved as
+    `yee-settings-network-wifi-on.png`);
+22. Alt+F4 closes the Settings window and the desktop returns (screen diff
     0.0%), saved as `yee-settings-closed.ppm`;
-21. Super+E starts `yee-files` and its window renders (screen diff 10.2% vs
+23. Super+E starts `yee-files` and its window renders (screen diff 10.2% vs
     the desktop, the window is mostly dark), saved as `yee-files.png`;
-22. Super+L starts `yee-lockscreen`; it locks the session
+24. Super+L starts `yee-lockscreen`; it locks the session
     (`YEEYEEOS_LOCK_ACTIVE`), labwc keybinds (F10) do not act while locked,
     and the screen is redrawn (diff 49.7% vs desktop, saved as
     `yee-lockscreen.png`);
-23. the lock screen rejects a wrong password (`YEEYEEOS_LOCK_FAILED`, error
+25. the lock screen rejects a wrong password (`YEEYEEOS_LOCK_FAILED`, error
     shown, still locked; saved as `yee-lockscreen-error.png`) and the correct
     password unlocks it (`YEEYEEOS_LOCK_UNLOCKED`); the Files window is gone
     and the desktop is restored (screen diff 0.0%, saved as
-    `yee-desktop-unlocked.png`).
+    `yee-desktop-unlocked.png`);
+26. a mouse click on **Power** in the dock opens the Power panel (screen diff
+    4.4% vs desktop, saved as `yee-power-panel.png`), a mouse click on
+    **Lock** starts `yee-lockscreen` (`YEEYEEOS_LOCK_ACTIVE`, diff 49.7% vs
+    desktop, saved as `yee-lockscreen-power.png`), and the password unlocks
+    it back to the desktop (diff 0.0%, saved as
+    `yee-desktop-power-unlocked.png`).
 
 Artifacts go to `build/iso-test-artifacts/` (serial log, JSON results, PPM/PNG
 screenshots).
 
 ### Recorded result (2026-12-28, 0.7.0)
 
-- `tests/test-iso-boot.py`: **23/23 checks passed in 94.68 s** with KVM and
+- `tests/test-iso-boot.py`: **26/26 checks passed in 135.54 s** with KVM and
   OVMF, Linux 7.3.11-arch1-2 x86_64, hostname `yee-live`, ISO label/UUID
   `2026-01-01-00-00-00-00`, desktop 1280x800, `compositor=labwc`,
   `shell=yee-shell`, `platform=wayland`, Qt Quick software backend.
@@ -185,6 +203,14 @@ screenshots).
   `YEEYEEOS_LOCK_FAILED` with an error (diff 0.360%) and stays locked;
   `yeeyee` gives `YEEYEEOS_LOCK_UNLOCKED` and the desktop returns (diff
   0.0%).
+- Mouse paths: a click on dock **Power** opens the Power panel (diff 4.4%
+  vs desktop); a click on **Lock** in the panel shows the lock screen (diff
+  49.7%) and the password restores the desktop (diff 0.0%). In the Network
+  pane, a click on **Disconnect** drops `enp0s2` (UI diff 14.2%), a click on
+  **Connect** brings DHCP back (UI diff 0.8%), and clicks on the Wi-Fi radio
+  button turn it off (UI diff 0.8%) and on again (UI diff 0.05%). A result
+  message bar appears after the first click and shifts the buttons down
+  45 px; the test uses the shifted coordinates.
 - NetworkManager: `NetworkManager 1.58.1-3` active; `enp0s2` connected via
   DHCP with IPv4 `10.0.2.15/24`, MAC `52:54:00:12:34:56`, connection
   `Wired connection 1`. `yee-settings --network-action disconnect enp0s2`
@@ -208,8 +234,11 @@ screenshots).
   `yee-start-panel-0.7.0.png`, `yee-settings-0.7.0.png`,
   `yee-settings-network-0.7.0.png` (NetworkManager status, `enp0s2` card with
   full MAC, Disconnect, Wi-Fi radio and Scan controls),
-  `yee-files-0.7.0.png`, `yee-lockscreen-0.7.0.png`, and
-  `yee-lockscreen-error-0.7.0.png`.
+  `yee-settings-network-disconnected-0.7.0.png` (Connect button and result
+  message), `yee-settings-network-wifi-off-0.7.0.png` (Turn Wi-Fi on),
+  `yee-files-0.7.0.png`, `yee-lockscreen-0.7.0.png`,
+  `yee-lockscreen-error-0.7.0.png`, `yee-power-panel-0.7.0.png`, and
+  `yee-lockscreen-power-0.7.0.png`.
 - Evidence: `docs/test-evidence/linux-iso-boot-0.7.0.json`,
   `docs/test-evidence/linux-iso-boot-0.7.0-serial.log`, and the screenshots
   above. Earlier 0.6.0 and 0.5.0 evidence remains in `docs/test-evidence/`
@@ -226,15 +255,16 @@ screenshots).
   `linux-firmware` on a larger disk to include it. `mkinitcpio` warns about
   missing `aic94xx` and `xhci_pci_renesas` firmware; that is non-fatal.
 - Not tested: physical hardware (including Lenovo B50), TCG (non-KVM) boot,
-  BIOS/legacy boot (UEFI only), mouse clicks (login/lock password field,
-  Settings buttons and Wi-Fi join form, dock, Start rows, Power panel
-  buttons including Lock, and labwc mouse window-management bindings),
-  Power panel restart/power-off, Settings Audio/Display/Hardware panes and
-  text entry in the Wi-Fi join form, Wi-Fi scan/join on real wireless
-  hardware (QEMU has no Wi-Fi radio; only the radio on/off toggles were
-  checked), logging in as a user other than `root`, `yee-login`'s console
-  fallback after repeated fast failures, hardware GPU acceleration, and a
-  second build for byte-for-byte reproducibility.
+  BIOS/legacy boot (UEFI only), mouse clicks on the login/lock password
+  field, the Scan button and Wi-Fi join form, dock Start/Settings/Files
+  buttons, Start launcher rows, Power panel Restart/Power off, and labwc
+  mouse window-management bindings (drag/resize); Power panel restart and
+  power-off; Settings Audio/Display/Hardware panes and text entry in the
+  Wi-Fi join form; Wi-Fi scan/join on real wireless hardware (QEMU has no
+  Wi-Fi radio; only the radio on/off toggles were checked); logging in as a
+  user other than `root`; `yee-login`'s console fallback after repeated fast
+  failures; hardware GPU acceleration; and a second build for byte-for-byte
+  reproducibility.
 - The test's QEMU NIC asks for the `efi-virtio.rom` option ROM. On a normal
   host it comes with QEMU; in this sandbox it had to be copied from the
   toolchain's `usr/lib/ipxe/qemu/` into `QEMU_DATADIR`.

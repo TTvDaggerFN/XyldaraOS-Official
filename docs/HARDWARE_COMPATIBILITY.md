@@ -11,8 +11,8 @@ Status date: 2026-12-28. Only tested configurations are listed as verified.
 | Boot media | El Torito UEFI CD-ROM (ISO with attached FAT EFI system partition, systemd-boot) | Verified | ISO boot test |
 | CPU | x86_64 virtual CPU (host passthrough under KVM), 2 cores | Verified | `yee-hwd --json`, kernel log |
 | Memory | 1447 MiB visible to the live system | Verified | `yee-hwd --json` |
-| Display | QEMU virtio-gpu, 1280x800 DRM output, labwc with wlroots pixman renderer, Qt Quick software rendering | Verified | QMP screendumps of the login screen (twice: initial and error), lock screen (initial and error), desktop, Start launcher, Settings (System and Network panes), Files, and unlocked desktop |
-| Input | QEMU virtio keyboard: typing passwords, Enter, Esc-free flow, F10, Alt+F4, Super+E, and Super+L checked with QMP `send-key`; virtio tablet is attached | Keyboard verified; mouse clicks not exercised | Login and lock screen password tests, Start launcher, Settings, Files, lock, and close tests |
+| Display | QEMU virtio-gpu, 1280x800 DRM output, labwc with wlroots pixman renderer, Qt Quick software rendering | Verified | QMP screendumps of the login screen (initial and error), lock screen (via Super+L, error, and via the Power panel Lock button), desktop, Start launcher, Power panel, Settings (System, Network, disconnected, reconnected, Wi-Fi off/on), Files, and restored desktop |
+| Input | QEMU virtio keyboard (QMP `send-key`) and virtio tablet pointer (QMP `input-send-event` absolute motion, press, release): typing passwords, Enter, F10, Alt+F4, Super+E, Super+L; mouse clicks on the dock Power button, Power panel Lock button, Settings Disconnect/Connect buttons, and Wi-Fi radio button | Keyboard and those mouse clicks verified; clicking the password field, Scan, join form, other dock/launcher buttons, and window drag/resize not exercised | Login and lock screen password tests, Start launcher, Settings, Files, lock, mouse, and close tests |
 | Audio device | QEMU Intel HDA (`intel-hda` + `hda-duplex`, `-audiodev none`) | Verified that PipeWire + WirePlumber run and list the sink; no sound output check | Boot test, manual `wpctl status` |
 | Network device | QEMU virtio-net (`enp0s2`), NetworkManager 1.58, DHCP `10.0.2.15/24`, MAC `52:54:00:12:34:56` | Verified: DHCP, disconnect, reconnect, Wi-Fi radio off/on; no Wi-Fi radio present in QEMU | Boot test via `yee-settings --network-json` and `--network-action` |
 
@@ -41,9 +41,12 @@ Status date: 2026-12-28. Only tested configurations are listed as verified.
   as `Wired connection 1` with `10.0.2.15/24`; disconnect, reconnect, and the
   Wi-Fi radio off/on switch were verified through `yee-settings`. YeeYee
   Settings → Network shows devices, Wi-Fi state, Scan, and a join form (SSID
-  and password) that call `nmcli`; on a console you can also run `nmcli device
-  wifi connect "<SSID>" password "<password>"`. Scanning and joining an
-  actual Wi-Fi network are **untested** because QEMU has no wireless radio.
+  and password) that call `nmcli`; the test clicks the pane's Disconnect,
+  Connect, and Wi-Fi radio buttons with the mouse and checks the resulting
+  state. On a console you can also run `nmcli device wifi connect "<SSID>"
+  password "<password>"`. Scanning and joining an actual Wi-Fi network are
+  **untested** because QEMU has no wireless radio, and the Scan button and
+  join form were not clicked.
 - **Audio:** `pipewire` 1.6, `pipewire-pulse`, `pipewire-alsa`, and
   `wireplumber` 0.5 are installed. `yee-session` starts `pipewire` and
   `wireplumber` directly (the Arch user units skip root). The labwc XF86
@@ -54,8 +57,9 @@ Status date: 2026-12-28. Only tested configurations are listed as verified.
   uses `root` with password `yeeyee`. The lockscreen uses
   `ext-session-lock-v1`, so it works under labwc without extra compositor
   plugins. Keyboard sign-in, rejection of a wrong password, session start,
-  Super+L locking, and unlock were verified in QEMU; mouse clicks and other
-  user accounts are not part of this preview.
+  Super+L locking, unlocking, and locking from the Power panel's Lock button
+  (opened by clicking Power in the dock) were verified in QEMU; clicking the
+  password field and other user accounts are not part of this preview.
 - **Hardware detection:** `yee-hwd.service` writes `/run/yeeyee/hardware.json`
   at boot. `yee-hwd --summary` prints a short text report and
   `yee-hwd --json` prints the full JSON report (system, CPU, memory, GPUs,

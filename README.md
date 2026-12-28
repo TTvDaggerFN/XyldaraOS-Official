@@ -52,7 +52,7 @@ ecosystem on top.
   - The lock screen is started with **Super+L** or the Power panel's **Lock**
     button. While locked, labwc blocks its own keybinds; Esc clears the
     password field, Enter submits. Keyboard input is exercised by the test;
-    mouse clicks are not.
+    clicking the password field with the mouse is not.
 - **Window management and Wayland session**: `labwc` 0.20 (wlroots stacking
   compositor) runs on tty1 with the DRM output and the pixman software
   renderer. Applications open as normal windows with YeeYee titlebars (theme
@@ -71,8 +71,9 @@ ecosystem on top.
     Settings or YeeYee Files, **Esc** closes. Mouse clicks on the launcher
     rows and dock buttons also work (not exercised by the automated test).
   - **Power panel**: Restart and Power off call `systemctl reboot` /
-    `systemctl poweroff`; **Lock** starts `yee-lockscreen` (buttons are not
-    clicked in the automated test — locking is tested through Super+L).
+    `systemctl poweroff`; **Lock** starts `yee-lockscreen`. The automated test
+    clicks Power in the dock and Lock in the panel with the mouse; Restart and
+    Power off are not pressed.
 - **labwc shortcuts** (`/etc/xdg/labwc/rc.xml`): F10 / Super+Space toggle the
   Start launcher; **Super+Return** opens YeeYee Settings; **Super+E** opens
   YeeYee Files; **Super+L** locks the session; **Ctrl+Super+Left/Right** switch
@@ -89,9 +90,10 @@ ecosystem on top.
   (SSID and password) with result messages. The same backend also exposes
   `yee-settings --network-json` and `yee-settings --network-action
   <scan|join|connect|disconnect|wifi-on|wifi-off> [args]` on the command line.
-  Mouse clicks on Settings buttons and the Wi-Fi join form were not exercised
-  in QEMU (there is no wireless hardware in the test VM); the CLI actions
-  were.
+  The test clicks the pane's Disconnect, Connect, and Wi-Fi radio buttons with
+  the mouse, and also checks the same actions through the CLI. Mouse clicks
+  on Scan, the Wi-Fi join form, and the other panes were not exercised; there
+  is no wireless hardware in the test VM.
 - **Networking (NetworkManager)**: `NetworkManager` 1.58 replaces `iwd`,
   `systemd-networkd`, and `dhcpcd` (all removed from the image; the
   systemd-networkd units are masked so the Arch preset cannot re-enable
@@ -128,16 +130,18 @@ ecosystem on top.
   (zstd), `/etc/os-release` 0.7.0, hostname `yee-live`,
   `yee-release.service`, `yee-welcome` banner, `yee-session`; tty1 runs
   `yee-login` (login screen → desktop session), and ttyS0 auto-logs in root.
-- **QEMU/OVMF boot and desktop test**: `tests/test-iso-boot.py` passes **23/23**
-  checks in 94.68 s with KVM: boot + serial shell, os-release/kernel/tools,
+- **QEMU/OVMF boot and desktop test**: `tests/test-iso-boot.py` passes **26/26**
+  checks in 135.54 s with KVM: boot + serial shell, os-release/kernel/tools,
   firmware/microcode/NetworkManager/resolved/login tools, `yee-hwd --json`,
   `yee-files --list`, login screen (labwc + ext-session-lock, PAM), wrong
   password rejected, sign-in starts `yee-session`, labwc + layer-shell
   `yee-shell` on Wayland, PipeWire + WirePlumber, NetworkManager wired DHCP,
   disconnect/reconnect + Wi-Fi radio actions, rendered 1280x800 desktop, F10
   Start launcher, Enter opening YeeYee Settings, switching to the Network
-  pane, Alt+F4 closing it back to the desktop, Super+E opening YeeYee Files,
-  Super+L lock screen, and wrong/right password on the lock screen.
+  pane, mouse clicks on Disconnect/Connect and the Wi-Fi radio button, Alt+F4
+  closing it back to the desktop, Super+E opening YeeYee Files, Super+L lock
+  screen, wrong/right password on the lock screen, and mouse clicks on the
+  dock Power button and the Power panel Lock button.
   Evidence: [results JSON](docs/test-evidence/linux-iso-boot-0.7.0.json),
   [serial log](docs/test-evidence/linux-iso-boot-0.7.0-serial.log).
 

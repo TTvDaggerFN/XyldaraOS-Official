@@ -7,9 +7,11 @@
  * shared draw clip), and copies the same rectangles to the real GOP
  * framebuffer. The four windows (Shell, Launcher, Explorer, Settings) are
  * previews, not full applications. TAB/1-4 change focus, WASD moves the
- * focused window, the PS/2 mouse moves the cursor with burst acceleration,
+ * focused window, the PS/2 mouse moves the cursor with a configurable
+ * acceleration curve (burst by default; `desktop accel=off|burst|linear`),
  * clicks focus/raise a window or dock tile, the wheel scrolls the hovered
- * Explorer list, the side buttons step focus backward/forward, dragging a
+ * Explorer or Settings list, the side buttons navigate focus history
+ * backward/forward, the C key cycles the acceleration curve, dragging a
  * title bar moves a window, title-bar buttons minimize, maximize/restore,
  * or close a window, dragging the bottom-right grip resizes a window, dock
  * clicks reopen minimized or closed windows, and ESC returns to the kernel
@@ -35,6 +37,16 @@
 #define DESKTOP_BTN_MARGIN 6
 #define DESKTOP_ACCEL_WINDOW_TICKS 16u
 #define DESKTOP_EXPLORER_ROWS 16
+#define DESKTOP_SETTINGS_ROWS 16
+#define DESKTOP_SETTINGS_ROW_H 21
+#define DESKTOP_HISTORY_MAX 16
+
+enum {
+    DESKTOP_ACCEL_BURST = 0,
+    DESKTOP_ACCEL_LINEAR = 1,
+    DESKTOP_ACCEL_OFF = 2,
+    DESKTOP_ACCEL_CURVE_COUNT = 3
+};
 
 enum {
     WIN_BTN_NONE = 0,
@@ -138,10 +150,61 @@ static u64 g_scrolls;
 static u64 g_sides;
 static u64 g_accel_events;
 static u64 g_max_gain;
+static int g_accel_curve;
+static u64 g_accel_cycles;
+static int g_hist_back[DESKTOP_HISTORY_MAX];
+static int g_hist_back_count;
+static int g_hist_fwd[DESKTOP_HISTORY_MAX];
+static int g_hist_fwd_count;
 
 static int window_visible(int index) {
     if (index < 0 || index >= DESKTOP_WINDOW_COUNT) return 0;
     return !g_windows[index].minimized && !g_windows[index].closed;
+}
+
+static const char *accel_curve_name(int curve) {
+    if (curve == DESKTOP_ACCEL_LINEAR) return "linear";
+    if (curve == DESKTOP_ACCEL_OFF) return "off";
+    return "burst";
+}
+
+static int accel_curve_gain(int curve, int burst_index) {
+    if (curve == DESKTOP_ACCEL_OFF) return 1;
+    if (curve == DESKTOP_ACCEL_LINEAR) {
+        return (burst_index >= 2) ? 3 : (burst_index + 1);
+    }
+    if (burst_index >= 4) return 3;
+    if (burst_index >= 2) return 2;
+    return 1;
+}
+
+static void history_push(int *stack, int *count, int value) {
+    if (*count >= DESKTOP_HISTORY_MAX) {
+        int i;
+        for (i = 1; i < *count; i++) stack[i - 1] = stack[i];
+        (*count)--;
+    }
+    stack[(*count)++] = value;
+}
+
+/* Any non-history focus change records the old window for Back and clears
+ * the Forward stack, like a browser history. */
+static void focus_history_record(int prev, int next) {
+    if (prev == next) return;
+    if (window_visible(prev)) {
+        history_push(g_hist_back, &g_hist_back_count, prev);
+    }
+    g_hist_fwd_count = 0;
+}
+
+/* Pop the newest entry that is still a visible window; hidden windows are
+ * skipped so Back/Forward never focus a minimized or closed window. */
+static int history_pop_visible(int *stack, int *count) {
+    while (*count > 0) {
+        int idx = stack[--(*count)];
+        if (window_visible(idx)) return idx;
+    }
+    return -1;
 }
 
 static int topmost_visible(int exclude) {
@@ -489,7 +552,7 @@ static void render_top_bar(void) {
     yee_format(focus, sizeof(focus), "FOCUS: %s", focus_tag());
     yee_text(&g_bb_screen, title_end + 28, label_y, focus, YEE_C_GREEN, 1);
     yee_text_right(&g_bb_screen, g_screen_w - 20, label_y,
-                   "BTNS  RESIZE  WHEEL SCROLL  SIDES  TAB  ESC", YEE_C_MUTED, 1);
+                   "WHEEL LISTS  SIDES HISTORY  C ACCEL  TAB  ESC", YEE_C_MUTED, 1);
 }
 
 static void render_dock(void) {
@@ -533,8 +596,8 @@ static void render_shell_content(const DesktopWindow *w, int y0) {
         "YeeYee Desktop 0.4.0 preview",
         "Compositor: software pixel backbuffer",
         "Damage: clipped region redraw",
-        "Input: wheel + side buttons + accel",
-        "Min/max/close + corner resize",
+        "Wheel: Explorer + Settings lists",
+        "Sides: focus history, C: accel curve",
         "yee> _"
     };
     int y = y0;
@@ -660,31 +723,93 @@ static void render_explorer_content(const DesktopWindow *w, int y0) {
     yee_fill_rect(&g_bb_screen, sx, thumb_y, 4, thumb_h, YEE_C_GOLD);
 }
 
-static void render_settings_content(const DesktopWindow *w, int y0) {
-    char display[32];
-    const char *labels[6] = {
-        "DISPLAY", "COMPOSITOR", "DAMAGE", "THEME", "ACCENT", "INPUT"
-    };
-    const char *values[6];
-    int i;
-    int x = w->x + 16;
+static int settings_max_scroll(const DesktopWindow *w) {
+    int y0 = w->y + 2 + window_title_h(w) + 12;
+    int list_h = w->h - (y0 - w->y) - 12;
+    int visible;
 
-    yee_format(display, sizeof(display), "%ux%u",
-               (unsigned)g_screen_w, (unsigned)g_screen_h);
-    values[0] = display;
-    values[1] = "SOFTWARE BACKBUFFER";
-    values[2] = "CLIPPED DAMAGE REDRAW";
-    values[3] = "MATTE BLACK";
-    values[4] = "ELECTRIC GREEN + GOLD";
-    values[5] = "WHEEL + SIDES + ACCEL";
+    if (list_h < DESKTOP_SETTINGS_ROW_H) list_h = DESKTOP_SETTINGS_ROW_H;
+    visible = list_h / DESKTOP_SETTINGS_ROW_H;
+    if (visible < 1) visible = 1;
+    return (DESKTOP_SETTINGS_ROWS > visible) ?
+           (DESKTOP_SETTINGS_ROWS - visible) : 0;
+}
 
-    for (i = 0; i < 6; i++) {
-        int y = y0 + i * 21;
-        yee_text(&g_bb_screen, x, y, labels[i], YEE_C_MUTED, 1);
-        yee_text_right(&g_bb_screen, w->x + w->w - 16, y, values[i],
-                       i == 0 ? YEE_C_GREEN : YEE_C_WHITE, 1);
-        yee_fill_rect(&g_bb_screen, x, y + 14, w->w - 32, 1, YEE_C_LINE);
+/* Scrollable wheel target: only windows with list content scroll. */
+static int window_max_scroll(const DesktopWindow *w) {
+    if (w->kind == WIN_EXPLORER) return explorer_max_scroll(w);
+    if (w->kind == WIN_SETTINGS) return settings_max_scroll(w);
+    return 0;
+}
+
+static const char *settings_row_value(int idx, char *buf, int size) {
+    switch (idx) {
+    case 0:
+        yee_format(buf, size, "%ux%u",
+                   (unsigned)g_screen_w, (unsigned)g_screen_h);
+        return buf;
+    case 1: return "SOFTWARE BACKBUFFER";
+    case 2: return "CLIPPED DAMAGE REDRAW";
+    case 3: return "MATTE BLACK";
+    case 4: return "ELECTRIC GREEN + GOLD";
+    case 5: return "WHEEL + SIDES + ACCEL";
+    case 6:
+        if (g_accel_curve == DESKTOP_ACCEL_LINEAR) return "LINEAR 1X 2X 3X";
+        if (g_accel_curve == DESKTOP_ACCEL_OFF) return "OFF 1X";
+        return "BURST 1X 1X 2X 2X 3X";
+    case 7: return "EXPLORER + SETTINGS";
+    case 8: return "FOCUS HISTORY BACK";
+    case 9: return "FOCUS HISTORY FORWARD";
+    case 10: return "32 EVENTS";
+    case 11: return "IMEX / IMPS / STANDARD";
+    case 12: return "TAB 1-4 / WASD 16PX";
+    case 13: return "MIN MAX CLOSE RESIZE";
+    case 14: return "C CYCLES CURVE";
+    default: return "ESC RETURNS TO SHELL";
     }
+}
+
+static void render_settings_content(const DesktopWindow *w, int y0) {
+    static const char *labels[DESKTOP_SETTINGS_ROWS] = {
+        "DISPLAY", "COMPOSITOR", "DAMAGE", "THEME", "ACCENT", "POINTER",
+        "ACCEL CURVE", "WHEEL TARGETS", "SIDE BACK", "SIDE FORWARD",
+        "MOUSE QUEUE", "PROTOCOLS", "FOCUS / MOVE", "WINDOW CONTROLS",
+        "ACCEL KEY", "EXIT"
+    };
+    int list_h = w->h - (y0 - w->y) - 12;
+    int visible, max_scroll, scroll;
+    int thumb_h, thumb_y, sx, i;
+    char buf[32];
+
+    if (list_h < DESKTOP_SETTINGS_ROW_H) list_h = DESKTOP_SETTINGS_ROW_H;
+    visible = list_h / DESKTOP_SETTINGS_ROW_H;
+    if (visible < 1) visible = 1;
+    max_scroll = (DESKTOP_SETTINGS_ROWS > visible) ?
+                 (DESKTOP_SETTINGS_ROWS - visible) : 0;
+    scroll = w->scroll;
+    if (scroll < 0) scroll = 0;
+    if (scroll > max_scroll) scroll = max_scroll;
+    for (i = 0; i < visible && scroll + i < DESKTOP_SETTINGS_ROWS; i++) {
+        int idx = scroll + i;
+        int y = y0 + i * DESKTOP_SETTINGS_ROW_H;
+        yee_text(&g_bb_screen, w->x + 16, y, labels[idx], YEE_C_MUTED, 1);
+        yee_text_right(&g_bb_screen, w->x + w->w - 20, y,
+                       settings_row_value(idx, buf, sizeof(buf)),
+                       idx == 0 ? YEE_C_GREEN : YEE_C_WHITE, 1);
+        yee_fill_rect(&g_bb_screen, w->x + 16, y + 14, w->w - 36, 1,
+                      YEE_C_LINE);
+    }
+    sx = w->x + w->w - 12;
+    yee_fill_rect(&g_bb_screen, sx, y0, 4, list_h, YEE_C_LINE);
+    thumb_h = (max_scroll > 0) ?
+              (list_h * visible / DESKTOP_SETTINGS_ROWS) : list_h;
+    if (thumb_h < 12) thumb_h = 12;
+    if (thumb_h > list_h) thumb_h = list_h;
+    thumb_y = y0;
+    if (max_scroll > 0) {
+        thumb_y += (scroll * (list_h - thumb_h)) / max_scroll;
+    }
+    yee_fill_rect(&g_bb_screen, sx, thumb_y, 4, thumb_h, YEE_C_GOLD);
 }
 
 static void render_cursor(void) {
@@ -957,6 +1082,7 @@ static void desktop_focus_window(int index, int raise) {
     if (focus_changed) {
         g_focus = index;
         g_focus_changes++;
+        focus_history_record(old_focus, index);
     }
     pixels = desktop_present_frame(&rects);
     if (pixels == 0u || pixels > full_pixels || !desktop_cursor_check()) {
@@ -1054,6 +1180,7 @@ static void desktop_mouse_apply(int raw_dx, int raw_dy, int wheel, u32 buttons) 
     int released;
     int side_action = 0;
     int side_target = -1;
+    int side_nav = 0;
     int wheel_target = -1;
     int wheel_old_scroll = 0;
     int wheel_new_scroll = 0;
@@ -1088,9 +1215,10 @@ static void desktop_mouse_apply(int raw_dx, int raw_dy, int wheel, u32 buttons) 
     u64 pixels = 0;
     u64 full_pixels = (u64)(u32)g_screen_w * (u64)(u32)g_screen_h;
 
-    /* Cursor acceleration: motion events inside one short burst ramp 1x, 1x,
-     * 2x, 2x, then 3x until the burst goes quiet, a button changes, or the
-     * wheel turns. Single moves after a pause stay 1:1. */
+    /* Cursor acceleration: motion events inside one short burst follow the
+     * selected curve (burst 1x,1x,2x,2x,3x+; linear 1x,2x,3x+; off 1x) until
+     * the burst goes quiet, a button changes, or the wheel turns. Single
+     * moves after a pause stay 1:1. */
     if (wheel != 0 || (dx == 0 && dy == 0)) {
         g_mouse_burst = 0;
     } else {
@@ -1099,8 +1227,7 @@ static void desktop_mouse_apply(int raw_dx, int raw_dy, int wheel, u32 buttons) 
             (now - g_mouse_last_tick) > (u64)DESKTOP_ACCEL_WINDOW_TICKS) {
             g_mouse_burst = 0;
         }
-        if (g_mouse_burst >= 4) gain = 3;
-        else if (g_mouse_burst >= 2) gain = 2;
+        gain = accel_curve_gain(g_accel_curve, g_mouse_burst);
         dx *= gain;
         dy *= gain;
         g_mouse_burst++;
@@ -1171,8 +1298,9 @@ static void desktop_mouse_apply(int raw_dx, int raw_dy, int wheel, u32 buttons) 
         g_resize_window = DESKTOP_DRAG_NONE;
     }
 
-    /* 4th button = back, 5th button = forward: step focus through visible
-     * windows (raising the target) on the press edge only. */
+    /* 4th button = back, 5th button = forward: navigate the focus history on
+     * the press edge only. Back/Forward move the current window onto the
+     * opposite stack; a new focus change clears Forward. */
     if ((old_buttons & MOUSE_BUTTON_SIDE) == 0u &&
         (buttons & MOUSE_BUTTON_SIDE) != 0u) {
         side_action = 1;
@@ -1182,8 +1310,23 @@ static void desktop_mouse_apply(int raw_dx, int raw_dy, int wheel, u32 buttons) 
     }
     if (side_action != 0) {
         g_sides++;
-        side_target = focus_step_target(side_action == 1 ? -1 : 1);
-        if (side_target >= 0 && focus_target < 0) focus_target = side_target;
+        if (focus_target < 0) {
+            int *from_stack = (side_action == 1) ? g_hist_back : g_hist_fwd;
+            int *from_count = (side_action == 1) ? &g_hist_back_count :
+                              &g_hist_fwd_count;
+            int *to_stack = (side_action == 1) ? g_hist_fwd : g_hist_back;
+            int *to_count = (side_action == 1) ? &g_hist_fwd_count :
+                            &g_hist_back_count;
+
+            side_target = history_pop_visible(from_stack, from_count);
+            if (side_target >= 0) {
+                if (window_visible(g_focus)) {
+                    history_push(to_stack, to_count, g_focus);
+                }
+                focus_target = side_target;
+                side_nav = 1;
+            }
+        }
     }
 
     if (g_drag_window >= 0 && (buttons & MOUSE_BUTTON_LEFT) != 0u && moved) {
@@ -1255,6 +1398,7 @@ static void desktop_mouse_apply(int raw_dx, int raw_dy, int wheel, u32 buttons) 
             damage_add(0, 0, g_screen_w, g_panel_h + 2);
             damage_add(0, g_screen_h - g_dock_h, g_screen_w, g_dock_h);
             focus_changed = 1;
+            if (!side_nav) focus_history_record(old_focus, focus_target);
             if (!was_top) raise_changed = 1;
         } else if (!was_top) {
             DesktopWindow *w = &g_windows[focus_target];
@@ -1274,8 +1418,9 @@ static void desktop_mouse_apply(int raw_dx, int raw_dy, int wheel, u32 buttons) 
         damage_add(resize_w->x, resize_w->y, resize_new_w, resize_new_h);
     }
 
-    /* Wheel: scroll the topmost visible window under the cursor. Only the
-     * Explorer list scrolls; other windows report max_scroll=0 and no damage. */
+    /* Wheel: scroll the topmost visible window under the cursor. Windows with
+     * list content (Explorer, Settings) scroll one row per notch and clamp at
+     * both ends; other windows report max_scroll=0 and no damage. */
     if (wheel != 0) {
         g_wheels++;
         wheel_target = desktop_window_at(nx, ny);
@@ -1283,12 +1428,11 @@ static void desktop_mouse_apply(int raw_dx, int raw_dy, int wheel, u32 buttons) 
             DesktopWindow *ww = &g_windows[wheel_target];
             wheel_old_scroll = ww->scroll;
             wheel_new_scroll = wheel_old_scroll;
-            if (ww->kind == WIN_EXPLORER) {
-                int max_scroll = explorer_max_scroll(ww);
+            wheel_max_scroll = window_max_scroll(ww);
+            if (wheel_max_scroll > 0) {
                 int ns = wheel_old_scroll - wheel;
                 if (ns < 0) ns = 0;
-                if (ns > max_scroll) ns = max_scroll;
-                wheel_max_scroll = max_scroll;
+                if (ns > wheel_max_scroll) ns = wheel_max_scroll;
                 wheel_new_scroll = ns;
                 if (ns != wheel_old_scroll) {
                     ww->scroll = ns;
@@ -1353,6 +1497,7 @@ static void desktop_mouse_apply(int raw_dx, int raw_dy, int wheel, u32 buttons) 
                 DesktopWindow *lw = &g_windows[WIN_LAUNCHER];
                 damage_add(lw->x, lw->y, lw->w, lw->h);
             }
+            if (nf >= 0) focus_history_record(btn_index, nf);
             g_focus = nf;
             g_focus_changes++;
             hide_focus_changed = 1;
@@ -1477,11 +1622,12 @@ static void desktop_mouse_apply(int raw_dx, int raw_dy, int wheel, u32 buttons) 
                 (unsigned long long)pixels, (unsigned long long)g_opens);
     }
     if (side_action != 0) {
-        kprintf("YEEYEEOS_DESKTOP_SIDE button=%s target=%s frame=%llu damage_rects=%d flushed_pixels=%llu sides=%llu\n",
+        kprintf("YEEYEEOS_DESKTOP_SIDE button=%s target=%s frame=%llu damage_rects=%d flushed_pixels=%llu sides=%llu hist_back=%d hist_forward=%d\n",
                 side_action == 1 ? "back" : "forward",
                 side_target >= 0 ? g_windows[side_target].id : "none",
                 (unsigned long long)g_frames, rects,
-                (unsigned long long)pixels, (unsigned long long)g_sides);
+                (unsigned long long)pixels, (unsigned long long)g_sides,
+                g_hist_back_count, g_hist_fwd_count);
     }
     if (wheel != 0) {
         kprintf("YEEYEEOS_DESKTOP_WHEEL target=%s scroll=%d max_scroll=%d delta=%d frame=%llu damage_rects=%d flushed_pixels=%llu wheels=%llu scrolls=%llu\n",
@@ -1499,7 +1645,58 @@ static void desktop_mouse_apply(int raw_dx, int raw_dy, int wheel, u32 buttons) 
             raw_dx, raw_dy, gain, wheel);
 }
 
-int desktop_run_preview(void) {
+/* C key: cycle the acceleration curve burst -> linear -> off -> burst,
+ * redraw the Settings window (its ACCEL CURVE row changes) when visible,
+ * and start a fresh motion burst under the new curve. */
+static void desktop_cycle_accel_curve(void) {
+    int prev = g_accel_curve;
+    int rects = 0;
+    u64 pixels = 0;
+    u64 full_pixels = (u64)(u32)g_screen_w * (u64)(u32)g_screen_h;
+
+    g_accel_curve = (g_accel_curve + 1) % DESKTOP_ACCEL_CURVE_COUNT;
+    g_accel_cycles++;
+    g_mouse_burst = 0;
+    g_mouse_last_tick = 0u;
+    if (window_visible(WIN_SETTINGS)) {
+        DesktopWindow *w = &g_windows[WIN_SETTINGS];
+        damage_add(w->x, w->y, w->w, w->h);
+        pixels = desktop_present_frame(&rects);
+        if (pixels == 0u || pixels > full_pixels || !desktop_cursor_check()) {
+            g_bad++;
+        }
+    }
+    kprintf("YEEYEEOS_DESKTOP_ACCEL prev=%s current=%s frame=%llu damage_rects=%d flushed_pixels=%llu accel_cycles=%llu\n",
+            accel_curve_name(prev), accel_curve_name(g_accel_curve),
+            (unsigned long long)g_frames, rects,
+            (unsigned long long)pixels,
+            (unsigned long long)g_accel_cycles);
+}
+
+/* Parse the optional `accel=off|burst|linear` argument to the desktop
+ * command; anything else keeps the default burst curve. */
+static int parse_accel_curve(const char *args) {
+    const char *p;
+
+    if (args == (const char *)0) return DESKTOP_ACCEL_BURST;
+    for (p = args; *p != '\0'; p++) {
+        if (strncmp(p, "accel=linear", 6) == 0 &&
+            strncmp(p + 6, "linear", 6) == 0) {
+            return DESKTOP_ACCEL_LINEAR;
+        }
+        if (strncmp(p, "accel=off", 6) == 0 &&
+            strncmp(p + 6, "off", 3) == 0) {
+            return DESKTOP_ACCEL_OFF;
+        }
+        if (strncmp(p, "accel=burst", 6) == 0 &&
+            strncmp(p + 6, "burst", 5) == 0) {
+            return DESKTOP_ACCEL_BURST;
+        }
+    }
+    return DESKTOP_ACCEL_BURST;
+}
+
+int desktop_run_preview(const char *args) {
     u64 full_pixels;
     u64 free_before;
     u64 free_after;
@@ -1545,14 +1742,19 @@ int desktop_run_preview(void) {
     g_sides = 0u;
     g_accel_events = 0u;
     g_max_gain = 0u;
+    g_accel_curve = parse_accel_curve(args);
+    g_accel_cycles = 0u;
+    g_hist_back_count = 0;
+    g_hist_fwd_count = 0;
     for (i = 0; i < DESKTOP_WINDOW_COUNT; i++) g_zorder[i] = i;
     mouse_flush_events();
 
     free_before = pmm_free_pages_count();
     if (desktop_init() != 0) {
-        kprintf("YEEYEEOS_DESKTOP result=FAIL windows=0 frames=0 moves=0 focus_changes=0 rects_total=0 flushed_pixels=0 full_pixels=0 free_before=%llu free_after=%llu pixcheck=fail bad=1 mouse_events=0 clicks=0 drags=0 minimizes=0 maximizes=0 restores=0 closes=0 opens=0 resizes=0 raster_pixels=0 rastercheck=fail wheels=0 scrolls=0 sides=0 accel_events=0 max_gain=0\n",
+        kprintf("YEEYEEOS_DESKTOP result=FAIL windows=0 frames=0 moves=0 focus_changes=0 rects_total=0 flushed_pixels=0 full_pixels=0 free_before=%llu free_after=%llu pixcheck=fail bad=1 mouse_events=0 clicks=0 drags=0 minimizes=0 maximizes=0 restores=0 closes=0 opens=0 resizes=0 raster_pixels=0 rastercheck=fail wheels=0 scrolls=0 sides=0 accel_events=0 max_gain=0 curve=%s accel_cycles=0\n",
                 (unsigned long long)free_before,
-                (unsigned long long)pmm_free_pages_count());
+                (unsigned long long)pmm_free_pages_count(),
+                accel_curve_name(g_accel_curve));
         return 0;
     }
 
@@ -1569,12 +1771,13 @@ int desktop_run_preview(void) {
         initial_pixcheck == 0) {
         g_bad++;
     }
-    kprintf("YEEYEEOS_DESKTOP_ENTER mode=preview windows=%d width=%d height=%d panel=%d dock=%d backbuffer=0x%llx bytes=%llu free_before=%llu mouse=%s\n",
+    kprintf("YEEYEEOS_DESKTOP_ENTER mode=preview windows=%d width=%d height=%d panel=%d dock=%d backbuffer=0x%llx bytes=%llu free_before=%llu mouse=%s accel=%s\n",
             DESKTOP_WINDOW_COUNT, g_screen_w, g_screen_h,
             g_panel_h, g_dock_h, (unsigned long long)g_backing_phys,
             (unsigned long long)(g_backing_pages * YEE_PAGE_SIZE),
             (unsigned long long)free_before,
-            mouse_is_enabled() ? "ready" : "off");
+            mouse_is_enabled() ? "ready" : "off",
+            accel_curve_name(g_accel_curve));
     kprintf("YEEYEEOS_DESKTOP_FRAME kind=initial frame=%llu damage_rects=%d flushed_pixels=%llu full_pixels=%llu pixcheck=%s\n",
             (unsigned long long)g_frames, initial_rects,
             (unsigned long long)initial_pixels,
@@ -1604,6 +1807,8 @@ int desktop_run_preview(void) {
                 desktop_move_window(-16, 0);
             } else if (c == 'd' || c == 'D') {
                 desktop_move_window(16, 0);
+            } else if (c == 'c' || c == 'C') {
+                desktop_cycle_accel_curve();
             }
             continue;
         }
@@ -1630,7 +1835,7 @@ int desktop_run_preview(void) {
     free_after = pmm_free_pages_count();
     if (free_after != free_before) g_bad++;
     result = (g_bad == 0u && g_frames > 0u && initial_pixcheck != 0) ? 1 : 0;
-    kprintf("YEEYEEOS_DESKTOP result=%s windows=%d frames=%llu moves=%llu focus_changes=%llu rects_total=%llu flushed_pixels=%llu full_pixels=%llu free_before=%llu free_after=%llu pixcheck=%s bad=%llu mouse_events=%llu clicks=%llu drags=%llu minimizes=%llu maximizes=%llu restores=%llu closes=%llu opens=%llu resizes=%llu raster_pixels=%llu rastercheck=%s wheels=%llu scrolls=%llu sides=%llu accel_events=%llu max_gain=%llu\n",
+    kprintf("YEEYEEOS_DESKTOP result=%s windows=%d frames=%llu moves=%llu focus_changes=%llu rects_total=%llu flushed_pixels=%llu full_pixels=%llu free_before=%llu free_after=%llu pixcheck=%s bad=%llu mouse_events=%llu clicks=%llu drags=%llu minimizes=%llu maximizes=%llu restores=%llu closes=%llu opens=%llu resizes=%llu raster_pixels=%llu rastercheck=%s wheels=%llu scrolls=%llu sides=%llu accel_events=%llu max_gain=%llu curve=%s accel_cycles=%llu\n",
             result ? "PASS" : "FAIL", DESKTOP_WINDOW_COUNT,
             (unsigned long long)g_frames,
             (unsigned long long)g_moves,
@@ -1657,6 +1862,8 @@ int desktop_run_preview(void) {
             (unsigned long long)g_scrolls,
             (unsigned long long)g_sides,
             (unsigned long long)g_accel_events,
-            (unsigned long long)g_max_gain);
+            (unsigned long long)g_max_gain,
+            accel_curve_name(g_accel_curve),
+            (unsigned long long)g_accel_cycles);
     return result;
 }

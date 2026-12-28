@@ -29,7 +29,7 @@ static void cmd_help(void) {
     klog("  stress  - run sustained cross-CPU lock, allocator, and TLB stress (QA)");
     klog("  ktasks  - run kernel task AP dispatch QA (kworker on APs)");
     klog("  callipi - run synchronous cross-CPU call-function IPI QA");
-    klog("  desktop - open software compositor/window-manager preview (0.4.0; keyboard, mouse, window controls)");
+    klog("  desktop - open software compositor/window-manager preview (0.4.0; desktop [accel=off|burst|linear])");
     klog("  fault   - inject a kernel fault (QA: fault <stack|ist|kstack|text|rodata|nx|canary>)");
     klog("  panic   - trigger UD2 diagnostic (QA only)");
 }
@@ -171,10 +171,12 @@ static void cmd_user(void) {
             (unsigned long long)pmm_free_pages_count());
 }
 
-static void cmd_desktop(void) {
+static void cmd_desktop(const char *arg) {
     int ok;
-    klog("DESKTOP PREVIEW: mouse, window buttons, corner resize, TAB focus, WASD move, ESC exit");
-    ok = desktop_run_preview();
+
+    klog("DESKTOP PREVIEW: mouse, wheel lists, side history, accel curves, TAB focus, WASD move, ESC exit");
+    klog("  accel curves: desktop accel=off|burst|linear (default burst); C cycles inside the preview");
+    ok = desktop_run_preview(arg);
     ui_ready();
     klog("DESKTOP: %s", ok ? "PASS" : "FAIL");
 }
@@ -252,7 +254,7 @@ static void execute_command(char *line) {
     } else if (strcmp(cmd, "callipi") == 0) {
         klog("SMP CALLIPI: %s", smp_call_ipi_test() ? "PASS" : "FAIL");
     } else if (strcmp(cmd, "desktop") == 0) {
-        cmd_desktop();
+        cmd_desktop(arg);
     } else if (strcmp(cmd, "fault") == 0) {
         hardening_fault(arg);
     } else if (strcmp(cmd, "panic") == 0) {

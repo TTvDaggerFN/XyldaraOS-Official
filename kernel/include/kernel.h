@@ -136,8 +136,9 @@ void ui_update_clock(void);
 void ui_panic_screen(const char *title, const char *detail,
                      const char *l1, const char *l2, const char *l3);
 
-/* core/desktop.c: 0.4.0 software compositor and window-manager preview. */
-int desktop_run_preview(void);
+/* core/desktop.c: 0.4.0 software compositor and window-manager preview.
+ * args may carry `accel=off|burst|linear` (default burst). */
+int desktop_run_preview(const char *args);
 
 /* core/shell.c */
 void shell_run(void) NORETURN;

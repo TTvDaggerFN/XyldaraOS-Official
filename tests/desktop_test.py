@@ -22,7 +22,7 @@ from boot_test import QemuSession, find_ovmf_dir, ppm_to_png  # noqa: E402
 ENTER_RE = re.compile(
     r"YEEYEEOS_DESKTOP_ENTER mode=preview windows=(\d+) width=(\d+) height=(\d+) "
     r"panel=(\d+) dock=(\d+) backbuffer=(0x[0-9a-f]+) bytes=(\d+) free_before=(\d+) "
-    r"mouse=(ready|off)"
+    r"mouse=(ready|off) accel=(burst|linear|off)"
 )
 FRAME_RE = re.compile(
     r"YEEYEEOS_DESKTOP_FRAME kind=initial frame=(\d+) damage_rects=(\d+) "
@@ -56,7 +56,8 @@ RESULT_RE = re.compile(
     r"mouse_events=(\d+) clicks=(\d+) drags=(\d+) minimizes=(\d+) maximizes=(\d+) "
     r"restores=(\d+) closes=(\d+) opens=(\d+) resizes=(\d+) "
     r"raster_pixels=(\d+) rastercheck=(ok|fail) wheels=(\d+) scrolls=(\d+) "
-    r"sides=(\d+) accel_events=(\d+) max_gain=(\d+)"
+    r"sides=(\d+) accel_events=(\d+) max_gain=(\d+) curve=(burst|linear|off) "
+    r"accel_cycles=(\d+)"
 )
 MINIMIZE_RE = re.compile(
     r"YEEYEEOS_DESKTOP_MINIMIZE window=(\w+) frame=(\d+) damage_rects=(\d+) "
@@ -89,7 +90,12 @@ WHEEL_RE = re.compile(
 )
 SIDE_RE = re.compile(
     r"YEEYEEOS_DESKTOP_SIDE button=(back|forward) target=(\w+) frame=(\d+) "
-    r"damage_rects=(\d+) flushed_pixels=(\d+) sides=(\d+)"
+    r"damage_rects=(\d+) flushed_pixels=(\d+) sides=(\d+) hist_back=(\d+) "
+    r"hist_forward=(\d+)"
+)
+ACCEL_RE = re.compile(
+    r"YEEYEEOS_DESKTOP_ACCEL prev=(burst|linear|off) current=(burst|linear|off) "
+    r"frame=(\d+) damage_rects=(\d+) flushed_pixels=(\d+) accel_cycles=(\d+)"
 )
 
 FULL_PIXELS = 1280 * 800
@@ -210,9 +216,11 @@ def run_test(args: argparse.Namespace) -> int:
         "dock click reopens the closed Explorer window and restores its focus and pixels",
         "corner drag resizes Explorer with merged damage, restores old pixels, and ESC exits with PASS",
         "damage-region rasterization redraws only damaged rectangles and matches a full-scene redraw",
-        "mouse wheel scrolls the hovered Explorer list, clamps at both ends, and is ignored by non-scrollable windows",
-        "side buttons cycle focus backward and forward without clicking",
+        "mouse wheel scrolls the hovered Explorer and Settings lists, clamps at both ends, and is ignored by windows without lists",
+        "side buttons navigate focus history backward and forward and a new focus change clears forward",
         "cursor acceleration ramps inside a fast motion burst and resets after a pause",
+        "accel=linear ramps 1x/2x/3x and C switches linear->off with 1x moves",
+        "C switches off->burst (1x/1x/2x/2x/3x) and ESC reports the selected curve with PASS",
     ]
 
     def fail_rest(reason: str) -> None:
@@ -249,6 +257,7 @@ def run_test(args: argparse.Namespace) -> int:
                     "bytes": int(enter_m.group(7)),
                     "free_before": int(enter_m.group(8)),
                     "mouse": enter_m.group(9),
+                    "accel": enter_m.group(10),
                 }
             if frame_m:
                 initial = {
@@ -275,6 +284,7 @@ def run_test(args: argparse.Namespace) -> int:
                 and enter["bytes"] == 4096000
                 and enter["free_before"] > 1000
                 and enter["mouse"] == "ready"
+                and enter["accel"] == "burst"
                 and initial["frame"] == 1
                 and initial["damage_rects"] == 1
                 and initial["flushed_pixels"] == FULL_PIXELS
@@ -525,7 +535,7 @@ def run_test(args: argparse.Namespace) -> int:
             f2m = FRAME_RE.search(tx2)
             enter2_ok = bool(
                 enter2_wait and frame2_wait and e2m and f2m
-                and e2m.group(9) == "ready"
+                and e2m.group(9) == "ready" and e2m.group(10) == "burst"
                 and f2m.group(1) == "1" and f2m.group(5) == "ok"
             )
             mouse_init_ppm = artifacts / "desktop-mouse-initial.ppm"
@@ -881,7 +891,7 @@ def run_test(args: argparse.Namespace) -> int:
             ctl_fm = FRAME_RE.search(ctl_enter_tx)
             ctl_enter_ok = bool(
                 ctl_enter_wait and ctl_frame_wait and ctl_em and ctl_fm
-                and ctl_em.group(9) == "ready"
+                and ctl_em.group(9) == "ready" and ctl_em.group(10) == "burst"
                 and ctl_fm.group(1) == "1" and ctl_fm.group(5) == "ok"
             )
             ctl_init_ppm = artifacts / "desktop-controls-initial.ppm"
@@ -1526,7 +1536,7 @@ def run_test(args: argparse.Namespace) -> int:
             ptr_fm = FRAME_RE.search(ptr_tx)
             ptr_enter_ok = bool(
                 ptr_enter_wait and ptr_frame_wait and ptr_em and ptr_fm
-                and ptr_em.group(9) == "ready"
+                and ptr_em.group(9) == "ready" and ptr_em.group(10) == "burst"
                 and ptr_fm.group(1) == "1" and ptr_fm.group(5) == "ok"
             )
             ptr_boot_protocol = "YEEYEEOS_MOUSE detected=1 protocol=imex" in q.serial_text()
@@ -1558,19 +1568,23 @@ def run_test(args: argparse.Namespace) -> int:
             def wheel_step(dz: int, timeout: float = 4.0) -> tuple[bool, dict[str, int] | None]:
                 pos = len(q.serial_text())
                 q.monitor(f"mouse_move 0 0 {dz}", settle=0.1)
-                ok = q.wait_for("YEEYEEOS_DESKTOP_WHEEL", timeout, start=pos)
-                time.sleep(0.08)
-                m = WHEEL_RE.search(q.serial_text()[pos:])
+                deadline = time.monotonic() + timeout
                 w = None
-                if m:
-                    w = {
-                        "target": m.group(1), "scroll": int(m.group(2)),
-                        "max_scroll": int(m.group(3)), "delta": int(m.group(4)),
-                        "frame": int(m.group(5)), "damage_rects": int(m.group(6)),
-                        "flushed_pixels": int(m.group(7)),
-                        "wheels": int(m.group(8)), "scrolls": int(m.group(9)),
-                    }
-                return ok, w
+                while time.monotonic() < deadline:
+                    m = WHEEL_RE.search(q.serial_text()[pos:])
+                    if m:
+                        w = {
+                            "target": m.group(1), "scroll": int(m.group(2)),
+                            "max_scroll": int(m.group(3)), "delta": int(m.group(4)),
+                            "frame": int(m.group(5)), "damage_rects": int(m.group(6)),
+                            "flushed_pixels": int(m.group(7)),
+                            "wheels": int(m.group(8)), "scrolls": int(m.group(9)),
+                        }
+                        break
+                    if not q.alive():
+                        break
+                    time.sleep(0.02)
+                return w is not None, w
 
             def qmp_btn(button: str, down: bool) -> None:
                 q.qmp("input-send-event", {"events": [
@@ -1602,17 +1616,36 @@ def run_test(args: argparse.Namespace) -> int:
             wheel_tw, wheel_th, wheel_top_px = capture_ppm(q, wheel_top_ppm)
             ppm_to_png(wheel_top_ppm, shots / "desktop-wheel-top.png")
 
-            # Move over the non-scrollable Settings window and turn the wheel.
+            # Move over the Settings window: its 16-row list scrolls with the
+            # wheel (max_scroll=8) and clamps at both ends.
             ptr_settle_ok = True
             for cmd in ("mouse_move 127 110", "mouse_move 127 0", "mouse_move 127 0",
                         "mouse_move 127 0", "mouse_move 92 0"):
                 step_ok, _ = send_mouse(cmd)
                 ptr_settle_ok = ptr_settle_ok and step_ok
-            settings_wheel_ok, settings_wheel = wheel_step(-1)
+            settings_down: list[dict[str, int] | None] = []
+            for _ in range(9):
+                ok, w = wheel_step(-1)
+                wheel_ok = wheel_ok and ok
+                settings_down.append(w)
+            settings_scroll_ppm = artifacts / "desktop-settings-scroll.ppm"
+            settings_sw, settings_sh, settings_scroll_px = capture_ppm(
+                q, settings_scroll_ppm)
+            ppm_to_png(settings_scroll_ppm, shots / "desktop-settings-scroll.png")
+            settings_up: list[dict[str, int] | None] = []
+            for _ in range(9):
+                ok, w = wheel_step(1)
+                wheel_ok = wheel_ok and ok
+                settings_up.append(w)
 
             wheel_ok = (
                 ptr_enter_ok and ptr_boot_protocol and ptr_moves_ok
-                and wheel_ok and ptr_settle_ok and settings_wheel_ok
+                and wheel_ok and ptr_settle_ok
+                and len(settings_down) == 9 and len(settings_up) == 9
+                and all(w is not None for w in settings_down + settings_up)
+                and settings_down[0] is not None and settings_down[7] is not None
+                and settings_down[8] is not None and settings_up[0] is not None
+                and settings_up[7] is not None and settings_up[8] is not None
                 and len(wheel_down) == 8 and len(wheel_up) == 8
                 and all(w is not None for w in wheel_down + wheel_up)
                 and wheel_down[0] is not None and wheel_up[0] is not None
@@ -1643,16 +1676,47 @@ def run_test(args: argparse.Namespace) -> int:
                 and wheel_up[7]["damage_rects"] == 0
                 and wheel_up[7]["flushed_pixels"] == 0
                 and wheel_up[7]["wheels"] == 16 and wheel_up[7]["scrolls"] == 14
-                and settings_wheel is not None
-                and settings_wheel["target"] == "settings"
-                and settings_wheel["scroll"] == 0
-                and settings_wheel["max_scroll"] == 0
-                and settings_wheel["delta"] == 0
-                and settings_wheel["frame"] == 23
-                and settings_wheel["damage_rects"] == 0
-                and settings_wheel["flushed_pixels"] == 0
-                and settings_wheel["wheels"] == 17
-                and settings_wheel["scrolls"] == 14
+                and settings_down[0]["target"] == "settings"
+                and settings_down[0]["scroll"] == 1
+                and settings_down[0]["max_scroll"] == 8
+                and settings_down[0]["delta"] == 1
+                and settings_down[0]["frame"] == 24
+                and settings_down[0]["damage_rects"] == 1
+                and settings_down[0]["flushed_pixels"] == 109940
+                and settings_down[0]["wheels"] == 17
+                and settings_down[0]["scrolls"] == 15
+                and settings_down[7]["scroll"] == 8
+                and settings_down[7]["frame"] == 31
+                and settings_down[7]["wheels"] == 24
+                and settings_down[7]["scrolls"] == 22
+                and settings_down[8]["scroll"] == 8
+                and settings_down[8]["delta"] == 0
+                and settings_down[8]["frame"] == 31
+                and settings_down[8]["damage_rects"] == 0
+                and settings_down[8]["flushed_pixels"] == 0
+                and settings_down[8]["wheels"] == 25
+                and settings_down[8]["scrolls"] == 22
+                and settings_up[0]["scroll"] == 7
+                and settings_up[0]["delta"] == -1
+                and settings_up[0]["frame"] == 32
+                and settings_up[0]["damage_rects"] == 1
+                and settings_up[0]["flushed_pixels"] == 109940
+                and settings_up[0]["wheels"] == 26
+                and settings_up[0]["scrolls"] == 23
+                and settings_up[7]["scroll"] == 0
+                and settings_up[7]["frame"] == 39
+                and settings_up[7]["wheels"] == 33
+                and settings_up[7]["scrolls"] == 30
+                and settings_up[8]["scroll"] == 0
+                and settings_up[8]["delta"] == 0
+                and settings_up[8]["frame"] == 39
+                and settings_up[8]["damage_rects"] == 0
+                and settings_up[8]["flushed_pixels"] == 0
+                and settings_up[8]["wheels"] == 34
+                and settings_up[8]["scrolls"] == 30
+                and settings_sw == 1280 and settings_sh == 800
+                and pixel(settings_scroll_px, settings_sw, 1126, 475) == LINE
+                and pixel(settings_scroll_px, settings_sw, 1126, 640) == GOLD
                 and wheel_sw == 1280 and wheel_sh == 800
                 and wheel_tw == 1280 and wheel_th == 800
                 and pixel(wheel_scroll_px, wheel_sw, 621, 444) == LINE
@@ -1667,143 +1731,199 @@ def run_test(args: argparse.Namespace) -> int:
                 f"clamp={wheel_down[7]['scroll'] if wheel_down and wheel_down[7] else 'missing'}, "
                 f"rects={wheel_down[0]['damage_rects'] if wheel_down and wheel_down[0] else 'missing'}, "
                 f"pixels={wheel_down[0]['flushed_pixels'] if wheel_down and wheel_down[0] else 'missing'}, "
-                f"wheels={settings_wheel['wheels'] if settings_wheel else 'missing'}, "
-                f"scrolls={settings_wheel['scrolls'] if settings_wheel else 'missing'}, "
-                f"settings_max={settings_wheel['max_scroll'] if settings_wheel else 'missing'}, "
+                f"wheels={settings_up[8]['wheels'] if settings_up[8] else 'missing'}, "
+                f"scrolls={settings_up[8]['scrolls'] if settings_up[8] else 'missing'}, "
+                f"settings_scroll={settings_down[0]['scroll'] if settings_down[0] else 'missing'}"
+                f"->{settings_down[7]['scroll'] if settings_down[7] else 'missing'}, "
+                f"settings_max={settings_down[0]['max_scroll'] if settings_down[0] else 'missing'}, "
+                f"settings_bar={pixel(settings_scroll_px, settings_sw, 1126, 475)}/"
+                f"{pixel(settings_scroll_px, settings_sw, 1126, 640)}, "
                 f"scrollbar={pixel(wheel_scroll_px, wheel_sw, 621, 600)}/"
                 f"{pixel(wheel_top_px, wheel_tw, 621, 600)}",
             )
 
-            # Side buttons: back focuses Settings, forward returns to Shell.
-            side_back_pos = len(q.serial_text())
-            qmp_btn("side", True)
-            side_back_wait = q.wait_for("YEEYEEOS_DESKTOP_SIDE", 4.0, start=side_back_pos)
-            q.wait_for("YEEYEEOS_DESKTOP_MOUSE", 2.0, start=side_back_pos)
-            time.sleep(0.1)
-            side_back_tx = q.serial_text()[side_back_pos:]
-            sbm = SIDE_RE.search(side_back_tx)
-            sbfm = FOCUS_RE.search(side_back_tx)
-            side_back = None
-            side_back_focus = None
-            if sbm:
-                side_back = {
-                    "button": sbm.group(1), "target": sbm.group(2),
-                    "frame": int(sbm.group(3)),
-                    "damage_rects": int(sbm.group(4)),
-                    "flushed_pixels": int(sbm.group(5)),
-                    "sides": int(sbm.group(6)),
+            # Side buttons navigate the focus history. First build history with
+            # keys: shell -> launcher -> explorer -> shell (frames 40-42).
+            def key_focus(name: str) -> dict[str, object]:
+                pos = len(q.serial_text())
+                q.monitor(f"sendkey {name} 12", settle=0.1)
+                kw = q.wait_for("YEEYEEOS_DESKTOP_FOCUS", 4.0, start=pos)
+                time.sleep(0.1)
+                tx = q.serial_text()[pos:]
+                km = FOCUS_RE.search(tx)
+                focus = None
+                if km:
+                    focus = {
+                        "prev": km.group(1), "current": km.group(2),
+                        "window": int(km.group(3)), "frame": int(km.group(4)),
+                        "damage_rects": int(km.group(5)),
+                        "flushed_pixels": int(km.group(6)),
+                        "focus_changes": int(km.group(7)),
+                    }
+                return {"wait": kw, "focus": focus}
+
+            def side_press(button: str, expect_focus: bool) -> dict[str, object]:
+                pos = len(q.serial_text())
+                qmp_btn(button, True)
+                sw = q.wait_for("YEEYEEOS_DESKTOP_SIDE", 4.0, start=pos)
+                if expect_focus:
+                    q.wait_for("YEEYEEOS_DESKTOP_FOCUS", 2.0, start=pos)
+                q.wait_for("YEEYEEOS_DESKTOP_MOUSE", 2.0, start=pos)
+                time.sleep(0.1)
+                tx = q.serial_text()[pos:]
+                sm = SIDE_RE.search(tx)
+                fm2 = FOCUS_RE.search(tx)
+                side = None
+                focus = None
+                if sm:
+                    side = {
+                        "button": sm.group(1), "target": sm.group(2),
+                        "frame": int(sm.group(3)),
+                        "damage_rects": int(sm.group(4)),
+                        "flushed_pixels": int(sm.group(5)),
+                        "sides": int(sm.group(6)),
+                        "hist_back": int(sm.group(7)),
+                        "hist_forward": int(sm.group(8)),
+                    }
+                if fm2:
+                    focus = {
+                        "prev": fm2.group(1), "current": fm2.group(2),
+                        "window": int(fm2.group(3)), "frame": int(fm2.group(4)),
+                        "damage_rects": int(fm2.group(5)),
+                        "flushed_pixels": int(fm2.group(6)),
+                        "focus_changes": int(fm2.group(7)),
+                    }
+                rel_pos = len(q.serial_text())
+                qmp_btn(button, False)
+                rw = q.wait_for("YEEYEEOS_DESKTOP_MOUSE", 4.0, start=rel_pos)
+                time.sleep(0.08)
+                rm2 = MOUSE_RE.search(q.serial_text()[rel_pos:])
+                rel = parse_mouse(rm2) if rm2 else None
+                return {
+                    "wait": sw and rw,
+                    "tx": tx,
+                    "side": side,
+                    "focus": focus,
+                    "release": rel,
                 }
-            if sbfm:
-                side_back_focus = {
-                    "prev": sbfm.group(1), "current": sbfm.group(2),
-                    "window": int(sbfm.group(3)), "frame": int(sbfm.group(4)),
-                    "damage_rects": int(sbfm.group(5)),
-                    "flushed_pixels": int(sbfm.group(6)),
-                    "focus_changes": int(sbfm.group(7)),
-                }
+
+            key_setup = [key_focus("2"), key_focus("3"), key_focus("1")]
+
+            def side_fields(r: dict[str, object]) -> dict[str, int | str | None]:
+                s = r["side"]
+                f = r["focus"]
+                rel = r["release"]
+                out: dict[str, int | str | None] = {}
+                if s:
+                    out.update(s)  # type: ignore[arg-type]
+                out["focus"] = None if f is None else (
+                    f"{f['prev']}->{f['current']}" if isinstance(f, dict) else None)
+                out["focus_changes"] = None if not isinstance(f, dict) else f["focus_changes"]
+                out["release_buttons"] = None if not isinstance(rel, dict) else rel["buttons"]
+                out["release_dx"] = None if not isinstance(rel, dict) else rel["dx"]
+                out["release_rects"] = None if not isinstance(rel, dict) else rel["damage_rects"]
+                out["release_pixels"] = None if not isinstance(rel, dict) else rel["flushed_pixels"]
+                out["mouse_events"] = None if not isinstance(rel, dict) else rel["mouse_events"]
+                return out
+
+            hb1 = side_press("side", True)   # back -> explorer
             side_back_ppm = artifacts / "desktop-side-back.ppm"
             sbbw, sbbh, side_back_px = capture_ppm(q, side_back_ppm)
             ppm_to_png(side_back_ppm, shots / "desktop-side-back.png")
-            rel1_pos = len(q.serial_text())
-            qmp_btn("side", False)
-            side_back_rel_wait = q.wait_for("YEEYEEOS_DESKTOP_MOUSE", 4.0, start=rel1_pos)
-            time.sleep(0.08)
-            sbrel = MOUSE_RE.search(q.serial_text()[rel1_pos:])
-            side_back_release = parse_mouse(sbrel) if sbrel else None
-
-            side_fwd_pos = len(q.serial_text())
-            qmp_btn("extra", True)
-            side_fwd_wait = q.wait_for("YEEYEEOS_DESKTOP_SIDE", 4.0, start=side_fwd_pos)
-            q.wait_for("YEEYEEOS_DESKTOP_MOUSE", 2.0, start=side_fwd_pos)
-            time.sleep(0.1)
-            side_fwd_tx = q.serial_text()[side_fwd_pos:]
-            sfm = SIDE_RE.search(side_fwd_tx)
-            sffm = FOCUS_RE.search(side_fwd_tx)
-            side_fwd = None
-            side_fwd_focus = None
-            if sfm:
-                side_fwd = {
-                    "button": sfm.group(1), "target": sfm.group(2),
-                    "frame": int(sfm.group(3)),
-                    "damage_rects": int(sfm.group(4)),
-                    "flushed_pixels": int(sfm.group(5)),
-                    "sides": int(sfm.group(6)),
-                }
-            if sffm:
-                side_fwd_focus = {
-                    "prev": sffm.group(1), "current": sffm.group(2),
-                    "window": int(sffm.group(3)), "frame": int(sffm.group(4)),
-                    "damage_rects": int(sffm.group(5)),
-                    "flushed_pixels": int(sffm.group(6)),
-                    "focus_changes": int(sffm.group(7)),
-                }
+            hb2 = side_press("side", True)   # back -> launcher
+            hb3 = side_press("side", True)   # back -> shell
+            hb4 = side_press("side", False)  # back -> none (empty back stack)
+            hf1 = side_press("extra", True)  # forward -> launcher
             side_fwd_ppm = artifacts / "desktop-side-forward.ppm"
             sfbw, sfbh, side_fwd_px = capture_ppm(q, side_fwd_ppm)
             ppm_to_png(side_fwd_ppm, shots / "desktop-side-forward.png")
-            rel2_pos = len(q.serial_text())
-            qmp_btn("extra", False)
-            side_fwd_rel_wait = q.wait_for("YEEYEEOS_DESKTOP_MOUSE", 4.0, start=rel2_pos)
-            time.sleep(0.08)
-            sfrel = MOUSE_RE.search(q.serial_text()[rel2_pos:])
-            side_fwd_release = parse_mouse(sfrel) if sfrel else None
+            key4 = key_focus("4")            # new focus change clears forward
+            hf2 = side_press("extra", False)  # forward -> none (cleared)
+            hb5 = side_press("side", True)   # back -> launcher
+            hb6 = side_press("side", True)   # back -> shell
+
+            f1 = side_fields(hb1)
+            f2 = side_fields(hb2)
+            f3 = side_fields(hb3)
+            f4 = side_fields(hb4)
+            f5 = side_fields(hf1)
+            f6 = side_fields(hf2)
+            f7 = side_fields(hb5)
+            f8 = side_fields(hb6)
+
+            def key_fields(k: dict[str, object], prev: str, cur: str, win: int,
+                           frame: int, rects: int, pixels: int, fc: int) -> bool:
+                focus = k["focus"]
+                return bool(
+                    k["wait"] and isinstance(focus, dict)
+                    and focus["prev"] == prev and focus["current"] == cur
+                    and focus["window"] == win and focus["frame"] == frame
+                    and focus["damage_rects"] == rects
+                    and focus["flushed_pixels"] == pixels
+                    and focus["focus_changes"] == fc
+                )
+
+            def side_rows_ok(fields: dict[str, int | str | None], r: dict[str, object],
+                             button: str, target: str, frame: int, rects: int,
+                             pixels: int, sides: int, hb: int, hf: int,
+                             focus: str | None, focus_changes: int | None,
+                             mouse_events: int) -> bool:
+                rel = r["release"]
+                return bool(
+                    r["wait"] and isinstance(rel, dict)
+                    and "YEEYEEOS_DESKTOP_CLICK" not in str(r["tx"])
+                    and fields["button"] == button and fields["target"] == target
+                    and fields["frame"] == frame and fields["damage_rects"] == rects
+                    and fields["flushed_pixels"] == pixels and fields["sides"] == sides
+                    and fields["hist_back"] == hb and fields["hist_forward"] == hf
+                    and fields["focus"] == focus and fields["focus_changes"] == focus_changes
+                    and fields["release_buttons"] == 0 and fields["release_dx"] == 0
+                    and fields["release_rects"] == 0 and fields["release_pixels"] == 0
+                    and fields["mouse_events"] == mouse_events
+                )
 
             side_ok = (
-                side_back_wait and side_fwd_wait and side_back_rel_wait and side_fwd_rel_wait
-                and side_back is not None and side_back_focus is not None
-                and side_fwd is not None and side_fwd_focus is not None
-                and side_back_release is not None and side_fwd_release is not None
-                and "YEEYEEOS_DESKTOP_CLICK" not in side_back_tx
-                and "YEEYEEOS_DESKTOP_CLICK" not in side_fwd_tx
-                and side_back["button"] == "back" and side_back["target"] == "settings"
-                and side_back["frame"] == 24 and side_back["damage_rects"] == 4
-                and side_back["flushed_pixels"] == 569996 and side_back["sides"] == 1
-                and side_back_focus["prev"] == "shell"
-                and side_back_focus["current"] == "settings"
-                and side_back_focus["window"] == 3
-                and side_back_focus["frame"] == 24
-                and side_back_focus["damage_rects"] == 4
-                and side_back_focus["flushed_pixels"] == 569996
-                and side_back_focus["focus_changes"] == 1
-                and side_back_release["buttons"] == 0 and side_back_release["dx"] == 0
-                and side_back_release["frame"] == 24
-                and side_back_release["damage_rects"] == 0
-                and side_back_release["flushed_pixels"] == 0
-                and side_back_release["mouse_events"] == 27
-                and side_fwd["button"] == "forward" and side_fwd["target"] == "shell"
-                and side_fwd["frame"] == 25 and side_fwd["damage_rects"] == 4
-                and side_fwd["flushed_pixels"] == 569996 and side_fwd["sides"] == 2
-                and side_fwd_focus["prev"] == "settings"
-                and side_fwd_focus["current"] == "shell"
-                and side_fwd_focus["window"] == 0
-                and side_fwd_focus["frame"] == 25
-                and side_fwd_focus["damage_rects"] == 4
-                and side_fwd_focus["flushed_pixels"] == 569996
-                and side_fwd_focus["focus_changes"] == 2
-                and side_fwd_release["buttons"] == 0
-                and side_fwd_release["frame"] == 25
-                and side_fwd_release["damage_rects"] == 0
-                and side_fwd_release["flushed_pixels"] == 0
-                and side_fwd_release["mouse_events"] == 29
+                key_fields(key_setup[0], "shell", "launcher", 1, 40, 4, 446492, 1)
+                and key_fields(key_setup[1], "launcher", "explorer", 2, 41, 4, 422575, 2)
+                and key_fields(key_setup[2], "explorer", "shell", 0, 42, 4, 593797, 3)
+                and side_rows_ok(f1, hb1, "back", "explorer", 43, 4, 593797, 1, 2, 1,
+                                 "shell->explorer", 4, 44)
+                and side_rows_ok(f2, hb2, "back", "launcher", 44, 4, 422575, 2, 1, 2,
+                                 "explorer->launcher", 5, 46)
+                and side_rows_ok(f3, hb3, "back", "shell", 45, 4, 446492, 3, 0, 3,
+                                 "launcher->shell", 6, 48)
+                and side_rows_ok(f4, hb4, "back", "none", 45, 0, 0, 4, 0, 3,
+                                 None, None, 50)
+                and side_rows_ok(f5, hf1, "forward", "launcher", 46, 4, 446492, 5, 1, 2,
+                                 "shell->launcher", 7, 52)
+                and key_fields(key4, "launcher", "settings", 3, 47, 3, 413844, 8)
+                and side_rows_ok(f6, hf2, "forward", "none", 47, 0, 0, 6, 2, 0,
+                                 None, None, 54)
+                and side_rows_ok(f7, hb5, "back", "launcher", 48, 3, 413844, 7, 1, 1,
+                                 "settings->launcher", 9, 56)
+                and side_rows_ok(f8, hb6, "back", "shell", 49, 4, 446492, 8, 0, 2,
+                                 "launcher->shell", 10, 58)
                 and sbbw == 1280 and sbbh == 800
                 and sfbw == 1280 and sfbh == 800
-                and pixel(side_back_px, sbbw, 900, 435) == GOLD
+                and pixel(side_back_px, sbbw, 560, 396) == GREEN
+                and pixel(side_back_px, sbbw, 900, 435) == PANEL2
                 and pixel(side_back_px, sbbw, 336, 104) == PANEL2
-                and pixel(side_fwd_px, sfbw, 336, 104) == GREEN
-                and pixel(side_fwd_px, sfbw, 900, 435) == PANEL2
+                and pixel(side_fwd_px, sfbw, 840, 132) == GOLD
+                and pixel(side_fwd_px, sfbw, 560, 396) == PANEL2
+                and pixel(side_fwd_px, sfbw, 336, 104) == PANEL2
             )
             check(
                 names[18], side_ok,
-                f"back={side_back['target'] if side_back else 'missing'}"
-                f" ({side_back_focus['prev'] if side_back_focus else 'missing'}->"
-                f"{side_back_focus['current'] if side_back_focus else 'missing'}), "
-                f"forward={side_fwd['target'] if side_fwd else 'missing'}"
-                f" ({side_fwd_focus['prev'] if side_fwd_focus else 'missing'}->"
-                f"{side_fwd_focus['current'] if side_fwd_focus else 'missing'}), "
-                f"rects={side_back['damage_rects'] if side_back else 'missing'}, "
-                f"pixels={side_back['flushed_pixels'] if side_back else 'missing'}, "
-                f"clicks_in_tx={'YEEYEEOS_DESKTOP_CLICK' in side_back_tx + side_fwd_tx}, "
-                f"settings_title={pixel(side_back_px, sbbw, 900, 435)}, "
-                f"shell_title={pixel(side_fwd_px, sfbw, 336, 104)}",
+                f"back={f1['target']} ({f1['focus']}), then={f2['target']}/{f3['target']}/"
+                f"{f4['target']}, forward={f5['target']} ({f5['focus']}), "
+                f"key4={f5['focus_changes']}->8, forward_cleared={f6['target']}, "
+                f"back2={f7['target']}/{f8['target']}, "
+                f"hist={f1['hist_back']}/{f1['hist_forward']}->"
+                f"{f8['hist_back']}/{f8['hist_forward']}, "
+                f"rects={f1['damage_rects']}, pixels={f1['flushed_pixels']}, "
+                f"events={f8['mouse_events']}, "
+                f"back_explorer_title={pixel(side_back_px, sbbw, 560, 396)}, "
+                f"fwd_launcher_title={pixel(side_fwd_px, sfbw, 840, 132)}",
             )
 
             # Acceleration: six rapid +10 rel events ramp 1x,1x,2x,2x,3x,3x,
@@ -1860,6 +1980,8 @@ def run_test(args: argparse.Namespace) -> int:
                     "sides": int(ptr_rm.group(26)),
                     "accel_events": int(ptr_rm.group(27)),
                     "max_gain": int(ptr_rm.group(28)),
+                    "curve": ptr_rm.group(29),
+                    "accel_cycles": int(ptr_rm.group(30)),
                 }
             ptr_console_ppm = artifacts / "desktop-pointer-console-after.ppm"
             pcw, pch, ptr_console_px = capture_ppm(q, ptr_console_ppm)
@@ -1868,12 +1990,12 @@ def run_test(args: argparse.Namespace) -> int:
             ptr_shell_wait = q.wait_for("\npointer alive\n", 5.0, start=ptr_shell_pos)
             ptr_shell_tx = q.serial_text()[ptr_shell_pos:]
             expected_burst = [
-                (1, 10, 910, 26, 1, 418),
-                (1, 10, 920, 27, 1, 418),
-                (2, 20, 940, 28, 2, 456),
-                (2, 20, 960, 29, 2, 456),
-                (3, 30, 990, 30, 2, 456),
-                (3, 30, 1020, 31, 2, 456),
+                (1, 10, 910, 50, 1, 418),
+                (1, 10, 920, 51, 1, 418),
+                (2, 20, 940, 52, 2, 456),
+                (2, 20, 960, 53, 2, 456),
+                (3, 30, 990, 54, 2, 456),
+                (3, 30, 1020, 55, 2, 456),
             ]
             burst_match = accel_ok and len(accel_burst) == 6 and all(
                 ev is not None
@@ -1888,7 +2010,7 @@ def run_test(args: argparse.Namespace) -> int:
                 accel_after is not None
                 and accel_after["gain"] == 1 and accel_after["dx"] == 10
                 and accel_after["raw_dx"] == 10 and accel_after["x"] == 1030
-                and accel_after["frame"] == 32
+                and accel_after["frame"] == 56
                 and accel_after["damage_rects"] == 1
                 and accel_after["flushed_pixels"] == 418
             )
@@ -1897,27 +2019,29 @@ def run_test(args: argparse.Namespace) -> int:
                 and "YEEYEEOS_KERNEL_PANIC" not in ptr_etx
                 and ptr_result["result"] == "PASS"
                 and ptr_result["windows"] == 4
-                and ptr_result["frames"] == 32
+                and ptr_result["frames"] == 56
                 and ptr_result["moves"] == 0
-                and ptr_result["focus_changes"] == 2
-                and ptr_result["rects_total"] == 50
-                and ptr_result["flushed_pixels"] == 4022008
+                and ptr_result["focus_changes"] == 10
+                and ptr_result["rects_total"] == 96
+                and ptr_result["flushed_pixels"] == 9287456
                 and ptr_result["full_pixels"] == FULL_PIXELS
                 and ptr_result["free_before"] > 1000
                 and ptr_result["free_after"] == ptr_result["free_before"]
                 and ptr_result["pixcheck"] == "ok" and ptr_result["bad"] == 0
-                and ptr_result["mouse_events"] == 36
+                and ptr_result["mouse_events"] == 65
                 and ptr_result["clicks"] == 0 and ptr_result["drags"] == 0
                 and ptr_result["minimizes"] == 0 and ptr_result["maximizes"] == 0
                 and ptr_result["restores"] == 0 and ptr_result["closes"] == 0
                 and ptr_result["opens"] == 0 and ptr_result["resizes"] == 0
-                and ptr_result["raster_pixels"] == 4022008
+                and ptr_result["raster_pixels"] == 9287456
                 and ptr_result["raster_pixels"] == ptr_result["flushed_pixels"]
                 and ptr_result["raster_pixels"] < ptr_result["frames"] * FULL_PIXELS
                 and ptr_result["rastercheck"] == "ok"
-                and ptr_result["wheels"] == 17 and ptr_result["scrolls"] == 14
-                and ptr_result["sides"] == 2 and ptr_result["accel_events"] == 4
+                and ptr_result["wheels"] == 34 and ptr_result["scrolls"] == 30
+                and ptr_result["sides"] == 8 and ptr_result["accel_events"] == 4
                 and ptr_result["max_gain"] == 3
+                and ptr_result["curve"] == "burst"
+                and ptr_result["accel_cycles"] == 0
                 and pcw == 1280 and pch == 800
                 and pixel(ptr_console_px, pcw, 10, 50) == CHARCOAL
                 and ptr_shell_wait
@@ -1938,6 +2062,228 @@ def run_test(args: argparse.Namespace) -> int:
                 f"max_gain={ptr_result['max_gain'] if ptr_result else 'missing'}, "
                 f"rastercheck={ptr_result['rastercheck'] if ptr_result else 'missing'}, "
                 f"bad={ptr_result['bad'] if ptr_result else 'missing'}",
+            )
+
+            # Fifth session: configurable acceleration curves. `desktop
+            # accel=linear` starts on the linear curve (1x/2x/3x); C cycles
+            # linear -> off -> burst and redraws the Settings ACCEL CURVE row.
+            s5 = len(q.serial_text())
+            q.send_text("desktop accel=linear")
+            s5_enter_wait = q.wait_for("YEEYEEOS_DESKTOP_ENTER", 8.0, start=s5)
+            s5_frame_wait = q.wait_for("YEEYEEOS_DESKTOP_FRAME", 4.0, start=s5)
+            time.sleep(0.2)
+            s5_tx = q.serial_text()[s5:]
+            s5_em = ENTER_RE.search(s5_tx)
+            s5_fm = FRAME_RE.search(s5_tx)
+            s5_enter_ok = bool(
+                s5_enter_wait and s5_frame_wait and s5_em and s5_fm
+                and s5_em.group(9) == "ready" and s5_em.group(10) == "linear"
+                and s5_fm.group(1) == "1" and s5_fm.group(5) == "ok"
+            )
+            accel_linear_ppm = artifacts / "desktop-accel-linear.ppm"
+            alw, alh, accel_linear_px = capture_ppm(q, accel_linear_ppm)
+            ppm_to_png(accel_linear_ppm, shots / "desktop-accel-linear.png")
+
+            def s5_move() -> dict[str, int] | None:
+                pos = len(q.serial_text())
+                count = len(re.findall(r"YEEYEEOS_DESKTOP_MOUSE ", q.serial_text()[s5:]))
+                q.qmp("input-send-event", {"events": [
+                    {"type": "rel", "data": {"axis": "x", "value": 10}}]})
+                return wait_mouse_event(pos, count + 1)
+
+            def s5_cycle() -> tuple[bool, dict[str, object] | None]:
+                pos = len(q.serial_text())
+                q.monitor("sendkey c 12", settle=0.1)
+                ok = q.wait_for("YEEYEEOS_DESKTOP_ACCEL", 4.0, start=pos)
+                time.sleep(0.1)
+                m = ACCEL_RE.search(q.serial_text()[pos:])
+                a = None
+                if m:
+                    a = {
+                        "prev": m.group(1), "current": m.group(2),
+                        "frame": int(m.group(3)), "damage_rects": int(m.group(4)),
+                        "flushed_pixels": int(m.group(5)),
+                        "accel_cycles": int(m.group(6)),
+                    }
+                return ok, a
+
+            linear_burst: list[dict[str, int] | None] = []
+            s5_ok = True
+            for _ in range(6):
+                ev = s5_move()
+                s5_ok = s5_ok and ev is not None
+                linear_burst.append(ev)
+            time.sleep(0.4)
+            linear_after = s5_move()
+            cyc1_ok, cyc1 = s5_cycle()
+            off_burst: list[dict[str, int] | None] = []
+            for _ in range(6):
+                ev = s5_move()
+                s5_ok = s5_ok and ev is not None
+                off_burst.append(ev)
+            cyc2_ok, cyc2 = s5_cycle()
+            burst_burst: list[dict[str, int] | None] = []
+            for _ in range(6):
+                ev = s5_move()
+                s5_ok = s5_ok and ev is not None
+                burst_burst.append(ev)
+            time.sleep(0.4)
+            burst_after = s5_move()
+
+            def curve_burst_ok(events: list[dict[str, int] | None],
+                               rows: list[tuple[int, int, int, int, int, int]]) -> bool:
+                return len(events) == len(rows) and all(
+                    ev is not None
+                    and ev["gain"] == g and ev["dx"] == dx and ev["raw_dx"] == 10
+                    and ev["dy"] == 0 and ev["raw_dy"] == 0 and ev["wheel"] == 0
+                    and ev["buttons"] == 0 and ev["y"] == 400 and ev["x"] == x
+                    and ev["frame"] == f and ev["damage_rects"] == r
+                    and ev["flushed_pixels"] == p
+                    for ev, (g, dx, x, f, r, p) in zip(events, rows)
+                )
+
+            linear_rows = [
+                (1, 10, 650, 2, 1, 418), (2, 20, 670, 3, 2, 456),
+                (3, 30, 700, 4, 2, 456), (3, 30, 730, 5, 2, 456),
+                (3, 30, 760, 6, 2, 456), (3, 30, 790, 7, 2, 456),
+            ]
+            off_rows = [
+                (1, 10, 810, 10, 1, 418), (1, 10, 820, 11, 1, 418),
+                (1, 10, 830, 12, 1, 418), (1, 10, 840, 13, 1, 418),
+                (1, 10, 850, 14, 1, 418), (1, 10, 860, 15, 1, 418),
+            ]
+            burst_rows = [
+                (1, 10, 870, 17, 1, 418), (1, 10, 880, 18, 1, 418),
+                (2, 20, 900, 19, 2, 456), (2, 20, 920, 20, 2, 456),
+                (3, 30, 950, 21, 2, 456), (3, 30, 980, 22, 2, 456),
+            ]
+            linear_ok = (
+                s5_enter_ok and s5_ok
+                and curve_burst_ok(linear_burst, linear_rows)
+                and linear_after is not None
+                and linear_after["gain"] == 1 and linear_after["dx"] == 10
+                and linear_after["raw_dx"] == 10 and linear_after["x"] == 800
+                and linear_after["frame"] == 8 and linear_after["damage_rects"] == 1
+                and linear_after["flushed_pixels"] == 418
+                and linear_after["mouse_events"] == 7
+                and cyc1_ok and isinstance(cyc1, dict)
+                and cyc1["prev"] == "linear" and cyc1["current"] == "off"
+                and cyc1["frame"] == 9 and cyc1["damage_rects"] == 1
+                and cyc1["flushed_pixels"] == 109940 and cyc1["accel_cycles"] == 1
+                and curve_burst_ok(off_burst, off_rows)
+                and alw == 1280 and alh == 800
+                and pixel(accel_linear_px, alw, 1126, 475) == GOLD
+                and pixel(accel_linear_px, alw, 1126, 640) == LINE
+            )
+            check(
+                names[20], linear_ok,
+                f"enter_accel={s5_em.group(10) if s5_em else 'missing'}, "
+                f"linear_gains={[ev['gain'] if ev else 'missing' for ev in linear_burst]}, "
+                f"after_gain={linear_after['gain'] if linear_after else 'missing'}, "
+                f"cycle={cyc1['prev'] if isinstance(cyc1, dict) else 'missing'}->"
+                f"{cyc1['current'] if isinstance(cyc1, dict) else 'missing'} "
+                f"frame={cyc1['frame'] if isinstance(cyc1, dict) else 'missing'} "
+                f"pixels={cyc1['flushed_pixels'] if isinstance(cyc1, dict) else 'missing'}, "
+                f"off_gains={[ev['gain'] if ev else 'missing' for ev in off_burst]}, "
+                f"scrollbar={pixel(accel_linear_px, alw, 1126, 475)}/"
+                f"{pixel(accel_linear_px, alw, 1126, 640)}",
+            )
+
+            s5_xp = len(q.serial_text())
+            q.monitor("sendkey esc 12", settle=0.1)
+            s5_exit_wait = q.wait_for("DESKTOP: PASS", 5.0, start=s5_xp)
+            s5_result_wait = q.wait_for("YEEYEEOS_DESKTOP result=PASS", 2.0, start=s5_xp)
+            time.sleep(0.2)
+            s5_etx = q.serial_text()[s5_xp:]
+            s5_rm = RESULT_RE.search(s5_etx)
+            s5_result = None
+            if s5_rm:
+                s5_result = {
+                    "result": s5_rm.group(1), "windows": int(s5_rm.group(2)),
+                    "frames": int(s5_rm.group(3)), "moves": int(s5_rm.group(4)),
+                    "focus_changes": int(s5_rm.group(5)),
+                    "rects_total": int(s5_rm.group(6)),
+                    "flushed_pixels": int(s5_rm.group(7)),
+                    "full_pixels": int(s5_rm.group(8)),
+                    "free_before": int(s5_rm.group(9)),
+                    "free_after": int(s5_rm.group(10)),
+                    "pixcheck": s5_rm.group(11), "bad": int(s5_rm.group(12)),
+                    "mouse_events": int(s5_rm.group(13)),
+                    "clicks": int(s5_rm.group(14)), "drags": int(s5_rm.group(15)),
+                    "minimizes": int(s5_rm.group(16)), "maximizes": int(s5_rm.group(17)),
+                    "restores": int(s5_rm.group(18)), "closes": int(s5_rm.group(19)),
+                    "opens": int(s5_rm.group(20)), "resizes": int(s5_rm.group(21)),
+                    "raster_pixels": int(s5_rm.group(22)),
+                    "rastercheck": s5_rm.group(23),
+                    "wheels": int(s5_rm.group(24)), "scrolls": int(s5_rm.group(25)),
+                    "sides": int(s5_rm.group(26)),
+                    "accel_events": int(s5_rm.group(27)),
+                    "max_gain": int(s5_rm.group(28)),
+                    "curve": s5_rm.group(29),
+                    "accel_cycles": int(s5_rm.group(30)),
+                }
+            s5_console_ppm = artifacts / "desktop-accel-console-after.ppm"
+            s5_cw, s5_ch, s5_console_px = capture_ppm(q, s5_console_ppm)
+            s5_shell_pos = len(q.serial_text())
+            q.send_text("echo accel alive")
+            s5_shell_wait = q.wait_for("\naccel alive\n", 5.0, start=s5_shell_pos)
+            s5_shell_tx = q.serial_text()[s5_shell_pos:]
+            burst_ok = (
+                cyc2_ok and isinstance(cyc2, dict)
+                and cyc2["prev"] == "off" and cyc2["current"] == "burst"
+                and cyc2["frame"] == 16 and cyc2["damage_rects"] == 1
+                and cyc2["flushed_pixels"] == 109940 and cyc2["accel_cycles"] == 2
+                and curve_burst_ok(burst_burst, burst_rows)
+                and burst_after is not None
+                and burst_after["gain"] == 1 and burst_after["dx"] == 10
+                and burst_after["raw_dx"] == 10 and burst_after["x"] == 990
+                and burst_after["frame"] == 23 and burst_after["damage_rects"] == 1
+                and burst_after["flushed_pixels"] == 418
+                and burst_after["mouse_events"] == 20
+            )
+            s5_result_ok = (
+                s5_exit_wait and s5_result_wait and s5_result is not None
+                and "YEEYEEOS_KERNEL_PANIC" not in s5_etx
+                and s5_result["result"] == "PASS" and s5_result["windows"] == 4
+                and s5_result["frames"] == 23 and s5_result["moves"] == 0
+                and s5_result["focus_changes"] == 0 and s5_result["rects_total"] == 32
+                and s5_result["flushed_pixels"] == 1252582
+                and s5_result["full_pixels"] == FULL_PIXELS
+                and s5_result["free_before"] > 1000
+                and s5_result["free_after"] == s5_result["free_before"]
+                and s5_result["pixcheck"] == "ok" and s5_result["bad"] == 0
+                and s5_result["mouse_events"] == 20
+                and s5_result["clicks"] == 0 and s5_result["drags"] == 0
+                and s5_result["minimizes"] == 0 and s5_result["maximizes"] == 0
+                and s5_result["restores"] == 0 and s5_result["closes"] == 0
+                and s5_result["opens"] == 0 and s5_result["resizes"] == 0
+                and s5_result["raster_pixels"] == 1252582
+                and s5_result["raster_pixels"] == s5_result["flushed_pixels"]
+                and s5_result["raster_pixels"] < s5_result["frames"] * FULL_PIXELS
+                and s5_result["rastercheck"] == "ok"
+                and s5_result["wheels"] == 0 and s5_result["scrolls"] == 0
+                and s5_result["sides"] == 0 and s5_result["accel_events"] == 9
+                and s5_result["max_gain"] == 3
+                and s5_result["curve"] == "burst" and s5_result["accel_cycles"] == 2
+                and s5_cw == 1280 and s5_ch == 800
+                and pixel(s5_console_px, s5_cw, 10, 50) == CHARCOAL
+                and s5_shell_wait and "yee> echo accel alive" in s5_shell_tx
+            )
+            check(
+                names[21], burst_ok and s5_result_ok,
+                f"cycle2={cyc2['prev'] if isinstance(cyc2, dict) else 'missing'}->"
+                f"{cyc2['current'] if isinstance(cyc2, dict) else 'missing'}, "
+                f"burst_gains={[ev['gain'] if ev else 'missing' for ev in burst_burst]}, "
+                f"after={burst_after['x'] if burst_after else 'missing'}"
+                f"/gain={burst_after['gain'] if burst_after else 'missing'}, "
+                f"result={s5_result['result'] if s5_result else 'missing'}, "
+                f"frames={s5_result['frames'] if s5_result else 'missing'}, "
+                f"flushed={s5_result['flushed_pixels'] if s5_result else 'missing'}, "
+                f"accel_events={s5_result['accel_events'] if s5_result else 'missing'}, "
+                f"curve={s5_result['curve'] if s5_result else 'missing'}, "
+                f"cycles={s5_result['accel_cycles'] if s5_result else 'missing'}, "
+                f"rastercheck={s5_result['rastercheck'] if s5_result else 'missing'}, "
+                f"bad={s5_result['bad'] if s5_result else 'missing'}",
             )
     except Exception as exc:  # noqa: BLE001 - report any test harness failure
         fail_rest(str(exc))

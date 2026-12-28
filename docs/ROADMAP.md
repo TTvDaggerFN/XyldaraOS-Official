@@ -25,21 +25,26 @@ code exists; **not started** means no code yet.
 | Start Menu | partial | Start button or F10 opens the system overview panel; no app launching or search yet |
 | Dock | partial | Start and Power buttons; no application icons or launchers yet |
 | Power panel | done | Restart and Power off buttons call `systemctl reboot` / `systemctl poweroff` |
-| Window management | not started | One fullscreen shell client; no windows yet |
+| Window management | not started (superseded in 0.7.0) | One fullscreen shell client in 0.6.0; labwc window management arrived in 0.7.0 |
 | Firmware, microcode, networking for real hardware | done (untested on hardware) | `intel-ucode`, `amd-ucode`, 402 MiB of `linux-firmware` (default set without `linux-firmware-amd`), `iwd` + `systemd-networkd` + `systemd-resolved` enabled |
 | Real hardware validation of the 0.6.0 ISO | not started | Lenovo B50 test report needed |
 | Automated QEMU boot + desktop test | done | `tests/test-iso-boot.py`: 9/9 checks (boot, firmware/ucode/network services, cage + yee-shell, rendered 1280x800 shell, F10 Start panel open/close) |
 
 ## 0.7.0 — System Integration
 
-| Item | Status |
-| --- | --- |
-| Login manager | not started |
-| Settings application | not started |
-| Hardware detection service | not started |
-| Networking (NetworkManager) | not started |
-| Audio (PipeWire) | not started |
-| File manager | not started |
+| Item | Status | Notes |
+| --- | --- | --- |
+| Window management | done in QEMU | `labwc` 0.20.3 (wlroots stacking compositor) replaces `cage`; YeeYee titlebar theme; labwc defaults plus F10/Super+Space Start, Super+Return Settings, Super+E Files, XF86 audio keys. Opens, Alt+F4 close, and Super+E were exercised in `tests/test-iso-boot.py`; mouse drag/resize was not |
+| Desktop shell on layer-shell | done in QEMU | `yee-shell` (Qt 6 / QML + LayerShellQt): desktop background layer, top bar, and bottom dock surface with Start launcher and Power panel; F10 toggles Start, Enter opens the selected app, Esc closes |
+| Start Menu | done in QEMU | Launcher rows for YeeYee Settings and YeeYee Files with Up/Down/Enter/Esc; F10 and mouse click paths exist but only the keyboard path is tested |
+| Login manager / lock screen | not started | agetty autologin still starts the tty1 session |
+| Settings application | partial | `yee-settings`: System, Hardware, Network, Audio, and Display panes show live facts from `yee-hwd --json`, processes, and the Qt session; Refresh re-reads them. No change controls yet |
+| Hardware detection service | done in QEMU | `yee-hwd` (Qt 6 Core) and enabled `yee-hwd.service` write `/run/yeeyee/hardware.json`; report checked by the boot test. No driver installs |
+| Networking (NetworkManager) | not started | `iwd`, `systemd-networkd`, and `systemd-resolved` stay in place; no desktop network UI |
+| Audio (PipeWire) | partial | `pipewire` 1.6 + `wireplumber` 0.5 + `pipewire-pulse` + `pipewire-alsa` started by `yee-session`; both daemons run in the test and `wpctl` controls the XF86 keys. No mixer UI in Settings yet |
+| File manager | partial (read-only) | `yee-files`: Places sidebar, folder navigation, text/image/binary preview, and `--list PATH` JSON output. No copy, move, rename, or delete |
+| Automated QEMU boot + desktop test | done | `tests/test-iso-boot.py`: 15/15 checks in 46.94 s (KVM): boot, tools, firmware, `yee-hwd --json`, `yee-files --list`, labwc + layer-shell shell, PipeWire/WirePlumber, rendered desktop, F10 Start, Enter opens Settings window, Alt+F4 closes it, Super+E opens Files window |
+| Real hardware validation of the 0.7.0 ISO | not started | Lenovo B50 test report needed |
 
 ## 0.8.0 — YeeYee Ecosystem
 

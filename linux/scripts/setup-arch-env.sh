@@ -47,19 +47,19 @@ if [ ! -x "$ROOTS/usr/bin/mkarchiso" ]; then
         pacman-key --populate archlinux
         pacman -Sy --noconfirm archlinux-keyring
         pacman -S --noconfirm --needed archiso mkinitcpio \
-            gcc cmake make pkgconf qt6-base qt6-declarative qt6-wayland
+            gcc cmake make pkgconf qt6-base qt6-declarative qt6-wayland layer-shell-qt
         gpgconf --kill gpg-agent 2>/dev/null || true
         gpgconf --kill dirmngr 2>/dev/null || true
     '
 fi
 
-# Older environments created before 0.6.0 have archiso but no Qt 6 toolchain.
-if [ ! -d "$ROOTS/usr/lib/cmake/Qt6Quick" ] || [ ! -x "$ROOTS/usr/bin/cmake" ]; then
-    echo "[setup] installing Qt 6 / QML build tools (network required)"
+# Older environments created before 0.7.0 lack Qt 6 / layer-shell-qt build tools.
+if [ ! -d "$ROOTS/usr/lib/cmake/Qt6Quick" ] || [ ! -d "$ROOTS/usr/lib/cmake/LayerShellQt" ] || [ ! -x "$ROOTS/usr/bin/cmake" ]; then
+    echo "[setup] installing Qt 6 / QML and layer-shell-qt build tools (network required)"
     "$PROOT" -0 -r "$ROOTS" -b /proc -b /dev -b /sys -w /root /bin/bash -c '
         set -e
         pacman -Sy --noconfirm archlinux-keyring
-        pacman -S --noconfirm --needed gcc cmake make pkgconf qt6-base qt6-declarative qt6-wayland
+        pacman -S --noconfirm --needed gcc cmake make pkgconf qt6-base qt6-declarative qt6-wayland layer-shell-qt
         gpgconf --kill gpg-agent 2>/dev/null || true
         gpgconf --kill dirmngr 2>/dev/null || true
     '

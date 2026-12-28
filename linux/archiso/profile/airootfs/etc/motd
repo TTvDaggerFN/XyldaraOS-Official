@@ -1,8 +1,10 @@
-YeeYeeOS Linux 0.6.0 Developer Preview (Desktop Foundation)
+YeeYeeOS Linux 0.7.0 Developer Preview (System Integration)
 YeeYeeDevelopment  -  Linux handles the hardware; YeeYee builds the experience.
 
 This is a live development image. It boots from the ISO and keeps nothing
-you change in RAM after reboot. tty1 starts the Wayland + Qt 6/QML shell;
-this serial console stays a root shell. There is no installer yet.
+you change in RAM after reboot. tty1 starts the labwc Wayland desktop with
+the Qt 6/QML YeeYeeOS shell; this serial console stays a root shell.
+There is no installer yet.
 
-Try: yee-welcome   cat /etc/os-release   uname -r   ls /etc/yeeyeeos
+Try: yee-welcome   yee-hwd --summary   yee-files --list /usr/share/yeeyee
+     cat /etc/os-release   uname -r

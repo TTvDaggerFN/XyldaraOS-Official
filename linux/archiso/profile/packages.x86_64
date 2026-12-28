@@ -1,7 +1,7 @@
-# YeeYeeOS Linux 0.6.0 live image packages (x86_64, UEFI-only development ISO).
+# YeeYeeOS Linux 0.7.0 live image packages (x86_64, UEFI-only development ISO).
 # Base userland, Linux kernel, archiso initramfs hooks, networking, disk tools,
-# firmware/microcode for physical laptops (Lenovo B50 target), and the first
-# Wayland + Qt 6/QML desktop foundation (cage compositor, yee-shell).
+# firmware/microcode for physical laptops (Lenovo B50 target), and the
+# Wayland + Qt 6/QML desktop: labwc compositor, layer-shell shell, PipeWire.
 base
 linux
 mkinitcpio
@@ -46,8 +46,10 @@ linux-firmware-radeon
 linux-firmware-realtek
 linux-firmware-ti
 
-# 0.6.0 desktop foundation: Wayland compositor and Qt 6 / QML runtime.
-cage
+# 0.7.0 desktop: labwc (wlroots stacking compositor with window management),
+# layer-shell for the YeeYeeOS shell, Qt 6 / QML runtime, and PipeWire audio.
+labwc
+layer-shell-qt
 wayland
 mesa
 libinput
@@ -58,3 +60,7 @@ qt6-base
 qt6-declarative
 qt6-wayland
 qt6-svg
+pipewire
+pipewire-pulse
+pipewire-alsa
+wireplumber

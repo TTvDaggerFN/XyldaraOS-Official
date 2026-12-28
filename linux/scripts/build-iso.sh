@@ -25,15 +25,14 @@ EPOCH="${SOURCE_DATE_EPOCH:-1767225600}"
 ISO_UUID="$(TZ=UTC date --date="@$EPOCH" +%Y-%m-%d-%H-%M-%S-00)"
 ISO_LABEL="YEEYEE_$(TZ=UTC date --date="@$EPOCH" +%Y%m)"
 ISO_VERSION="$(TZ=UTC date --date="@$EPOCH" +%Y.%m.%d)"
-ISO_NAME="yeeyeeos-0.6.0-dev-x86_64.iso"
-SHELL_BUILD="$BUILD/shell-build"
+ISO_NAME="yeeyeeos-0.7.0-dev-x86_64.iso"
 
 if [ ! -x "$PROOT" ] || [ ! -x "$ROOTS/usr/bin/pacman" ]; then
     echo "Arch build environment is missing; run linux/scripts/setup-arch-env.sh first." >&2
     exit 1
 fi
-if [ ! -x "$ROOTS/usr/bin/g++" ] || [ ! -x "$ROOTS/usr/bin/cmake" ] || [ ! -d "$ROOTS/usr/lib/cmake/Qt6Quick" ]; then
-    echo "Qt 6 build tools are missing; run linux/scripts/setup-arch-env.sh to update the build environment." >&2
+if [ ! -x "$ROOTS/usr/bin/g++" ] || [ ! -x "$ROOTS/usr/bin/cmake" ] || [ ! -d "$ROOTS/usr/lib/cmake/Qt6Quick" ] || [ ! -d "$ROOTS/usr/lib/cmake/LayerShellQt" ]; then
+    echo "Qt 6 / layer-shell-qt build tools are missing; run linux/scripts/setup-arch-env.sh to update the build environment." >&2
     exit 1
 fi
 
@@ -98,27 +97,49 @@ if [ ! -s "$AIROOT/boot/initramfs-linux.img" ]; then
     exit 1
 fi
 
-echo "[build] phase 2b: building the YeeYeeOS shell (Qt 6 / QML) and installing it into the live rootfs"
-rm -rf "$SHELL_BUILD"
-mkdir -p "$SHELL_BUILD"
-"$PROOT" -0 -r "$ROOTS" -b /proc -b /dev -b /sys \
-    -b "$ROOT_DIR/linux/shell:/shell" \
-    -b "$SHELL_BUILD:/shell-build" \
-    -w /shell-build /bin/bash -c '
-        set -e
-        cmake -S /shell -B /shell-build -DCMAKE_BUILD_TYPE=Release
-        cmake --build /shell-build --parallel 2
-    '
-install -Dm755 "$SHELL_BUILD/yee-shell" "$AIROOT/usr/local/bin/yee-shell"
-mkdir -p "$AIROOT/usr/share/yeeyee/shell"
-cp -a "$ROOT_DIR/linux/shell/qml/." "$AIROOT/usr/share/yeeyee/shell/"
+echo "[build] phase 2b: building the YeeYeeOS components (Qt 6 / QML) and installing them into the live rootfs"
+build_component() {
+    local src="$1" binary="$2" qml_dst="$3"
+    local bdir="$BUILD/component-build"
+    rm -rf "$bdir"
+    mkdir -p "$bdir"
+    "$PROOT" -0 -r "$ROOTS" -b /proc -b /dev -b /sys \
+        -b "$ROOT_DIR/$src:/src" \
+        -b "$bdir:/build" \
+        -w /build /bin/bash -c '
+            set -e
+            cmake -S /src -B /build -DCMAKE_BUILD_TYPE=Release
+            cmake --build /build --parallel 2
+        '
+    install -Dm755 "$bdir/$binary" "$AIROOT/usr/local/bin/$binary"
+    if [ -n "$qml_dst" ]; then
+        mkdir -p "$AIROOT/usr/share/yeeyee/$qml_dst"
+        cp -a "$ROOT_DIR/$src/qml/." "$AIROOT/usr/share/yeeyee/$qml_dst/"
+    fi
+    rm -rf "$bdir"
+}
+build_component linux/shell yee-shell shell
+build_component linux/hwd yee-hwd ""
+build_component linux/settings yee-settings settings
+build_component linux/files yee-files files
 
 for unit in \
     "$AIROOT/usr/lib/systemd/system/iwd.service" \
     "$AIROOT/usr/lib/systemd/system/systemd-networkd.service" \
     "$AIROOT/usr/lib/systemd/system/systemd-resolved.service" \
+    "$AIROOT/usr/local/bin/yee-shell" \
+    "$AIROOT/usr/local/bin/yee-hwd" \
+    "$AIROOT/usr/local/bin/yee-settings" \
+    "$AIROOT/usr/local/bin/yee-files" \
     "$AIROOT/usr/share/yeeyee/shell/main.qml" \
-    "$AIROOT/usr/local/bin/yee-shell"; do
+    "$AIROOT/usr/share/yeeyee/settings/main.qml" \
+    "$AIROOT/usr/share/yeeyee/files/main.qml" \
+    "$AIROOT/usr/bin/labwc" \
+    "$AIROOT/usr/bin/pipewire" \
+    "$AIROOT/usr/bin/wireplumber" \
+    "$AIROOT/etc/xdg/labwc/rc.xml" \
+    "$AIROOT/etc/xdg/labwc/autostart" \
+    "$AIROOT/usr/share/themes/YeeYee/openbox-3/themerc"; do
     if [ ! -e "$unit" ]; then
         echo "[build] ERROR: expected file missing from live rootfs: $unit" >&2
         exit 1
@@ -154,6 +175,9 @@ echo "[build] phase 3: creating squashfs, EFI system partition, and ISO"
 
     cp \"\$BOOT/vmlinuz-linux\" \"\$BOOT/initramfs-linux.img\" \"\$ISOF/yee/boot/x86_64/\"
     cp \"\$AIROOT/usr/lib/systemd/boot/efi/systemd-bootx64.efi\" \"\$ISOF/EFI/BOOT/BOOTX64.EFI\"
+    # The live root is no longer needed once airootfs.sfs and the boot files
+    # are copied out; remove it before ISO assembly to keep peak disk use low.
+    rm -rf \"\$AIROOT\"
 
     cp /profile/efiboot/loader/loader.conf \"\$ISOF/loader/loader.conf\"
     for conf in /profile/efiboot/loader/entries/*.conf; do
@@ -190,7 +214,7 @@ echo "[build] phase 3: creating squashfs, EFI system partition, and ISO"
     sha256sum "$ISO_NAME" > "$ISO_NAME.sha256"
 )
 if [ "${YEE_KEEP_WORK:-0}" != "1" ]; then
-    rm -rf "$WORK" "$SHELL_BUILD"
+    rm -rf "$WORK" "$BUILD/component-build"
 fi
 echo "[build] wrote $OUT/$ISO_NAME"
 ls -lh "$OUT/$ISO_NAME"

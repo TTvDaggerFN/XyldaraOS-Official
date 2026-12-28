@@ -1,5 +1,5 @@
 NAME="YeeYeeOS Linux"
-PRETTY_NAME="YeeYeeOS Linux 0.6.0 Developer Preview"
+PRETTY_NAME="YeeYeeOS Linux 0.7.0 Developer Preview"
 ID=yeeyeeos
 ID_LIKE=arch
 BUILD_ID=rolling
@@ -9,6 +9,6 @@ DOCUMENTATION_URL="https://github.com/TTvDaggerFN/YeeYeeOS/tree/linux-foundation
 SUPPORT_URL="https://github.com/TTvDaggerFN/YeeYeeOS/issues"
 BUG_REPORT_URL="https://github.com/TTvDaggerFN/YeeYeeOS/issues"
 LOGO=yeeyeeos
-VERSION_ID=0.6.0
-VERSION="0.6.0 Developer Preview (Desktop Foundation)"
-VERSION_CODENAME=DesktopFoundation
+VERSION_ID=0.7.0
+VERSION="0.7.0 Developer Preview (System Integration)"
+VERSION_CODENAME=SystemIntegration

@@ -1,0 +1,74 @@
+<?xml version="1.0"?>
+<!-- SPDX-License-Identifier: LicenseRef-YeeYeeOS-Proprietary -->
+<!-- YeeYeeOS Desktop compositor configuration (labwc).
+     Window management uses the labwc defaults (drag, resize, minimize,
+     maximize, close, Alt+Tab, Alt+F4, Super+arrows) plus the YeeYee
+     shortcuts below. The YeeYee theme is installed in
+     /usr/share/themes/YeeYee/openbox-3/. -->
+<labwc_config>
+  <core>
+    <decoration>server</decoration>
+  </core>
+  <placement>
+    <policy>center</policy>
+  </placement>
+  <theme>
+    <name>YeeYee</name>
+    <cornerRadius>10</cornerRadius>
+    <titlebar>
+      <layout>icon:iconify,max,close</layout>
+      <showTitle>yes</showTitle>
+    </titlebar>
+    <font place="ActiveWindow">
+      <name>DejaVu Sans</name>
+      <size>10</size>
+      <weight>bold</weight>
+    </font>
+    <font place="InactiveWindow">
+      <name>DejaVu Sans</name>
+      <size>10</size>
+    </font>
+    <font place="OnScreenDisplay">
+      <name>DejaVu Sans</name>
+      <size>10</size>
+    </font>
+  </theme>
+  <desktops number="4" popupTime="600" />
+  <keyboard>
+    <default />
+    <!-- Toggle the YeeYeeOS Start launcher. -->
+    <keybind key="F10">
+      <action name="Execute" command="pkill -USR1 -x yee-shell" />
+    </keybind>
+    <keybind key="W-Space">
+      <action name="Execute" command="pkill -USR1 -x yee-shell" />
+    </keybind>
+    <!-- YeeYeeOS applications. -->
+    <keybind key="W-Return">
+      <action name="Execute" command="/usr/local/bin/yee-settings" />
+    </keybind>
+    <keybind key="W-e">
+      <action name="Execute" command="/usr/local/bin/yee-files" />
+    </keybind>
+    <!-- Virtual desktops. -->
+    <keybind key="C-W-Left">
+      <action name="GoToDesktop" to="left" wrap="yes" />
+    </keybind>
+    <keybind key="C-W-Right">
+      <action name="GoToDesktop" to="right" wrap="yes" />
+    </keybind>
+    <!-- Audio keys through PipeWire / WirePlumber. -->
+    <keybind key="XF86AudioLowerVolume">
+      <action name="Execute" command="wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%-" />
+    </keybind>
+    <keybind key="XF86AudioRaiseVolume">
+      <action name="Execute" command="wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%+" />
+    </keybind>
+    <keybind key="XF86AudioMute">
+      <action name="Execute" command="wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle" />
+    </keybind>
+  </keyboard>
+  <mouse>
+    <default />
+  </mouse>
+</labwc_config>

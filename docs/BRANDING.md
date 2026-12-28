@@ -1,8 +1,11 @@
 # YeeYeeOS visual identity
 
-The visual direction comes from the earlier YeeYeeOS desktop preview. It is
-implemented for the first time in the 0.6.0 `yee-shell` QML screen
-(`linux/shell/qml/main.qml`); see `docs/screenshots/yee-desktop-0.6.0.png`.
+The visual direction comes from the earlier YeeYeeOS desktop preview. It was
+first implemented in the 0.6.0 `yee-shell` QML screen and now covers the
+0.7.0 desktop, top bar, dock, Start launcher, YeeYee Settings, YeeYee Files,
+and the labwc window theme (`/usr/share/themes/YeeYee/openbox-3/`). See
+`docs/screenshots/yee-desktop-0.7.0.png`, `yee-start-panel-0.7.0.png`,
+`yee-settings-0.7.0.png`, and `yee-files-0.7.0.png`.
 
 ## Direction
 
@@ -42,6 +45,9 @@ implemented for the first time in the 0.6.0 `yee-shell` QML screen
 - Developer: **YeeYeeDevelopment**
 - Linux edition codename for 0.5.0: **Linux Foundation**
 - Linux edition codename for 0.6.0: **Desktop Foundation**
+- Linux edition codename for 0.7.0: **System Integration**
 - Live image hostname: `yee-live`
+- Window theme: `YeeYee` (labwc/openbox-3), red active border, silver title
+  text, minimize/maximize/close icons on the right
 - Components: YeeYee Desktop, YeeYee Setup, YeeYee Runtime (YYR), YeeYee
   Browser, YeeYee Defender, YeeYee Store, YeeYee AI

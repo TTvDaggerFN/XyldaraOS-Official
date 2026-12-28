@@ -1,0 +1,87 @@
+{
+  "iso": "/workspace/chats/8207515a5ea64b463d6ad46a/build/iso-out/yeeyeeos-0.7.0-dev-x86_64.iso",
+  "iso_sha256": "c9e5235f987acb745e76ef0e60105f4ebb2b4390c598575767f167ea710c392a",
+  "emulator": "qemu-system-x86_64",
+  "firmware": "/workspace/homes/8207515a5ea64b463d6ad46a/toolchain/root/usr/share/OVMF",
+  "acceleration": "kvm",
+  "suite": "linux-iso-boot",
+  "duration_seconds": 46.94,
+  "failures": [],
+  "checks": [
+    {
+      "name": "ISO boots under UEFI/OVMF to systemd and prints the YeeYeeOS Linux 0.7.0 release marker",
+      "ok": true,
+      "detail": "marker seen"
+    },
+    {
+      "name": "Serial autologin reaches a root shell and the YeeYeeOS welcome banner",
+      "ok": true,
+      "detail": "serial autologin shell + welcome banner"
+    },
+    {
+      "name": "os-release identifies YeeYeeOS Linux 0.7.0 (Arch Linux base)",
+      "ok": true,
+      "detail": "os-release matches YeeYeeOS Linux 0.7.0"
+    },
+    {
+      "name": "Linux kernel and x86_64 userland are running from the live ISO",
+      "ok": true,
+      "detail": "uname Linux x86_64 + /proc/version"
+    },
+    {
+      "name": "Hostname, live-ISO kernel command line, and YeeYeeOS tools are installed",
+      "ok": true,
+      "detail": "hostname=yee-live, archisobasedir=yee, YeeYee tools present"
+    },
+    {
+      "name": "Firmware, microcode, networking services, labwc, layer-shell-qt and PipeWire are in the image",
+      "ok": true,
+      "detail": "firmware 402 MiB, 8/9 vendor sets, ucode, iwd+networkd+yee-hwd enabled, labwc/layer-shell/PipeWire tools"
+    },
+    {
+      "name": "yee-hwd reports CPU, memory, GPU, network, storage, audio and firmware data",
+      "ok": true,
+      "detail": "cpu=2 cores, mem=1447 MiB, gpus=1, ifaces=['enp0s2'], disks=['/dev/sr0'], audio_cards=1, ucode=['intel', 'amd']"
+    },
+    {
+      "name": "yee-files lists folders from the live image",
+      "ok": true,
+      "detail": "yee-files backend lists /usr/share/yeeyee (shell, settings, files)"
+    },
+    {
+      "name": "labwc and the layer-shell yee-shell run on tty1 with Wayland + software Qt Quick",
+      "ok": true,
+      "detail": "labwc + layer-shell yee-shell on Wayland (software Qt Quick), ready marker seen"
+    },
+    {
+      "name": "PipeWire and WirePlumber audio services are running",
+      "ok": true,
+      "detail": "pipewire + wireplumber running"
+    },
+    {
+      "name": "The YeeYeeOS desktop renders over labwc (1280x800 screendump)",
+      "ok": true,
+      "detail": "1280x800, lit=26.49%, accent=0.35%, bright=2.26%"
+    },
+    {
+      "name": "Start launcher opens with F10 (labwc keybind -> yee-shell)",
+      "ok": true,
+      "detail": "lit 26.49% -> 43.92%"
+    },
+    {
+      "name": "Enter in the Start launcher opens YeeYee Settings as a labwc window",
+      "ok": true,
+      "detail": "window rendered, screen diff 28.0% vs desktop"
+    },
+    {
+      "name": "Alt+F4 closes the Settings window and returns to the desktop",
+      "ok": true,
+      "detail": "yee-settings exited; screen diff 0.0% vs desktop"
+    },
+    {
+      "name": "Super+E launches YeeYee Files and its window renders",
+      "ok": true,
+      "detail": "window rendered, screen diff 10.2% vs desktop"
+    }
+  ]
+}

@@ -29,6 +29,7 @@ static void cmd_help(void) {
     klog("  stress  - run sustained cross-CPU lock, allocator, and TLB stress (QA)");
     klog("  ktasks  - run kernel task AP dispatch QA (kworker on APs)");
     klog("  callipi - run synchronous cross-CPU call-function IPI QA");
+    klog("  desktop - open software compositor/window-manager preview (0.4.0)");
     klog("  fault   - inject a kernel fault (QA: fault <stack|ist|kstack|text|rodata|nx|canary>)");
     klog("  panic   - trigger UD2 diagnostic (QA only)");
 }
@@ -170,6 +171,14 @@ static void cmd_user(void) {
             (unsigned long long)pmm_free_pages_count());
 }
 
+static void cmd_desktop(void) {
+    int ok;
+    klog("DESKTOP PREVIEW: TAB focus, WASD move, ESC exit");
+    ok = desktop_run_preview();
+    ui_ready();
+    klog("DESKTOP: %s", ok ? "PASS" : "FAIL");
+}
+
 static void execute_command(char *line) {
     char *cmd = line;
     char *arg;
@@ -242,6 +251,8 @@ static void execute_command(char *line) {
         klog("AP KTASK: %s", sched_ap_kernel_test() ? "PASS" : "FAIL");
     } else if (strcmp(cmd, "callipi") == 0) {
         klog("SMP CALLIPI: %s", smp_call_ipi_test() ? "PASS" : "FAIL");
+    } else if (strcmp(cmd, "desktop") == 0) {
+        cmd_desktop();
     } else if (strcmp(cmd, "fault") == 0) {
         hardening_fault(arg);
     } else if (strcmp(cmd, "panic") == 0) {

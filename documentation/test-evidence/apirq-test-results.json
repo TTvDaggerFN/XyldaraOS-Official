@@ -1,33 +1,33 @@
 {
   "iso": "/workspace/chats/8207515a5ea64b463d6ad46a/build/YeeYeeOS-0.3.0-devpreview-x86_64.iso",
-  "iso_sha256": "5aa4f20fbd7726e024d34f78d0a2f7ae1c8dadac7528739767ca60aaa68de44a",
+  "iso_sha256": "a33b64307b872f3f95b4f51461b42975a2aff1d18a523d4ce6a5021761c63c86",
   "emulator": "qemu-system-x86_64",
   "firmware": "/workspace/homes/8207515a5ea64b463d6ad46a/toolchain/root/usr/share/OVMF",
   "acceleration": "kvm",
   "smp": 4,
   "suite": "ap-irq",
-  "duration_seconds": 12.32,
+  "duration_seconds": 11.2,
   "failures": [],
   "checks": [
     {
       "name": "Boot logs per-AP TSS/IST1, LAPIC timer, and 4-CPU timer self-test",
       "ok": true,
-      "detail": "aps_online=[1, 2, 3], aps_timers=[1, 2, 3], ap_stacks=['0xad9000', '0xade000', '0xae3000'], ap_ist1s=['0x125000', '0x127000', '0x129000'], ap_timers=3"
+      "detail": "aps_online=[1, 2, 3], aps_timers=[1, 2, 3], ap_stacks=['0xae0000', '0xae5000', '0xaea000'], ap_ist1s=['0x12c000', '0x12e000', '0x130000'], ap_timers=3"
     },
     {
       "name": "percpu shows 4 CPUs online with own stacks, TSS, IST1, and unmapped guards",
       "ok": true,
-      "detail": "present=4, online=4, stacks=['0x1bb000', '0xad9000', '0xade000', '0xae3000'], ist1=['0x144000', '0x125000', '0x127000', '0x129000'], tss=0x28"
+      "detail": "present=4, online=4, stacks=['0x1c2000', '0xae0000', '0xae5000', '0xaea000'], ist1=['0x14b000', '0x12c000', '0x12e000', '0x130000'], tss=0x28"
     },
     {
       "name": "Every AP LAPIC timer delivers periodic interrupts in the AP idle loop",
       "ok": true,
-      "detail": "over ~0.6s: bsp ticks +145, irqs +159; cpu1 ticks +160, irqs +160, cpu2 ticks +161, irqs +161, cpu3 ticks +162, irqs +162"
+      "detail": "over ~0.6s: bsp ticks +141, irqs +155; cpu1 ticks +194, irqs +194, cpu2 ticks +191, irqs +191, cpu3 ticks +182, irqs +182"
     },
     {
       "name": "APs never context-switch and keep their stacks; BSP scheduler switches",
       "ok": true,
-      "detail": "bsp stack=0x1bb000, switches 17 -> 38; cpu1 stack=0xad9000, switches=0, cpu2 stack=0xade000, switches=0, cpu3 stack=0xae3000, switches=0"
+      "detail": "bsp stack=0x1c2000, switches 17 -> 38; cpu1 stack=0xae0000, switches=0, cpu2 stack=0xae5000, switches=0, cpu3 stack=0xaea000, switches=0"
     },
     {
       "name": "Shell hardening reports AP IST1 guards unmapped; status shows 4 online CPUs",
@@ -37,7 +37,7 @@
     {
       "name": "Each AP calibrates its own LAPIC timer rate and reports it in percpu",
       "ok": true,
-      "detail": "bsp_per_tick=624629 (ticks=5); cpu1:per_tick=624180 counts=6241802 ticks=10 bsp=624629, cpu2:per_tick=623610 counts=6236107 ticks=10 bsp=624629, cpu3:per_tick=624298 counts=6242987 ticks=10 bsp=624629"
+      "detail": "bsp_per_tick=624471 (ticks=5); cpu1:per_tick=624255 counts=6242553 ticks=10 bsp=624471, cpu2:per_tick=616047 counts=6160477 ticks=10 bsp=624471, cpu3:per_tick=623528 counts=6235289 ticks=10 bsp=624471"
     }
   ]
 }

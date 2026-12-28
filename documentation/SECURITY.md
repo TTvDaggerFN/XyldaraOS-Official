@@ -180,8 +180,8 @@ YeeYeeOS is secure against a determined attacker.
   checks (`-smp 2`), 6 QEMU AP startup checks (`-smp 2`), 6 QEMU AP interrupt
   checks (`-smp 4`), 5 QEMU IPI checks (`-smp 4`), 6 QEMU SMP scheduler checks
   (`-smp 4`), 5 QEMU stress checks (`-smp 4`), 5 QEMU kernel-task AP checks
-  (`-smp 4`), 5 QEMU call-IPI checks (`-smp 4`), and 10 QEMU hardening checks
-  (106 QEMU checks total). The boot suite covers malformed ELF headers, priority aging, negative
+  (`-smp 4`), 5 QEMU call-IPI checks (`-smp 4`), 5 QEMU desktop preview checks
+  (`-smp 1`), and 10 QEMU hardening checks (111 QEMU checks total). The boot suite covers malformed ELF headers, priority aging, negative
   pointer/call/fd checks, `brk` rejection, user fault isolation, the
   spinlock/per-CPU self-tests, the single-CPU SMP self-test and single-CPU
   IPI/XCPU skip markers, and the UD2 panic path. The APIC suite checks MADT
@@ -205,14 +205,14 @@ YeeYeeOS is secure against a determined attacker.
   runs the ring-3 user demo with all APs online and verifies that 14 TLB
   shootdowns advance the shared sequence to 21 and deliver 42 IPIs in total
   (AP deltas +12/+14/+14, BSP +2), and that during idle AP context switches
-  (frozen at 5/5/11), AP IPI counts (frozen at 19/19/17), and stacks stay fixed
+  (frozen at 7/5/7), AP IPI counts (frozen at 19/19/17), and stacks stay fixed
   while AP timer IRQs advance; it also checks `hardening` and `status`. The SMP scheduler suite
   boots four CPUs, checks zero AP switches/dispatches and zero reschedule
   counters at baseline, runs the ring-3 demo and verifies the blocking pipe
   read, faults, SSE/AVX, and all demo markers, checks that APs dispatch user
-  tasks (`user_dispatches=3/6/3`, `switches=5/7/5`, last PIDs 1/5/2), that idle
+  tasks (`user_dispatches=5/1/4`, `switches=7/2/7`, last PIDs 1/2/6), that idle
   APs receive vector 49 reschedule IPIs that wake them from idle wait
-  (`resched_ipis`/`resched_wakes` 2/2/6, BSP 0), that APs return to idle stacks
+  (`resched_ipis`/`resched_wakes` 2/1/6, BSP 0), that APs return to idle stacks
   with TSS `0x28` and unmapped guards, and that during idle AP
   switches/dispatches, IPIs, and reschedule counters freeze while AP timer ticks
   and BSP switching advance and the shell responds. The stress suite boots four
@@ -220,11 +220,11 @@ YeeYeeOS is secure against a determined attacker.
   `stress` and verifies `lock_ops=3072`, `pmm_ops=3072`, `heap_ops=3072`,
   `guard_ops=128`, `fail=0`, `tlb_seq` 7 → 167, AP IPI deltas +160 each, BSP
   delta 0, AP switches 0, stable stacks/TSS/IST1 guards, unchanged PMM free
-  pages (61,478) and heap (0 KB, 0 blocks), and healthy `hardening`, `percpu`,
+  pages (61,471) and heap (0 KB, 0 blocks), and healthy `hardening`, `percpu`,
   and shell commands. The kernel-task AP suite boots four CPUs, checks that AP
   kernel/user dispatch counters start at zero, runs `ktasks` and verifies
-  `ap_dispatches=3 ap_cpus=3 owner_cpu=2 loops_before=6 loops_after=9`, AP
-  kernel dispatches `[1,1,1]` with switches `[2,2,2]`, zero user dispatch
+  `ap_dispatches=3 ap_cpus=1 owner_cpu=1 loops_before=6 loops_after=9`, AP
+  kernel dispatches `[3,0,0]` with switches `[6,0,0]`, zero user dispatch
   deltas, frozen AP counters after disable, kworker back on CPU0, and that a
   later `user` demo runs on all APs with AP kernel dispatches frozen. The
   call-IPI suite boots four CPUs, checks zero call-IPI counters and clean
@@ -233,7 +233,13 @@ YeeYeeOS is secure against a determined attacker.
   AP `call_ipis` 17/17/17 and final `call_seq` deltas 17/18/19 with CPU0 and
   legacy counters unchanged, frozen call/legacy counters at idle with advancing
   AP timers and a responsive shell, and a later user demo with healthy
-  hardening/status. The hardening
+  hardening/status. The desktop preview suite boots one CPU, runs `desktop` and
+  verifies entry, four preview windows, the 4,096,000-byte PMM backbuffer, the
+  initial full-screen damage flush (1 rectangle, 1,024,000 pixels), TAB focus
+  damage (4 rectangles, 446,492 pixels), merged D/S move rectangles
+  (149,732/151,380 pixels), backbuffer/framebuffer sample-pixel checks, freed
+  backbuffer pages (61,510 → 61,510), `bad=0`, restored console, and palette
+  pixels in the screendump. The hardening
   suite checks `hardening` status and injects faults on the shell
   stack guard, IST1 guard, allocated user kernel-stack guard, RX text write, R/NX
   rodata write, RW/NX data execute, and a real stack-canary overflow. See

@@ -1,12 +1,12 @@
 {
   "iso": "/workspace/chats/8207515a5ea64b463d6ad46a/build/YeeYeeOS-0.3.0-devpreview-x86_64.iso",
-  "iso_sha256": "5aa4f20fbd7726e024d34f78d0a2f7ae1c8dadac7528739767ca60aaa68de44a",
+  "iso_sha256": "a33b64307b872f3f95b4f51461b42975a2aff1d18a523d4ce6a5021761c63c86",
   "emulator": "qemu-system-x86_64",
   "firmware": "/workspace/homes/8207515a5ea64b463d6ad46a/toolchain/root/usr/share/OVMF",
   "acceleration": "kvm",
   "smp": 4,
   "suite": "ipi",
-  "duration_seconds": 16.87,
+  "duration_seconds": 14.38,
   "failures": [],
   "checks": [
     {
@@ -27,7 +27,7 @@
     {
       "name": "APs return to idle with frozen switches and IPIs while timer IRQs advance",
       "ok": true,
-      "detail": "ap_ticks +[182, 181, 187], ap_switches frozen at [5, 5, 11], ap_ipis frozen at [19, 19, 17], bsp_switches 66 -> 86"
+      "detail": "ap_ticks +[148, 145, 149], ap_switches frozen at [7, 5, 7], ap_ipis frozen at [19, 19, 17], bsp_switches 56 -> 76"
     },
     {
       "name": "Hardening reports AP IST1 guards unmapped; status shows 4 online CPUs",

@@ -22,7 +22,7 @@ the source and from what has been run under QEMU + OVMF. Anything marked
 OVMF firmware
   -> El Torito EFI boot image (FAT12) -> \EFI\BOOT\BOOTX64.EFI  (PE32+, 23,161 bytes)
      -> GOP mode 1280x800, splash, boot.cfg (kernel path, cmdline, delay 800 ms)
-     -> read \EFI\YEEYEE\kernel.elf (153,816 bytes), validate ELF64, load at 0x100000
+     -> read \EFI\YEEYEE\kernel.elf (183,768 bytes), validate ELF64, load at 0x100000
      -> capture UEFI memory map (122 entries x 48 bytes), RSDP 0xfb7e014
      -> ExitBootServices, disable firmware W^X as needed, jump to entry 0x100000
         in long mode with the SysV ABI: RDI = BootInfo *, RSI = magic
@@ -381,7 +381,7 @@ rate, counts, ticks, and success flag in its `CpuState` and logs
   7/5/3 and all CPUs share `tlb_seq=7`. The `-smp 4` IPI suite runs the `user`
   demo: 14 shootdowns advance `tlb_seq` to 21 and deliver 42 IPIs in total (AP
   deltas +12/+14/+14, BSP +2, AP totals 19/19/17), after which AP switches are
-  frozen at 5/5/11 during idle.
+  frozen at 7/5/7 during idle.
   **Reschedule IPI (vector 49):** `smp_resched_ipi_idle_aps()` runs under
   `g_sched_lock` from every wake path that makes a user task READY (spawn,
   fork, batch release, CPU0 sleeper wake, IPC/console wake, parent wake on
@@ -424,7 +424,7 @@ rate, counts, ticks, and success flag in its `CpuState` and logs
   `YEEYEEOS_SMP_STRESS result=PASS cpus=4 rounds=32 lock_ops=3072 pmm_ops=3072
   heap_ops=3072 guard_ops=128 fail=0`, `tlb_seq` 7 → 167 (+160: 32 barriers +
   128 guard shootdowns),   AP IPI deltas +160 each, BSP delta 0, AP switches stay
-  0, PMM free pages return to 61,478, and heap usage returns to 0 KB in 0
+  0, PMM free pages return to 61,471, and heap usage returns to 0 KB in 0
   blocks. `tests/stress_test.py` checks these values and hardening/`percpu`/shell
   health.
 - **Limits:** AP stacks are allocated per AP (4 pages plus an unmapped guard)
@@ -476,9 +476,10 @@ rate, counts, ticks, and success flag in its `CpuState` and logs
 
 - `pmm.c`: bitmap allocator over the low 4 GiB described by the UEFI memory
   map. In the 256 MiB QEMU configuration it tracks 249 MiB (63,944 pages). Boot
-  reports 63,598 free pages at PMM report (346 used). The W^X split allocates
+  reports 63,590 free pages at PMM report (354 used). The W^X split allocates
   2,048 page-table pages (8 MiB) and the 128 KiB heap uses 32 pages; after the
-  demo and reap on `-smp 1`, 61,518 pages remain free (2,426 used).
+  demo and reap on `-smp 1`, 61,510 pages remain free (2,434 used). On `-smp 4`
+  the same demo reports `free_pages=61471`.
 - `kheap.c`: single 128 KiB kernel heap for small kernel allocations, with its
   own self-test. It is reset to 0 bytes used after the test.
 
@@ -898,6 +899,38 @@ RW/NX stack with guard). Header malformed self-test runs at boot.
   four rejected invalid requests, frozen counters at idle, and a later user
   demo. Limits: one bounded callback per request, no asynchronous queue, no
   nested call IPI, and no cross-CPU kernel preemption.
+- **Desktop preview (`kernel/core/desktop.c`, `kernel/core/shell.c`,
+  `kernel/drivers/keyboard.c`, `tests/desktop_test.py`):** the `desktop` shell
+  command runs a kernel-mode software compositor and keyboard window-manager
+  preview. It reads the boot GOP geometry (1280x800 in tests), allocates a
+  4,096,000-byte (1,000-page, 4 MiB) PMM-backed 32-bit pixel backbuffer, and
+  rasterizes a fixed 0.4.0 preview scene into it: matte black backdrop with a
+  subtle grid, charcoal top bar with the YeeYee emblem and focus label, dock
+  with four app tiles, four fixed-z-order preview windows (YeeYee Shell,
+  Launcher, Explorer, Settings), an accent focus outline, and a pointer/footer
+  hint line. A bounded damage list (32 rectangles, clipped to the framebuffer,
+  overlapping or touching rectangles merged, list folded on overflow) records
+  changed regions, and `gop_flush_rect()` converts only those regions from the
+  32-bit backbuffer to the GOP pixel format. TAB and keys 1-4 change focus,
+  WASD moves the focused window by 16 pixels inside the work area, and ESC
+  exits, frees all 1,000 backbuffer pages, and lets the shell restore the
+  kernel console. The preview logs `YEEYEEOS_DESKTOP_ENTER`,
+  `YEEYEEOS_DESKTOP_FRAME`, `YEEYEEOS_DESKTOP_FOCUS`, `YEEYEEOS_DESKTOP_MOVE`,
+  and `YEEYEEOS_DESKTOP result=PASS ...`; it verifies eight sample pixels in the
+  backbuffer against the flushed framebuffer and checks that the PMM free-page
+  count returns to its entry value. The `-smp 1` suite passes 5/5 checks
+  (initial flush 1,024,000 pixels in one rectangle; TAB focus frame 4
+  rectangles/446,492 pixels; D and S moves to (656,124)/(656,140) each in one
+  merged rectangle, 149,732/151,380 pixels; 4 frames, 2 moves, 1 focus change,
+  7 rectangles total, 1,771,604 flushed pixels, bad=0, free pages 61,510 →
+  61,510; screendump palette/window checks; console restored); see
+  `tests/desktop_test.py`. **Limits:** preview only — static demo content, fixed
+  z-order at rest, no mouse driver or cursor, no resize/close/minimize, no
+  real Shell/Launcher/Explorer/Settings applications, no filesystem behind
+  Explorer, no user-space UI toolkit, no GPU acceleration, and no framebuffer
+  PAT/cache-attribute setup. The scene is fully rerasterized into the
+  backbuffer on each change; only the framebuffer flush is damage-limited. The
+  preview runs in the kernel (`-smp 1` tested), not as a ring-3 desktop process.
 - **Stack canary (`kernel/core/canary.c`, `arch.S`):** kernel built with
 `-fstack-protector-strong -mstack-protector-guard=global`; guard seeded from
 RDTSC before the first C frame; `__stack_chk_fail` panics. `fault canary`
@@ -925,6 +958,9 @@ path-based `exec`/argv/env, dynamic linking, in-OS YEF loading, copy-on-write
 fork, continuous fuzzing, allocation-rollback fault injection, framebuffer
 cache attributes, physical
 hardware validation, PCIe resource assignment or device drivers, storage,
-filesystem, network, desktop, and all YeeYee applications. PCI configuration
+filesystem, network, full desktop applications (only the kernel-mode desktop
+preview exists), mouse/cursor input, window lifecycle (resize, close,
+minimize, dynamic z-order), a user-space UI toolkit, GPU acceleration, and all
+YeeYee applications. PCI configuration
 space is read for inventory only. [PROJECT_STATUS.md](../PROJECT_STATUS.md) lists
 the tested state and limits; [ROADMAP.md](ROADMAP.md) lists later work.

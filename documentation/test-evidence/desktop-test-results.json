@@ -1,0 +1,36 @@
+{
+  "iso": "/workspace/chats/8207515a5ea64b463d6ad46a/build/YeeYeeOS-0.3.0-devpreview-x86_64.iso",
+  "iso_sha256": "a33b64307b872f3f95b4f51461b42975a2aff1d18a523d4ce6a5021761c63c86",
+  "emulator": "qemu-system-x86_64",
+  "firmware": "/workspace/homes/8207515a5ea64b463d6ad46a/toolchain/root/usr/share/OVMF",
+  "acceleration": "kvm",
+  "duration_seconds": 11.32,
+  "failures": [],
+  "checks": [
+    {
+      "name": "desktop enters preview with 4 windows, 4 MiB backbuffer, full initial flush, and pixel check",
+      "ok": true,
+      "detail": "windows=4, backbuffer=0xadb000, bytes=4096000, initial_flush=1024000, pixcheck=ok"
+    },
+    {
+      "name": "desktop screendump shows the YeeYee palette, top bar, dock, and focused/unfocused windows",
+      "ok": true,
+      "detail": "size=1280x800, topbar=(27, 31, 30), background=(11, 13, 12), focused_title=(60, 255, 80), unfocused_title=(31, 37, 35), palette_green=1572, gold=502"
+    },
+    {
+      "name": "TAB moves focus to Launcher with bounded damage rectangles and updated title-bar colours",
+      "ok": true,
+      "detail": "prev=shell, current=launcher, damage_rects=4, flushed_pixels=446492 (full=1024000), launcher_title=(212, 175, 55), shell_title=(31, 37, 35)"
+    },
+    {
+      "name": "WASD moves the focused window with merged damage, exact coordinates, and restored old pixels",
+      "ok": true,
+      "detail": "move1=(656,124) rects=1 pixels=149732; move2=(656,140) rects=1 pixels=151380; old_pixels=(11, 13, 12)/(11, 13, 12)"
+    },
+    {
+      "name": "ESC exits with PASS, frees the backbuffer, restores the console, and keeps the shell responsive",
+      "ok": true,
+      "detail": "result=PASS, frames=4, moves=2, focus_changes=1, rects_total=7, flushed_total=1771604, free=61510->61510, bad=0"
+    }
+  ]
+}

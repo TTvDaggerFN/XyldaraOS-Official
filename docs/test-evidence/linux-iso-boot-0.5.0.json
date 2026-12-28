@@ -1,0 +1,42 @@
+{
+  "iso": "/workspace/chats/8207515a5ea64b463d6ad46a/build/iso-out/yeeyeeos-0.5.0-dev-x86_64.iso",
+  "iso_sha256": "21205f02c0a17c7031919d6f992d8d85a78c532f9b58ca06acdc88a0dc326e40",
+  "emulator": "qemu-system-x86_64",
+  "firmware": "/workspace/homes/8207515a5ea64b463d6ad46a/toolchain/root/usr/share/OVMF",
+  "acceleration": "kvm",
+  "suite": "linux-iso-boot",
+  "duration_seconds": 19.94,
+  "failures": [],
+  "checks": [
+    {
+      "name": "ISO boots under UEFI/OVMF to systemd and prints the YeeYeeOS Linux release marker",
+      "ok": true,
+      "detail": "marker seen"
+    },
+    {
+      "name": "Serial autologin reaches a root shell and the YeeYeeOS welcome banner",
+      "ok": true,
+      "detail": "serial autologin shell + welcome banner"
+    },
+    {
+      "name": "os-release identifies YeeYeeOS Linux 0.5.0 (Arch Linux base)",
+      "ok": true,
+      "detail": "os-release matches YeeYeeOS Linux 0.5.0"
+    },
+    {
+      "name": "Linux kernel and x86_64 userland are running from the live ISO",
+      "ok": true,
+      "detail": "uname Linux x86_64 + /proc/version"
+    },
+    {
+      "name": "Hostname, live-ISO kernel command line, and YeeYee identity tools are present",
+      "ok": true,
+      "detail": "hostname=yee-live, archisobasedir=yee, YeeYee tools present"
+    },
+    {
+      "name": "Console framebuffer screendump is a real image of the live desktop console",
+      "ok": true,
+      "detail": "console screendump 3072016 bytes"
+    }
+  ]
+}

@@ -1,0 +1,8 @@
+#!/bin/sh
+# SPDX-License-Identifier: LicenseRef-YeeYeeOS-Proprietary
+# Emit a machine-readable release marker on the console and kernel log.
+VERSION=$(sed -n 's/^VERSION_ID=//p' /usr/lib/os-release 2>/dev/null)
+[ -n "$VERSION" ] || VERSION="0.5.0"
+LINE="YEEYEEOS_LINUX_BOOT_OK version=$VERSION arch=x86_64 init=systemd base=archlinux"
+printf '%s\n' "$LINE" > /dev/console 2>/dev/null || true
+printf '%s\n' "$LINE" > /dev/kmsg 2>/dev/null || true

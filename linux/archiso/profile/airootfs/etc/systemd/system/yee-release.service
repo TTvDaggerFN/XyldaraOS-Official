@@ -1,0 +1,12 @@
+[Unit]
+Description=YeeYeeOS Linux release marker
+After=systemd-journald.service
+Before=getty.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/bin/yee-release
+
+[Install]
+WantedBy=multi-user.target

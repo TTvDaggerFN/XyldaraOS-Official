@@ -1,0 +1,149 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: LicenseRef-YeeYeeOS-Proprietary
+# Build the YeeYeeOS Linux development ISO (x86_64, UEFI systemd-boot).
+#
+# The build uses the Arch Linux environment prepared by setup-arch-env.sh.
+# It runs in three proot phases so that no real root privileges, mounts, or
+# chroots are needed on the host:
+#   1. install Arch packages into the live root filesystem (--noscriptlet)
+#   2. run the post-install steps inside a proot rooted at the live rootfs
+#      (ldconfig, sysusers, mkinitcpio with the archiso hook)
+#   3. build airootfs.sfs, the FAT EFI system partition, and the ISO with xorriso
+set -euo pipefail
+
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+BUILD="$ROOT_DIR/build"
+ROOTS="$BUILD/arch/root.x86_64"
+PROOT="$BUILD/tools/proot"
+PROFILE="$ROOT_DIR/linux/archiso/profile"
+WORK="$BUILD/iso-work"
+OUT="$BUILD/iso-out"
+CACHE="$BUILD/pacman-cache"
+AIROOT="$WORK/airootfs"
+ISOF="$WORK/isofs"
+EPOCH="${SOURCE_DATE_EPOCH:-1767225600}"
+ISO_UUID="$(TZ=UTC date --date="@$EPOCH" +%Y-%m-%d-%H-%M-%S-00)"
+ISO_LABEL="YEEYEE_$(TZ=UTC date --date="@$EPOCH" +%Y%m)"
+ISO_VERSION="$(TZ=UTC date --date="@$EPOCH" +%Y.%m.%d)"
+ISO_NAME="yeeyeeos-0.5.0-dev-x86_64.iso"
+
+if [ ! -x "$PROOT" ] || [ ! -x "$ROOTS/usr/bin/pacman" ]; then
+    echo "Arch build environment is missing; run linux/scripts/setup-arch-env.sh first." >&2
+    exit 1
+fi
+
+echo "[build] SOURCE_DATE_EPOCH=$EPOCH iso_uuid=$ISO_UUID"
+rm -rf "$WORK"
+mkdir -p "$WORK" "$AIROOT/var/lib/pacman/local" "$AIROOT/var/lib/pacman/sync" "$AIROOT/var/log" \
+         "$AIROOT/etc/pacman.d" "$AIROOT/etc/pacman.d/hooks" "$CACHE" "$OUT"
+cp -a "$ROOTS/var/lib/pacman/sync/." "$AIROOT/var/lib/pacman/sync/"
+
+PACKAGES=$(grep -v '^[[:space:]]*#' "$PROFILE/packages.x86_64" | awk 'NF {print $1}' | tr '\n' ' ')
+
+echo "[build] phase 1: installing Arch packages into the live rootfs"
+# shellcheck disable=SC2086
+"$PROOT" -0 -r "$ROOTS" \
+    -b /proc -b /dev -b /sys \
+    -b "$AIROOT:/airoot" \
+    -b "$CACHE:/cache" \
+    -b "$PROFILE:/profile" \
+    -w / /bin/bash -c "
+        set -e
+        pacman --root /airoot --dbpath /airoot/var/lib/pacman --cachedir /cache \
+            --config /profile/pacman.conf --gpgdir /etc/pacman.d/gnupg \
+            --hookdir /airoot/etc/pacman.d/hooks \
+            --noscriptlet --noconfirm --needed -S $PACKAGES
+    "
+
+echo "[build] phase 2: copying profile overlay and running post-install tasks"
+cp -a "$PROFILE/airootfs/." "$AIROOT/"
+cp -a "$ROOTS/etc/pacman.d/gnupg" "$AIROOT/etc/pacman.d/gnupg"
+printf 'uninitialized\n' > "$AIROOT/etc/machine-id"
+chmod 0444 "$AIROOT/etc/machine-id"
+rm -f "$AIROOT/etc/resolv.conf"
+
+"$PROOT" -0 -r "$AIROOT" -b /proc -b /dev -b /sys -w / /bin/bash -c '
+    set -e
+    if [ -x /usr/bin/ldconfig ]; then /usr/bin/ldconfig; fi
+    if [ -x /usr/bin/systemd-sysusers ]; then /usr/bin/systemd-sysusers; fi
+    KVER=$(ls /usr/lib/modules | head -n 1)
+    /usr/bin/depmod -a "$KVER"
+    cp /usr/lib/modules/"$KVER"/vmlinuz /boot/vmlinuz-linux
+    /usr/bin/mkinitcpio -g /boot/initramfs-linux.img -k /boot/vmlinuz-linux
+'
+
+# The kernel package installs vmlinuz under /usr/lib/modules; /boot/vmlinuz-linux
+# is normally made by its scriptlet, which does not run in phase 1.
+if [ ! -e "$AIROOT/boot/vmlinuz-linux" ]; then
+    KERNEL_IMAGE=$(find "$AIROOT/usr/lib/modules" -maxdepth 2 -name vmlinuz 2>/dev/null | head -n 1 || true)
+    if [ -z "$KERNEL_IMAGE" ]; then
+        echo "[build] ERROR: Linux kernel image not found in airootfs" >&2
+        exit 1
+    fi
+    cp -L "$KERNEL_IMAGE" "$AIROOT/boot/vmlinuz-linux"
+fi
+if [ ! -s "$AIROOT/boot/initramfs-linux.img" ]; then
+    echo "[build] ERROR: initramfs-linux.img was not generated" >&2
+    exit 1
+fi
+
+echo "[build] phase 3: creating squashfs, EFI system partition, and ISO"
+"$PROOT" -0 -r "$ROOTS" -b /proc -b /dev -b /sys -b "$WORK:/work" -b "$OUT:/out" -b "$PROFILE:/profile" -w / /bin/bash -c "
+    set -e
+    export SOURCE_DATE_EPOCH=$EPOCH
+    AIROOT=/work/airootfs
+    ISOF=/work/isofs
+    BOOT=/work/boot
+
+    rm -rf \"\$ISOF\" \"\$BOOT\" /work/efiboot.img
+    mkdir -p \"\$ISOF/yee/x86_64\" \"\$ISOF/yee/boot/x86_64\" \"\$ISOF/EFI/BOOT\" \"\$ISOF/loader/entries\" \"\$BOOT\"
+
+    # Clean live root before packing it.
+    rm -rf \"\$AIROOT/var/cache/pacman/pkg\"/* \"\$AIROOT/var/lib/pacman/sync\"/*
+    rm -f \"\$AIROOT/var/log\"/*.log \"\$AIROOT/var/log/journal\"/* 2>/dev/null || true
+    mkdir -p \"\$BOOT\"
+    cp -a \"\$AIROOT/boot/vmlinuz-linux\" \"\$AIROOT/boot/initramfs-linux.img\" \"\$BOOT/\"
+    rm -f \"\$AIROOT/boot/vmlinuz-linux\" \"\$AIROOT/boot/initramfs-linux.img\"
+
+    mksquashfs \"\$AIROOT\" \"\$ISOF/yee/x86_64/airootfs.sfs\" -noappend -comp zstd -Xcompression-level 15 -b 1M
+    (cd \"\$ISOF/yee/x86_64\" && sha512sum airootfs.sfs > airootfs.sha512)
+
+    cp \"\$BOOT/vmlinuz-linux\" \"\$BOOT/initramfs-linux.img\" \"\$ISOF/yee/boot/x86_64/\"
+    cp \"\$AIROOT/usr/lib/systemd/boot/efi/systemd-bootx64.efi\" \"\$ISOF/EFI/BOOT/BOOTX64.EFI\"
+
+    cp /profile/efiboot/loader/loader.conf \"\$ISOF/loader/loader.conf\"
+    for conf in /profile/efiboot/loader/entries/*.conf; do
+        sed -e 's|%ARCHISO_UUID%|$ISO_UUID|g' -e 's|%INSTALL_DIR%|yee|g' -e 's|%ARCH%|x86_64|g' -e 's|%KERNEL_PARAMS%||g' \
+            \"\$conf\" > \"\$ISOF/loader/entries/\$(basename \"\$conf\")\"
+    done
+
+    # FAT EFI system partition image.
+    SIZE_BYTES=\$(( \$(du -bc \"\$BOOT/vmlinuz-linux\" \"\$BOOT/initramfs-linux.img\" \"\$ISOF/EFI/BOOT/BOOTX64.EFI\" \"\$ISOF/loader/loader.conf\" \"\$ISOF/loader/entries\" | tail -1 | cut -f1) + 16*1024*1024 ))
+    SIZE_KIB=\$(( (SIZE_BYTES / 1024 + 1023) / 1024 * 1024 ))
+    mkfs.fat -C -n YEEYEE_EFI /work/efiboot.img \"\$SIZE_KIB\" >/dev/null
+    mmd -i /work/efiboot.img ::/EFI ::/EFI/BOOT ::/loader ::/loader/entries ::/yee ::/yee/boot ::/yee/boot/x86_64
+    mcopy -i /work/efiboot.img \"\$ISOF/EFI/BOOT/BOOTX64.EFI\" ::/EFI/BOOT/BOOTX64.EFI
+    mcopy -i /work/efiboot.img \"\$ISOF/loader/loader.conf\" ::/loader/loader.conf
+    mcopy -i /work/efiboot.img \"\$ISOF/loader/entries/\"*.conf ::/loader/entries/
+    mcopy -i /work/efiboot.img \"\$BOOT/vmlinuz-linux\" \"\$BOOT/initramfs-linux.img\" ::/yee/boot/x86_64/
+
+    xorriso -no_rc -as mkisofs \
+        -iso-level 3 -full-iso9660-filenames -joliet -joliet-long -rational-rock \
+        -volid '$ISO_LABEL' \
+        -appid 'YeeYeeOS Linux Developer Preview' \
+        -publisher 'YeeYeeDevelopment' \
+        -preparer 'prepared by YeeYeeOS build-iso.sh' \
+        -partition_offset 16 \
+        -append_partition 2 C12A7328-F81F-11D2-BA4B-00A0C93EC93B /work/efiboot.img \
+        -appended_part_as_gpt \
+        -eltorito-alt-boot -e --interval:appended_partition_2:all:: -no-emul-boot \
+        -eltorito-catalog EFI/boot.cat \
+        -output /out/$ISO_NAME \"\$ISOF/\"
+"
+
+(
+    cd "$OUT"
+    sha256sum "$ISO_NAME" > "$ISO_NAME.sha256"
+)
+echo "[build] wrote $OUT/$ISO_NAME"
+ls -lh "$OUT/$ISO_NAME"

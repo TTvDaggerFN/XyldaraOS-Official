@@ -1,0 +1,26 @@
+# YeeYeeOS Linux 0.5.0 live image packages (x86_64, UEFI-only development ISO).
+# Kept small on purpose: base userland, Linux kernel, archiso initramfs hooks,
+# basic wired/wireless networking, and disk tools. No desktop packages yet.
+base
+linux
+mkinitcpio
+mkinitcpio-archiso
+systemd
+systemd-sysvcompat
+bash
+coreutils
+util-linux
+procps-ng
+iproute2
+iputils
+dhcpcd
+sudo
+nano
+kmod
+pciutils
+usbutils
+dosfstools
+e2fsprogs
+parted
+gptfdisk
+arch-install-scripts

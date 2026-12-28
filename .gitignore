@@ -1,14 +1,16 @@
-# YeeYeeOS build outputs
+# YeeYeeOS Linux build outputs
 /build/
-/iso_root/
+/out/
+*.iso
+*.iso.sha256
+*.img
+*.sfs
 *.o
 *.efi
-*.iso
-*.img
-*.ppm
 *.log
 *.pid
 *.sock
+*.ppm
 __pycache__/
 *.pyc
 /YeeYeeAI/.cache/

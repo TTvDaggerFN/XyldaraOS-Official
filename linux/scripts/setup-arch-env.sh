@@ -1,0 +1,56 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: LicenseRef-YeeYeeOS-Proprietary
+# Prepare an Arch Linux build environment under build/arch/root.x86_64 using
+# the official Arch bootstrap tarball and a static proot binary. This lets a
+# non-root Linux host run pacman, pacstrap, mkinitcpio, and mkarchiso.
+set -euo pipefail
+
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+BUILD="$ROOT_DIR/build"
+ARCH_DIR="$BUILD/arch"
+ROOTS="$ARCH_DIR/root.x86_64"
+PROOT="$BUILD/tools/proot"
+BOOTSTRAP_URL="${YEE_BOOTSTRAP_URL:-https://geo.mirror.pkgbuild.com/iso/latest/archlinux-bootstrap-x86_64.tar.zst}"
+PROOT_URL="${YEE_PROOT_URL:-https://proot.gitlab.io/proot/bin/proot}"
+MIRROR="${YEE_ARCH_MIRROR:-https://geo.mirror.pkgbuild.com}"
+
+mkdir -p "$ARCH_DIR" "$BUILD/tools"
+
+if [ ! -x "$PROOT" ]; then
+    echo "[setup] downloading proot"
+    curl -fsSL --retry 3 -o "$PROOT" "$PROOT_URL"
+    chmod +x "$PROOT"
+fi
+
+if [ ! -x "$ROOTS/usr/bin/pacman" ]; then
+    echo "[setup] downloading Arch Linux bootstrap"
+    curl -fsSL --retry 3 -o "$ARCH_DIR/archlinux-bootstrap.tar.zst" "$BOOTSTRAP_URL"
+    rm -rf "$ROOTS"
+    mkdir -p "$ROOTS"
+    unzstd -q -f "$ARCH_DIR/archlinux-bootstrap.tar.zst" -o "$ARCH_DIR/bootstrap.tar"
+    tar --no-same-owner --no-same-permissions --delay-directory-restore \
+        --strip-components=1 -C "$ROOTS" -xf "$ARCH_DIR/bootstrap.tar"
+    rm -f "$ARCH_DIR/bootstrap.tar"
+    chmod u+w "$ROOTS"
+fi
+
+# The bootstrap ships an empty mirrorlist and may lack DNS settings.
+printf 'Server = %s/$repo/os/$arch\n' "$MIRROR" > "$ROOTS/etc/pacman.d/mirrorlist"
+rm -f "$ROOTS/etc/resolv.conf"
+cp /etc/resolv.conf "$ROOTS/etc/resolv.conf"
+
+if [ ! -x "$ROOTS/usr/bin/mkarchiso" ]; then
+    echo "[setup] initialising pacman keyring and installing archiso (network required)"
+    "$PROOT" -0 -r "$ROOTS" -b /proc -b /dev -b /sys -w /root /bin/bash -c '
+        set -e
+        pacman-key --init
+        pacman-key --populate archlinux
+        pacman -Sy --noconfirm archlinux-keyring
+        pacman -S --noconfirm --needed archiso mkinitcpio
+        gpgconf --kill gpg-agent 2>/dev/null || true
+        gpgconf --kill dirmngr 2>/dev/null || true
+    '
+fi
+
+mkdir -p "$ROOTS/work" "$ROOTS/out" "$ROOTS/profile"
+echo "[setup] Arch build environment ready: $ROOTS"

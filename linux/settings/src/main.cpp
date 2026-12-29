@@ -251,10 +251,18 @@ public:
                     continue;
                 const QString device = cleanField(fields.at(0));
                 const QString type = cleanField(fields.at(1));
-                if (device.isEmpty() || type == QLatin1String("loopback"))
+                if (device.isEmpty())
                     continue;
                 const QString devState = cleanField(fields.at(2));
                 const QString connection = fields.size() > 3 ? cleanField(fields.at(3)) : QString();
+                // Only managed Ethernet and Wi-Fi devices belong in the pane:
+                // skip loopback, unmanaged interfaces (for example an access
+                // point on a second radio), Wi-Fi P2P companions, and other
+                // virtual devices.
+                if (devState == QLatin1String("unmanaged"))
+                    continue;
+                if (type != QLatin1String("ethernet") && type != QLatin1String("wifi"))
+                    continue;
                 if (type == QLatin1String("wifi"))
                     hasWifi = true;
 

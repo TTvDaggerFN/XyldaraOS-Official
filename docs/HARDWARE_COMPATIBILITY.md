@@ -11,11 +11,11 @@ Status date: 2026-12-29. Only tested configurations are listed as verified.
 | Boot media | El Torito UEFI CD-ROM (ISO with attached FAT EFI system partition, systemd-boot) | Verified | ISO boot test |
 | CPU | x86_64 virtual CPU (host passthrough under KVM), 2 cores | Verified | `yee-hwd --json`, kernel log |
 | Memory | 1447 MiB visible to the live system | Verified | `yee-hwd --json` |
-| Display | QEMU virtio-gpu, 1280x800 DRM output, labwc with wlroots pixman renderer, Qt Quick software rendering | Verified | QMP screendumps of the login screen (focused, unfocused, focused again, error), lock screen (via Super+L, unfocused, error, via the Power panel Lock button), desktop, Start launcher (F10 and dock click), Power panel (before Lock, Restart, and Power off), Settings (System, Network, disconnected, reconnected, Wi-Fi off/on, maximized, minimized, moved, resized, closed from the titlebar), Files, restored desktop, the login screen after Restart, and the desktop after the second sign-in |
-| Input | QEMU virtio keyboard (QMP `send-key`) and virtio tablet pointer (QMP `input-send-event` absolute motion, press, release): typing passwords, Enter, F10, Alt+F4, Super+E, Super+L; mouse clicks on the login and lock password fields (focus/unfocus), dock Power, Start, Settings, and Files buttons, the Start launcher Settings row, the Power panel Lock, Restart, and Power off buttons, Settings Disconnect/Connect buttons, the Wi-Fi radio button, and the Settings titlebar maximize/restore/minimize/close buttons; mouse drags on the Settings titlebar (move) and right edge (resize) | Keyboard and those mouse clicks and drags verified; clicking the Scan button, the Wi-Fi join form, and the Settings Refresh button not exercised | Login and lock screen focus/password tests, Start launcher, Settings, Files, lock, mouse, close, titlebar, move/resize, Restart/reboot, and Power off shutdown tests |
-| Power management | QEMU without `-no-reboot`; dock Power → panel Lock / Restart / Power off (`systemctl reboot` / `systemctl poweroff`) | Restart verified: systemd reboot target ("Reached target System Reboot", "Finished System Reboot") and `reboot: Restarting system` on serial, QEMU stayed alive, the ISO booted again and a second mouse sign-in returned to the desktop. Power off verified: clean systemd shutdown ("Reached target System Power Off"), QEMU exit code 0 in 4.5 s, `reboot: Power down` on serial | Boot test, serial log |
+| Display | QEMU virtio-gpu, 1280x800 DRM output, labwc with wlroots pixman renderer, Qt Quick software rendering | Verified | QMP screendumps of the login screen (focused, unfocused, focused again, error), lock screen (via Super+L, unfocused, error, via the Power panel Lock button), desktop, Start launcher (F10 and dock click), Power panel (before Lock, Restart, and Power off), Settings (System, Network, disconnected, reconnected, Wi-Fi off/on, Wi-Fi list and scan, join form, wrong-password error, joined network, maximized, minimized, moved, resized, closed from the titlebar), Files, restored desktop, the login screen after Restart, and the desktop after the second sign-in |
+| Input | QEMU virtio keyboard (QMP `send-key`) and virtio tablet pointer (QMP `input-send-event` absolute motion, press, release): typing passwords, Enter, F10, Alt+F4, Super+E, Super+L; typing the Wi-Fi password in the Settings join form; mouse clicks on the login and lock password fields (focus/unfocus), dock Power, Start, Settings, and Files buttons, the Start launcher Settings row, the Power panel Lock, Restart, and Power off buttons, Settings sidebar Network row, Disconnect/Connect buttons, Wi-Fi radio button, Scan button, listed network row, join form password field and Connect button, and the Settings titlebar maximize/restore/minimize/close buttons; mouse drags on the Settings titlebar (move) and right edge (resize); mouse wheel scrolling of the Settings Network pane | Keyboard and those mouse clicks, drags, and wheel scrolls verified; clicking the Settings Refresh button not exercised | Login and lock screen focus/password tests, Start launcher, Settings, Files, lock, mouse, close, titlebar, move/resize, Wi-Fi scan/join, Restart/reboot, and Power off shutdown tests |
+| Power management | QEMU without `-no-reboot`; dock Power → panel Lock / Restart / Power off (`systemctl reboot` / `systemctl poweroff`) | Restart verified: systemd reboot target ("Reached target System Reboot", "Finished System Reboot") and `reboot: Restarting system` on serial, QEMU stayed alive, the ISO booted again and a second mouse sign-in returned to the desktop. Power off verified: clean systemd shutdown ("Reached target System Power Off"), QEMU exit code 0 in 4.1 s, `reboot: Power down` on serial | Boot test, serial log |
 | Audio device | QEMU Intel HDA (`intel-hda` + `hda-duplex`, `-audiodev none`) | Verified that PipeWire + WirePlumber run and list the sink; no sound output check | Boot test, manual `wpctl status` |
-| Network device | QEMU virtio-net (`enp0s2`), NetworkManager 1.58, DHCP `10.0.2.15/24`, MAC `52:54:00:12:34:56` | Verified: DHCP, disconnect, reconnect, Wi-Fi radio off/on; no Wi-Fi radio present in QEMU | Boot test via `yee-settings --network-json` and `--network-action` |
+| Network device | QEMU virtio-net (`enp0s2`), NetworkManager 1.58, DHCP `10.0.2.15/24`, MAC `52:54:00:12:34:56`; simulated Wi-Fi for tests (`yee-wifi-sim`: `mac80211_hwsim` radios `wlan0`/`wlan1`, `hostapd` WPA2-PSK access point `YeeYee-Lab`, `dnsmasq` DHCP `192.168.60.0/24`) | Verified: DHCP, disconnect, reconnect, Wi-Fi radio off/on; Wi-Fi Scan, join form (wrong password rejected, right password joins `YeeYee-Lab` with DHCP IPv4 `192.168.60.18/24`) against the simulated access point; no real Wi-Fi radio present in QEMU | Boot test via `yee-settings --network-json`, `--network-action`, and the Settings UI |
 
 ## Hardware support in the 0.7.0 live image
 
@@ -41,13 +41,18 @@ Status date: 2026-12-29. Only tested configurations are listed as verified.
   Ethernet gets DHCP automatically. In QEMU the virtio NIC (`enp0s2`) came up
   as `Wired connection 1` with `10.0.2.15/24`; disconnect, reconnect, and the
   Wi-Fi radio off/on switch were verified through `yee-settings`. YeeYee
-  Settings → Network shows devices, Wi-Fi state, Scan, and a join form (SSID
-  and password) that call `nmcli`; the test clicks the pane's Disconnect,
-  Connect, and Wi-Fi radio buttons with the mouse and checks the resulting
-  state. On a console you can also run `nmcli device wifi connect "<SSID>"
-  password "<password>"`. Scanning and joining an actual Wi-Fi network are
-  **untested** because QEMU has no wireless radio, and the Scan button and
-  join form were not clicked.
+  Settings → Network shows the managed devices, Wi-Fi state, Scan, a network
+  list, and a join form (SSID and password) that call `nmcli`; the test
+  clicks the pane's Disconnect, Connect, and Wi-Fi radio buttons with the
+  mouse and checks the resulting state. On a console you can also run
+  `nmcli device wifi connect "<SSID>" password "<password>"`. Scanning and
+  joining are verified in QEMU against a **simulated** access point:
+  `yee-wifi-sim` loads `mac80211_hwsim` (radios `wlan0` and `wlan1`), runs
+  `hostapd` (WPA2-PSK, SSID `YeeYee-Lab`) on `wlan1`, and serves DHCP with
+  `dnsmasq`; the test clicks Scan, selects the listed network, types a wrong
+  password (rejected) and the right password, and checks the joined device
+  and lease. Nothing is started at boot. Real Wi-Fi adapters, real access
+  points, and `wpa_supplicant` against real hardware are **untested**.
 - **Audio:** `pipewire` 1.6, `pipewire-pulse`, `pipewire-alsa`, and
   `wireplumber` 0.5 are installed. `yee-session` starts `pipewire` directly
   and waits for its socket before starting `wireplumber` (the Arch user units
@@ -89,7 +94,7 @@ Linux ISO. When trying it:
    serial console (ttyS0) is a root shell throughout.
 3. Wired Ethernet should get DHCP automatically from NetworkManager. For
    Wi-Fi, open YeeYee Settings → Network (Scan, select the network, enter the
-   password, Join) or run `nmcli device wifi connect "<SSID>" password
+   password, Connect) or run `nmcli device wifi connect "<SSID>" password
    "<password>"` in a console; then check `nmcli device status` or `ip addr`.
 4. Please record the B50 model, the output of `yee-hwd --summary` (or
    `/run/yeeyee/hardware.json`), `uname -r`, `lsusb`, `lspci -nnk`, whether

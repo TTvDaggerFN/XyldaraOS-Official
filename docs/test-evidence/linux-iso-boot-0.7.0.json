@@ -1,11 +1,11 @@
 {
   "iso": "/workspace/chats/8207515a5ea64b463d6ad46a/build/iso-out/yeeyeeos-0.7.0-dev-x86_64.iso",
-  "iso_sha256": "2d0ac2bf3a50b3a08647ad9b06bd57e4dec8ee82093d73b406eeccc065305ef2",
+  "iso_sha256": "b26cf348c8d42a99894e23d207277c93e4d5d3bd12f16d9f49c48ff62b1ac7b6",
   "emulator": "qemu-system-x86_64",
   "firmware": "/workspace/homes/8207515a5ea64b463d6ad46a/toolchain/root/usr/share/OVMF",
   "acceleration": "kvm",
   "suite": "linux-iso-boot",
-  "duration_seconds": 272.06,
+  "duration_seconds": 368.63,
   "failures": [],
   "checks": [
     {
@@ -56,7 +56,7 @@
     {
       "name": "The login screen ignores typing until the password field is clicked, then rejects a wrong password",
       "ok": true,
-      "detail": "click outside unfocused the field (diff 0.17%), typing ignored=True, click on field focused it (diff 0.17%); wrong password rejected by PAM, login screen stayed up, error shown (diff 1.95%)"
+      "detail": "click outside unfocused the field (diff 0.17%), typing ignored=True, click on field focused it (diff 0.17%); wrong password rejected by PAM, login screen stayed up, error shown (diff 2.07%)"
     },
     {
       "name": "Typing the correct password after clicking the password field signs in and starts the desktop session",
@@ -86,12 +86,12 @@
     {
       "name": "The YeeYeeOS desktop renders over labwc (1280x800 screendump)",
       "ok": true,
-      "detail": "1280x800, lit=26.52%, accent=0.35%, bright=2.26%"
+      "detail": "1280x800, lit=26.51%, accent=0.35%, bright=2.26%"
     },
     {
       "name": "Start launcher opens with F10 (labwc keybind -> yee-shell)",
       "ok": true,
-      "detail": "lit 26.52% -> 43.92%"
+      "detail": "lit 26.51% -> 43.92%"
     },
     {
       "name": "Enter in the Start launcher opens YeeYee Settings as a labwc window",
@@ -106,12 +106,12 @@
     {
       "name": "Mouse clicks on the Disconnect and Connect buttons in YeeYee Settings work",
       "ok": true,
-      "detail": "Disconnect click -> device down=True (UI diff 14.2%); Connect click -> DHCP back=True (UI diff 0.8%)"
+      "detail": "Disconnect click -> device down=True (UI diff 16.6%); Connect click -> DHCP back=True (UI diff 0.8%)"
     },
     {
       "name": "The mouse Wi-Fi button in YeeYee Settings turns the Wi-Fi radio off and on",
       "ok": true,
-      "detail": "Wi-Fi click -> radio off=True (UI diff 0.8%), click again -> radio on=True (UI diff 0.05%)"
+      "detail": "Wi-Fi click -> radio off=True (UI diff 0.8%), click again -> radio on=True (UI diff 0.06%)"
     },
     {
       "name": "Alt+F4 closes the Settings window and returns to the desktop",
@@ -131,7 +131,7 @@
     {
       "name": "The lock screen ignores typing until the password field is clicked; wrong stays locked, right unlocks",
       "ok": true,
-      "detail": "click outside unfocused (diff 0.17%), typing ignored=True; click on field + wrong password rejected by PAM (error diff 1.95%), still locked=True; click on field + correct password unlocked, desktop restored (diff 0.0%)"
+      "detail": "click outside unfocused (diff 0.34%), typing ignored=True; click on field + wrong password rejected by PAM (error diff 2.12%), still locked=True; click on field + correct password unlocked, desktop restored (diff 0.0%)"
     },
     {
       "name": "The Power panel opens by mouse click and its Lock button locks the session",
@@ -151,7 +151,7 @@
     {
       "name": "Mouse clicks on the titlebar buttons maximize, restore, and minimize the Settings window",
       "ok": true,
-      "detail": "maximize -> screen diff 34.8% vs the window, titlebar button glyph pixels [14, 42, 13]; maximize click again -> frame (139, 82, 1140, 667) (diff 0.41% vs the window); minimize -> hidden (diff 0.03% vs desktop), running=True; Alt+Tab -> frame (139, 82, 1140, 667) (diff 0.48%)"
+      "detail": "maximize -> screen diff 34.8% vs the window, titlebar button glyph pixels [14, 42, 13]; maximize click again -> frame (139, 82, 1140, 667) (diff 0.42% vs the window); minimize -> hidden (diff 0.03% vs desktop), running=True; Alt+Tab -> frame (139, 82, 1140, 667) (diff 0.49%)"
     },
     {
       "name": "Mouse drag on the Settings titlebar moves the window, and a drag on its right edge resizes it",
@@ -169,6 +169,16 @@
       "detail": "dock Files click opened YeeYee Files (diff 10.6% vs desktop)"
     },
     {
+      "name": "Mouse click on the Scan button in YeeYee Settings lists the simulated Wi-Fi network (yee-wifi-sim)",
+      "ok": true,
+      "detail": "Scan click -> 'YeeYee-Lab' listed (signal 100%, security WPA2), green result-message pixels 254, UI diff 16.0% vs before the scan"
+    },
+    {
+      "name": "Mouse clicks and typing in the Wi-Fi join form reject a wrong password and join the simulated network",
+      "ok": true,
+      "detail": "network row click -> join form (diff 13.4%, Connect button pixels 2210); wrong password -> nmcli finished=True, wlan0 state disconnected, red message pixels 2077; correct password -> nmcli finished=True, wlan0 connected as 'YeeYee-Lab' ip4 ['192.168.60.18/24'], wifi in_use=True, green message pixels 431, UI diff 13.5%"
+    },
+    {
       "name": "Mouse click on the Restart button in the Power panel reboots the VM back to the desktop",
       "ok": true,
       "detail": "Restart click -> systemd [Reached target System Reboot, Finished System Reboot], kernel 'reboot: Restarting system'=True, QEMU still running=True (reboot in 3.5 s); second boot=True, serial shell=True, login screen=True, second sign-in=True, desktop restored (diff 0.0%)"
@@ -176,7 +186,7 @@
     {
       "name": "Mouse click on the Power off button in the Power panel shuts the VM down cleanly",
       "ok": true,
-      "detail": "Power off click -> QEMU exited in 4.5 s with code 0; serial shutdown markers: reboot: Power down, Reached target System Power Off, Finished System Power Off"
+      "detail": "Power off click -> QEMU exited in 4.1 s with code 0; serial shutdown markers: reboot: Power down, Reached target System Power Off, Finished System Power Off"
     }
   ]
 }

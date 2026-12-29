@@ -14,6 +14,10 @@ window theme (`/usr/share/themes/YeeYee/openbox-3/`). See
 `yee-settings-maximized-0.7.0.png`, `yee-settings-minimized-0.7.0.png`,
 `yee-settings-moved-0.7.0.png`, `yee-settings-resized-0.7.0.png`,
 `yee-settings-titlebar-close-0.7.0.png`, `yee-settings-network-0.7.0.png`,
+`yee-settings-wifi-list-0.7.0.png`, `yee-settings-wifi-scan-0.7.0.png`,
+`yee-settings-wifi-join-0.7.0.png`,
+`yee-settings-wifi-join-failed-0.7.0.png`,
+`yee-settings-wifi-joined-0.7.0.png`,
 `yee-settings-network-disconnected-0.7.0.png`, and `yee-files-0.7.0.png`.
 
 ## Direction

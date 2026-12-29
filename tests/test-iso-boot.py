@@ -6,8 +6,10 @@ Checks the Linux foundation, firmware, yee-hwd, yee-files, the YeeYeeOS
 login manager (PAM login screen on tty1 via ext-session-lock), the labwc
 Wayland desktop + Qt 6/QML shell, NetworkManager and the YeeYee Settings
 network pane, the Start launcher, YeeYee Settings, YeeYee Files, the labwc
-titlebar buttons, window move/resize with the mouse, PipeWire, the Super+L
-lock screen, and Restart and Power off from the Power panel.
+titlebar buttons, window move/resize with the mouse, mouse wheel scrolling,
+a Wi-Fi scan and join against a simulated access point (yee-wifi-sim),
+PipeWire, the Super+L lock screen, and Restart and Power off from the Power
+panel.
 """
 from __future__ import annotations
 
@@ -171,6 +173,21 @@ def bright_pixels(src: Path, x0: int, y0: int, x1: int, y1: int) -> int:
     return total
 
 
+def color_pixels(src: Path, x0: int, y0: int, x1: int, y1: int, kind: str) -> int:
+    """Count accent text pixels (green success or red error) in an inclusive box."""
+    width, height, pixels = read_ppm(src)
+    total = 0
+    for y in range(max(0, y0), min(height, y1 + 1)):
+        for x in range(max(0, x0), min(width, x1 + 1)):
+            i = (y * width + x) * 3
+            r, g, b = pixels[i], pixels[i + 1], pixels[i + 2]
+            if kind == "green" and g > 130 and g > r + 50 and g > b + 25:
+                total += 1
+            elif kind == "red" and r > 170 and r > g + 80 and r > b + 80:
+                total += 1
+    return total
+
+
 def window_frame(src: Path) -> tuple[int, int, int, int] | None:
     """Bounding box (x0, y0, x1, y1) of the focused labwc window, or None.
 
@@ -289,6 +306,8 @@ def run_test(args: argparse.Namespace) -> int:
         "Mouse drag on the Settings titlebar moves the window, and a drag on its right edge resizes it",
         "Mouse click on the Settings titlebar close button closes the window and returns to the desktop",
         "Mouse click on the dock Files button opens YeeYee Files",
+        "Mouse click on the Scan button in YeeYee Settings lists the simulated Wi-Fi network (yee-wifi-sim)",
+        "Mouse clicks and typing in the Wi-Fi join form reject a wrong password and join the simulated network",
         "Mouse click on the Restart button in the Power panel reboots the VM back to the desktop",
         "Mouse click on the Power off button in the Power panel shuts the VM down cleanly",
     ]
@@ -422,6 +441,15 @@ def run_test(args: argparse.Namespace) -> int:
             qmp_pointer(x1 + (x2 - x1) * step // steps,
                         y1 + (y2 - y1) * step // steps, settle=0.03)
         qmp_button(False, settle=0.6)
+
+    def qmp_wheel(clicks: int, settle: float = 0.08) -> None:
+        """Send mouse wheel notches (+ = down/away from the user, - = up)."""
+        button = "wheel-down" if clicks > 0 else "wheel-up"
+        for _ in range(abs(clicks)):
+            for down in (True, False):
+                qmp_command({"execute": "input-send-event", "arguments": {"events": [
+                    {"type": "btn", "data": {"down": down, "button": button}}]}})
+                time.sleep(settle)
 
     def grab(shot_ppm: Path, shot_png: Path, base_ppm: Path, min_diff: float) -> tuple[bool, float]:
         """Screendump to ppm + png; return (diff vs base_ppm >= min_diff, diff)."""
@@ -1522,6 +1550,227 @@ def run_test(args: argparse.Namespace) -> int:
             check(names[31], dock_files_ok,
                   dock_files_detail if dock_files_ok else f"Dock Files button failed ({dock_files_detail})")
 
+            # Simulated Wi-Fi access point: mac80211_hwsim radios + hostapd +
+            # dnsmasq (yee-wifi-sim) give the Network pane a real WPA2 network
+            # to scan and join without wireless hardware.
+            WIFI_SSID = "YeeYee-Lab"
+            WIFI_PASS = "yeeyee-wifi-pass"
+            WIFI_SCAN_BUTTON = (648, 569)          # Scan button, no message bar
+            WIFI_ROW_SCROLLED = (640, 562)         # SSID row scrolled into view
+            WIFI_PASSWORD_FIELD = (499, 530)       # password field in the join form
+            WIFI_CONNECT_BUTTON = (666, 530)       # Connect button in the join form
+            WIFI_MSG_BOX = (360, 240, 1105, 285)   # fixed result-message bar
+
+            def wlan0_device(snap: dict | None) -> dict | None:
+                for dev in (snap or {}).get("devices", []):
+                    if dev.get("device") == "wlan0":
+                        return dev
+                return None
+
+            def wifi_entry(snap: dict | None) -> dict | None:
+                for net in (snap or {}).get("wifi", []):
+                    if net.get("ssid") == WIFI_SSID:
+                        return net
+                return None
+
+            def wifi_joined(snap: dict) -> bool:
+                dev = wlan0_device(snap)
+                return (
+                    dev is not None
+                    and dev.get("state") == "connected"
+                    and dev.get("connection") == WIFI_SSID
+                    and any(str(addr).startswith("192.168.60.") for addr in dev.get("ip4", []))
+                )
+
+            def nmcli_matching(needle: str) -> bool:
+                out = run_cmd("echo; pgrep -a -x nmcli 2>/dev/null | grep -c '" + needle + "'; echo YEE_END",
+                              "YEE_END", timeout=6.0)
+                match = re.search(r"^(\d+)[ \t]*\r?$", out, re.M)
+                return bool(match and int(match.group(1)) > 0)
+
+            def wait_nmcli_gone(needle: str, timeout: float) -> bool:
+                deadline = time.monotonic() + timeout
+                time.sleep(0.7)
+                while time.monotonic() < deadline:
+                    if not nmcli_matching(needle):
+                        return True
+                    time.sleep(0.8)
+                return not nmcli_matching(needle)
+
+            wifi_list_ppm = artifacts / "yee-settings-wifi-list.ppm"
+            wifi_list_png = artifacts / "yee-settings-wifi-list.png"
+            wifi_scan_ppm = artifacts / "yee-settings-wifi-scan.ppm"
+            wifi_scan_png = artifacts / "yee-settings-wifi-scan.png"
+            scan_ok = False
+            scan_detail = "dock Files check not passed"
+            wifi_sim_started = False
+            wifi_settings_open = False
+            if dock_files_ok:
+                sim_out = run_cmd("/usr/local/bin/yee-wifi-sim start", "yee-wifi-sim: ready", timeout=20.0)
+                wifi_sim_started = f"yee-wifi-sim: ready ssid={WIFI_SSID}" in sim_out
+                scan_detail = "yee-wifi-sim did not start the simulated access point"
+                ready_ok = False
+                if wifi_sim_started:
+                    ready_ok, _ = wait_network(
+                        lambda n: n.get("has_wifi") is True and wlan0_device(n) is not None, 25.0)
+                    scan_detail = "NetworkManager did not see the wlan0 Wi-Fi device"
+                if ready_ok:
+                    qmp_mouse(595, 749)  # Settings button in the dock
+                    wifi_settings_open = wait_proc("yee-settings", 8.0)
+                    scan_detail = "dock Settings click did not start yee-settings"
+                    if wifi_settings_open:
+                        time.sleep(1.8)
+                        qmp_mouse(236, 292)  # Network row in the Settings sidebar
+                        time.sleep(1.6)
+                        # NM scans on its own when wlan0 appears; the Scan
+                        # button runs a rescan through nmcli.
+                        wait_network(lambda n: wifi_entry(n) is not None, 12.0)
+                        if qmp_screendump(str(wifi_list_ppm)) and wifi_list_ppm.is_file():
+                            ppm_to_png(wifi_list_ppm, wifi_list_png)
+                            qmp_mouse(*WIFI_SCAN_BUTTON)  # Scan in the Wi-Fi card
+                            scan_finished = wait_nmcli_gone("rescan yes", 20.0)
+                            if scan_finished:
+                                time.sleep(1.3)  # UI update after the scan
+                            scan_snap = get_network_json()
+                            if qmp_screendump(str(wifi_scan_ppm)) and wifi_scan_ppm.is_file():
+                                ppm_to_png(wifi_scan_ppm, wifi_scan_png)
+                                entry = wifi_entry(scan_snap)
+                                green = color_pixels(wifi_scan_ppm, *WIFI_MSG_BOX, "green")
+                                diff = ppm_diff_ratio(wifi_list_ppm, wifi_scan_ppm)
+                                scan_ok = (
+                                    scan_finished and entry is not None
+                                    and 0 < int(entry.get("signal", 0)) <= 100
+                                    and "WPA" in str(entry.get("security", "")).upper()
+                                    and green >= 20 and diff >= 0.01
+                                    and wifi_scan_png.stat().st_size > 8000
+                                )
+                                if entry is not None:
+                                    scan_detail = (
+                                        f"Scan click -> '{WIFI_SSID}' listed (signal {entry.get('signal')}%, "
+                                        f"security {entry.get('security')}), green result-message pixels "
+                                        f"{green}, UI diff {diff:.1%} vs before the scan")
+                                else:
+                                    scan_detail = (
+                                        f"Scan click did not list {WIFI_SSID} (scan finished="
+                                        f"{scan_finished}, green result-message pixels {green}, "
+                                        f"UI diff {diff:.1%})")
+                            else:
+                                scan_detail = "screendump failed after the Scan click"
+                        else:
+                            scan_detail = "screendump failed in the Network pane"
+            check(names[32], scan_ok,
+                  scan_detail if scan_ok else f"Wi-Fi Scan button failed ({scan_detail})")
+
+            # Wi-Fi join form: scroll the list into view with the mouse wheel,
+            # click the listed network, type a wrong password (rejected with an
+            # error message), then the right password: NetworkManager joins the
+            # simulated access point and wlan0 gets a DHCP lease from it.
+            join_form_ppm = artifacts / "yee-settings-wifi-join.ppm"
+            join_form_png = artifacts / "yee-settings-wifi-join.png"
+            join_fail_ppm = artifacts / "yee-settings-wifi-join-failed.ppm"
+            join_fail_png = artifacts / "yee-settings-wifi-join-failed.png"
+            join_ok_ppm = artifacts / "yee-settings-wifi-joined.ppm"
+            join_ok_png = artifacts / "yee-settings-wifi-joined.png"
+            join_ok = False
+            join_detail = "Scan check not passed"
+            if scan_ok and wifi_settings_open:
+                # Scroll to the bottom of the pane so the SSID row (below the
+                # message bar) is in view.
+                qmp_pointer(700, 450)
+                qmp_wheel(4)
+                time.sleep(0.8)
+                scrolled_ppm = artifacts / "yee-settings-wifi-scrolled.ppm"
+                scrolled_png = artifacts / "yee-settings-wifi-scrolled.png"
+                if qmp_screendump(str(scrolled_ppm)) and scrolled_ppm.is_file():
+                    ppm_to_png(scrolled_ppm, scrolled_png)
+                qmp_mouse(*WIFI_ROW_SCROLLED)  # select YeeYee-Lab
+                time.sleep(1.3)
+                form_shot = qmp_screendump(str(join_form_ppm)) and join_form_ppm.is_file()
+                form_diff = 0.0
+                connect_red = 0
+                if form_shot:
+                    ppm_to_png(join_form_ppm, join_form_png)
+                    form_diff = ppm_diff_ratio(wifi_scan_ppm, join_form_ppm)
+                    connect_red = color_pixels(join_form_ppm, 620, 500, 810, 560, "red")
+                join_detail = "clicking the network row did not open the join form"
+                if form_shot and form_diff >= 0.01 and connect_red >= 100:
+                    # Wrong password: rejected, join form stays, error message.
+                    qmp_mouse(*WIFI_PASSWORD_FIELD)
+                    time.sleep(0.4)
+                    qmp_type("wrongpass")
+                    time.sleep(0.3)
+                    qmp_mouse(*WIFI_CONNECT_BUTTON)
+                    wrong_done = wait_nmcli_gone("wifi connect", 40.0)
+                    time.sleep(1.0)
+                    fail_snap = get_network_json()
+                    fail_shot = qmp_screendump(str(join_fail_ppm)) and join_fail_ppm.is_file()
+                    fail_red = 0
+                    fail_ok = False
+                    fail_dev = wlan0_device(fail_snap)
+                    if fail_shot:
+                        ppm_to_png(join_fail_ppm, join_fail_png)
+                        fail_red = color_pixels(join_fail_ppm, *WIFI_MSG_BOX, "red")
+                        fail_ok = (
+                            wrong_done and fail_dev is not None
+                            and fail_dev.get("state") == "disconnected"
+                            and fail_dev.get("connection") != WIFI_SSID
+                            and fail_red >= 20
+                        )
+                    join_detail = (
+                        f"network row click -> join form (diff {form_diff:.1%}, Connect button pixels "
+                        f"{connect_red}); wrong password -> nmcli finished={wrong_done}, wlan0 state "
+                        f"{fail_dev.get('state') if fail_dev else 'missing'}, red message pixels {fail_red}")
+                    if fail_ok:
+                        # Correct password: clear the field, type, Connect.
+                        qmp_mouse(*WIFI_PASSWORD_FIELD)
+                        time.sleep(0.4)
+                        qmp_key("end")
+                        for _ in range(len("wrongpass")):
+                            qmp_key("backspace")
+                            time.sleep(0.05)
+                        qmp_type(WIFI_PASS)
+                        time.sleep(0.3)
+                        qmp_mouse(*WIFI_CONNECT_BUTTON)
+                        right_done = wait_nmcli_gone("wifi connect", 40.0)
+                        joined_ok = False
+                        joined_snap = None
+                        if right_done:
+                            joined_ok, joined_snap = wait_network(wifi_joined, 12.0)
+                        joined_green = 0
+                        joined_diff = 0.0
+                        joined_shot = qmp_screendump(str(join_ok_ppm)) and join_ok_ppm.is_file()
+                        join_dev = wlan0_device(joined_snap)
+                        join_net = wifi_entry(joined_snap)
+                        if joined_shot:
+                            ppm_to_png(join_ok_ppm, join_ok_png)
+                            joined_diff = ppm_diff_ratio(join_form_ppm, join_ok_ppm)
+                            joined_green = color_pixels(join_ok_ppm, *WIFI_MSG_BOX, "green")
+                        join_ok = (
+                            right_done and joined_ok and joined_shot
+                            and join_dev is not None and join_dev.get("connection") == WIFI_SSID
+                            and join_net is not None and join_net.get("in_use") is True
+                            and joined_green >= 20 and joined_diff >= 0.01
+                            and join_ok_png.stat().st_size > 8000
+                        )
+                        join_detail += (
+                            f"; correct password -> nmcli finished={right_done}, wlan0 "
+                            f"{join_dev.get('state') if join_dev else 'missing'} as "
+                            f"'{join_dev.get('connection') if join_dev else ''}' ip4 "
+                            f"{join_dev.get('ip4') if join_dev else []}, wifi in_use="
+                            f"{join_net.get('in_use') if join_net else None}, green message pixels "
+                            f"{joined_green}, UI diff {joined_diff:.1%}")
+            check(names[33], join_ok,
+                  join_detail if join_ok else f"Wi-Fi join form failed ({join_detail})")
+
+            # Close Settings and stop the simulated radios before Restart.
+            if wifi_settings_open and proc_running("yee-settings"):
+                qmp_key("alt", "f4")
+                wait_gone("yee-settings", 10.0)
+                time.sleep(1.0)
+            if wifi_sim_started:
+                run_cmd("/usr/local/bin/yee-wifi-sim stop", "yee-wifi-sim: stopped", timeout=10.0)
+                time.sleep(0.5)
+
             # Restart via mouse: dock Power -> Restart -> systemctl reboot.
             # QEMU runs without -no-reboot, so the guest resets and boots the
             # live ISO again. The check requires the systemd reboot target and
@@ -1531,8 +1780,8 @@ def run_test(args: argparse.Namespace) -> int:
             # Coordinates on the 1280x800 screen: dock Power (814, 749),
             # Restart button in the Power panel (814, 627).
             restart_ok = False
-            restart_detail = "Dock Files check not passed"
-            if dock_files_ok:
+            restart_detail = "Wi-Fi Scan and join checks not passed"
+            if scan_ok and join_ok:
                 rs_panel_ppm = artifacts / "yee-power-panel-restart.ppm"
                 rs_panel_png = artifacts / "yee-power-panel-restart.png"
                 boot2_ppm = artifacts / "yee-desktop-restarted.ppm"
@@ -1624,7 +1873,7 @@ def run_test(args: argparse.Namespace) -> int:
                         f"second boot={boot2}, serial shell={shell2}, login screen={greeter2}, "
                         f"second sign-in={login2}, desktop restored (diff {desktop2_diff:.1%})"
                     )
-            check(names[32], restart_ok,
+            check(names[34], restart_ok,
                   restart_detail if restart_ok else f"Power panel Restart failed ({restart_detail})")
 
             # Final check: dock Power -> Power off button -> clean VM shutdown.
@@ -1669,7 +1918,7 @@ def run_test(args: argparse.Namespace) -> int:
                             f"Power off click -> QEMU exited in {shutdown_secs:.1f} s with code {rc}; "
                             f"serial shutdown markers: {', '.join(markers) or 'none'}"
                         )
-            check(names[33], poweroff_ok,
+            check(names[35], poweroff_ok,
                   poweroff_detail if poweroff_ok else f"Power off failed ({poweroff_detail})")
         else:
             for name in names[2:]:

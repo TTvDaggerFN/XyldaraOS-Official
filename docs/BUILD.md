@@ -79,14 +79,18 @@ The live profile is in `linux/archiso/profile/`:
   firmware and microcode, `networkmanager` (which pulls `wpa_supplicant`),
   `dbus`, `labwc`, `layer-shell-qt`, Wayland, Mesa, fonts,
   PipeWire/WirePlumber (`pipewire`, `pipewire-pulse`, `pipewire-alsa`,
-  `wireplumber`), and Qt 6 runtime/QML modules. `cage` was removed in 0.7.0;
-  `iwd` and `dhcpcd` were removed when NetworkManager replaced them.
+  `wireplumber`), Qt 6 runtime/QML modules, and Wi-Fi test support (`hostapd`,
+  `iw`, `dnsmasq`; `mac80211_hwsim` is part of the `linux` package). `cage`
+  was removed in 0.7.0; `iwd` and `dhcpcd` were removed when NetworkManager
+  replaced them. `hostapd`, `iw`, and `dnsmasq` are only used when
+  `yee-wifi-sim` is run; nothing is started at boot.
 - `pacman.conf`: package repositories used while installing the live rootfs.
 - `efiboot/`: systemd-boot loader configuration and 0.7.0 boot entry.
 - `airootfs/`: overlay with `/etc/os-release`, hostname `yee-live`, motd,
   issue, autologin drop-ins, `yee-release.service`, `yee-hwd.service` and its
   `multi-user.target.wants` symlink, `yee-welcome`, `yee-login`,
-  `yee-session`, `/root/.bash_profile` (runs `yee-login` on tty1),
+  `yee-session`, `yee-wifi-sim` (on-demand simulated Wi-Fi access point for
+  QEMU tests), `/root/.bash_profile` (runs `yee-login` on tty1),
   `yee-release`, `/etc/yee-login/labwc/rc.xml`, `/etc/pam.d/yee-login`,
   `/etc/NetworkManager/NetworkManager.conf` (`dns=systemd-resolved`), enabled
   symlinks for `NetworkManager`, `systemd-resolved`, `yee-hwd`, and
@@ -104,12 +108,17 @@ python3 tests/test-iso-boot.py --iso build/iso-out/yeeyeeos-0.7.0-dev-x86_64.iso
 
 The test boots the ISO with OVMF (UEFI, KVM when available, `-m 1536`,
 `-smp 2`, virtio-gpu, virtio-net, virtio keyboard/tablet, and an emulated
-Intel HDA audio device with `-audiodev none`) and checks 34 items. Mouse
+Intel HDA audio device with `-audiodev none`) and checks 36 items. Mouse
 clicks go through QMP `input-send-event` to the virtio tablet as separate
 calls (absolute motion, button press, button release); a drag sends motion
-in six steps between the press and the release. The coordinates are measured
-on the 1280x800 frames. QEMU runs without `-no-reboot` so the Restart check
-can reset the guest; a guest power-off still exits QEMU with code 0:
+in six steps between the press and the release, and mouse wheel notches
+(`wheel-down`) scroll the Settings Network pane. The coordinates are
+measured on the 1280x800 frames. QEMU runs without `-no-reboot` so the
+Restart check can reset the guest; a guest power-off still exits QEMU with
+code 0. The Wi-Fi checks start a simulated access point inside the guest
+with `/usr/local/bin/yee-wifi-sim` (`mac80211_hwsim` radios + `hostapd` +
+`dnsmasq`); nothing wireless is loaded at boot and real Wi-Fi hardware is
+not used:
 
 1. boot under UEFI/OVMF to systemd with the YeeYeeOS 0.7.0 release marker;
 2. serial autologin root shell and `yee-welcome` banner;
@@ -153,7 +162,7 @@ can reset the guest; a guest power-off still exits QEMU with code 0:
     (device down, no IPv4), connect (DHCP back), Wi-Fi radio off and on;
 16. a 1280x800 QMP screendump of the rendered desktop (lit/accent/bright pixel
     thresholds), saved as `yee-desktop.png`;
-17. F10 opens the Start launcher (lit pixels 26.52% → 43.92%), saved as
+17. F10 opens the Start launcher (lit pixels 26.51% → 43.92%), saved as
     `yee-start-panel.png`;
 18. Enter in the launcher starts `yee-settings`; the window renders over
     labwc with the Wayland env and a screen diff of 28.0% vs the desktop,
@@ -162,13 +171,15 @@ can reset the guest; a guest power-off still exits QEMU with code 0:
     the System pane, NetworkManager data and Wi-Fi controls shown), saved as
     `yee-settings-network.png`;
 20. a mouse click on **Disconnect** disconnects `enp0s2` and redraws the
-    pane with a result message and a Connect button (UI diff 14.2%, saved as
+    pane with a result message and a Connect button (UI diff 16.6%, saved as
     `yee-settings-network-disconnected.png`); a mouse click on **Connect**
     brings DHCP back (UI diff 0.8%, saved as
-    `yee-settings-network-reconnected.png`);
+    `yee-settings-network-reconnected.png`). The result message is a fixed
+    bar above the scrolling pane; while it is shown the pane moves down
+    45 px, so the shifted button coordinates are used;
 21. a mouse click on **Turn Wi-Fi off** turns the radio off (UI diff 0.8%,
     saved as `yee-settings-network-wifi-off.png`) and a second click on
-    **Turn Wi-Fi on** turns it back on (UI diff 0.05%, saved as
+    **Turn Wi-Fi on** turns it back on (UI diff 0.06%, saved as
     `yee-settings-network-wifi-on.png`);
 22. Alt+F4 closes the Settings window and the desktop returns (screen diff
     0.0%), saved as `yee-settings-closed.ppm`;
@@ -228,7 +239,35 @@ can reset the guest; a guest power-off still exits QEMU with code 0:
 32. a mouse click on **Files** in the dock starts `yee-files` and its window
     renders (diff 10.6% vs desktop, saved as `yee-files-dock-click.png`);
     Alt+F4 closes it;
-33. a mouse click on **Restart** in the Power panel (opened by clicking
+33. the test starts the simulated Wi-Fi access point from the serial shell
+    (`/usr/local/bin/yee-wifi-sim start`: `mac80211_hwsim` radios `wlan0`
+    and `wlan1`, `hostapd` WPA2-PSK access point `YeeYee-Lab` on `wlan1`,
+    `dnsmasq` DHCP on `192.168.60.0/24`), opens YeeYee Settings from the
+    dock, clicks the **Network** row in the sidebar (236, 292) with the
+    mouse, and clicks **Scan** in the Wi-Fi card. The Network pane lists
+    only managed Ethernet and Wi-Fi devices (`enp0s2`, `wlan0`). The check
+    requires `wlan0` and the network in `yee-settings --network-json`
+    (signal 100%, security WPA2), the green result message in the fixed bar
+    (254 accent pixels), and a screen diff of 16.0% vs the pane before the
+    scan (saved as `yee-settings-wifi-list.png` and
+    `yee-settings-wifi-scan.png`);
+34. the network row sits below the fold under the result bar, so the test
+    scrolls the pane with four mouse wheel notches (saved as
+    `yee-settings-wifi-scrolled.png`) and clicks the **YeeYee-Lab** row: the
+    join form opens, scrolls into view, and shows the red **Connect** button
+    (screen diff 13.4%, 2210 red button pixels, saved as
+    `yee-settings-wifi-join.png`). A mouse click on the password field plus
+    `wrongpass` and a click on **Connect** is rejected: the form stays open,
+    the red message bar shows the `nmcli` error (2077 red pixels, saved as
+    `yee-settings-wifi-join-failed.png`), and `wlan0` stays disconnected.
+    The test clicks the field again, clears it (`End` and nine Backspace
+    keys), types `yeeyee-wifi-pass`, and clicks **Connect**: `wlan0`
+    connects as `YeeYee-Lab` with DHCP IPv4 `192.168.60.18/24`, the JSON
+    snapshot shows the Wi-Fi entry `in_use`, and the green message reads
+    `Joined Wi-Fi network "YeeYee-Lab".` (431 green pixels, screen diff
+    13.5%, saved as `yee-settings-wifi-joined.png`). Alt+F4 closes Settings
+    and `yee-wifi-sim stop` removes the simulated radios;
+35. a mouse click on **Restart** in the Power panel (opened by clicking
     **Power** in the dock, saved as `yee-power-panel-restart.png`) calls
     `systemctl reboot`. The check requires the systemd reboot target
     ("Reached target System Reboot", "Finished System Reboot") and the
@@ -240,10 +279,10 @@ can reset the guest; a guest power-off still exits QEMU with code 0:
     password field plus `root`/`yeeyee` (`YEEYEEOS_LOGIN_SUCCESS`),
     `yee-shell` back, the greeter gone, and the desktop restored (diff 0.0%
     vs the first desktop, saved as `yee-desktop-restarted.png`);
-34. as the final check, a mouse click on **Power** in the dock opens the Power
+36. as the final check, a mouse click on **Power** in the dock opens the Power
     panel (saved as `yee-power-panel-poweroff.png`), a mouse click on
     **Power off** calls `systemctl poweroff`, and the VM shuts down cleanly:
-    QEMU exits with code 0 in 4.5 s, and the serial console (after terminal
+    QEMU exits with code 0 in 4.1 s, and the serial console (after terminal
     color codes are removed) shows the systemd power-off target ("Reached
     target System Power Off", "Finished System Power Off") and ends in
     `reboot: Power down`.
@@ -253,7 +292,7 @@ screenshots).
 
 ### Recorded result (2026-12-29, 0.7.0)
 
-- `tests/test-iso-boot.py`: **34/34 checks passed in 272.06 s** with KVM and
+- `tests/test-iso-boot.py`: **36/36 checks passed in 368.63 s** with KVM and
   OVMF, Linux 7.3.11-arch1-2 x86_64, hostname `yee-live`, ISO label/UUID
   `2026-01-01-00-00-00-00`, desktop 1280x800, `compositor=labwc`,
   `shell=yee-shell`, `platform=wayland`, Qt Quick software backend.
@@ -264,15 +303,15 @@ screenshots).
   `yee-login.png`). A mouse click outside unfocuses the field (diff 0.17%)
   and typing "wrong" plus Enter is ignored; a mouse click on the field
   focuses it (diff 0.17%), and the wrong password then produces
-  `YEEYEEOS_LOGIN_FAILED` and an error (diff 1.95% vs the login screen). A
+  `YEEYEEOS_LOGIN_FAILED` and an error (diff 2.07% vs the login screen). A
   mouse click on the field plus `root`/`yeeyee` gives
   `YEEYEEOS_LOGIN_SUCCESS`; the greeter exits and `yee-session` starts.
 - Lock screen: Super+L starts `yee-lockscreen`; `YEEYEEOS_LOCK_ACTIVE` is
   logged, F10 does not open the Start launcher, and the lock screen renders
   (diff 49.7% vs desktop, lit=54.31%, accent=0.23%). A click outside
-  unfocuses the field (diff 0.17%) and typing is ignored; a click on the
+  unfocuses the field (diff 0.34%) and typing is ignored; a click on the
   field plus a wrong password gives `YEEYEEOS_LOCK_FAILED` with an error
-  (diff 1.95%) and stays locked; a click on the field plus `yeeyee` gives
+  (diff 2.12%) and stays locked; a click on the field plus `yeeyee` gives
   `YEEYEEOS_LOCK_UNLOCKED` and the desktop returns (diff 0.0%).
 - Mouse paths: a click on dock **Power** opens the Power panel (diff 4.4%
   vs desktop); a click on **Lock** in the panel shows the lock screen (diff
@@ -282,18 +321,20 @@ screenshots).
   28.0%). A click on dock **Settings** opens Settings (diff 28.4%) and leaves
   the window open for the titlebar checks; a click on dock **Files** opens
   Files (diff 10.6%), and Alt+F4 closes it. In the Network pane, a click on
-  **Disconnect** drops `enp0s2` (UI diff 14.2%), a click on **Connect**
+  **Disconnect** drops `enp0s2` (UI diff 16.6%), a click on **Connect**
   brings DHCP back (UI diff 0.8%), and clicks on the Wi-Fi radio button turn
-  it off (UI diff 0.8%) and on again (UI diff 0.05%). A result message bar
-  appears after the first click and shifts the buttons down 45 px; the test
-  uses the shifted coordinates.
+  it off (UI diff 0.8%) and on again (UI diff 0.06%). The result message is
+  a fixed bar above the scrolling pane and shifts the pane down 45 px while
+  it is shown; the test uses the shifted coordinates. The pane lists only
+  managed Ethernet and Wi-Fi devices, so the simulated access point radio,
+  the P2P companion, and the `hwsim0` monitor do not appear as cards.
 - Titlebar buttons and mouse window management: the focused window frame is
   measured from the red 1 px border of the YeeYee theme, and the titlebar
   button centers are `x1-75` (iconify), `x1-45` (maximize), and `x1-15`
   (close) at `y0+13`. A click on **maximize** fills the usable area between
   top bar and dock (screen diff 34.8% vs the window, light glyph pixels 14,
   42, 13 in the button boxes, saved as `yee-settings-maximized.png`); a
-  second click restores the frame `(139, 82, 1140, 667)` (diff 0.41%). A
+  second click restores the frame `(139, 82, 1140, 667)` (diff 0.42%). A
   click on **iconify** hides the window (diff 0.03% vs desktop, process still
   running, saved as `yee-settings-minimized.png`); **Alt+Tab** brings it back
   to the same frame (diff 0.48%). A titlebar drag (+60, +15) moves the frame
@@ -303,6 +344,26 @@ screenshots).
   `yee-settings-resized.png`). The titlebar **close** button exits
   `yee-settings` and the desktop returns (diff 0.0%, saved as
   `yee-settings-titlebar-close.png`).
+- Simulated Wi-Fi (`yee-wifi-sim`): `mac80211_hwsim radios=2` creates
+  `wlan0` (managed by NetworkManager) and `wlan1`; `hostapd` runs a WPA2-PSK
+  access point `YeeYee-Lab` (`yeeyee-wifi-pass`) on `wlan1`; `dnsmasq` hands
+  out `192.168.60.10-50/24`. A click on **Scan** rescans through `nmcli`
+  (`--rescan yes`): the network is listed with signal 100% and security
+  WPA2, and the green result message "Wi-Fi scan complete." appears in the
+  fixed bar above the list (254 accent pixels, screen diff 16.0%, saved as
+  `yee-settings-wifi-scan.png`). Four mouse wheel notches scroll the pane
+  (`yee-settings-wifi-scrolled.png`); a click on the `YeeYee-Lab` row opens
+  the join form and scrolls it into view (diff 13.4%, saved as
+  `yee-settings-wifi-join.png`). Typing `wrongpass` in the password field
+  and clicking **Connect** fails: `nmcli` exits with an error, `wlan0` stays
+  disconnected, the form stays open, and the red message bar shows the error
+  (2077 red pixels, saved as `yee-settings-wifi-join-failed.png`). Clearing
+  the field (End + Backspace) and typing `yeeyee-wifi-pass` joins the
+  network: `wlan0` is connected as `YeeYee-Lab` with IPv4
+  `192.168.60.18/24`, the Wi-Fi entry is `in_use`, and the green message
+  reads `Joined Wi-Fi network "YeeYee-Lab".` (431 green pixels, diff 13.5%,
+  saved as `yee-settings-wifi-joined.png`). Alt+F4 then closes Settings and
+  `yee-wifi-sim stop` unloads the simulated radios.
 - Restart: a click on **Power** in the dock opens the Power panel (saved as
   `yee-power-panel-restart.png`) and a click on **Restart** runs
   `systemctl reboot`. Within 3.5 s the serial console shows "Reached target
@@ -316,7 +377,7 @@ screenshots).
   desktop (diff 0.0%, saved as `yee-desktop-restarted.png`).
 - Power off: the final check clicks **Power** in the dock (Power panel open,
   saved as `yee-power-panel-poweroff.png`) and then
-  **Power off** in the panel. QEMU exits with code 0 after 4.5 s. The serial
+  **Power off** in the panel. QEMU exits with code 0 after 4.1 s. The serial
   log shows the systemd shutdown sequence (services stopped, `/tmp`
   unmounted, "Finished System Power Off", "Reached target System Power
   Off") and ends with `reboot: Power down`. systemd colors its console
@@ -338,12 +399,12 @@ screenshots).
   `enp0s2` (virtio_net), storage `/dev/sr0` (rom), 1 audio card (HDA Intel),
   microcode `intel` + `amd`, `linux_firmware: true`.
 - `yee-files --list /usr/share/yeeyee`: `shell`, `settings`, `files`.
-- Desktop: `yee-desktop.png` lit=26.52%, accent=0.35%, bright=2.26%; F10
-  Start launcher lit 26.52% → 43.92%; Enter opens Settings (diff 28.0% vs
+- Desktop: `yee-desktop.png` lit=26.51%, accent=0.35%, bright=2.26%; F10
+  Start launcher lit 26.51% → 43.92%; Enter opens Settings (diff 28.0% vs
   desktop); Down, Down switches to the Network pane (diff 16.4% vs System);
   Alt+F4 restores the desktop (diff 0.0%); Super+E opens Files (diff 10.3%).
-- ISO: `yeeyeeos-0.7.0-dev-x86_64.iso`, 1,144,401,920 bytes (1.07 GiB),
-  SHA-256 `2d0ac2bf3a50b3a08647ad9b06bd57e4dec8ee82093d73b406eeccc065305ef2`.
+- ISO: `yeeyeeos-0.7.0-dev-x86_64.iso`, 1,146,191,872 bytes (1.07 GiB),
+  SHA-256 `b26cf348c8d42a99894e23d207277c93e4d5d3bd12f16d9f49c48ff62b1ac7b6`.
 - Viewed screenshots: `docs/screenshots/yee-login-0.7.0.png`,
   `yee-login-unfocused-0.7.0.png` (grey field ring), `yee-login-focused-0.7.0.png`
   (red focus ring), `yee-login-error-0.7.0.png`, `yee-desktop-0.7.0.png`,
@@ -361,8 +422,17 @@ screenshots).
   the filled area), `yee-settings-minimized-0.7.0.png` (desktop, window
   hidden), `yee-settings-moved-0.7.0.png`, `yee-settings-resized-0.7.0.png`,
   `yee-settings-titlebar-close-0.7.0.png` (desktop after the Close click),
-  `yee-login-restarted-0.7.0.png` (login screen after Restart), and
-  `yee-desktop-restarted-0.7.0.png` (desktop after the second sign-in).
+  `yee-login-restarted-0.7.0.png` (login screen after Restart),
+  `yee-desktop-restarted-0.7.0.png` (desktop after the second sign-in),
+  `yee-settings-wifi-list-0.7.0.png` (Network pane with only the managed
+  `enp0s2` and `wlan0` cards and the simulated `YeeYee-Lab` network listed),
+  `yee-settings-wifi-scan-0.7.0.png` (green "Wi-Fi scan complete." bar),
+  `yee-settings-wifi-scrolled-0.7.0.png` (pane scrolled with the mouse
+  wheel), `yee-settings-wifi-join-0.7.0.png` (join form with password
+  field, red Connect and Cancel), `yee-settings-wifi-join-failed-0.7.0.png`
+  (red error bar for the wrong password), and
+  `yee-settings-wifi-joined-0.7.0.png` (green joined message, `wlan0`
+  connected with IPv4 `192.168.60.18/24`).
 - Evidence: `docs/test-evidence/linux-iso-boot-0.7.0.json`,
   `docs/test-evidence/linux-iso-boot-0.7.0-serial.log`, and the screenshots
   above. Earlier 0.6.0 and 0.5.0 evidence remains in `docs/test-evidence/`
@@ -379,14 +449,17 @@ screenshots).
   `linux-firmware` on a larger disk to include it. `mkinitcpio` warns about
   missing `aic94xx` and `xhci_pci_renesas` firmware; that is non-fatal.
 - Not tested: physical hardware (including Lenovo B50), TCG (non-KVM) boot,
-  BIOS/legacy boot (UEFI only), mouse clicks on the Scan button, the Wi-Fi
-  join form controls, and the Settings Refresh button; labwc edge snapping
-  and corner resizing; Settings Audio/Display/Hardware panes and text entry in the
-  Wi-Fi join form; Wi-Fi scan/join on real wireless hardware (QEMU has no
-  Wi-Fi radio; only the radio on/off toggles were checked); logging in as a
-  user other than `root`; `yee-login`'s console fallback after repeated fast
-  failures; hardware GPU acceleration; and a second build for byte-for-byte
-  reproducibility.
+  BIOS/legacy boot (UEFI only), mouse clicks on the Settings Refresh button;
+  labwc edge snapping, corner resizing, and window wheel scrolling; Settings
+  Audio/Display/Hardware panes; logging in as a user other than `root`;
+  `yee-login`'s console fallback after repeated fast failures; hardware GPU
+  acceleration; and a second build for byte-for-byte reproducibility. The
+  Wi-Fi scan and join checks use the simulated access point from
+  `yee-wifi-sim` (`mac80211_hwsim` + `hostapd` + `dnsmasq`); real Wi-Fi
+  adapters, real access points, and `wpa_supplicant` against real hardware
+  were not tested. The join form was only used with the simulated WPA2
+  network (wrong and right password); open and hidden networks were not
+  tested.
 - The test's QEMU NIC asks for the `efi-virtio.rom` option ROM. On a normal
   host it comes with QEMU; in this sandbox it had to be copied from the
   toolchain's `usr/lib/ipxe/qemu/` into `QEMU_DATADIR`.

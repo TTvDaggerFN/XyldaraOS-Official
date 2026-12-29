@@ -99,6 +99,10 @@ Window {
             selectedWifi = index;
             wifiSsid = ssid;
             wifiPassword = "";
+            // The join form sits below the network list; bring it into view.
+            Qt.callLater(function() {
+                netFlick.contentY = Math.max(0, netFlick.contentHeight - netFlick.height);
+            });
         }
         netMessage = "";
     }
@@ -239,6 +243,13 @@ Window {
                 win.wifiSsid = "";
             }
             win.refreshNetwork();
+            // Keep the join form in view while a network is still selected;
+            // otherwise show the result message with the top of the list.
+            Qt.callLater(function() {
+                netFlick.contentY = (win.selectedWifi >= 0 && win.wifiSsid !== "")
+                    ? Math.max(0, netFlick.contentHeight - netFlick.height)
+                    : 0;
+            });
         }
     }
 
@@ -568,10 +579,39 @@ Window {
             }
         }
 
+        // Result message for network actions (fixed above the scrolling pane,
+        // so it stays visible while the list or the join form is scrolled).
+        Rectangle {
+            id: netMessageBar
+            visible: win.netMessage.length > 0
+            anchors.top: paneSub.bottom
+            anchors.topMargin: 10
+            anchors.left: parent.left
+            anchors.right: parent.right
+            height: msgText.implicitHeight + 20
+            radius: 8
+            color: "#151920"
+            border.width: 1
+            border.color: win.netMessageOk ? "#2F6B4F" : "#7A2A2A"
+            Text {
+                id: msgText
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.leftMargin: 12
+                anchors.rightMargin: 12
+                anchors.verticalCenter: parent.verticalCenter
+                text: win.netMessage
+                color: win.netMessageOk ? "#4CC38A" : "#F05A5A"
+                font.family: "DejaVu Sans"
+                font.pixelSize: 12
+                wrapMode: Text.Wrap
+            }
+        }
+
         // Network pane: NetworkManager devices, Wi-Fi scan/join, radio.
         Flickable {
             id: netFlick
-            anchors.top: paneSub.bottom
+            anchors.top: win.netMessage.length > 0 ? netMessageBar.bottom : paneSub.bottom
             anchors.topMargin: 16
             anchors.left: parent.left
             anchors.right: parent.right
@@ -638,30 +678,6 @@ Window {
                                 font.pixelSize: 11
                             }
                         }
-                    }
-                }
-
-                // Result message.
-                Rectangle {
-                    visible: win.netMessage.length > 0
-                    width: netCol.width
-                    height: msgText.implicitHeight + 20
-                    radius: 8
-                    color: "#151920"
-                    border.width: 1
-                    border.color: win.netMessageOk ? "#2F6B4F" : "#7A2A2A"
-                    Text {
-                        id: msgText
-                        anchors.left: parent.left
-                        anchors.right: parent.right
-                        anchors.leftMargin: 12
-                        anchors.rightMargin: 12
-                        anchors.verticalCenter: parent.verticalCenter
-                        text: win.netMessage
-                        color: win.netMessageOk ? "#4CC38A" : "#F05A5A"
-                        font.family: "DejaVu Sans"
-                        font.pixelSize: 12
-                        wrapMode: Text.Wrap
                     }
                 }
 

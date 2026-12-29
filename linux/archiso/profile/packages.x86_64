@@ -67,3 +67,11 @@ wireplumber
 # 0.7.0 networking: NetworkManager (with wpa_supplicant for Wi-Fi) manages
 # wired and wireless connections. systemd-resolved provides DNS.
 networkmanager
+
+# Wi-Fi test support: mac80211_hwsim (in linux) creates virtual radios,
+# hostapd runs a simulated access point, iw configures it, and dnsmasq
+# hands out DHCP leases. Used by yee-wifi-sim in QEMU test runs only; nothing
+# is started at boot.
+hostapd
+iw
+dnsmasq

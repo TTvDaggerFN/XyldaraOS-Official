@@ -80,7 +80,7 @@ ecosystem on top.
     clicks Power in the dock and, with the mouse, **Lock**, **Restart**, and
     **Power off** in the panel. After **Restart** the guest reboots, boots
     the live ISO again, and a second sign-in through the login screen returns
-    to the desktop. After **Power off** the VM shuts down cleanly in 4.5 s
+    to the desktop. After **Power off** the VM shuts down cleanly in 4.1 s
     (QEMU exit code 0, serial shows the systemd power-off sequence and
     `reboot: Power down`).
 - **labwc shortcuts** (`/etc/xdg/labwc/rc.xml`): F10 / Super+Space toggle the
@@ -100,9 +100,14 @@ ecosystem on top.
   `yee-settings --network-json` and `yee-settings --network-action
   <scan|join|connect|disconnect|wifi-on|wifi-off> [args]` on the command line.
   The test clicks the pane's Disconnect, Connect, and Wi-Fi radio buttons with
-  the mouse, and also checks the same actions through the CLI. Mouse clicks
-  on Scan, the Wi-Fi join form, and the other panes were not exercised; there
-  is no wireless hardware in the test VM.
+  the mouse, and also checks the same actions through the CLI. Against a
+  simulated Wi-Fi access point (`yee-wifi-sim`: `mac80211_hwsim` radios +
+  `hostapd` + `dnsmasq`), the test clicks **Scan**, clicks the listed network,
+  types a wrong password (rejected with an error message), then the right
+  password, and the VM joins the network with DHCP. Result messages sit in a
+  fixed bar above the scrolling pane; selecting a network scrolls the join
+  form into view. The other panes were not clicked, and real Wi-Fi hardware
+  was not tested.
 - **Networking (NetworkManager)**: `NetworkManager` 1.58 replaces `iwd`,
   `systemd-networkd`, and `dhcpcd` (all removed from the image; the
   systemd-networkd units are masked so the Arch preset cannot re-enable
@@ -112,7 +117,12 @@ ecosystem on top.
   automatically: in QEMU, `enp0s2` comes up connected on `10.0.2.15/24`. The
   boot test checks `nmcli`, NetworkManager's live JSON snapshot through
   `yee-settings --network-json`, and the disconnect, reconnect, and Wi-Fi
-  radio off/on actions through `yee-settings --network-action`.
+  radio off/on actions through `yee-settings --network-action`. For QEMU
+  tests, `yee-wifi-sim` (only when run, never at boot) loads `mac80211_hwsim`
+  with two radios, runs a WPA2-PSK access point `YeeYee-Lab` on `wlan1` with
+  `hostapd`, and hands out DHCP leases with `dnsmasq`; `wlan0` stays managed
+  by NetworkManager. The Settings Network pane lists only managed Ethernet
+  and Wi-Fi devices.
 - **YeeYee Files (`yee-files`)**: a 1000x560 read-only file browser with a
   Places sidebar (Home, Root, System config, Shared data, YeeYee, Temporary),
   folder navigation, and text/image/binary preview. `yee-files --list PATH`
@@ -140,8 +150,8 @@ ecosystem on top.
   (zstd), `/etc/os-release` 0.7.0, hostname `yee-live`,
   `yee-release.service`, `yee-welcome` banner, `yee-session`; tty1 runs
   `yee-login` (login screen → desktop session), and ttyS0 auto-logs in root.
-- **QEMU/OVMF boot and desktop test**: `tests/test-iso-boot.py` passes **34/34**
-  checks in 272 s with KVM: boot + serial shell, os-release/kernel/tools,
+- **QEMU/OVMF boot and desktop test**: `tests/test-iso-boot.py` passes **36/36**
+  checks in 369 s with KVM: boot + serial shell, os-release/kernel/tools,
   firmware/microcode/NetworkManager/resolved/login tools, `yee-hwd --json`,
   `yee-files --list`, login screen (labwc + ext-session-lock, PAM), typing
   ignored while the field is unfocused, wrong password rejected, clicking the
@@ -157,9 +167,13 @@ ecosystem on top.
   launcher and its Settings row) and dock Settings, mouse clicks on the
   Settings titlebar buttons (maximize, restore, minimize, Alt+Tab back,
   close), mouse drags that move the window by its titlebar and resize it from
-  its right edge, dock Files, a mouse click on the Power panel's **Restart**
-  button (the VM reboots, boots the ISO again, and a second mouse sign-in
-  returns to the desktop), and finally a mouse click on the Power panel's
+  its right edge, dock Files, a mouse click on **Scan** and on the listed
+  network in the Wi-Fi card, a wrong password in the join form being rejected
+  and the right password joining the simulated WPA2 access point with DHCP
+  (after mouse wheel scrolling of the pane), a mouse click on the Power
+  panel's **Restart** button (the VM reboots, boots the ISO again, and a
+  second mouse sign-in returns to the desktop), and finally a mouse click on
+  the Power panel's
   Power off button, after which the VM shuts down cleanly (QEMU exit code 0,
   `reboot: Power down`).
   Evidence: [results JSON](docs/test-evidence/linux-iso-boot-0.7.0.json),
@@ -228,7 +242,7 @@ The same commands work on a normal Linux host with `qemu-system-x86_64`, OVMF,
    with password `yeeyee`; the serial console (or tty1 shell after the session
    exits) also gives a root shell.
 3. Wired Ethernet gets DHCP automatically from NetworkManager. For Wi-Fi, use
-   YeeYee Settings → Network (Scan, pick a network, enter the password, Join)
+   YeeYee Settings → Network (Scan, pick a network, enter the password, Connect)
    or run `nmcli device wifi connect "<SSID>" password "<password>"` in a
    console; then check `nmcli device status` / `ip addr`.
 4. The image has no installer, so it runs from RAM only.
@@ -241,9 +255,9 @@ for what to record.
 
 - Change controls in YeeYee Settings for audio and display (System, Hardware,
   Audio, and Display panes show live facts only).
-- Wi-Fi join on real wireless hardware: the NetworkManager UI, Scan, and join
-  form exist, but the QEMU test VM has no Wi-Fi radio, so scanning and joining
-  an actual access point is untested.
+- Wi-Fi on real wireless hardware: Scan, the join form, and joining a WPA2
+  network are tested against a simulated access point (`yee-wifi-sim`) in
+  QEMU, but no real Wi-Fi adapter or access point has been tested.
 - YeeYee Setup, YeeYee Runtime (YYR), `.yee` packages, YeeYee Store, YeeYee
   Browser, YeeYee Defender, YeeYee AI integration into the OS.
 - Bluetooth (no BlueZ service), a mixer UI, and multiple user accounts (the

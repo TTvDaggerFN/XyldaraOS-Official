@@ -308,6 +308,8 @@ def run_test(args: argparse.Namespace) -> int:
         "Mouse click on the dock Files button opens YeeYee Files",
         "Mouse click on the Scan button in YeeYee Settings lists the simulated Wi-Fi network (yee-wifi-sim)",
         "Mouse clicks and typing in the Wi-Fi join form reject a wrong password and join the simulated network",
+        "Mouse clicks on the Audio pane Volume down and Volume up buttons lower and raise the output volume (wpctl)",
+        "Mouse click on the Audio pane Mute button mutes and unmutes the output (wpctl)",
         "Mouse click on the Restart button in the Power panel reboots the VM back to the desktop",
         "Mouse click on the Power off button in the Power panel shuts the VM down cleanly",
     ]
@@ -1762,6 +1764,171 @@ def run_test(args: argparse.Namespace) -> int:
             check(names[33], join_ok,
                   join_detail if join_ok else f"Wi-Fi join form failed ({join_detail})")
 
+            # Audio pane: mouse clicks on Volume down, Volume up, and Mute
+            # change the default output sink through WirePlumber (wpctl) and
+            # the pane redraws (level meter, percentage, Muted state).
+            # Coordinates on the 1280x800 screen: Audio row in the Settings
+            # sidebar (236, 340); the three buttons in the volume card.
+            AUDIO_ROW = (236, 340)
+            AUDIO_VOLUME_DOWN = (420, 316)
+            AUDIO_VOLUME_UP = (522, 316)
+            AUDIO_MUTE = (627, 314)
+            AUDIO_CARD_BOX = (345, 238, 1125, 370)    # volume card (green meter fill only)
+            AUDIO_STATE_BOX = (950, 245, 1112, 292)   # "40%" / "Muted" state text
+
+            def sink_state() -> tuple[float, bool] | None:
+                # The serial shell has no session environment, so point wpctl
+                # at the PipeWire socket of the running desktop session.
+                out = run_cmd(
+                    "echo; for d in /run/user/0 /run/yee-session; do "
+                    "[ -S \"$d/pipewire-0\" ] && export XDG_RUNTIME_DIR=\"$d\"; done; "
+                    "wpctl get-volume @DEFAULT_AUDIO_SINK@; echo rc=$?; echo YEE_END",
+                    "YEE_END", timeout=8.0)
+                plain = strip_ansi(out)
+                m = re.search(r"Volume:\s*([0-9]+(?:\.[0-9]+)?)", plain)
+                if not m or not has_output_line(plain, "rc=0"):
+                    return None
+                return float(m.group(1)), "[MUTED]" in plain
+
+            audio_pane_ppm = artifacts / "yee-settings-audio-pane.ppm"
+            audio_pane_png = artifacts / "yee-settings-audio-pane.png"
+            audio_down_ppm = artifacts / "yee-settings-audio-volume-down.ppm"
+            audio_down_png = artifacts / "yee-settings-audio-volume-down.png"
+            audio_up_ppm = artifacts / "yee-settings-audio-volume-up.ppm"
+            audio_up_png = artifacts / "yee-settings-audio-volume-up.png"
+            audio_mute_ppm = artifacts / "yee-settings-audio-muted.ppm"
+            audio_mute_png = artifacts / "yee-settings-audio-muted.png"
+            audio_unmute_ppm = artifacts / "yee-settings-audio-unmuted.ppm"
+            audio_unmute_png = artifacts / "yee-settings-audio-unmuted.png"
+
+            def audio_shot(ppm: Path, png: Path) -> bool:
+                shot_ok = qmp_screendump(str(ppm)) and ppm.is_file()
+                if shot_ok:
+                    ppm_to_png(ppm, png)
+                return shot_ok
+
+            volume_ok = False
+            volume_detail = "Settings window was not open"
+            mute_ok = False
+            mute_detail = "Audio pane volume check not passed"
+            if wifi_settings_open and proc_running("yee-settings"):
+                qmp_mouse(*AUDIO_ROW)  # Audio row in the Settings sidebar
+                time.sleep(1.3)
+                pane_shot = audio_shot(audio_pane_ppm, audio_pane_png)
+                volume_detail = "screendump failed in the Audio pane"
+                if pane_shot and audio_pane_png.stat().st_size > 8000:
+                    status0 = sink_state()
+                    if status0 is None:
+                        volume_detail = (
+                            "wpctl get-volume @DEFAULT_AUDIO_SINK@ failed after opening the Audio pane")
+                    else:
+                        v0, _ = status0
+                        # Choose the first button so the first click has room
+                        # to move (the HDA sink usually starts at 40-100%).
+                        first = "up" if v0 < 0.10 else "down"
+                        first_pt = AUDIO_VOLUME_UP if first == "up" else AUDIO_VOLUME_DOWN
+                        second_pt = AUDIO_VOLUME_DOWN if first == "up" else AUDIO_VOLUME_UP
+                        step = 0.05 if first == "up" else -0.05
+                        expect1 = round(min(1.0, max(0.0, v0 + step)), 2)
+                        expect2 = round(v0, 2)
+                        first_ppm, first_png = ((audio_up_ppm, audio_up_png) if first == "up"
+                                                else (audio_down_ppm, audio_down_png))
+                        second_ppm, second_png = ((audio_down_ppm, audio_down_png) if first == "up"
+                                                  else (audio_up_ppm, audio_up_png))
+                        green0 = color_pixels(audio_pane_ppm, *AUDIO_CARD_BOX, "green")
+
+                        qmp_mouse(*first_pt)
+                        time.sleep(1.2)
+                        s1 = sink_state()
+                        shot1 = audio_shot(first_ppm, first_png)
+                        qmp_mouse(*second_pt)
+                        time.sleep(1.2)
+                        s2 = sink_state()
+                        shot2 = audio_shot(second_ppm, second_png)
+
+                        green1 = color_pixels(first_ppm, *AUDIO_CARD_BOX, "green") if shot1 else -1
+                        green2 = color_pixels(second_ppm, *AUDIO_CARD_BOX, "green") if shot2 else -1
+                        diff1 = ppm_diff_ratio(audio_pane_ppm, first_ppm) if shot1 else 0.0
+                        diff2 = (ppm_diff_ratio(first_ppm, second_ppm) if (shot1 and shot2) else 0.0)
+                        # A 5% step moves the ~730 px meter fill by about 36 px
+                        # (about 290 fill pixels); allow for rounding.
+                        if first == "down":
+                            meter_ok = green0 - green1 >= 120 and abs(green2 - green0) <= 90
+                        else:
+                            meter_ok = green1 - green0 >= 120 and abs(green2 - green0) <= 90
+                        volume_ok = (
+                            s1 is not None and s2 is not None
+                            and abs(s1[0] - expect1) <= 0.011
+                            and abs(s2[0] - expect2) <= 0.011
+                            and shot1 and shot2 and meter_ok
+                            and diff1 >= 0.0002 and diff2 >= 0.0002
+                            and first_png.stat().st_size > 8000
+                            and second_png.stat().st_size > 8000
+                        )
+                        first_name = "Volume up" if first == "up" else "Volume down"
+                        second_name = "Volume down" if first == "up" else "Volume up"
+                        volume_detail = (
+                            f"Audio pane opened; wpctl volume {v0:.2f} -> click {first_name} -> "
+                            f"{s1[0] if s1 else 'n/a'} (expected {expect1:.2f}), click {second_name} -> "
+                            f"{s2[0] if s2 else 'n/a'} (expected {expect2:.2f}); meter green pixels "
+                            f"{green0} -> {green1} -> {green2}, UI diff {diff1:.2%} then {diff2:.2%}")
+                else:
+                    volume_detail = "Audio pane screenshot missing or blank"
+            check(names[34], volume_ok,
+                  volume_detail if volume_ok else f"Audio pane volume buttons failed ({volume_detail})")
+
+            if volume_ok:
+                vol_state = sink_state()
+                mute_detail = "wpctl get-volume failed before the Mute click"
+                if vol_state is not None:
+                    mv0, mm0 = vol_state
+                    # First click toggles the current state; the second click
+                    # puts it back. Name the shots after the state they show.
+                    state1_muted = not mm0
+                    mute1_ppm, mute1_png = ((audio_mute_ppm, audio_mute_png) if state1_muted
+                                            else (audio_unmute_ppm, audio_unmute_png))
+                    mute2_ppm, mute2_png = ((audio_unmute_ppm, audio_unmute_png) if state1_muted
+                                            else (audio_mute_ppm, audio_mute_png))
+                    qmp_mouse(*AUDIO_MUTE)  # Mute / Unmute
+                    time.sleep(1.2)
+                    sm1 = sink_state()
+                    shot_m1 = audio_shot(mute1_ppm, mute1_png)
+                    qmp_mouse(*AUDIO_MUTE)  # back to the starting state
+                    time.sleep(1.2)
+                    sm2 = sink_state()
+                    shot_m2 = audio_shot(mute2_ppm, mute2_png)
+
+                    m1 = sm1[1] if sm1 is not None else None
+                    m2 = sm2[1] if sm2 is not None else None
+                    green_m1 = color_pixels(mute1_ppm, *AUDIO_CARD_BOX, "green") if shot_m1 else -1
+                    green_m2 = color_pixels(mute2_ppm, *AUDIO_CARD_BOX, "green") if shot_m2 else -1
+                    red_m1 = color_pixels(mute1_ppm, *AUDIO_STATE_BOX, "red") if shot_m1 else -1
+                    red_m2 = color_pixels(mute2_ppm, *AUDIO_STATE_BOX, "red") if shot_m2 else -1
+                    diff_m = ppm_diff_ratio(mute1_ppm, mute2_ppm) if (shot_m1 and shot_m2) else 0.0
+                    if state1_muted:
+                        # Muted: grey meter (no green fill), red "Muted" text.
+                        look_ok = (green_m1 <= 5 and red_m1 >= 10
+                                   and (mv0 <= 0.05 or green_m2 >= 400) and red_m2 <= 2)
+                    else:
+                        # Unmuted: green meter fill, no red "Muted" text.
+                        look_ok = (red_m1 <= 2 and (mv0 <= 0.05 or green_m1 >= 400)
+                                   and green_m2 <= 5 and red_m2 >= 10)
+                    mute_ok = (
+                        sm1 is not None and sm2 is not None
+                        and m1 == (not mm0) and m2 == mm0
+                        and abs(sm1[0] - mv0) <= 0.011 and abs(sm2[0] - mv0) <= 0.011
+                        and shot_m1 and shot_m2 and look_ok and diff_m >= 0.0002
+                        and mute1_png.stat().st_size > 8000
+                        and mute2_png.stat().st_size > 8000
+                    )
+                    mute_detail = (
+                        f"wpctl muted {mm0} -> click Mute -> muted {m1}, click again -> muted {m2}; "
+                        f"volume {mv0:.2f} kept ({sm1[0] if sm1 else 'n/a'} / {sm2[0] if sm2 else 'n/a'}); "
+                        f"card green pixels {green_m1} / {green_m2}, state-text red pixels {red_m1} / "
+                        f"{red_m2}, UI diff {diff_m:.2%}")
+            check(names[35], mute_ok,
+                  mute_detail if mute_ok else f"Audio pane Mute button failed ({mute_detail})")
+
             # Close Settings and stop the simulated radios before Restart.
             if wifi_settings_open and proc_running("yee-settings"):
                 qmp_key("alt", "f4")
@@ -1780,8 +1947,8 @@ def run_test(args: argparse.Namespace) -> int:
             # Coordinates on the 1280x800 screen: dock Power (814, 749),
             # Restart button in the Power panel (814, 627).
             restart_ok = False
-            restart_detail = "Wi-Fi Scan and join checks not passed"
-            if scan_ok and join_ok:
+            restart_detail = "Wi-Fi and audio checks not passed"
+            if scan_ok and join_ok and volume_ok and mute_ok:
                 rs_panel_ppm = artifacts / "yee-power-panel-restart.ppm"
                 rs_panel_png = artifacts / "yee-power-panel-restart.png"
                 boot2_ppm = artifacts / "yee-desktop-restarted.ppm"
@@ -1873,7 +2040,7 @@ def run_test(args: argparse.Namespace) -> int:
                         f"second boot={boot2}, serial shell={shell2}, login screen={greeter2}, "
                         f"second sign-in={login2}, desktop restored (diff {desktop2_diff:.1%})"
                     )
-            check(names[34], restart_ok,
+            check(names[36], restart_ok,
                   restart_detail if restart_ok else f"Power panel Restart failed ({restart_detail})")
 
             # Final check: dock Power -> Power off button -> clean VM shutdown.
@@ -1918,7 +2085,7 @@ def run_test(args: argparse.Namespace) -> int:
                             f"Power off click -> QEMU exited in {shutdown_secs:.1f} s with code {rc}; "
                             f"serial shutdown markers: {', '.join(markers) or 'none'}"
                         )
-            check(names[35], poweroff_ok,
+            check(names[37], poweroff_ok,
                   poweroff_detail if poweroff_ok else f"Power off failed ({poweroff_detail})")
         else:
             for name in names[2:]:

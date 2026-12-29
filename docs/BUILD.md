@@ -108,11 +108,13 @@ python3 tests/test-iso-boot.py --iso build/iso-out/yeeyeeos-0.7.0-dev-x86_64.iso
 
 The test boots the ISO with OVMF (UEFI, KVM when available, `-m 1536`,
 `-smp 2`, virtio-gpu, virtio-net, virtio keyboard/tablet, and an emulated
-Intel HDA audio device with `-audiodev none`) and checks 36 items. Mouse
+Intel HDA audio device with `-audiodev none`) and checks 38 items. Mouse
 clicks go through QMP `input-send-event` to the virtio tablet as separate
 calls (absolute motion, button press, button release); a drag sends motion
 in six steps between the press and the release, and mouse wheel notches
-(`wheel-down`) scroll the Settings Network pane. The coordinates are
+(`wheel-down`) scroll the Settings Network pane. Clicks on the Audio pane's
+volume and mute buttons change the default output sink through `wpctl`.
+The coordinates are
 measured on the 1280x800 frames. QEMU runs without `-no-reboot` so the
 Restart check can reset the guest; a guest power-off still exits QEMU with
 code 0. The Wi-Fi checks start a simulated access point inside the guest
@@ -265,9 +267,28 @@ not used:
     connects as `YeeYee-Lab` with DHCP IPv4 `192.168.60.18/24`, the JSON
     snapshot shows the Wi-Fi entry `in_use`, and the green message reads
     `Joined Wi-Fi network "YeeYee-Lab".` (431 green pixels, screen diff
-    13.5%, saved as `yee-settings-wifi-joined.png`). Alt+F4 closes Settings
-    and `yee-wifi-sim stop` removes the simulated radios;
-35. a mouse click on **Restart** in the Power panel (opened by clicking
+    13.5%, saved as `yee-settings-wifi-joined.png`);
+35. a mouse click on the **Audio** row in the Settings sidebar (236, 340)
+    opens the Audio pane: the volume card shows the default sink `Built-in
+    Audio Analog Stereo`, the volume `40%`, a green level meter, and the
+    buttons **Volume down**, **Volume up**, and **Mute** (saved as
+    `yee-settings-audio-pane.png`). `wpctl get-volume @DEFAULT_AUDIO_SINK@`
+    reports 0.40: a mouse click on **Volume down** (420, 316) gives 0.35 and
+    a click on **Volume up** (522, 316) gives 0.40 again (saved as
+    `yee-settings-audio-volume-down.png` and
+    `yee-settings-audio-volume-up.png`). The green level-meter fill drops
+    from 2332 to 2044 pixels and returns to 2332; the screen diffs are 0.48%
+    and 0.67%;
+36. a mouse click on **Mute** (627, 314) toggles the output: `wpctl`
+    reports `[MUTED]`, the meter turns grey (0 green pixels), the state text
+    turns into a red "Muted" (208 red pixels), and the button becomes a red
+    **Unmute** (diff 0.50%, saved as `yee-settings-audio-muted.png`). A
+    second click unmutes: `wpctl` reports no mute flag, the green fill
+    returns (2332 pixels), the red text and red button are gone, and the
+    volume stays 0.40 (diff 0.50%, saved as
+    `yee-settings-audio-unmuted.png`). Alt+F4 closes Settings and
+    `yee-wifi-sim stop` removes the simulated radios;
+37. a mouse click on **Restart** in the Power panel (opened by clicking
     **Power** in the dock, saved as `yee-power-panel-restart.png`) calls
     `systemctl reboot`. The check requires the systemd reboot target
     ("Reached target System Reboot", "Finished System Reboot") and the
@@ -279,10 +300,10 @@ not used:
     password field plus `root`/`yeeyee` (`YEEYEEOS_LOGIN_SUCCESS`),
     `yee-shell` back, the greeter gone, and the desktop restored (diff 0.0%
     vs the first desktop, saved as `yee-desktop-restarted.png`);
-36. as the final check, a mouse click on **Power** in the dock opens the Power
+38. as the final check, a mouse click on **Power** in the dock opens the Power
     panel (saved as `yee-power-panel-poweroff.png`), a mouse click on
     **Power off** calls `systemctl poweroff`, and the VM shuts down cleanly:
-    QEMU exits with code 0 in 4.1 s, and the serial console (after terminal
+    QEMU exits with code 0 in 4.3 s, and the serial console (after terminal
     color codes are removed) shows the systemd power-off target ("Reached
     target System Power Off", "Finished System Power Off") and ends in
     `reboot: Power down`.
@@ -292,7 +313,7 @@ screenshots).
 
 ### Recorded result (2026-12-29, 0.7.0)
 
-- `tests/test-iso-boot.py`: **36/36 checks passed in 368.63 s** with KVM and
+- `tests/test-iso-boot.py`: **38/38 checks passed in 397.46 s** with KVM and
   OVMF, Linux 7.3.11-arch1-2 x86_64, hostname `yee-live`, ISO label/UUID
   `2026-01-01-00-00-00-00`, desktop 1280x800, `compositor=labwc`,
   `shell=yee-shell`, `platform=wayland`, Qt Quick software backend.
@@ -364,9 +385,27 @@ screenshots).
   reads `Joined Wi-Fi network "YeeYee-Lab".` (431 green pixels, diff 13.5%,
   saved as `yee-settings-wifi-joined.png`). Alt+F4 then closes Settings and
   `yee-wifi-sim stop` unloads the simulated radios.
+- Audio pane: a click on the **Audio** row in the Settings sidebar shows
+  the volume card at the top of the pane (saved as
+  `yee-settings-audio-pane.png`): sink `Built-in Audio Analog Stereo`,
+  `40%`, a green level meter, and **Volume down**, **Volume up**, and
+  **Mute** (the read-only fact rows sit below the card). A click on
+  **Volume down** takes `wpctl get-volume @DEFAULT_AUDIO_SINK@` from 0.40 to
+  0.35; a click on **Volume up** returns it to 0.40 (meter green fill 2332 →
+  2044 → 2332 pixels, screen diffs 0.48% and 0.67%, saved as
+  `yee-settings-audio-volume-down.png` and
+  `yee-settings-audio-volume-up.png`). A click on **Mute** sets the mute
+  flag, turns the meter grey and the state text red "Muted", and swaps the
+  button to a red **Unmute** (diff 0.50%, saved as
+  `yee-settings-audio-muted.png`); a second click clears the mute flag,
+  restores the green fill, and leaves the volume at 0.40 (diff 0.50%, saved
+  as `yee-settings-audio-unmuted.png`). The test reads `wpctl` from the
+  serial shell with `XDG_RUNTIME_DIR` set to the session's PipeWire socket
+  directory. No sound was played or recorded; only the sink state from
+  `wpctl` was checked.
 - Restart: a click on **Power** in the dock opens the Power panel (saved as
   `yee-power-panel-restart.png`) and a click on **Restart** runs
-  `systemctl reboot`. Within 3.5 s the serial console shows "Reached target
+  `systemctl reboot`. Within 3.9 s the serial console shows "Reached target
   System Reboot", "Finished System Reboot", and `reboot: Restarting
   system`, and QEMU stays alive (the test runs QEMU without `-no-reboot`).
   The live ISO boots a second time (release marker and serial shell banner
@@ -377,7 +416,7 @@ screenshots).
   desktop (diff 0.0%, saved as `yee-desktop-restarted.png`).
 - Power off: the final check clicks **Power** in the dock (Power panel open,
   saved as `yee-power-panel-poweroff.png`) and then
-  **Power off** in the panel. QEMU exits with code 0 after 4.1 s. The serial
+  **Power off** in the panel. QEMU exits with code 0 after 4.3 s. The serial
   log shows the systemd shutdown sequence (services stopped, `/tmp`
   unmounted, "Finished System Power Off", "Reached target System Power
   Off") and ends with `reboot: Power down`. systemd colors its console
@@ -389,7 +428,8 @@ screenshots).
   WirePlumber: one test run hit a startup race where WirePlumber exited
   while `pipewire` was running, and the wait fixed it. In a separate manual
   debug session, `wpctl status` listed the emulated HDA device as
-  `Built-in Audio Analog Stereo`.
+  `Built-in Audio Analog Stereo`; the Audio pane card shows the same sink
+  name and `wpctl get-volume @DEFAULT_AUDIO_SINK@` starts the test at 0.40.
 - NetworkManager: `NetworkManager 1.58.1-3` active; `enp0s2` connected via
   DHCP with IPv4 `10.0.2.15/24`, MAC `52:54:00:12:34:56`, connection
   `Wired connection 1`. `yee-settings --network-action disconnect enp0s2`
@@ -403,8 +443,8 @@ screenshots).
   Start launcher lit 26.51% → 43.92%; Enter opens Settings (diff 28.0% vs
   desktop); Down, Down switches to the Network pane (diff 16.4% vs System);
   Alt+F4 restores the desktop (diff 0.0%); Super+E opens Files (diff 10.3%).
-- ISO: `yeeyeeos-0.7.0-dev-x86_64.iso`, 1,146,191,872 bytes (1.07 GiB),
-  SHA-256 `b26cf348c8d42a99894e23d207277c93e4d5d3bd12f16d9f49c48ff62b1ac7b6`.
+- ISO: `yeeyeeos-0.7.0-dev-x86_64.iso`, 1,146,195,968 bytes (1.07 GiB),
+  SHA-256 `a5cee3589f7db114a81e2e053549cbca6526aba3f19a2399f647b4103e925ad2`.
 - Viewed screenshots: `docs/screenshots/yee-login-0.7.0.png`,
   `yee-login-unfocused-0.7.0.png` (grey field ring), `yee-login-focused-0.7.0.png`
   (red focus ring), `yee-login-error-0.7.0.png`, `yee-desktop-0.7.0.png`,
@@ -432,7 +472,13 @@ screenshots).
   field, red Connect and Cancel), `yee-settings-wifi-join-failed-0.7.0.png`
   (red error bar for the wrong password), and
   `yee-settings-wifi-joined-0.7.0.png` (green joined message, `wlan0`
-  connected with IPv4 `192.168.60.18/24`).
+  connected with IPv4 `192.168.60.18/24`), `yee-settings-audio-pane-0.7.0.png`
+  (Audio pane with the volume card: 40%, green meter, Volume down, Volume up,
+  Mute), `yee-settings-audio-volume-down-0.7.0.png` (35%, shorter meter,
+  "Volume lowered by 5%."), `yee-settings-audio-volume-up-0.7.0.png` (40%
+  again), `yee-settings-audio-muted-0.7.0.png` (red "Muted", grey meter, red
+  **Unmute** button), and `yee-settings-audio-unmuted-0.7.0.png` (40%, green
+  meter, **Mute** button again).
 - Evidence: `docs/test-evidence/linux-iso-boot-0.7.0.json`,
   `docs/test-evidence/linux-iso-boot-0.7.0-serial.log`, and the screenshots
   above. Earlier 0.6.0 and 0.5.0 evidence remains in `docs/test-evidence/`
@@ -451,9 +497,12 @@ screenshots).
 - Not tested: physical hardware (including Lenovo B50), TCG (non-KVM) boot,
   BIOS/legacy boot (UEFI only), mouse clicks on the Settings Refresh button;
   labwc edge snapping, corner resizing, and window wheel scrolling; Settings
-  Audio/Display/Hardware panes; logging in as a user other than `root`;
-  `yee-login`'s console fallback after repeated fast failures; hardware GPU
-  acceleration; and a second build for byte-for-byte reproducibility. The
+  System/Display/Hardware panes; the Audio pane on hardware with several
+  output devices (only the single emulated HDA sink was exercised), audio
+  playback, and a volume change from the XF86 keys; logging in as a user
+  other than `root`; `yee-login`'s console fallback after repeated fast
+  failures; hardware GPU acceleration; and a second build for byte-for-byte
+  reproducibility. The
   Wi-Fi scan and join checks use the simulated access point from
   `yee-wifi-sim` (`mac80211_hwsim` + `hostapd` + `dnsmasq`); real Wi-Fi
   adapters, real access points, and `wpa_supplicant` against real hardware
@@ -465,5 +514,6 @@ screenshots).
   toolchain's `usr/lib/ipxe/qemu/` into `QEMU_DATADIR`.
 - There is no installer yet. The live image signs in through PAM as `root`
   (`root`/`yeeyee`); the login screen shows that password as a developer
-  preview hint. YeeYee Settings has network controls; its other panes show
-  live facts only. YeeYee Files is read-only.
+  preview hint. YeeYee Settings has network and audio controls; its System,
+  Hardware, and Display panes show live facts only. YeeYee Files is
+  read-only.

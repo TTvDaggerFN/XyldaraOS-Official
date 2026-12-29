@@ -1,11 +1,11 @@
 {
   "iso": "/workspace/chats/8207515a5ea64b463d6ad46a/build/iso-out/yeeyeeos-0.7.0-dev-x86_64.iso",
-  "iso_sha256": "b26cf348c8d42a99894e23d207277c93e4d5d3bd12f16d9f49c48ff62b1ac7b6",
+  "iso_sha256": "a5cee3589f7db114a81e2e053549cbca6526aba3f19a2399f647b4103e925ad2",
   "emulator": "qemu-system-x86_64",
   "firmware": "/workspace/homes/8207515a5ea64b463d6ad46a/toolchain/root/usr/share/OVMF",
   "acceleration": "kvm",
   "suite": "linux-iso-boot",
-  "duration_seconds": 368.63,
+  "duration_seconds": 397.46,
   "failures": [],
   "checks": [
     {
@@ -56,7 +56,7 @@
     {
       "name": "The login screen ignores typing until the password field is clicked, then rejects a wrong password",
       "ok": true,
-      "detail": "click outside unfocused the field (diff 0.17%), typing ignored=True, click on field focused it (diff 0.17%); wrong password rejected by PAM, login screen stayed up, error shown (diff 2.07%)"
+      "detail": "click outside unfocused the field (diff 0.17%), typing ignored=True, click on field focused it (diff 0.17%); wrong password rejected by PAM, login screen stayed up, error shown (diff 1.95%)"
     },
     {
       "name": "Typing the correct password after clicking the password field signs in and starts the desktop session",
@@ -86,12 +86,12 @@
     {
       "name": "The YeeYeeOS desktop renders over labwc (1280x800 screendump)",
       "ok": true,
-      "detail": "1280x800, lit=26.51%, accent=0.35%, bright=2.26%"
+      "detail": "1280x800, lit=26.42%, accent=0.35%, bright=2.17%"
     },
     {
       "name": "Start launcher opens with F10 (labwc keybind -> yee-shell)",
       "ok": true,
-      "detail": "lit 26.51% -> 43.92%"
+      "detail": "lit 26.42% -> 43.83%"
     },
     {
       "name": "Enter in the Start launcher opens YeeYee Settings as a labwc window",
@@ -121,7 +121,7 @@
     {
       "name": "Super+E launches YeeYee Files and its window renders",
       "ok": true,
-      "detail": "window rendered, screen diff 10.3% vs desktop"
+      "detail": "window rendered, screen diff 10.2% vs desktop"
     },
     {
       "name": "Super+L locks the session with the YeeYeeOS lock screen (ext-session-lock)",
@@ -131,7 +131,7 @@
     {
       "name": "The lock screen ignores typing until the password field is clicked; wrong stays locked, right unlocks",
       "ok": true,
-      "detail": "click outside unfocused (diff 0.34%), typing ignored=True; click on field + wrong password rejected by PAM (error diff 2.12%), still locked=True; click on field + correct password unlocked, desktop restored (diff 0.0%)"
+      "detail": "click outside unfocused (diff 0.17%), typing ignored=True; click on field + wrong password rejected by PAM (error diff 1.95%), still locked=True; click on field + correct password unlocked, desktop restored (diff 0.0%)"
     },
     {
       "name": "The Power panel opens by mouse click and its Lock button locks the session",
@@ -151,7 +151,7 @@
     {
       "name": "Mouse clicks on the titlebar buttons maximize, restore, and minimize the Settings window",
       "ok": true,
-      "detail": "maximize -> screen diff 34.8% vs the window, titlebar button glyph pixels [14, 42, 13]; maximize click again -> frame (139, 82, 1140, 667) (diff 0.42% vs the window); minimize -> hidden (diff 0.03% vs desktop), running=True; Alt+Tab -> frame (139, 82, 1140, 667) (diff 0.49%)"
+      "detail": "maximize -> screen diff 34.8% vs the window, titlebar button glyph pixels [14, 42, 13]; maximize click again -> frame (139, 82, 1140, 667) (diff 0.41% vs the window); minimize -> hidden (diff 0.03% vs desktop), running=True; Alt+Tab -> frame (139, 82, 1140, 667) (diff 0.48%)"
     },
     {
       "name": "Mouse drag on the Settings titlebar moves the window, and a drag on its right edge resizes it",
@@ -179,14 +179,24 @@
       "detail": "network row click -> join form (diff 13.4%, Connect button pixels 2210); wrong password -> nmcli finished=True, wlan0 state disconnected, red message pixels 2077; correct password -> nmcli finished=True, wlan0 connected as 'YeeYee-Lab' ip4 ['192.168.60.18/24'], wifi in_use=True, green message pixels 431, UI diff 13.5%"
     },
     {
+      "name": "Mouse clicks on the Audio pane Volume down and Volume up buttons lower and raise the output volume (wpctl)",
+      "ok": true,
+      "detail": "Audio pane opened; wpctl volume 0.40 -> click Volume down -> 0.35 (expected 0.35), click Volume up -> 0.4 (expected 0.40); meter green pixels 2332 -> 2044 -> 2332, UI diff 0.48% then 0.67%"
+    },
+    {
+      "name": "Mouse click on the Audio pane Mute button mutes and unmutes the output (wpctl)",
+      "ok": true,
+      "detail": "wpctl muted False -> click Mute -> muted True, click again -> muted False; volume 0.40 kept (0.4 / 0.4); card green pixels 0 / 2332, state-text red pixels 208 / 0, UI diff 0.50%"
+    },
+    {
       "name": "Mouse click on the Restart button in the Power panel reboots the VM back to the desktop",
       "ok": true,
-      "detail": "Restart click -> systemd [Reached target System Reboot, Finished System Reboot], kernel 'reboot: Restarting system'=True, QEMU still running=True (reboot in 3.5 s); second boot=True, serial shell=True, login screen=True, second sign-in=True, desktop restored (diff 0.0%)"
+      "detail": "Restart click -> systemd [Reached target System Reboot, Finished System Reboot], kernel 'reboot: Restarting system'=True, QEMU still running=True (reboot in 3.9 s); second boot=True, serial shell=True, login screen=True, second sign-in=True, desktop restored (diff 0.0%)"
     },
     {
       "name": "Mouse click on the Power off button in the Power panel shuts the VM down cleanly",
       "ok": true,
-      "detail": "Power off click -> QEMU exited in 4.1 s with code 0; serial shutdown markers: reboot: Power down, Reached target System Power Off, Finished System Power Off"
+      "detail": "Power off click -> QEMU exited in 4.3 s with code 0; serial shutdown markers: reboot: Power down, Reached target System Power Off, Finished System Power Off"
     }
   ]
 }

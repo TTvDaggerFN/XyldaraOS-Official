@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-YeeYeeOS-Proprietary
-// Small action button used by the YeeYee Settings network pane.
+// Small action button used by the YeeYee Settings network and audio panes.
 import QtQuick
 
 Rectangle {

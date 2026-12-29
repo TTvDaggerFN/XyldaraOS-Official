@@ -11,10 +11,10 @@ Status date: 2026-12-29. Only tested configurations are listed as verified.
 | Boot media | El Torito UEFI CD-ROM (ISO with attached FAT EFI system partition, systemd-boot) | Verified | ISO boot test |
 | CPU | x86_64 virtual CPU (host passthrough under KVM), 2 cores | Verified | `yee-hwd --json`, kernel log |
 | Memory | 1447 MiB visible to the live system | Verified | `yee-hwd --json` |
-| Display | QEMU virtio-gpu, 1280x800 DRM output, labwc with wlroots pixman renderer, Qt Quick software rendering | Verified | QMP screendumps of the login screen (focused, unfocused, focused again, error), lock screen (via Super+L, unfocused, error, via the Power panel Lock button), desktop, Start launcher (F10 and dock click), Power panel (before Lock, Restart, and Power off), Settings (System, Network, disconnected, reconnected, Wi-Fi off/on, Wi-Fi list and scan, join form, wrong-password error, joined network, maximized, minimized, moved, resized, closed from the titlebar), Files, restored desktop, the login screen after Restart, and the desktop after the second sign-in |
-| Input | QEMU virtio keyboard (QMP `send-key`) and virtio tablet pointer (QMP `input-send-event` absolute motion, press, release): typing passwords, Enter, F10, Alt+F4, Super+E, Super+L; typing the Wi-Fi password in the Settings join form; mouse clicks on the login and lock password fields (focus/unfocus), dock Power, Start, Settings, and Files buttons, the Start launcher Settings row, the Power panel Lock, Restart, and Power off buttons, Settings sidebar Network row, Disconnect/Connect buttons, Wi-Fi radio button, Scan button, listed network row, join form password field and Connect button, and the Settings titlebar maximize/restore/minimize/close buttons; mouse drags on the Settings titlebar (move) and right edge (resize); mouse wheel scrolling of the Settings Network pane | Keyboard and those mouse clicks, drags, and wheel scrolls verified; clicking the Settings Refresh button not exercised | Login and lock screen focus/password tests, Start launcher, Settings, Files, lock, mouse, close, titlebar, move/resize, Wi-Fi scan/join, Restart/reboot, and Power off shutdown tests |
-| Power management | QEMU without `-no-reboot`; dock Power → panel Lock / Restart / Power off (`systemctl reboot` / `systemctl poweroff`) | Restart verified: systemd reboot target ("Reached target System Reboot", "Finished System Reboot") and `reboot: Restarting system` on serial, QEMU stayed alive, the ISO booted again and a second mouse sign-in returned to the desktop. Power off verified: clean systemd shutdown ("Reached target System Power Off"), QEMU exit code 0 in 4.1 s, `reboot: Power down` on serial | Boot test, serial log |
-| Audio device | QEMU Intel HDA (`intel-hda` + `hda-duplex`, `-audiodev none`) | Verified that PipeWire + WirePlumber run and list the sink; no sound output check | Boot test, manual `wpctl status` |
+| Display | QEMU virtio-gpu, 1280x800 DRM output, labwc with wlroots pixman renderer, Qt Quick software rendering | Verified | QMP screendumps of the login screen (focused, unfocused, focused again, error), lock screen (via Super+L, unfocused, error, via the Power panel Lock button), desktop, Start launcher (F10 and dock click), Power panel (before Lock, Restart, and Power off), Settings (System, Network, disconnected, reconnected, Wi-Fi off/on, Wi-Fi list and scan, join form, wrong-password error, joined network, Audio pane, volume down, volume up, muted, unmuted, maximized, minimized, moved, resized, closed from the titlebar), Files, restored desktop, the login screen after Restart, and the desktop after the second sign-in |
+| Input | QEMU virtio keyboard (QMP `send-key`) and virtio tablet pointer (QMP `input-send-event` absolute motion, press, release): typing passwords, Enter, F10, Alt+F4, Super+E, Super+L; typing the Wi-Fi password in the Settings join form; mouse clicks on the login and lock password fields (focus/unfocus), dock Power, Start, Settings, and Files buttons, the Start launcher Settings row, the Power panel Lock, Restart, and Power off buttons, Settings sidebar Network row, Disconnect/Connect buttons, Wi-Fi radio button, Scan button, listed network row, join form password field and Connect button, sidebar Audio row, Volume down, Volume up, and Mute buttons, and the Settings titlebar maximize/restore/minimize/close buttons; mouse drags on the Settings titlebar (move) and right edge (resize); mouse wheel scrolling of the Settings Network pane | Keyboard and those mouse clicks, drags, and wheel scrolls verified; clicking the Settings Refresh button not exercised | Login and lock screen focus/password tests, Start launcher, Settings, Files, lock, mouse, close, titlebar, move/resize, Wi-Fi scan/join, audio volume/mute, Restart/reboot, and Power off shutdown tests |
+| Power management | QEMU without `-no-reboot`; dock Power → panel Lock / Restart / Power off (`systemctl reboot` / `systemctl poweroff`) | Restart verified: systemd reboot target ("Reached target System Reboot", "Finished System Reboot") and `reboot: Restarting system` on serial, QEMU stayed alive, the ISO booted again and a second mouse sign-in returned to the desktop. Power off verified: clean systemd shutdown ("Reached target System Power Off"), QEMU exit code 0 in 4.3 s, `reboot: Power down` on serial | Boot test, serial log |
+| Audio device | QEMU Intel HDA (`intel-hda` + `hda-duplex`, `-audiodev none`); default sink `Built-in Audio Analog Stereo` | Verified that PipeWire + WirePlumber run and list the sink; YeeYee Settings Audio pane clicks verified with `wpctl get-volume @DEFAULT_AUDIO_SINK@`: volume 0.40 → 0.35 → 0.40 (5% steps) and mute on/off without changing the volume; no sound output check | Boot test (`wpctl` + Settings Audio pane), manual `wpctl status` |
 | Network device | QEMU virtio-net (`enp0s2`), NetworkManager 1.58, DHCP `10.0.2.15/24`, MAC `52:54:00:12:34:56`; simulated Wi-Fi for tests (`yee-wifi-sim`: `mac80211_hwsim` radios `wlan0`/`wlan1`, `hostapd` WPA2-PSK access point `YeeYee-Lab`, `dnsmasq` DHCP `192.168.60.0/24`) | Verified: DHCP, disconnect, reconnect, Wi-Fi radio off/on; Wi-Fi Scan, join form (wrong password rejected, right password joins `YeeYee-Lab` with DHCP IPv4 `192.168.60.18/24`) against the simulated access point; no real Wi-Fi radio present in QEMU | Boot test via `yee-settings --network-json`, `--network-action`, and the Settings UI |
 
 ## Hardware support in the 0.7.0 live image
@@ -57,8 +57,11 @@ Status date: 2026-12-29. Only tested configurations are listed as verified.
   `wireplumber` 0.5 are installed. `yee-session` starts `pipewire` directly
   and waits for its socket before starting `wireplumber` (the Arch user units
   skip root). The labwc XF86
-  volume/mute keys call `wpctl`. There is no mixer UI and no Bluetooth
-  service (BlueZ is not installed).
+  volume/mute keys call `wpctl`, and the YeeYee Settings Audio pane changes
+  the default output volume (5% steps) and mute through `wpctl`, with a level
+  meter, percentage, and the sink name. There is no output-device picker, no
+  per-application mixer, no Bluetooth service (BlueZ is not installed), and
+  no sound output check.
 - **Login and lock screen:** tty1 shows the YeeYeeOS login screen
   (`yee-login` + `yee-lockscreen`, PAM service `yee-login`); the live image
   uses `root` with password `yeeyee`. The lockscreen uses
@@ -110,8 +113,9 @@ Linux ISO. When trying it:
 - Wi-Fi, Bluetooth, USB peripherals, audio devices, multiple displays.
 
 These rely on Linux kernel drivers. The live image has no installer and no
-Bluetooth service; audio and display controls in YeeYee Settings are not
-implemented yet (the Network pane has NetworkManager controls).
+Bluetooth service; display controls in YeeYee Settings are not implemented
+yet (the Network pane has NetworkManager controls and the Audio pane has
+volume and mute controls for the default output).
 
 ## Previous kernel compatibility note
 
@@ -122,8 +126,8 @@ verification.
 
 ## Planned compatibility work
 
-- Wi-Fi scan/join verification on real wireless hardware and audio/display
-  controls in YeeYee Settings.
+- Wi-Fi scan/join verification on real wireless hardware, audio controls on
+  real sound hardware, and display controls in YeeYee Settings.
 - Compatibility database built from `yee-hwd` reports (0.8.0+).
 - Driver recommendations in YeeYee Setup with explicit user approval only.
 - Physical-machine test reports with serial logs and photos before any

@@ -80,7 +80,7 @@ ecosystem on top.
     clicks Power in the dock and, with the mouse, **Lock**, **Restart**, and
     **Power off** in the panel. After **Restart** the guest reboots, boots
     the live ISO again, and a second sign-in through the login screen returns
-    to the desktop. After **Power off** the VM shuts down cleanly in 4.1 s
+    to the desktop. After **Power off** the VM shuts down cleanly in 4.3 s
     (QEMU exit code 0, serial shows the systemd power-off sequence and
     `reboot: Power down`).
 - **labwc shortcuts** (`/etc/xdg/labwc/rc.xml`): F10 / Super+Space toggle the
@@ -91,23 +91,31 @@ ecosystem on top.
   Hardware, Network, Audio, and Display panes. Up/Down (or Left/Right) switch
   panes; F5 or **Refresh** re-reads live data. Every value comes from the live
   system: the `yee-hwd --json` report, running processes, the Qt screen and
-  platform, the session environment, and NetworkManager. System, Hardware,
-  Audio, and Display are read-only facts. The **Network** pane has real
+  platform, the session environment, NetworkManager, and WirePlumber. System,
+  Hardware, and Display are read-only facts. The **Network** pane has real
   NetworkManager controls: connectivity summary, device cards (type, state,
   connection, IPv4, MAC) with **Disconnect**/**Connect**, a **Wi-Fi** section
   with radio **Turn Wi-Fi off/on**, **Scan**, a network list, and a join form
-  (SSID and password) with result messages. The same backend also exposes
-  `yee-settings --network-json` and `yee-settings --network-action
-  <scan|join|connect|disconnect|wifi-on|wifi-off> [args]` on the command line.
-  The test clicks the pane's Disconnect, Connect, and Wi-Fi radio buttons with
-  the mouse, and also checks the same actions through the CLI. Against a
+  (SSID and password) with result messages. The **Audio** pane has real
+  WirePlumber controls for the default output: **Volume down**, **Volume up**
+  (5% steps), and **Mute**/**Unmute** through `wpctl`, with the live
+  percentage, a level meter, and the default sink name. The same backend also
+  exposes `yee-settings --network-json`, `yee-settings --network-action
+  <scan|join|connect|disconnect|wifi-on|wifi-off> [args]`, `yee-settings
+  --audio-json`, and `yee-settings --audio-action
+  <volume-up|volume-down|toggle-mute>` on the command line. The test clicks
+  the Network pane's Disconnect, Connect, and Wi-Fi radio buttons with the
+  mouse, and also checks the same actions through the CLI. Against a
   simulated Wi-Fi access point (`yee-wifi-sim`: `mac80211_hwsim` radios +
   `hostapd` + `dnsmasq`), the test clicks **Scan**, clicks the listed network,
   types a wrong password (rejected with an error message), then the right
   password, and the VM joins the network with DHCP. Result messages sit in a
   fixed bar above the scrolling pane; selecting a network scrolls the join
-  form into view. The other panes were not clicked, and real Wi-Fi hardware
-  was not tested.
+  form into view. The test also clicks the sidebar **Audio** row and the
+  **Volume down**, **Volume up**, and **Mute** buttons with the mouse, and
+  `wpctl` confirms the volume steps 0.40 → 0.35 → 0.40 and the mute toggle.
+  The System, Hardware, and Display panes were not clicked, and real Wi-Fi
+  hardware was not tested.
 - **Networking (NetworkManager)**: `NetworkManager` 1.58 replaces `iwd`,
   `systemd-networkd`, and `dhcpcd` (all removed from the image; the
   systemd-networkd units are masked so the Arch preset cannot re-enable
@@ -136,7 +144,10 @@ ecosystem on top.
   `wireplumber` 0.5 are in the image. `yee-session` starts `pipewire` directly
   and waits for its socket before starting `wireplumber` (the Arch user units
   skip root; starting both at once made WirePlumber exit early). In a manual
-  session `wpctl status` listed the emulated HDA sink.
+  session `wpctl status` listed the emulated HDA sink (`Built-in Audio Analog
+  Stereo`). The YeeYee Settings **Audio** pane changes the default output
+  volume (5% steps) and mute through `wpctl`; the boot test clicks those
+  buttons with the mouse. No sound output was played or recorded.
 - **Hardware enablement for real laptops (Lenovo B50 target)**:
   - `linux-firmware` default set, 402 MiB installed (all vendor packages
     except the 1.5 GiB `linux-firmware-amd` non-GPU package): Intel Wi-Fi,
@@ -150,8 +161,8 @@ ecosystem on top.
   (zstd), `/etc/os-release` 0.7.0, hostname `yee-live`,
   `yee-release.service`, `yee-welcome` banner, `yee-session`; tty1 runs
   `yee-login` (login screen → desktop session), and ttyS0 auto-logs in root.
-- **QEMU/OVMF boot and desktop test**: `tests/test-iso-boot.py` passes **36/36**
-  checks in 369 s with KVM: boot + serial shell, os-release/kernel/tools,
+- **QEMU/OVMF boot and desktop test**: `tests/test-iso-boot.py` passes **38/38**
+  checks in 397 s with KVM: boot + serial shell, os-release/kernel/tools,
   firmware/microcode/NetworkManager/resolved/login tools, `yee-hwd --json`,
   `yee-files --list`, login screen (labwc + ext-session-lock, PAM), typing
   ignored while the field is unfocused, wrong password rejected, clicking the
@@ -170,7 +181,9 @@ ecosystem on top.
   its right edge, dock Files, a mouse click on **Scan** and on the listed
   network in the Wi-Fi card, a wrong password in the join form being rejected
   and the right password joining the simulated WPA2 access point with DHCP
-  (after mouse wheel scrolling of the pane), a mouse click on the Power
+  (after mouse wheel scrolling of the pane), mouse clicks on the Audio
+  pane's **Volume down**, **Volume up**, and **Mute** buttons with `wpctl`
+  confirming the volume steps and the mute toggle, a mouse click on the Power
   panel's **Restart** button (the VM reboots, boots the ISO again, and a
   second mouse sign-in returns to the desktop), and finally a mouse click on
   the Power panel's
@@ -253,8 +266,10 @@ for what to record.
 
 ## Not built yet
 
-- Change controls in YeeYee Settings for audio and display (System, Hardware,
-  Audio, and Display panes show live facts only).
+- Display and system change controls in YeeYee Settings (System, Hardware,
+  and Display panes show live facts only). The Audio pane has volume and mute
+  buttons, but there is no output-device picker, input volume, or
+  per-application mixer.
 - Wi-Fi on real wireless hardware: Scan, the join form, and joining a WPA2
   network are tested against a simulated access point (`yee-wifi-sim`) in
   QEMU, but no real Wi-Fi adapter or access point has been tested.

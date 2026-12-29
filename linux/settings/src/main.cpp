@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: LicenseRef-YeeYeeOS-Proprietary
 // YeeYee Settings 0.7.0: unified system settings window. It reads the
-// yee-hwd hardware report, runtime facts, and NetworkManager state and shows
-// them in QML panes (System, Hardware, Network, Audio, Display). The Network
-// pane can scan Wi-Fi, join a network, and disconnect or reconnect devices
-// through nmcli (NetworkManager), with results reported back to QML.
+// yee-hwd hardware report, runtime facts, NetworkManager state, and the
+// WirePlumber default audio output and shows them in QML panes (System,
+// Hardware, Network, Audio, Display). The Network pane can scan Wi-Fi, join a
+// network, and disconnect or reconnect devices through nmcli (NetworkManager);
+// the Audio pane can change the output volume and mute through wpctl
+// (WirePlumber). Results are reported back to QML.
 #include <QCoreApplication>
 #include <QDebug>
 #include <QDir>
@@ -16,6 +18,7 @@
 #include <QProcess>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
+#include <QRegularExpression>
 #include <QScreen>
 #include <QUrl>
 
@@ -23,31 +26,46 @@
 
 namespace {
 
-struct NmOutput {
+struct ToolOutput {
     bool ok = false;
     QString out;
     QString err;
 };
 
-NmOutput runNmcli(const QStringList &args, int timeoutMs = 15000)
+ToolOutput runTool(const QString &program, const QStringList &args, int timeoutMs,
+                   const QString &missing, const QString &noAnswer)
 {
-    NmOutput result;
+    ToolOutput result;
     QProcess proc;
-    proc.start(QStringLiteral("nmcli"), args);
+    proc.start(program, args);
     if (!proc.waitForStarted(3000)) {
-        result.err = QStringLiteral("nmcli is not installed or cannot start.");
+        result.err = missing;
         return result;
     }
     if (!proc.waitForFinished(timeoutMs)) {
         proc.kill();
         proc.waitForFinished(700);
-        result.err = QStringLiteral("NetworkManager did not answer in time.");
+        result.err = noAnswer;
         return result;
     }
     result.out = QString::fromUtf8(proc.readAllStandardOutput());
     result.err = QString::fromUtf8(proc.readAllStandardError()).trimmed();
     result.ok = proc.exitStatus() == QProcess::NormalExit && proc.exitCode() == 0;
     return result;
+}
+
+ToolOutput runNmcli(const QStringList &args, int timeoutMs = 15000)
+{
+    return runTool(QStringLiteral("nmcli"), args, timeoutMs,
+                   QStringLiteral("nmcli is not installed or cannot start."),
+                   QStringLiteral("NetworkManager did not answer in time."));
+}
+
+ToolOutput runWpctl(const QStringList &args, int timeoutMs = 5000)
+{
+    return runTool(QStringLiteral("wpctl"), args, timeoutMs,
+                   QStringLiteral("wpctl is not installed or cannot start."),
+                   QStringLiteral("WirePlumber did not answer in time."));
 }
 
 // Split one line of `nmcli -t` output. Terse mode separates fields with ':'
@@ -149,6 +167,40 @@ QString networkSuccessMessage(const QString &action, const QString &arg1)
     return QStringLiteral("Done.");
 }
 
+// Build the wpctl argument list for one Audio pane action. Every action
+// targets @DEFAULT_AUDIO_SINK@ so it follows the default output device.
+bool wpctlArguments(const QString &action, QStringList *args, QString *error)
+{
+    if (action == QLatin1String("volume-up")) {
+        *args = {QStringLiteral("set-volume"), QStringLiteral("@DEFAULT_AUDIO_SINK@"),
+                 QStringLiteral("5%+")};
+        return true;
+    }
+    if (action == QLatin1String("volume-down")) {
+        *args = {QStringLiteral("set-volume"), QStringLiteral("@DEFAULT_AUDIO_SINK@"),
+                 QStringLiteral("5%-")};
+        return true;
+    }
+    if (action == QLatin1String("toggle-mute")) {
+        *args = {QStringLiteral("set-mute"), QStringLiteral("@DEFAULT_AUDIO_SINK@"),
+                 QStringLiteral("toggle")};
+        return true;
+    }
+    *error = QStringLiteral("Unknown audio action.");
+    return false;
+}
+
+QString audioSuccessMessage(const QString &action)
+{
+    if (action == QLatin1String("volume-up"))
+        return QStringLiteral("Volume raised by 5%.");
+    if (action == QLatin1String("volume-down"))
+        return QStringLiteral("Volume lowered by 5%.");
+    if (action == QLatin1String("toggle-mute"))
+        return QStringLiteral("Output mute toggled.");
+    return QStringLiteral("Done.");
+}
+
 } // namespace
 
 class YeeSettingsBackend final : public QObject {
@@ -207,7 +259,7 @@ public:
         obj.insert(QStringLiteral("devices"), devices);
         obj.insert(QStringLiteral("wifi"), wifi);
 
-        const NmOutput state = runNmcli(
+        const ToolOutput state = runNmcli(
             {QStringLiteral("-t"), QStringLiteral("-f"), QStringLiteral("STATE"),
              QStringLiteral("general")}, 5000);
         if (!state.ok) {
@@ -219,13 +271,13 @@ public:
         obj.insert(QStringLiteral("running"), true);
         obj.insert(QStringLiteral("state"), state.out.trimmed());
 
-        const NmOutput connectivity = runNmcli(
+        const ToolOutput connectivity = runNmcli(
             {QStringLiteral("-t"), QStringLiteral("-f"), QStringLiteral("CONNECTIVITY"),
              QStringLiteral("general")}, 5000);
         if (connectivity.ok && !connectivity.out.trimmed().isEmpty())
             obj.insert(QStringLiteral("connectivity"), connectivity.out.trimmed());
 
-        const NmOutput version = runNmcli({QStringLiteral("--version")}, 5000);
+        const ToolOutput version = runNmcli({QStringLiteral("--version")}, 5000);
         if (version.ok) {
             const QStringList parts = version.out.trimmed().split(QLatin1Char(' '),
                                                                   Qt::SkipEmptyParts);
@@ -233,13 +285,13 @@ public:
                 obj.insert(QStringLiteral("nm_version"), parts.constLast());
         }
 
-        const NmOutput radio = runNmcli({QStringLiteral("radio"), QStringLiteral("wifi")}, 5000);
+        const ToolOutput radio = runNmcli({QStringLiteral("radio"), QStringLiteral("wifi")}, 5000);
         if (radio.ok)
             obj.insert(QStringLiteral("wifi_radio"),
                        radio.out.trimmed() == QLatin1String("enabled"));
 
         bool hasWifi = false;
-        const NmOutput devOut = runNmcli(
+        const ToolOutput devOut = runNmcli(
             {QStringLiteral("-t"), QStringLiteral("-f"),
              QStringLiteral("DEVICE,TYPE,STATE,CONNECTION"), QStringLiteral("device"),
              QStringLiteral("status")}, 6000);
@@ -274,7 +326,7 @@ public:
                 dev.insert(QStringLiteral("managed"), devState != QLatin1String("unmanaged"));
 
                 QJsonArray ip4;
-                const NmOutput addrOut = runNmcli(
+                const ToolOutput addrOut = runNmcli(
                     {QStringLiteral("-t"), QStringLiteral("-f"), QStringLiteral("IP4.ADDRESS"),
                      QStringLiteral("device"), QStringLiteral("show"), device}, 5000);
                 if (addrOut.ok) {
@@ -291,7 +343,7 @@ public:
                 dev.insert(QStringLiteral("ip4"), ip4);
 
                 QString mac;
-                const NmOutput macOut = runNmcli(
+                const ToolOutput macOut = runNmcli(
                     {QStringLiteral("-t"), QStringLiteral("-f"), QStringLiteral("GENERAL.HWADDR"),
                      QStringLiteral("device"), QStringLiteral("show"), device}, 5000);
                 if (macOut.ok) {
@@ -315,7 +367,7 @@ public:
         obj.insert(QStringLiteral("devices"), devices);
 
         if (hasWifi) {
-            const NmOutput wifiOut = runNmcli(
+            const ToolOutput wifiOut = runNmcli(
                 {QStringLiteral("-t"), QStringLiteral("-f"),
                  QStringLiteral("IN-USE,SSID,SIGNAL,SECURITY"), QStringLiteral("device"),
                  QStringLiteral("wifi"), QStringLiteral("list"), QStringLiteral("--rescan"),
@@ -374,6 +426,58 @@ public:
         return QString::fromUtf8(QJsonDocument(obj).toJson(QJsonDocument::Compact));
     }
 
+    // Snapshot of the default audio output for the Audio pane, read from
+    // WirePlumber through wpctl (locale-independent field parsing).
+    Q_INVOKABLE QString audioJson()
+    {
+        QJsonObject obj;
+        obj.insert(QStringLiteral("available"), false);
+        obj.insert(QStringLiteral("volume"), 0);
+        obj.insert(QStringLiteral("muted"), false);
+        obj.insert(QStringLiteral("sink"), QString());
+        obj.insert(QStringLiteral("description"), QString());
+
+        const ToolOutput vol = runWpctl(
+            {QStringLiteral("get-volume"), QStringLiteral("@DEFAULT_AUDIO_SINK@")}, 4000);
+        if (!vol.ok) {
+            obj.insert(QStringLiteral("error"),
+                       vol.err.isEmpty()
+                           ? QStringLiteral("No default audio output is available.")
+                           : vol.err);
+            return QString::fromUtf8(QJsonDocument(obj).toJson(QJsonDocument::Compact));
+        }
+        // Output looks like "Volume: 0.40" or "Volume: 0.40 [MUTED]".
+        static const QRegularExpression volumeRe(
+            QStringLiteral("Volume:\\s*([0-9]+(?:\\.[0-9]+)?)"));
+        const QRegularExpressionMatch volumeMatch = volumeRe.match(vol.out);
+        if (!volumeMatch.hasMatch()) {
+            obj.insert(QStringLiteral("error"),
+                       QStringLiteral("wpctl did not report an output volume."));
+            return QString::fromUtf8(QJsonDocument(obj).toJson(QJsonDocument::Compact));
+        }
+        const double volume = volumeMatch.captured(1).toDouble();
+        obj.insert(QStringLiteral("available"), true);
+        obj.insert(QStringLiteral("volume"), qBound(0, qRound(volume * 100.0), 100));
+        obj.insert(QStringLiteral("muted"), vol.out.contains(QLatin1String("[MUTED]")));
+
+        // Node properties give a human-readable name for the default sink.
+        const ToolOutput info = runWpctl(
+            {QStringLiteral("inspect"), QStringLiteral("@DEFAULT_AUDIO_SINK@")}, 4000);
+        if (info.ok) {
+            static const QRegularExpression nameRe(
+                QStringLiteral("node\\.name\\s*=\\s*\"([^\"]*)\""));
+            static const QRegularExpression descRe(
+                QStringLiteral("node\\.description\\s*=\\s*\"([^\"]*)\""));
+            const QRegularExpressionMatch nameMatch = nameRe.match(info.out);
+            const QRegularExpressionMatch descMatch = descRe.match(info.out);
+            if (nameMatch.hasMatch())
+                obj.insert(QStringLiteral("sink"), nameMatch.captured(1));
+            if (descMatch.hasMatch())
+                obj.insert(QStringLiteral("description"), descMatch.captured(1));
+        }
+        return QString::fromUtf8(QJsonDocument(obj).toJson(QJsonDocument::Compact));
+    }
+
     // Runs one NetworkManager action asynchronously (scan, join, connect,
     // disconnect, wifi-on, wifi-off) and emits networkFinished when done.
     Q_INVOKABLE void networkAction(const QString &action, const QString &arg1, const QString &arg2)
@@ -424,7 +528,7 @@ public:
             *message = error;
             return false;
         }
-        const NmOutput result = runNmcli(args, 30000);
+        const ToolOutput result = runNmcli(args, 30000);
         if (result.ok) {
             *message = networkSuccessMessage(action, arg1);
             return true;
@@ -434,8 +538,68 @@ public:
         return false;
     }
 
+    // Runs one WirePlumber action asynchronously (volume-up, volume-down,
+    // toggle-mute) and emits audioFinished when done.
+    Q_INVOKABLE void audioAction(const QString &action)
+    {
+        if (m_audioProcess) {
+            emit audioFinished(false, QStringLiteral("An audio task is already running."));
+            return;
+        }
+        QStringList args;
+        QString error;
+        if (!wpctlArguments(action, &args, &error)) {
+            emit audioFinished(false, error);
+            return;
+        }
+        auto *proc = new QProcess(this);
+        m_audioProcess = proc;
+        connect(proc, &QProcess::errorOccurred, this, [this, proc](QProcess::ProcessError err) {
+            if (err != QProcess::FailedToStart || m_audioProcess != proc)
+                return;
+            m_audioProcess = nullptr;
+            proc->deleteLater();
+            emit audioFinished(false, QStringLiteral("wpctl is not installed or cannot start."));
+        });
+        connect(proc, QOverload<int, QProcess::ExitStatus>::of(&QProcess::finished), this,
+                [this, proc, action](int code, QProcess::ExitStatus status) {
+                    if (m_audioProcess != proc)
+                        return;
+                    m_audioProcess = nullptr;
+                    const QString err = QString::fromUtf8(proc->readAllStandardError()).trimmed();
+                    proc->deleteLater();
+                    const bool ok = status == QProcess::NormalExit && code == 0;
+                    const QString message = ok ? audioSuccessMessage(action)
+                                               : (err.isEmpty()
+                                                      ? QStringLiteral("WirePlumber command failed.")
+                                                      : err);
+                    emit audioFinished(ok, message);
+                });
+        proc->start(QStringLiteral("wpctl"), args);
+    }
+
+    // Synchronous variant used by `yee-settings --audio-action ...`.
+    bool audioActionSync(const QString &action, QString *message)
+    {
+        QStringList args;
+        QString error;
+        if (!wpctlArguments(action, &args, &error)) {
+            *message = error;
+            return false;
+        }
+        const ToolOutput result = runWpctl(args, 8000);
+        if (result.ok) {
+            *message = audioSuccessMessage(action);
+            return true;
+        }
+        *message = result.err.isEmpty() ? QStringLiteral("WirePlumber command failed.")
+                                        : result.err;
+        return false;
+    }
+
 signals:
     void networkFinished(bool ok, const QString &message);
+    void audioFinished(bool ok, const QString &message);
 
 private:
     static bool processRunning(const QString &name)
@@ -447,15 +611,19 @@ private:
     }
 
     QProcess *m_networkProcess = nullptr;
+    QProcess *m_audioProcess = nullptr;
 };
 
 // Headless CLI for the boot test and scripts:
 //   yee-settings --network-json
 //   yee-settings --network-action <scan|join|connect|disconnect|wifi-on|wifi-off> [arg1] [arg2]
+//   yee-settings --audio-json
+//   yee-settings --audio-action <volume-up|volume-down|toggle-mute>
 static int runCli(int argc, char **argv)
 {
     const QString mode = QString::fromLocal8Bit(argv[1]);
-    if (mode != QLatin1String("--network-json") && mode != QLatin1String("--network-action"))
+    if (mode != QLatin1String("--network-json") && mode != QLatin1String("--network-action")
+        && mode != QLatin1String("--audio-json") && mode != QLatin1String("--audio-action"))
         return -1;
     QCoreApplication app(argc, argv);
     YeeSettingsBackend backend;
@@ -464,6 +632,22 @@ static int runCli(int argc, char **argv)
         fwrite(out.constData(), 1, size_t(out.size()), stdout);
         fputc('\n', stdout);
         return 0;
+    }
+    if (mode == QLatin1String("--audio-json")) {
+        const QByteArray out = backend.audioJson().toUtf8();
+        fwrite(out.constData(), 1, size_t(out.size()), stdout);
+        fputc('\n', stdout);
+        return 0;
+    }
+    if (mode == QLatin1String("--audio-action")) {
+        if (argc < 3) {
+            fprintf(stderr, "usage: yee-settings --audio-action <volume-up|volume-down|toggle-mute>\n");
+            return 64;
+        }
+        QString message;
+        const bool ok = backend.audioActionSync(QString::fromLocal8Bit(argv[2]), &message);
+        fprintf(stdout, "%s\n", message.toUtf8().constData());
+        return ok ? 0 : 1;
     }
     if (argc < 3) {
         fprintf(stderr, "usage: yee-settings --network-action <scan|join|connect|disconnect|wifi-on|wifi-off> [arg1] [arg2]\n");

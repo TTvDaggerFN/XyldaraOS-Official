@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: LicenseRef-YeeYeeOS-Proprietary
 // YeeYee Settings 0.7.0: reads the yee-hwd hardware report, runtime facts,
-// and NetworkManager state. The Network pane can scan Wi-Fi, join a network,
-// and disconnect or reconnect devices. Up/Down or Left/Right switch panes;
-// F5 refreshes. All values come from the live system.
+// NetworkManager state, and the WirePlumber default audio output. The Network
+// pane can scan Wi-Fi, join a network, and disconnect or reconnect devices;
+// the Audio pane can change the output volume and mute through wpctl.
+// Up/Down or Left/Right switch panes; F5 refreshes. All values come from the
+// live system.
 import QtQuick
 import QtQuick.Window
 
@@ -37,12 +39,19 @@ Window {
     property string wifiSsid: ""
     property string wifiPassword: ""
 
+    // Audio pane state (WirePlumber through wpctl).
+    property var aud: ({})
+    property bool audBusy: false
+    property string audMessage: ""
+    property bool audMessageOk: true
+    readonly property bool netBarVisible: win.pane === "network" && win.netMessage.length > 0
+
     readonly property var paneIds: ["system", "hardware", "network", "audio", "display"]
     readonly property var panes: [
         { id: "system", label: "System", glyph: "S", sub: "Operating system, kernel, and session identity" },
         { id: "hardware", label: "Hardware", glyph: "H", sub: "CPU, memory, graphics, storage, and firmware" },
         { id: "network", label: "Network", glyph: "N", sub: "NetworkManager: devices, Wi-Fi scan, and connections" },
-        { id: "audio", label: "Audio", glyph: "A", sub: "PipeWire stack and sound hardware" },
+        { id: "audio", label: "Audio", glyph: "A", sub: "PipeWire stack, volume, mute, and sound hardware" },
         { id: "display", label: "Display", glyph: "D", sub: "Output mode and rendering stack" }
     ]
 
@@ -58,7 +67,16 @@ Window {
             rt = ({});
         }
         refreshNetwork();
+        refreshAudio();
         lastRefresh = Qt.formatTime(new Date(), "HH:mm:ss");
+    }
+
+    function refreshAudio() {
+        try {
+            aud = JSON.parse(backend.audioJson());
+        } catch (e) {
+            aud = ({});
+        }
     }
 
     function refreshNetwork() {
@@ -76,10 +94,20 @@ Window {
         lastRefresh = Qt.formatTime(new Date(), "HH:mm:ss");
     }
 
+    function audioAction(action) {
+        if (audBusy)
+            return;
+        audBusy = true;
+        audMessage = "";
+        backend.audioAction(action);
+    }
+
     function selectPane(id) {
         pane = id;
         if (id === "network")
             refreshNetwork();
+        else if (id === "audio")
+            refreshAudio();
     }
 
     function networkAction(action, a1, a2) {
@@ -250,6 +278,13 @@ Window {
                     ? Math.max(0, netFlick.contentHeight - netFlick.height)
                     : 0;
             });
+        }
+
+        function onAudioFinished(ok, message) {
+            win.audBusy = false;
+            win.audMessageOk = ok;
+            win.audMessage = message;
+            win.refreshAudio();
         }
     }
 
@@ -510,10 +545,155 @@ Window {
             font.pixelSize: 12
         }
 
+        // Audio pane: default output volume and mute controls through
+        // WirePlumber (wpctl). The card sits above the read-only fact rows.
+        Rectangle {
+            id: audioCard
+            visible: win.pane === "audio"
+            anchors.top: paneSub.bottom
+            anchors.topMargin: 10
+            anchors.left: parent.left
+            anchors.right: parent.right
+            height: audioCol.implicitHeight + 24
+            radius: 10
+            color: "#151920"
+            border.width: 1
+            border.color: "#232A33"
+
+            Column {
+                id: audioCol
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.top: parent.top
+                anchors.leftMargin: 14
+                anchors.rightMargin: 14
+                anchors.topMargin: 12
+                spacing: 10
+
+                Item {
+                    width: parent.width
+                    height: audioState.implicitHeight
+
+                    Text {
+                        id: audioCaption
+                        text: "OUTPUT VOLUME"
+                        color: win.cMetal
+                        font.family: "DejaVu Sans"
+                        font.pixelSize: 11
+                        font.weight: Font.DemiBold
+                        font.letterSpacing: 1.2
+                        anchors.left: parent.left
+                        anchors.verticalCenter: parent.verticalCenter
+                    }
+                    Text {
+                        anchors.left: audioCaption.right
+                        anchors.leftMargin: 12
+                        anchors.right: audioState.left
+                        anchors.rightMargin: 12
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: win.aud.description ? win.aud.description : ""
+                        color: win.cMetalDim
+                        elide: Text.ElideRight
+                        font.family: "DejaVu Sans"
+                        font.pixelSize: 11
+                    }
+                    Text {
+                        id: audioState
+                        anchors.right: parent.right
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: win.aud.available === true
+                              ? (win.aud.muted === true ? "Muted" : (win.aud.volume + "%"))
+                              : "Unavailable"
+                        color: win.aud.available === true && win.aud.muted !== true
+                               ? win.cWhite : "#F05A5A"
+                        font.family: "DejaVu Sans"
+                        font.pixelSize: 14
+                        font.weight: Font.DemiBold
+                    }
+                }
+
+                // Level meter: green fill tracks the volume, grey when muted.
+                Rectangle {
+                    width: parent.width
+                    height: 10
+                    radius: 5
+                    color: "#11151A"
+                    border.width: 1
+                    border.color: "#232A33"
+                    Rectangle {
+                        anchors.left: parent.left
+                        anchors.top: parent.top
+                        anchors.bottom: parent.bottom
+                        anchors.margins: 1
+                        width: Math.max(0, (parent.width - 2)
+                                          * Math.min(100, Math.max(0, win.aud.volume || 0)) / 100)
+                        radius: 4
+                        color: win.aud.muted === true ? "#6E7783" : "#4CC38A"
+                    }
+                }
+
+                Item {
+                    width: parent.width
+                    height: 30
+
+                    Row {
+                        id: audioButtons
+                        spacing: 8
+                        anchors.left: parent.left
+                        anchors.verticalCenter: parent.verticalCenter
+
+                        NetButton {
+                            label: "Volume down"
+                            enabled: win.aud.available === true && !win.audBusy
+                            onClicked: win.audioAction("volume-down")
+                        }
+                        NetButton {
+                            label: "Volume up"
+                            enabled: win.aud.available === true && !win.audBusy
+                            onClicked: win.audioAction("volume-up")
+                        }
+                        NetButton {
+                            label: win.aud.muted === true ? "Unmute" : "Mute"
+                            primary: win.aud.muted === true
+                            enabled: win.aud.available === true && !win.audBusy
+                            onClicked: win.audioAction("toggle-mute")
+                        }
+                    }
+                    Text {
+                        anchors.left: audioButtons.right
+                        anchors.leftMargin: 14
+                        anchors.right: parent.right
+                        anchors.verticalCenter: parent.verticalCenter
+                        horizontalAlignment: Text.AlignRight
+                        elide: Text.ElideRight
+                        text: win.audBusy ? "Talking to WirePlumber…"
+                              : (win.audMessage.length ? win.audMessage
+                                 : "Default output sink  ·  5% per click  ·  wpctl")
+                        color: win.audMessage.length > 0 && !win.audMessageOk
+                               ? "#F05A5A" : win.cMetalDim
+                        font.family: "DejaVu Sans"
+                        font.pixelSize: 11
+                    }
+                }
+
+                Text {
+                    visible: win.aud.available !== true
+                    width: parent.width
+                    wrapMode: Text.Wrap
+                    text: (win.aud.error && win.aud.error.length)
+                          ? String(win.aud.error)
+                          : "No default audio output is available. Volume and mute controls need a PipeWire output sink."
+                    color: "#F05A5A"
+                    font.family: "DejaVu Sans"
+                    font.pixelSize: 11
+                }
+            }
+        }
+
         // Read-only fact panes (System, Hardware, Audio, Display).
         Flickable {
             id: rowsFlick
-            anchors.top: paneSub.bottom
+            anchors.top: win.pane === "audio" ? audioCard.bottom : paneSub.bottom
             anchors.topMargin: 16
             anchors.left: parent.left
             anchors.right: parent.right
@@ -583,7 +763,7 @@ Window {
         // so it stays visible while the list or the join form is scrolled).
         Rectangle {
             id: netMessageBar
-            visible: win.netMessage.length > 0
+            visible: win.netBarVisible
             anchors.top: paneSub.bottom
             anchors.topMargin: 10
             anchors.left: parent.left
@@ -611,7 +791,7 @@ Window {
         // Network pane: NetworkManager devices, Wi-Fi scan/join, radio.
         Flickable {
             id: netFlick
-            anchors.top: win.netMessage.length > 0 ? netMessageBar.bottom : paneSub.bottom
+            anchors.top: win.netBarVisible ? netMessageBar.bottom : paneSub.bottom
             anchors.topMargin: 16
             anchors.left: parent.left
             anchors.right: parent.right

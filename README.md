@@ -79,7 +79,7 @@ ecosystem on top.
     `systemctl poweroff`; **Lock** starts `yee-lockscreen`. The automated test
     clicks Power in the dock and Lock in the panel with the mouse. As its
     last check it clicks Power in the dock and **Power off**: the VM shuts
-    down cleanly in 4.3 s (QEMU exit code 0, serial shows the systemd
+    down cleanly in 3.3 s (QEMU exit code 0, serial shows the systemd
     power-off sequence and `reboot: Power down`). Restart is not pressed.
 - **labwc shortcuts** (`/etc/xdg/labwc/rc.xml`): F10 / Super+Space toggle the
   Start launcher; **Super+Return** opens YeeYee Settings; **Super+E** opens
@@ -139,7 +139,7 @@ ecosystem on top.
   `yee-release.service`, `yee-welcome` banner, `yee-session`; tty1 runs
   `yee-login` (login screen → desktop session), and ttyS0 auto-logs in root.
 - **QEMU/OVMF boot and desktop test**: `tests/test-iso-boot.py` passes **30/30**
-  checks in 183.75 s with KVM: boot + serial shell, os-release/kernel/tools,
+  checks in 199.7 s with KVM: boot + serial shell, os-release/kernel/tools,
   firmware/microcode/NetworkManager/resolved/login tools, `yee-hwd --json`,
   `yee-files --list`, login screen (labwc + ext-session-lock, PAM), typing
   ignored while the field is unfocused, wrong password rejected, clicking the

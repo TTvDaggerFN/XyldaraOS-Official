@@ -204,16 +204,17 @@ coordinates are measured on the 1280x800 frames:
 30. as the final check, a mouse click on **Power** in the dock opens the Power
     panel (diff 4.4% vs desktop, saved as `yee-power-panel-poweroff.png`), a
     mouse click on **Power off** calls `systemctl poweroff`, and the VM shuts
-    down cleanly: QEMU exits with code 0 in 4.3 s and the serial console shows
-    the systemd power-off sequence ("Reached target System Power Off") ending
-    in `reboot: Power down`.
+    down cleanly: QEMU exits with code 0 in 3.3 s, and the serial console
+    (after terminal color codes are removed) shows the systemd power-off
+    target ("Reached target System Power Off", "Finished System Power Off")
+    and ends in `reboot: Power down`.
 
 Artifacts go to `build/iso-test-artifacts/` (serial log, JSON results, PPM/PNG
 screenshots).
 
 ### Recorded result (2026-12-28, 0.7.0)
 
-- `tests/test-iso-boot.py`: **30/30 checks passed in 183.75 s** with KVM and
+- `tests/test-iso-boot.py`: **30/30 checks passed in 199.7 s** with KVM and
   OVMF, Linux 7.3.11-arch1-2 x86_64, hostname `yee-live`, ISO label/UUID
   `2026-01-01-00-00-00-00`, desktop 1280x800, `compositor=labwc`,
   `shell=yee-shell`, `platform=wayland`, Qt Quick software backend.
@@ -248,10 +249,13 @@ screenshots).
   45 px; the test uses the shifted coordinates.
 - Power off: the final check clicks **Power** in the dock (Power panel open,
   diff 4.4% vs desktop, saved as `yee-power-panel-poweroff.png`) and then
-  **Power off** in the panel. QEMU exits with code 0 after 4.3 s. The serial
+  **Power off** in the panel. QEMU exits with code 0 after 3.3 s. The serial
   log shows the systemd shutdown sequence (services stopped, `/tmp`
-  unmounted, "Reached target System Power Off") and ends with
-  `reboot: Power down`.
+  unmounted, "Finished System Power Off", "Reached target System Power
+  Off") and ends with `reboot: Power down`. systemd colors its console
+  output, so the check removes terminal escape codes before it matches the
+  markers. It requires exit code 0, the kernel line `reboot: Power down`,
+  and at least one systemd power-off marker.
 - Audio: `pipewire` and `wireplumber` running in the session. `yee-session`
   now waits for the `$XDG_RUNTIME_DIR/pipewire-0` socket before starting
   WirePlumber: one test run hit a startup race where WirePlumber exited
@@ -272,7 +276,7 @@ screenshots).
   desktop); Down, Down switches to the Network pane (diff 16.4% vs System);
   Alt+F4 restores the desktop (diff 0.0%); Super+E opens Files (diff 10.2%).
 - ISO: `yeeyeeos-0.7.0-dev-x86_64.iso`, 1,144,385,536 bytes (1.07 GiB),
-  SHA-256 `2264c4b74a3ad79f77738266ea67cd15b060c7f0749673b6a2be6240f95b7dd4`.
+  SHA-256 `91217c50bc07eeb2014417054be4c2278e83234f8b35e06326722b3e8a64a84c`.
 - Viewed screenshots: `docs/screenshots/yee-login-0.7.0.png`,
   `yee-login-unfocused-0.7.0.png` (grey field ring), `yee-login-focused-0.7.0.png`
   (red focus ring), `yee-login-error-0.7.0.png`, `yee-desktop-0.7.0.png`,

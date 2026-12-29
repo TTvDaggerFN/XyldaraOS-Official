@@ -6,7 +6,7 @@ Checks the Linux foundation, firmware, yee-hwd, yee-files, the YeeYeeOS
 login manager (PAM login screen on tty1 via ext-session-lock), the labwc
 Wayland desktop + Qt 6/QML shell, NetworkManager and the YeeYee Settings
 network pane, the Start launcher, YeeYee Settings, YeeYee Files, PipeWire,
-and the Super+L lock screen.
+the Super+L lock screen, and Power off from the Power panel.
 """
 from __future__ import annotations
 
@@ -133,6 +133,18 @@ def ppm_diff_ratio(src_a: Path, src_b: Path) -> float:
                     or abs(pa[i + 2] - pb[i + 2]) > 8):
                 changed += 1
     return round(changed / max(samples, 1), 4)
+
+
+ANSI_ESCAPE_RE = re.compile(
+    r"\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)"   # OSC ... BEL or ST
+    r"|\x1b\[[0-9;?]*[ -/]*[@-~]"           # CSI (colors, cursor movement)
+    r"|\x1b[@-Z\\-_]"                       # other two-byte escapes
+)
+
+
+def strip_ansi(text: str) -> str:
+    """Remove terminal escape sequences so log text can be matched as plain text."""
+    return ANSI_ESCAPE_RE.sub("", text)
 
 
 def extract_json(region: str) -> dict | list | None:
@@ -325,6 +337,16 @@ def run_test(args: argparse.Namespace) -> int:
         qmp_command({"execute": "input-send-event", "arguments": {"events": [
             {"type": "btn", "data": {"down": False, "button": "left"}}]}})
         time.sleep(0.4)
+
+    def grab(shot_ppm: Path, shot_png: Path, base_ppm: Path, min_diff: float) -> tuple[bool, float]:
+        """Screendump to ppm + png; return (diff vs base_ppm >= min_diff, diff)."""
+        diff = 0.0
+        ok = False
+        if qmp_screendump(str(shot_ppm)) and shot_ppm.is_file():
+            ppm_to_png(shot_ppm, shot_png)
+            diff = ppm_diff_ratio(base_ppm, shot_ppm)
+            ok = diff >= min_diff and shot_png.stat().st_size > 8000
+        return ok, diff
 
     qmp_char_keys = {".": "dot", "-": "minus", " ": "spc", "_": "shift-minus"}
 
@@ -599,12 +621,7 @@ def run_test(args: argparse.Namespace) -> int:
                 time.sleep(0.6)
                 unfocused_ppm = artifacts / "yee-login-unfocused.ppm"
                 unfocused_png = artifacts / "yee-login-unfocused.png"
-                unfocus_diff = 0.0
-                unfocus_ok = False
-                if qmp_screendump(str(unfocused_ppm)) and unfocused_ppm.is_file():
-                    ppm_to_png(unfocused_ppm, unfocused_png)
-                    unfocus_diff = ppm_diff_ratio(login_ppm, unfocused_ppm)
-                    unfocus_ok = unfocus_diff >= 0.0005
+                unfocus_ok, unfocus_diff = grab(unfocused_ppm, unfocused_png, login_ppm, 0.0005)
                 qmp_type("wrong")  # must be ignored while the field is unfocused
                 qmp_key("ret")
                 time.sleep(1.2)
@@ -616,12 +633,7 @@ def run_test(args: argparse.Namespace) -> int:
                 time.sleep(0.6)
                 focused_ppm = artifacts / "yee-login-focused.ppm"
                 focused_png = artifacts / "yee-login-focused.png"
-                focus_diff = 0.0
-                focus_ok = False
-                if unfocused_ppm.is_file() and qmp_screendump(str(focused_ppm)) and focused_ppm.is_file():
-                    ppm_to_png(focused_ppm, focused_png)
-                    focus_diff = ppm_diff_ratio(unfocused_ppm, focused_ppm)
-                    focus_ok = focus_diff >= 0.0005
+                focus_ok, focus_diff = grab(focused_ppm, focused_png, unfocused_ppm, 0.0005)
                 qmp_type("wrong")
                 qmp_key("ret")
                 failed = wait_journal_count("YEEYEEOS_LOGIN_FAILED", login_fail_base + 1, 12.0)
@@ -629,14 +641,11 @@ def run_test(args: argparse.Namespace) -> int:
                 still_locked = proc_running("yee-lockscreen") and not proc_running("yee-shell")
                 err_ppm = artifacts / "yee-login-error.ppm"
                 err_png = artifacts / "yee-login-error.png"
+                err_ok = False
                 err_diff = 0.0
-                if failed and still_locked and qmp_screendump(str(err_ppm)) and err_ppm.is_file():
-                    ppm_to_png(err_ppm, err_png)
-                    err_diff = ppm_diff_ratio(login_ppm, err_ppm)
-                login_reject_ok = (
-                    unfocus_ok and ignored and focus_ok
-                    and failed and still_locked and err_diff >= 0.0005
-                )
+                if failed and still_locked:
+                    err_ok, err_diff = grab(err_ppm, err_png, login_ppm, 0.0005)
+                login_reject_ok = unfocus_ok and ignored and focus_ok and failed and still_locked and err_ok
                 login_reject_detail = (
                     f"click outside unfocused the field (diff {unfocus_diff:.2%}), typing ignored={ignored}, "
                     f"click on field focused it (diff {focus_diff:.2%}); wrong password rejected by PAM, "
@@ -1050,12 +1059,7 @@ def run_test(args: argparse.Namespace) -> int:
                 time.sleep(0.6)
                 lunf_ppm = artifacts / "yee-lockscreen-unfocused.ppm"
                 lunf_png = artifacts / "yee-lockscreen-unfocused.png"
-                lunf_diff = 0.0
-                lunf_ok = False
-                if qmp_screendump(str(lunf_ppm)) and lunf_ppm.is_file():
-                    ppm_to_png(lunf_ppm, lunf_png)
-                    lunf_diff = ppm_diff_ratio(lock_ppm, lunf_ppm)
-                    lunf_ok = lunf_diff >= 0.0005
+                lunf_ok, lunf_diff = grab(lunf_ppm, lunf_png, lock_ppm, 0.0005)
                 qmp_type("wrong")  # must be ignored while the field is unfocused
                 qmp_key("ret")
                 time.sleep(1.2)
@@ -1072,10 +1076,10 @@ def run_test(args: argparse.Namespace) -> int:
                 still_locked = proc_running("yee-lockscreen")
                 err_ppm = artifacts / "yee-lockscreen-error.ppm"
                 err_png = artifacts / "yee-lockscreen-error.png"
+                err_ok = False
                 err_diff = 0.0
-                if lock_failed and still_locked and qmp_screendump(str(err_ppm)) and err_ppm.is_file():
-                    ppm_to_png(err_ppm, err_png)
-                    err_diff = ppm_diff_ratio(lock_ppm, err_ppm)
+                if lock_failed and still_locked:
+                    err_ok, err_diff = grab(err_ppm, err_png, lock_ppm, 0.0005)
                 qmp_mouse(640, 431)  # click the password field before typing
                 time.sleep(0.4)
                 qmp_type("yeeyee")
@@ -1091,7 +1095,7 @@ def run_test(args: argparse.Namespace) -> int:
                         ppm_to_png(restored_ppm, restored_png)
                         back_diff = ppm_diff_ratio(ppm, restored_ppm)
                 lock_auth_ok = (
-                    lunf_ok and lock_ignored and lock_failed and still_locked and err_diff >= 0.0005
+                    lunf_ok and lock_ignored and lock_failed and still_locked and err_ok
                     and unlocked and gone and back_diff < 0.02
                 )
                 lock_auth_detail = (
@@ -1115,14 +1119,11 @@ def run_test(args: argparse.Namespace) -> int:
                 lock_unlock_base2 = journal_count("YEEYEEOS_LOCK_UNLOCKED")
                 qmp_mouse(814, 749)  # Power button in the dock
                 time.sleep(0.8)
-                power_diff = 0.0
-                if qmp_screendump(str(power_ppm)) and power_ppm.is_file():
-                    ppm_to_png(power_ppm, power_png)
-                    power_diff = ppm_diff_ratio(ppm, power_ppm)
-                    power_ok = power_diff >= 0.02 and power_png.stat().st_size > 8000
-                    power_detail = f"Power panel open (screen diff {power_diff:.1%} vs desktop)"
-                else:
-                    power_detail = "Power panel screendump failed"
+                power_ok, power_diff = grab(power_ppm, power_png, ppm, 0.02)
+                power_detail = (
+                    f"Power panel open (screen diff {power_diff:.1%} vs desktop)"
+                    if power_ok else f"Power panel did not open (diff {power_diff:.1%} vs desktop)"
+                )
                 if power_ok:
                     qmp_mouse(724, 627)  # Lock button in the Power panel
                     locked2 = wait_journal_count("YEEYEEOS_LOCK_ACTIVE version=0.7.0", lock_active_base + 1, 12.0)
@@ -1180,12 +1181,7 @@ def run_test(args: argparse.Namespace) -> int:
             if power_ok and power_lock_ok:
                 qmp_mouse(472, 749)  # Start button in the dock
                 time.sleep(1.0)
-                panel_diff = 0.0
-                panel_open = False
-                if qmp_screendump(str(row_panel_ppm)) and row_panel_ppm.is_file():
-                    ppm_to_png(row_panel_ppm, row_panel_png)
-                    panel_diff = ppm_diff_ratio(ppm, row_panel_ppm)
-                    panel_open = panel_diff >= 0.05 and row_panel_png.stat().st_size > 8000
+                panel_open, panel_diff = grab(row_panel_ppm, row_panel_png, ppm, 0.05)
                 start_row_detail = f"dock Start click did not open the launcher (diff {panel_diff:.1%} vs desktop)"
                 if panel_open:
                     qmp_mouse(640, 502)  # Settings row in the Start launcher
@@ -1193,12 +1189,7 @@ def run_test(args: argparse.Namespace) -> int:
                     start_row_detail = "Settings row click did not start yee-settings"
                     if opened:
                         time.sleep(1.8)
-                        win_diff = 0.0
-                        win_ok = False
-                        if qmp_screendump(str(row_settings_ppm)) and row_settings_ppm.is_file():
-                            ppm_to_png(row_settings_ppm, row_settings_png)
-                            win_diff = ppm_diff_ratio(ppm, row_settings_ppm)
-                            win_ok = win_diff >= 0.20 and row_settings_png.stat().st_size > 8000
+                        win_ok, win_diff = grab(row_settings_ppm, row_settings_png, ppm, 0.20)
                         start_row_ok = win_ok
                         start_row_detail = (
                             f"Start click opened the launcher (diff {panel_diff:.1%} vs desktop); "
@@ -1222,12 +1213,7 @@ def run_test(args: argparse.Namespace) -> int:
                 dock_settings_detail = "dock Settings click did not start yee-settings"
                 if opened:
                     time.sleep(1.8)
-                    win_diff = 0.0
-                    win_ok = False
-                    if qmp_screendump(str(dock_settings_ppm)) and dock_settings_ppm.is_file():
-                        ppm_to_png(dock_settings_ppm, dock_settings_png)
-                        win_diff = ppm_diff_ratio(ppm, dock_settings_ppm)
-                        win_ok = win_diff >= 0.20 and dock_settings_png.stat().st_size > 8000
+                    win_ok, win_diff = grab(dock_settings_ppm, dock_settings_png, ppm, 0.20)
                     dock_settings_ok = win_ok
                     dock_settings_detail = f"dock Settings click opened YeeYee Settings (diff {win_diff:.1%} vs desktop)"
                     if win_ok:
@@ -1248,12 +1234,7 @@ def run_test(args: argparse.Namespace) -> int:
                 dock_files_detail = "dock Files click did not start yee-files"
                 if opened:
                     time.sleep(1.8)
-                    win_diff = 0.0
-                    win_ok = False
-                    if qmp_screendump(str(dock_files_ppm)) and dock_files_ppm.is_file():
-                        ppm_to_png(dock_files_ppm, dock_files_png)
-                        win_diff = ppm_diff_ratio(ppm, dock_files_ppm)
-                        win_ok = win_diff >= 0.05 and dock_files_png.stat().st_size > 8000
+                    win_ok, win_diff = grab(dock_files_ppm, dock_files_png, ppm, 0.05)
                     dock_files_ok = win_ok
                     dock_files_detail = f"dock Files click opened YeeYee Files (diff {win_diff:.1%} vs desktop)"
                     if win_ok:
@@ -1273,12 +1254,7 @@ def run_test(args: argparse.Namespace) -> int:
             if dock_files_ok:
                 qmp_mouse(814, 749)  # Power button in the dock
                 time.sleep(0.9)
-                panel_open = False
-                panel_diff = 0.0
-                if qmp_screendump(str(po_panel_ppm)) and po_panel_ppm.is_file():
-                    ppm_to_png(po_panel_ppm, po_panel_png)
-                    panel_diff = ppm_diff_ratio(ppm, po_panel_ppm)
-                    panel_open = panel_diff >= 0.02 and po_panel_png.stat().st_size > 8000
+                panel_open, panel_diff = grab(po_panel_ppm, po_panel_png, ppm, 0.02)
                 if not panel_open:
                     poweroff_detail = f"Power panel did not open (diff {panel_diff:.1%} vs desktop)"
                 else:
@@ -1288,21 +1264,26 @@ def run_test(args: argparse.Namespace) -> int:
                     while time.monotonic() < deadline and proc.poll() is None:
                         time.sleep(0.2)
                     shutdown_secs = time.monotonic() - t_click
-                    if proc.poll() is None:
+                    rc = proc.poll()
+                    if rc is None:
                         poweroff_detail = "VM did not power off within 45 s after the Power off click"
                     else:
                         thread.join(timeout=3.0)
-                        shutdown_log = text()
-                        markers = [
-                            m for m in ("reboot: Power down", "systemd-shutdown",
-                                        "Reached target Power-Off", "Powering off")
+                        # systemd colors its messages on a serial console, so the
+                        # raw log has escapes inside words (for example "Reached
+                        # target <color>System Power Off"). Match plain text.
+                        shutdown_log = strip_ansi(text())
+                        systemd_markers = [
+                            m for m in ("Reached target System Power Off",
+                                        "Finished System Power Off", "systemd-shutdown")
                             if m in shutdown_log
                         ]
-                        poweroff_ok = proc.returncode == 0 and bool(markers)
+                        kernel_down = "reboot: Power down" in shutdown_log
+                        poweroff_ok = rc == 0 and kernel_down and bool(systemd_markers)
+                        markers = (["reboot: Power down"] if kernel_down else []) + systemd_markers
                         poweroff_detail = (
-                            f"Power off click -> QEMU exited in {shutdown_secs:.1f} s with code "
-                            f"{proc.returncode}; serial shutdown markers: "
-                            f"{', '.join(markers) if markers else 'none'}"
+                            f"Power off click -> QEMU exited in {shutdown_secs:.1f} s with code {rc}; "
+                            f"serial shutdown markers: {', '.join(markers) or 'none'}"
                         )
             check(names[29], poweroff_ok,
                   poweroff_detail if poweroff_ok else f"Power off failed ({poweroff_detail})")

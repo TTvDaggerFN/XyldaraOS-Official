@@ -693,14 +693,12 @@ void pointerButton(void *data, wl_pointer *, uint32_t, uint32_t, uint32_t button
     if (!out || out->fieldRect.isEmpty())
         return;
     const bool onField = out->fieldRect.contains(s->pointerX, s->pointerY);
-    if (onField != s->fieldFocused) {
-        s->fieldFocused = onField;
-        s->dirty = true;
-    }
-    if (onField) {
-        s->caretOn = true;
-        s->dirty = true;
-    }
+    if (onField == s->fieldFocused && !onField)
+        return;  // click outside while already unfocused: nothing changes
+    s->fieldFocused = onField;
+    if (onField)
+        s->caretOn = true;  // show the caret again at once
+    s->dirty = true;
 }
 
 void pointerAxis(void *, wl_pointer *, uint32_t, uint32_t, wl_fixed_t)
@@ -970,10 +968,14 @@ int main(int argc, char **argv)
         const int minute = int(now.toSecsSinceEpoch() / 60);
         const bool blink = ((now.toMSecsSinceEpoch() / 500) % 2) == 0;
         if (st.locked && (minute != lastMinute || blink != lastBlink)) {
+            const bool minuteChanged = minute != lastMinute;
             lastMinute = minute;
             lastBlink = blink;
             st.caretOn = blink;
-            st.dirty = true;
+            // Redraw for the clock every minute, and for the caret only while
+            // the field is focused (the caret is hidden otherwise).
+            if (minuteChanged || st.fieldFocused)
+                st.dirty = true;
         }
         if (st.dirty && st.locked) {
             for (Output *out : st.outputs)

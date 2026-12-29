@@ -330,6 +330,7 @@ def run_test(args: argparse.Namespace) -> int:
         "Mouse click on the Settings sidebar Hardware row opens the Hardware pane",
         "Mouse click on the Settings sidebar Display row opens the Display pane",
         "Mouse click on the Settings Refresh button re-reads the output volume (wpctl) and updates the timestamp",
+        "F5 in the Settings window re-reads the output volume (wpctl) and shows the same pane as the Refresh button",
         "Mouse click on the Restart button in the Power panel reboots the VM back to the desktop",
         "Mouse click on the Power off button in the Power panel shuts the VM down cleanly",
     ]
@@ -2083,6 +2084,85 @@ def run_test(args: argparse.Namespace) -> int:
             check(names[39], refresh_ok,
                   refresh_detail if refresh_ok else f"Settings Refresh click failed ({refresh_detail})")
 
+            # F5 in the Settings window: the key calls the same refresh() as
+            # the Refresh button. Change the sink out-of-band again, press F5,
+            # and compare the pane with refresh_after_ppm (the Refresh-button
+            # screenshot at the same volume): every pixel outside the
+            # "Updated" time box must match. Then set the sink back and press
+            # F5 again.
+            f5_before_ppm = artifacts / "yee-settings-audio-f5-before.ppm"
+            f5_before_png = artifacts / "yee-settings-audio-f5-before.png"
+            f5_after_ppm = artifacts / "yee-settings-audio-f5.ppm"
+            f5_after_png = artifacts / "yee-settings-audio-f5.png"
+            f5_back_ppm = artifacts / "yee-settings-audio-f5-restored.ppm"
+            f5_back_png = artifacts / "yee-settings-audio-f5-restored.png"
+            f5_ok = False
+            f5_detail = "Refresh button check not passed"
+            if refresh_ok and proc_running("yee-settings"):
+                before_shot = audio_shot(f5_before_ppm, f5_before_png)
+                s0 = sink_state()
+                if not before_shot or s0 is None:
+                    f5_detail = "Audio pane screenshot or wpctl get-volume failed before F5"
+                else:
+                    v0, _ = s0
+                    target = 0.25 if v0 >= 0.30 else min(1.0, round(v0 + 0.15, 2))
+                    green0 = color_pixels(f5_before_ppm, *AUDIO_CARD_BOX, "green")
+                    accent0 = pane_accent(f5_before_ppm, AUDIO_ROW[1])
+                    set_ok = set_sink_volume(target)
+                    s_set = sink_state() if set_ok else None
+                    time.sleep(0.3)
+                    qmp_key("f5")  # F5 in the Settings window
+                    time.sleep(1.3)
+                    after_shot = audio_shot(f5_after_ppm, f5_after_png)
+                    s1 = sink_state()
+                    green1 = color_pixels(f5_after_ppm, *AUDIO_CARD_BOX, "green") if after_shot else -1
+                    accent1 = pane_accent(f5_after_ppm, AUDIO_ROW[1]) if after_shot else 0
+                    stamp1 = (changed_pixels(f5_before_ppm, f5_after_ppm, *TIMESTAMP_BOX)
+                              if (before_shot and after_shot) else -1)
+                    pane_diff1 = ppm_diff_ratio(f5_before_ppm, f5_after_ppm)
+                    # Same data as the Refresh button: refresh_after_ppm shows
+                    # the same target volume after a Refresh click.
+                    if after_shot and refresh_after_ppm.is_file():
+                        same_changed = changed_pixels(refresh_after_ppm, f5_after_ppm, 0, 0, 1279, 799)
+                        same_stamp = changed_pixels(refresh_after_ppm, f5_after_ppm, *TIMESTAMP_BOX)
+                        same_other = same_changed - same_stamp if same_changed >= 0 else -1
+                    else:
+                        same_stamp = -1
+                        same_other = -1
+                    # Put the sink back and press F5 again.
+                    back_set_ok = set_sink_volume(v0)
+                    time.sleep(0.3)
+                    qmp_key("f5")
+                    time.sleep(1.3)
+                    back_shot = audio_shot(f5_back_ppm, f5_back_png)
+                    s2 = sink_state()
+                    green2 = color_pixels(f5_back_ppm, *AUDIO_CARD_BOX, "green") if back_shot else -1
+                    stamp2 = (changed_pixels(f5_after_ppm, f5_back_ppm, *TIMESTAMP_BOX)
+                              if (after_shot and back_shot) else -1)
+                    if target > v0:
+                        meter_ok = green1 - green0 >= 250 and abs(green2 - green0) <= 90
+                    else:
+                        meter_ok = green0 - green1 >= 250 and abs(green2 - green0) <= 90
+                    f5_ok = (
+                        set_ok and s_set is not None and abs(s_set[0] - target) <= 0.011
+                        and after_shot and s1 is not None and abs(s1[0] - target) <= 0.011
+                        and back_set_ok and s2 is not None and abs(s2[0] - v0) <= 0.011
+                        and back_shot and meter_ok and stamp1 >= 8 and stamp2 >= 8
+                        and 0.0002 <= pane_diff1 < 0.02
+                        and accent0 >= 30 and accent1 >= 30
+                        and 0 <= same_other <= 2
+                        and f5_after_png.stat().st_size > 8000
+                        and f5_back_png.stat().st_size > 8000
+                    )
+                    f5_detail = (
+                        f"wpctl volume {v0:.2f} -> set {target:.2f} out-of-band, press F5 -> pane shows "
+                        f"{s1[0] if s1 else 'n/a'}; meter green pixels {green0} -> {green1} -> {green2} "
+                        f"(restored {v0:.2f}); timestamp pixels changed {stamp1} / {stamp2}; "
+                        f"screen diff {pane_diff1:.2%}; vs Refresh-button result: {same_stamp} timestamp "
+                        f"pixels differ, {same_other} other pixels differ")
+            check(names[40], f5_ok,
+                  f5_detail if f5_ok else f"Settings F5 key failed ({f5_detail})")
+
             # Close Settings and stop the simulated radios before Restart.
             if wifi_settings_open and proc_running("yee-settings"):
                 qmp_key("alt", "f4")
@@ -2101,9 +2181,9 @@ def run_test(args: argparse.Namespace) -> int:
             # Coordinates on the 1280x800 screen: dock Power (814, 749),
             # Restart button in the Power panel (814, 627).
             restart_ok = False
-            restart_detail = "Wi-Fi, audio, pane, and refresh checks not passed"
+            restart_detail = "Wi-Fi, audio, pane, refresh, and F5 checks not passed"
             if (scan_ok and join_ok and volume_ok and mute_ok
-                    and system_ok and hardware_ok and display_ok and refresh_ok):
+                    and system_ok and hardware_ok and display_ok and refresh_ok and f5_ok):
                 rs_panel_ppm = artifacts / "yee-power-panel-restart.ppm"
                 rs_panel_png = artifacts / "yee-power-panel-restart.png"
                 boot2_ppm = artifacts / "yee-desktop-restarted.ppm"
@@ -2195,7 +2275,7 @@ def run_test(args: argparse.Namespace) -> int:
                         f"second boot={boot2}, serial shell={shell2}, login screen={greeter2}, "
                         f"second sign-in={login2}, desktop restored (diff {desktop2_diff:.1%})"
                     )
-            check(names[40], restart_ok,
+            check(names[41], restart_ok,
                   restart_detail if restart_ok else f"Power panel Restart failed ({restart_detail})")
 
             # Final check: dock Power -> Power off button -> clean VM shutdown.
@@ -2240,7 +2320,7 @@ def run_test(args: argparse.Namespace) -> int:
                             f"Power off click -> QEMU exited in {shutdown_secs:.1f} s with code {rc}; "
                             f"serial shutdown markers: {', '.join(markers) or 'none'}"
                         )
-            check(names[41], poweroff_ok,
+            check(names[42], poweroff_ok,
                   poweroff_detail if poweroff_ok else f"Power off failed ({poweroff_detail})")
         else:
             for name in names[2:]:

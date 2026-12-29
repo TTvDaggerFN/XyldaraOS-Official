@@ -117,7 +117,10 @@ builds the experience, services, runtime, and ecosystem.
   run Volume down, Volume up, and Mute/Unmute through `wpctl`; the same
   argument builder serves `--audio-json` and `--audio-action`. In QML a
   full-window `keyCatcher` item gets active focus to handle
-  Up/Down/Left/Right pane switching and F5 refresh.
+  Up/Down/Left/Right pane switching and F5 refresh; the content item calls
+  the same `handleKey()` for keys a focused child (the Wi-Fi password field)
+  leaves unhandled, and a pane switch or a closing join form returns focus
+  to `keyCatcher`.
 - YeeYee Files: `list()`, `preview()`, and `places()` return JSON strings to
   QML. `yee-files --list PATH` runs the same backend under `QCoreApplication`
   and prints the listing without a display.

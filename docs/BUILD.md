@@ -108,14 +108,14 @@ python3 tests/test-iso-boot.py --iso build/iso-out/yeeyeeos-0.7.0-dev-x86_64.iso
 
 The test boots the ISO with OVMF (UEFI, KVM when available, `-m 1536`,
 `-smp 2`, virtio-gpu, virtio-net, virtio keyboard/tablet, and an emulated
-Intel HDA audio device with `-audiodev none`) and checks 42 items. Mouse
+Intel HDA audio device with `-audiodev none`) and checks 43 items. Mouse
 clicks go through QMP `input-send-event` to the virtio tablet as separate
 calls (absolute motion, button press, button release); a drag sends motion
 in six steps between the press and the release, and mouse wheel notches
 (`wheel-down`) scroll the Settings Network pane. Clicks on the Audio pane's
 volume and mute buttons change the default output sink through `wpctl`;
-clicks on the sidebar rows switch panes, and a click on **Refresh** re-reads
-the volume.
+clicks on the sidebar rows switch panes, and a click on **Refresh** and the
+**F5** key re-read the volume.
 The coordinates are
 measured on the 1280x800 frames. QEMU runs without `-no-reboot` so the
 Restart check can reset the guest; a guest power-off still exits QEMU with
@@ -183,7 +183,7 @@ not used:
     45 px, so the shifted button coordinates are used;
 21. a mouse click on **Turn Wi-Fi off** turns the radio off (UI diff 0.8%,
     saved as `yee-settings-network-wifi-off.png`) and a second click on
-    **Turn Wi-Fi on** turns it back on (UI diff 0.06%, saved as
+    **Turn Wi-Fi on** turns it back on (UI diff 0.05%, saved as
     `yee-settings-network-wifi-on.png`);
 22. Alt+F4 closes the Settings window and the desktop returns (screen diff
     0.0%), saved as `yee-settings-closed.ppm`;
@@ -307,15 +307,29 @@ not used:
     `wpctl set-volume @DEFAULT_AUDIO_SINK@ 0.25` from the serial shell leaves
     the pane unchanged; a mouse click on **Refresh** (1072, 136) in the
     Settings header re-reads the sink: the pane shows 25%, the meter green
-    fill drops from 2332 to 1452 pixels, 99 pixels of the "Updated" time
-    change, and the screen diff is 0.34% (saved as
+    fill drops from 2332 to 1452 pixels, 102 pixels of the "Updated" time
+    change, and the screen diff is 0.35% (saved as
     `yee-settings-audio-refresh-before.png` and
     `yee-settings-audio-refresh.png`). Setting the sink back to 0.40 from the
     shell and clicking **Refresh** again restores 40% and 2332 green pixels
-    (31 timestamp pixels changed, saved as
-    `yee-settings-audio-refresh-restored.png`). Alt+F4 closes Settings and
-    `yee-wifi-sim stop` removes the simulated radios;
-41. a mouse click on **Restart** in the Power panel (opened by clicking
+    (67 timestamp pixels changed, saved as
+    `yee-settings-audio-refresh-restored.png`);
+41. the **F5** key in the Settings window (no mouse click): with the Audio
+    pane at 40%, `wpctl set-volume @DEFAULT_AUDIO_SINK@ 0.25` from the serial
+    shell leaves the pane at 40% (saved as
+    `yee-settings-audio-f5-before.png`); pressing **F5** re-reads the sink:
+    the pane shows 25%, the meter green fill drops from 2332 to 1452 pixels,
+    the red Audio selection accent stays on the Audio row (at least 30 accent
+    pixels in both F5 screenshots), 39 pixels of the
+    "Updated" time change, and the screen diff is 0.10% (saved as
+    `yee-settings-audio-f5.png`). Compared with the Refresh-button screenshot
+    at the same 25% volume, 28 pixels inside the "Updated" time box differ
+    (the new time) and 0 pixels outside it differ. Setting the sink back to
+    0.40 and pressing **F5** again restores 40% and 2332 green pixels (56
+    timestamp pixels changed, saved as `yee-settings-audio-f5-restored.png`).
+    Alt+F4 closes Settings and `yee-wifi-sim stop` removes the simulated
+    radios;
+42. a mouse click on **Restart** in the Power panel (opened by clicking
     **Power** in the dock, saved as `yee-power-panel-restart.png`) calls
     `systemctl reboot`. The check requires the systemd reboot target
     ("Reached target System Reboot", "Finished System Reboot") and the
@@ -327,7 +341,7 @@ not used:
     password field plus `root`/`yeeyee` (`YEEYEEOS_LOGIN_SUCCESS`),
     `yee-shell` back, the greeter gone, and the desktop restored (diff 0.0%
     vs the first desktop, saved as `yee-desktop-restarted.png`);
-42. as the final check, a mouse click on **Power** in the dock opens the Power
+43. as the final check, a mouse click on **Power** in the dock opens the Power
     panel (saved as `yee-power-panel-poweroff.png`), a mouse click on
     **Power off** calls `systemctl poweroff`, and the VM shuts down cleanly:
     QEMU exits with code 0 in 4.7 s, and the serial console (after terminal
@@ -340,7 +354,7 @@ screenshots).
 
 ### Recorded result (2026-12-29, 0.7.0)
 
-- `tests/test-iso-boot.py`: **42/42 checks passed in 452.77 s** with KVM and
+- `tests/test-iso-boot.py`: **43/43 checks passed in 414.96 s** with KVM and
   OVMF, Linux 7.3.11-arch1-2 x86_64, hostname `yee-live`, ISO label/UUID
   `2026-01-01-00-00-00-00`, desktop 1280x800, `compositor=labwc`,
   `shell=yee-shell`, `platform=wayland`, Qt Quick software backend.
@@ -357,9 +371,9 @@ screenshots).
 - Lock screen: Super+L starts `yee-lockscreen`; `YEEYEEOS_LOCK_ACTIVE` is
   logged, F10 does not open the Start launcher, and the lock screen renders
   (diff 49.7% vs desktop, lit=54.31%, accent=0.23%). A click outside
-  unfocuses the field (diff 0.40%) and typing is ignored; a click on the
+  unfocuses the field (diff 0.17%) and typing is ignored; a click on the
   field plus a wrong password gives `YEEYEEOS_LOCK_FAILED` with an error
-  (diff 2.18%) and stays locked; a click on the field plus `yeeyee` gives
+  (diff 1.95%) and stays locked; a click on the field plus `yeeyee` gives
   `YEEYEEOS_LOCK_UNLOCKED` and the desktop returns (diff 0.0%).
 - Mouse paths: a click on dock **Power** opens the Power panel (diff 4.4%
   vs desktop); a click on **Lock** in the panel shows the lock screen (diff
@@ -371,7 +385,7 @@ screenshots).
   Files (diff 10.6%), and Alt+F4 closes it. In the Network pane, a click on
   **Disconnect** drops `enp0s2` (UI diff 16.6%), a click on **Connect**
   brings DHCP back (UI diff 0.8%), and clicks on the Wi-Fi radio button turn
-  it off (UI diff 0.8%) and on again (UI diff 0.06%). The result message is
+  it off (UI diff 0.8%) and on again (UI diff 0.05%). The result message is
   a fixed bar above the scrolling pane and shifts the pane down 45 px while
   it is shown; the test uses the shifted coordinates. The pane lists only
   managed Ethernet and Wi-Fi devices, so the simulated access point radio,
@@ -382,7 +396,7 @@ screenshots).
   (close) at `y0+13`. A click on **maximize** fills the usable area between
   top bar and dock (screen diff 34.8% vs the window, light glyph pixels 14,
   42, 13 in the button boxes, saved as `yee-settings-maximized.png`); a
-  second click restores the frame `(139, 82, 1140, 667)` (diff 0.42%). A
+  second click restores the frame `(139, 82, 1140, 667)` (diff 0.41%). A
   click on **iconify** hides the window (diff 0.03% vs desktop, process still
   running, saved as `yee-settings-minimized.png`); **Alt+Tab** brings it back
   to the same frame (diff 0.48%). A titlebar drag (+60, +15) moves the frame
@@ -438,15 +452,32 @@ screenshots).
   `yee-settings-hardware.png`, `yee-settings-display.png`). From the Audio
   pane at 40%, `wpctl set-volume @DEFAULT_AUDIO_SINK@ 0.25` from the serial
   shell leaves the pane unchanged; a click on **Refresh** in the header shows
-  25% (meter green fill 2332 → 1452 pixels, 99 pixels of the "Updated" time
-  changed, screen diff 0.34%, saved as
+  25% (meter green fill 2332 → 1452 pixels, 102 pixels of the "Updated" time
+  changed, screen diff 0.35%, saved as
   `yee-settings-audio-refresh-before.png` and
   `yee-settings-audio-refresh.png`). Setting the sink back to 0.40 and
-  clicking **Refresh** again restores 40% (2332 green pixels, 31 timestamp
+  clicking **Refresh** again restores 40% (2332 green pixels, 67 timestamp
   pixels changed, saved as `yee-settings-audio-refresh-restored.png`).
+- F5 refresh: with the Audio pane still at 40%, `wpctl
+  set-volume @DEFAULT_AUDIO_SINK@ 0.25` from the serial shell leaves the
+  pane at 40% (`yee-settings-audio-f5-before.png`). Pressing **F5** (QMP
+  `send-key` `f5`, no mouse click) re-reads the sink: the pane shows 25%
+  (meter green fill 2332 → 1452 pixels, 39 timestamp pixels changed, screen
+  diff 0.10%, saved as `yee-settings-audio-f5.png`), the red Audio selection
+  accent stays on the Audio row (at least 30 accent pixels in both F5
+  screenshots), and compared with the Refresh-button screenshot at the same
+  25% volume 28 pixels inside the "Updated" time box differ and 0 pixels
+  outside it differ. Setting the sink back to 0.40 and pressing
+  **F5** again restores 40% (2332 green pixels, 56 timestamp pixels changed,
+  saved as `yee-settings-audio-f5-restored.png`). The first run of this check
+  failed: after the Wi-Fi join form typed in the password field and closed,
+  the hidden field kept keyboard focus, so F5 was not delivered. The QML fix
+  adds `handleKey()` on the content item (keys unhandled by a focused child
+  reach it) and returns focus to `keyCatcher` when a pane switches or the
+  join form closes.
 - Restart: a click on **Power** in the dock opens the Power panel (saved as
   `yee-power-panel-restart.png`) and a click on **Restart** runs
-  `systemctl reboot`. Within 4.1 s the serial console shows "Reached target
+  `systemctl reboot`. Within 3.3 s the serial console shows "Reached target
   System Reboot", "Finished System Reboot", and `reboot: Restarting
   system`, and QEMU stays alive (the test runs QEMU without `-no-reboot`).
   The live ISO boots a second time (release marker and serial shell banner
@@ -485,7 +516,7 @@ screenshots).
   desktop); Down, Down switches to the Network pane (diff 16.4% vs System);
   Alt+F4 restores the desktop (diff 0.0%); Super+E opens Files (diff 10.2%).
 - ISO: `yeeyeeos-0.7.0-dev-x86_64.iso`, 1,146,195,968 bytes (1.07 GiB),
-  SHA-256 `a5cee3589f7db114a81e2e053549cbca6526aba3f19a2399f647b4103e925ad2`.
+  SHA-256 `77cddc2f901ad298635f742c7a0b61ea6fc076053673fec8489bddb7d675f78e`.
 - Viewed screenshots: `docs/screenshots/yee-login-0.7.0.png`,
   `yee-login-unfocused-0.7.0.png` (grey field ring), `yee-login-focused-0.7.0.png`
   (red focus ring), `yee-login-error-0.7.0.png`, `yee-desktop-0.7.0.png`,
@@ -526,7 +557,12 @@ screenshots).
   virtio GPU, `/dev/sr0`, firmware and microcode), and
   `yee-settings-display-0.7.0.png` (Display pane: 1280 × 800, `wayland`,
   `software`, virtio GPU), `yee-settings-audio-refresh-0.7.0.png` (Audio
-  pane after the Refresh click: 25% and a shorter green meter).
+  pane after the Refresh click: 25% and a shorter green meter),
+  `yee-settings-audio-f5-before-0.7.0.png` (Audio pane at 40% while `wpctl`
+  is already at 0.25, before the F5 key), `yee-settings-audio-f5-0.7.0.png`
+  (Audio pane after F5: 25%, shorter green meter, new "Updated" time,
+  pointer still over Refresh), and `yee-settings-audio-f5-restored-0.7.0.png`
+  (40% and the full green meter after the second F5).
 - Evidence: `docs/test-evidence/linux-iso-boot-0.7.0.json`,
   `docs/test-evidence/linux-iso-boot-0.7.0-serial.log`, and the screenshots
   above. Earlier 0.6.0 and 0.5.0 evidence remains in `docs/test-evidence/`
@@ -544,8 +580,7 @@ screenshots).
   missing `aic94xx` and `xhci_pci_renesas` firmware; that is non-fatal.
 - Not tested: physical hardware (including Lenovo B50), TCG (non-KVM) boot,
   BIOS/legacy boot (UEFI only), labwc edge snapping, corner resizing, and
-  window wheel scrolling; the F5 key in Settings (the Refresh button is
-  clicked); the Audio pane on hardware with several
+  window wheel scrolling; the Audio pane on hardware with several
   output devices (only the single emulated HDA sink was exercised), audio
   playback, and a volume change from the XF86 keys; logging in as a user
   other than `root`; `yee-login`'s console fallback after repeated fast

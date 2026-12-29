@@ -90,6 +90,7 @@ Window {
             selectedWifi = -1;
             wifiSsid = "";
             wifiPassword = "";
+            keyCatcher.forceActiveFocus();
         }
         lastRefresh = Qt.formatTime(new Date(), "HH:mm:ss");
     }
@@ -108,6 +109,26 @@ Window {
             refreshNetwork();
         else if (id === "audio")
             refreshAudio();
+        // A hidden Wi-Fi password field drops keyboard focus; take it back
+        // so arrow keys and F5 keep working.
+        keyCatcher.forceActiveFocus();
+    }
+
+    // Arrow keys switch panes and F5 refreshes. keyCatcher holds active focus
+    // by default; the content item calls the same handler for keys that a
+    // focused child (the Wi-Fi password field) leaves unhandled.
+    function handleKey(event) {
+        var idx = win.paneIds.indexOf(win.pane);
+        if (event.key === Qt.Key_Down || event.key === Qt.Key_Right) {
+            win.selectPane(win.paneIds[Math.min(win.paneIds.length - 1, idx + 1)]);
+            event.accepted = true;
+        } else if (event.key === Qt.Key_Up || event.key === Qt.Key_Left) {
+            win.selectPane(win.paneIds[Math.max(0, idx - 1)]);
+            event.accepted = true;
+        } else if (event.key === Qt.Key_F5) {
+            win.refresh();
+            event.accepted = true;
+        }
     }
 
     function networkAction(action, a1, a2) {
@@ -132,6 +153,8 @@ Window {
                 netFlick.contentY = Math.max(0, netFlick.contentHeight - netFlick.height);
             });
         }
+        if (selectedWifi < 0)
+            keyCatcher.forceActiveFocus();
         netMessage = "";
     }
 
@@ -237,17 +260,7 @@ Window {
         z: -1
         focus: true
         Keys.onPressed: function (event) {
-            var idx = win.paneIds.indexOf(win.pane);
-            if (event.key === Qt.Key_Down || event.key === Qt.Key_Right) {
-                win.selectPane(win.paneIds[Math.min(win.paneIds.length - 1, idx + 1)]);
-                event.accepted = true;
-            } else if (event.key === Qt.Key_Up || event.key === Qt.Key_Left) {
-                win.selectPane(win.paneIds[Math.max(0, idx - 1)]);
-                event.accepted = true;
-            } else if (event.key === Qt.Key_F5) {
-                win.refresh();
-                event.accepted = true;
-            }
+            win.handleKey(event);
         }
     }
 
@@ -269,6 +282,7 @@ Window {
                 win.wifiPassword = "";
                 win.selectedWifi = -1;
                 win.wifiSsid = "";
+                keyCatcher.forceActiveFocus();
             }
             win.refreshNetwork();
             // Keep the join form in view while a network is still selected;
@@ -513,7 +527,8 @@ Window {
         }
     }
 
-    // Content pane.
+    // Content pane. Keys that a focused child (for example the Wi-Fi
+    // password field) does not handle reach this handler.
     Item {
         id: content
         anchors.top: header.bottom
@@ -521,6 +536,9 @@ Window {
         anchors.left: sidebar.right
         anchors.right: parent.right
         anchors.margins: 24
+        Keys.onPressed: function (event) {
+            win.handleKey(event);
+        }
 
         Text {
             id: paneTitle

@@ -164,8 +164,8 @@ ecosystem on top.
   (zstd), `/etc/os-release` 0.7.0, hostname `yee-live`,
   `yee-release.service`, `yee-welcome` banner, `yee-session`; tty1 runs
   `yee-login` (login screen → desktop session), and ttyS0 auto-logs in root.
-- **QEMU/OVMF boot and desktop test**: `tests/test-iso-boot.py` passes **42/42**
-  checks in 452 s with KVM: boot + serial shell, os-release/kernel/tools,
+- **QEMU/OVMF boot and desktop test**: `tests/test-iso-boot.py` passes **43/43**
+  checks in 415 s with KVM: boot + serial shell, os-release/kernel/tools,
   firmware/microcode/NetworkManager/resolved/login tools, `yee-hwd --json`,
   `yee-files --list`, login screen (labwc + ext-session-lock, PAM), typing
   ignored while the field is unfocused, wrong password rejected, clicking the
@@ -189,7 +189,9 @@ ecosystem on top.
   confirming the volume steps and the mute toggle, mouse clicks on the sidebar
   **System**, **Hardware**, and **Display** rows, a mouse click on **Refresh**
   (an out-of-band `wpctl` volume change appears in the Audio pane after the
-  click and the "Updated" time changes), a mouse click on the Power
+  click and the "Updated" time changes), the **F5** key doing the same
+  refresh in Settings (the pane matches the Refresh-button result except the
+  time text), a mouse click on the Power
   panel's **Restart** button (the VM reboots, boots the ISO again, and a
   second mouse sign-in returns to the desktop), and finally a mouse click on
   the Power panel's

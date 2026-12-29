@@ -1,6 +1,6 @@
 [2J[01;01H[=3h[2J[01;01H[2J[01;01H[=3h[2J[01;01H[2J[01;01H[=3h[2J[01;01HBdsDxe: loading Boot0001 "UEFI QEMU DVD-ROM QM00005 " from PciRoot(0x0)/Pci(0x1F,0x2)/Sata(0x2,0xFFFF,0x0)
 BdsDxe: starting Boot0001 "UEFI QEMU DVD-ROM QM00005 " from PciRoot(0x0)/Pci(0x1F,0x2)/Sata(0x2,0xFFFF,0x0)
- [1m[37m[40m[0m[37m[40m[2J[01;01H[15;25H[1m[30m[47m[0m[30m[47m   YeeYeeOS Linux 0.7.0 Developer Preview (UEFI)   [16;25H[1m[37m[40m[0m[37m[40m          Reboot Into Firmware Interface           [18;01H[1m[37m[40m[0m[37m[40m                                            Boot in 3s.                                            [17;22H[1m[37m[40m[0m[37m[40m─────────────────────────────────────────────────────────[18;01H[1m[37m[40m[0m[37m[40m                                            Boot in 2s.                                            [17;22H[1m[37m[40m[0m[37m[40m─────────────────────────────────────────────────────────[18;01H[1m[37m[40m[0m[37m[40m                                            Boot in 1s.                                            [17;22H[1m[37m[40m[0m[37m[40m─────────────────────────────────────────────────────────[1m[37m[40m[0m[37m[40m[2J[01;01H[    0.283470][    T1] virt/tdx: TDX not supported by the host platform
+ [1m[37m[40m[0m[37m[40m[2J[01;01H[15;25H[1m[30m[47m[0m[30m[47m   YeeYeeOS Linux 0.7.0 Developer Preview (UEFI)   [16;25H[1m[37m[40m[0m[37m[40m          Reboot Into Firmware Interface           [18;01H[1m[37m[40m[0m[37m[40m                                            Boot in 3s.                                            [17;22H[1m[37m[40m[0m[37m[40m─────────────────────────────────────────────────────────[18;01H[1m[37m[40m[0m[37m[40m                                            Boot in 2s.                                            [17;22H[1m[37m[40m[0m[37m[40m─────────────────────────────────────────────────────────[18;01H[1m[37m[40m[0m[37m[40m                                            Boot in 1s.                                            [17;22H[1m[37m[40m[0m[37m[40m─────────────────────────────────────────────────────────[1m[37m[40m[0m[37m[40m[2J[01;01H[    0.167361][    T1] virt/tdx: TDX not supported by the host platform
 :: running early hook [udev]
 Starting systemd-udevd version 263-1-arch
 :: running hook [udev]
@@ -18,10 +18,10 @@ virtio_input_hid_handle_status: unknown type 20
 P+q6E616D65\[c[18t7[32766;32766H[6n8[!p]104\[0m[?7h[1G[0J
 [0;1;39mWelcome to [0m[1;37;41mYeeYeeOS Linux 0.7.0 Developer Preview[0m[0;1;39m![0m
 
-]3008;start=bdbf7b56de7847359c93b6826164738d;user=root;hostname=yee-live;machineid=ff20c998e40b476ca52a731b0af69e82;bootid=5f955ece821848fcb69874538a71f696;pid=1;pidfdid=1;comm=systemd;type=boot\[    4.264519][  T349] systemd-imds-generator[349]: Failed to open hwdb: No such file or directory
-[    4.288722][  T337] (generato[337]: '/usr/lib/systemd/system-generators/systemd-imds-generator' failed with exit status 1.
-[    4.503395][    T1] systemd[1]: Failed to preset all unit: Unit /etc/systemd/system/systemd-networkd-wait-online.service is masked
-[    4.503449][    T1] systemd[1]: Failed to preset all unit: Unit /etc/systemd/system/systemd-networkd.service is masked
+]3008;start=7ccdaccb11a44b62afe1eda09d636773;user=root;hostname=yee-live;machineid=31275d23e9284cf285c98657ddc2c70f;bootid=e36aacad46c04c8b8dd81e90ea0a46b6;pid=1;pidfdid=1;comm=systemd;type=boot\[    3.490284][  T349] systemd-imds-generator[349]: Failed to open hwdb: No such file or directory
+[    3.504924][  T338] (generato[338]: '/usr/lib/systemd/system-generators/systemd-imds-generator' failed with exit status 1.
+[    3.625454][    T1] systemd[1]: Failed to preset all unit: Unit /etc/systemd/system/systemd-networkd-wait-online.service is masked
+[    3.625487][    T1] systemd[1]: Failed to preset all unit: Unit /etc/systemd/system/systemd-networkd.service is masked
 [[0;32m  OK  [0m] Created slice [0;1;39mSlice /system/dirmngr[0m.
 [[0;32m  OK  [0m] Created slice [0;1;39mSlice /system/getty[0m.
 [[0;32m  OK  [0m] Created slice [0;1;39mSlice /system/gpg-agent[0m.
@@ -107,8 +107,8 @@ virtio_input_hid_handle_status: unknown type 20
 [[0;32m  OK  [0m] Mounted [0;1;39mKernel Configuration File System[0m.
 [[0;32m  OK  [0m] Mounted [0;1;39mFUSE Control File System[0m.
 [[0;32m  OK  [0m] Finished [0;1;39mGenerate Network Units from Kernel Command Line[0m.
-[[0;32m  OK  [0m] Finished [0;1;39mRemount Root and Kernel File Systems[0m.
 [[0;32m  OK  [0m] Started [0;1;39mJournal Service[0m.
+[[0;32m  OK  [0m] Finished [0;1;39mRemount Root and Kernel File Systems[0m.
 [[0;32m  OK  [0m] Finished [0;1;39mApply Kernel Variables[0m.
 [[0;32m  OK  [0m] Finished [0;1;39mLoad udev Rules from Credentials[0m.
 [[0;32m  OK  [0m] Reached target [0;1;39mPreparation for Network[0m.
@@ -119,11 +119,11 @@ virtio_input_hid_handle_status: unknown type 20
 [[0;32m  OK  [0m] Finished [0;1;39mLoad/Save OS Random Seed[0m.
 [[0;32m  OK  [0m] Reached target [0;1;39mFirst Boot Complete[0m.
 [[0;32m  OK  [0m] Finished [0;1;39mEnroll Certificates into Kernel Keyrings[0m.
-[[0;32m  OK  [0m] Finished [0;1;39mColdplug All udev Devices[0m.
+[[0;32m  OK  [0m] Finished [0;1;39mFlush Journal to Persistent Storage[0m.
 [[0;32m  OK  [0m] Reached target [0;1;39mLocal Verity Protected Volumes (Pre)[0m.
 [[0;32m  OK  [0m] Reached target [0;1;39mRemote Verity Protected Volumes[0m.
 [[0;32m  OK  [0m] Reached target [0;1;39mLocal Verity Protected Volumes[0m.
-[[0;32m  OK  [0m] Finished [0;1;39mFlush Journal to Persistent Storage[0m.
+[[0;32m  OK  [0m] Finished [0;1;39mColdplug All udev Devices[0m.
          Starting [0;1;39mUser Database Manager[0m...
 [[0;32m  OK  [0m] Started [0;1;39mUser Database Manager[0m.
          Starting [0;1;39mLoad Kernel Module tun[0m...
@@ -146,8 +146,8 @@ virtio_input_hid_handle_status: unknown type 20
 [[0;32m  OK  [0m] Started [0;1;39mNetwork Name Resolution[0m.
 [[0;32m  OK  [0m] Reached target [0;1;39mHost and Network Name Lookups[0m.
          Starting [0;1;39mNetwork Time Synchronization[0m...
-[[0;32m  OK  [0m] Started [0;1;39mRule-based Manager for Device Events and Files[0m.
 [[0;32m  OK  [0m] Started [0;1;39mNetwork Time Synchronization[0m.
+[[0;32m  OK  [0m] Started [0;1;39mRule-based Manager for Device Events and Files[0m.
 [[0;32m  OK  [0m] Reached target [0;1;39mSystem Time Set[0m.
 [[0;32m  OK  [0m] Found device [0;1;39m/dev/ttyS0[0m.
 [[0;32m  OK  [0m] Created slice [0;1;39mSlice /system/systemd-loop[0m.
@@ -156,6 +156,8 @@ virtio_input_hid_handle_status: unknown type 20
          Starting [0;1;39mVirtual Console Setup[0m...
 [[0;32m  OK  [0m] Stopped [0;1;39mVirtual Console Setup[0m.
          Starting [0;1;39mVirtual Console Setup[0m...
+[[0;32m  OK  [0m] Finished [0;1;39mVirtual Console Setup[0m.
+[[0;32m  OK  [0m] Reached target [0;1;39mSound Card[0m.
 [[0;32m  OK  [0m] Reached target [0;1;39mLocal File Systems[0m.
 [[0;32m  OK  [0m] Reached target [0;1;39mVirtual Machines and Containers[0m.
 [[0;32m  OK  [0m] Listening on [0;1;39mBoot Loader Control Service Socket[0m.
@@ -169,12 +171,10 @@ virtio_input_hid_handle_status: unknown type 20
          Starting [0;1;39mCreate System Files and Directories[0m...
          Starting [0;1;39mLoad JSON user/group Records from Credentials[0m...
          Starting [0;1;39mListen Kernel Core Dump Socket[0m...
-[[0;32m  OK  [0m] Finished [0;1;39mVirtual Console Setup[0m.
 [[0;32m  OK  [0m] Finished [0;1;39mUpdate Boot Loader Random Seed[0m.
 [[0;32m  OK  [0m] Finished [0;1;39mAutomatic Boot Loader Update[0m.
 [[0;32m  OK  [0m] Finished [0;1;39mSave Transient machine-id to Disk[0m.
 [[0;32m  OK  [0m] Finished [0;1;39mLoad JSON user/group Records from Credentials[0m.
-[[0;32m  OK  [0m] Reached target [0;1;39mSound Card[0m.
 [[0;32m  OK  [0m] Finished [0;1;39mCreate System Files and Directories[0m.
          Starting [0;1;39mRebuild Dynamic Linker Cache[0m...
          Starting [0;1;39mRebuild Journal Catalog[0m...
@@ -182,15 +182,10 @@ virtio_input_hid_handle_status: unknown type 20
 [[0;32m  OK  [0m] Started [0;1;39mListen Kernel Core Dump Socket[0m.
          Starting [0;1;39mKernel Core Pattern Register[0m...
 [[0;32m  OK  [0m] Finished [0;1;39mRecord System Boot/Shutdown in UTMP[0m.
-[[0;32m  OK  [0m] Finished [0;1;39mKernel Core Pattern Register[0m.
 [[0;32m  OK  [0m] Finished [0;1;39mRebuild Journal Catalog[0m.
-[[0m[0;31m*     [0m] A start job is running for Rebuild …namic Linker Cache (7s / no limit)
-M[K[[0;1;31m*[0m[0;31m*    [0m] A start job is running for Rebuild …namic Linker Cache (8s / no limit)
-M[K[[0;31m*[0;1;31m*[0m[0;31m*   [0m] A start job is running for Rebuild …namic Linker Cache (8s / no limit)
-M[K[ [0;31m*[0;1;31m*[0m[0;31m*  [0m] A start job is running for Rebuild …namic Linker Cache (9s / no limit)
-M[K[  [0;31m*[0;1;31m*[0m[0;31m* [0m] A start job is running for Rebuild …namic Linker Cache (9s / no limit)
-M[K[[0;32m  OK  [0m] Finished [0;1;39mRebuild Dynamic Linker Cache[0m.
-[K         Starting [0;1;39mUpdate is Completed[0m...
+[[0;32m  OK  [0m] Finished [0;1;39mKernel Core Pattern Register[0m.
+[[0;32m  OK  [0m] Finished [0;1;39mRebuild Dynamic Linker Cache[0m.
+         Starting [0;1;39mUpdate is Completed[0m...
 [[0;32m  OK  [0m] Finished [0;1;39mUpdate is Completed[0m.
 [[0;32m  OK  [0m] Reached target [0;1;39mSystem Initialization[0m.
 [[0;32m  OK  [0m] Started [0;1;39mRefresh existing PGP keys of archlinux-keyring regularly[0m.
@@ -222,10 +217,10 @@ YEEYEEOS_LINUX_BOOT_OK version=0.7.0 arch=x86_64 init=systemd base=archlinux des
 [[0;32m  OK  [0m] Finished [0;1;39mYeeYeeOS Linux release marker[0m.
 [[0;32m  OK  [0m] Started [0;1;39mHome Area Manager[0m.
 [[0;32m  OK  [0m] Finished [0;1;39mHome Area Activation[0m.
-[[0;32m  OK  [0m] Started [0;1;39mUser Login Management[0m.
          Starting [0;1;39mHostname Service[0m...
-[[0;32m  OK  [0m] Started [0;1;39mHostname Service[0m.
+[[0;32m  OK  [0m] Started [0;1;39mUser Login Management[0m.
 [[0;32m  OK  [0m] Finished [0;1;39mYeeYeeOS hardware detection[0m.
+[[0;32m  OK  [0m] Started [0;1;39mHostname Service[0m.
 [[0;32m  OK  [0m] Listening on [0;1;39mLoad/Save RF Kill Switch Status /dev/rfkill Watch[0m.
 [[0;32m  OK  [0m] Started [0;1;39mNetwork Manager[0m.
 [[0;32m  OK  [0m] Reached target [0;1;39mNetwork[0m.
@@ -236,7 +231,7 @@ YEEYEEOS_LINUX_BOOT_OK version=0.7.0 arch=x86_64 init=systemd base=archlinux des
 [[0;32m  OK  [0m] Reached target [0;1;39mLogin Prompts[0m.
 [[0;32m  OK  [0m] Reached target [0;1;39mMulti-User System[0m.
 [[0;32m  OK  [0m] Reached target [0;1;39mGraphical Interface[0m.
-[!p]104\[0m[?7h[1G[0J[18t7[32766;32766H[6n8[!p]104\[0m[?7h[1G[0J[18t7[32766;32766H[6n8]3008;start=087810916a5e4783bc79117b5f695ddb;user=root;hostname=yee-live;machineid=ff20c998e40b476ca52a731b0af69e82;bootid=5f955ece821848fcb69874538a71f696;pid=537;pidfdid=4367;comm=(agetty);servicename=serial-getty@ttyS0.service;invocationid=72fb307600fb4d45a5c6c2ece7851644;type=service\P+q6E616D65\[c
+[!p]104\[0m[?7h[1G[0J[18t7[32766;32766H[6n8[!p]104\[0m[?7h[1G[0J[18t7[32766;32766H[6n8]3008;start=49f5d08c377845fb8a0fc70b5f6bf136;user=root;hostname=yee-live;machineid=31275d23e9284cf285c98657ddc2c70f;bootid=e36aacad46c04c8b8dd81e90ea0a46b6;pid=534;pidfdid=240;comm=(agetty);servicename=serial-getty@ttyS0.service;invocationid=7766057b07004adc9af78c9486e7071a;type=service\P+q6E616D65\[c
 YeeYeeOS Linux 0.7.0 Developer Preview 7.3.11-arch1-2 (ttyS0)
 yee-live login: root (automatic login)
 
@@ -255,7 +250,7 @@ Or use YeeYee Settings > Network in the desktop.
 
 Try: yee-welcome   yee-hwd --summary   yee-files --list /usr/share/yeeyee
      yee-settings --network-json   cat /etc/os-release   uname -r
-]3008;start=48123b1fac914ddcb4cc0d8c161bc39c;user=root;hostname=yee-live;machineid=ff20c998e40b476ca52a731b0af69e82;bootid=5f955ece821848fcb69874538a71f696;pid=537;pidfdid=4367;comm=login;targetuser=root;sessionid=3;type=session\
+]3008;start=0b71c5ee64c545c292131f3d4aff1492;user=root;hostname=yee-live;machineid=31275d23e9284cf285c98657ddc2c70f;bootid=e36aacad46c04c8b8dd81e90ea0a46b6;pid=534;pidfdid=240;comm=login;targetuser=root;sessionid=3;type=session\
   YeeYeeOS Linux 0.7.0 - Developer Preview
   YeeYeeDevelopment
   ------------------------------------------------------------
@@ -269,10 +264,11 @@ Try: yee-welcome   yee-hwd --summary   yee-files --list /usr/share/yeeyee
   Mode   : live ISO, RAM only; no installer yet
   Help   : yee-welcome, yee-hwd --summary, cat /etc/os-release
 
-]3008;start=83afb683-28af-4e81-b600-0ec950137b83;type=shell;machineid=ff20c998e40b476ca52a731b0af69e82;user=root;hostname=yee-live;bootid=5f955ece-8218-48fc-b698-74538a71f696;pid=558;cwd=/root\[?2004h[root@yee-live ~]# echo YEE_SERIAL_SHELL_OK
-[?2004l]3008;start=7d2ac1fb-c1ac-432a-b289-fcaf727b8152;type=command;machineid=ff20c998e40b476ca52a731b0af69e82;user=root;hostname=yee-live;bootid=5f955ece-8218-48fc-b698-74538a71f696;pid=558;cwd=/root\YEE_SERIAL_SHELL_OK
-]3008;end=7d2ac1fb-c1ac-432a-b289-fcaf727b8152;exit=success\]3008;start=83afb683-28af-4e81-b600-0ec950137b83;type=shell;machineid=ff20c998e40b476ca52a731b0af69e82;user=root;hostname=yee-live;bootid=5f955ece-8218-48fc-b698-74538a71f696;pid=558;cwd=/root\[?2004h[root@yee-live ~]# cat /etc/os-release; echo YEE_END
-[?2004l]3008;start=4be9d818-8e99-4657-a52b-27803c450b10;type=command;machineid=ff20c998e40b476ca52a731b0af69e82;user=root;hostname=yee-live;bootid=5f955ece-8218-48fc-b698-74538a71f696;pid=558;cwd=/root\NAME="YeeYeeOS Linux"
+]3008;start=69457ae3-2569-4531-9738-e082ae8bd7d4;type=shell;machineid=31275d23e9284cf285c98657ddc2c70f;user=root;hostname=yee-live;bootid=e36aacad-46c0-4c8b-8dd8-1e90ea0a46b6;pid=586;cwd=/root\echo YEE_SERIAL_SHELL_OK
+[?2004h[root@yee-live ~]# echo YEE_SERIAL_SHELL_OK
+[?2004l]3008;start=258898bf-7ea6-48c0-bb34-8cac924b85ed;type=command;machineid=31275d23e9284cf285c98657ddc2c70f;user=root;hostname=yee-live;bootid=e36aacad-46c0-4c8b-8dd8-1e90ea0a46b6;pid=586;cwd=/root\YEE_SERIAL_SHELL_OK
+]3008;end=258898bf-7ea6-48c0-bb34-8cac924b85ed;exit=success\]3008;start=69457ae3-2569-4531-9738-e082ae8bd7d4;type=shell;machineid=31275d23e9284cf285c98657ddc2c70f;user=root;hostname=yee-live;bootid=e36aacad-46c0-4c8b-8dd8-1e90ea0a46b6;pid=586;cwd=/root\[?2004h[root@yee-live ~]# cat /etc/os-release; echo YEE_END
+[?2004l]3008;start=ea350589-6e48-4c91-a9e7-0f5b4bdb0459;type=command;machineid=31275d23e9284cf285c98657ddc2c70f;user=root;hostname=yee-live;bootid=e36aacad-46c0-4c8b-8dd8-1e90ea0a46b6;pid=586;cwd=/root\NAME="YeeYeeOS Linux"
 PRETTY_NAME="YeeYeeOS Linux 0.7.0 Developer Preview"
 ID=yeeyeeos
 ID_LIKE=arch
@@ -287,12 +283,12 @@ VERSION_ID=0.7.0
 VERSION="0.7.0 Developer Preview (System Integration)"
 VERSION_CODENAME=SystemIntegration
 YEE_END
-]3008;end=4be9d818-8e99-4657-a52b-27803c450b10;exit=success\]3008;start=83afb683-28af-4e81-b600-0ec950137b83;type=shell;machineid=ff20c998e40b476ca52a731b0af69e82;user=root;hostname=yee-live;bootid=5f955ece-8218-48fc-b698-74538a71f696;pid=558;cwd=/root\[?2004h[root@yee-live ~]# uname -sm; cat /proc/version; echo YEE_END
-[?2004l]3008;start=97c1a33a-e0bf-47fb-b9e3-58ca7463d29f;type=command;machineid=ff20c998e40b476ca52a731b0af69e82;user=root;hostname=yee-live;bootid=5f955ece-8218-48fc-b698-74538a71f696;pid=558;cwd=/root\Linux x86_64
+]3008;end=ea350589-6e48-4c91-a9e7-0f5b4bdb0459;exit=success\]3008;start=69457ae3-2569-4531-9738-e082ae8bd7d4;type=shell;machineid=31275d23e9284cf285c98657ddc2c70f;user=root;hostname=yee-live;bootid=e36aacad-46c0-4c8b-8dd8-1e90ea0a46b6;pid=586;cwd=/root\[?2004h[root@yee-live ~]# uname -sm; cat /proc/version; echo YEE_END
+[?2004l]3008;start=f3922737-b043-4cba-b5b7-7212dc7b3b29;type=command;machineid=31275d23e9284cf285c98657ddc2c70f;user=root;hostname=yee-live;bootid=e36aacad-46c0-4c8b-8dd8-1e90ea0a46b6;pid=586;cwd=/root\Linux x86_64
 Linux version 7.3.11-arch1-2 (linux@archlinux) (gcc (GCC) 16.2.1 20260810, GNU ld (GNU Binutils) 2.47) #1 SMP PREEMPT_DYNAMIC Thu, 24 Dec 2026 19:23:27 +0000
 YEE_END
-]3008;end=97c1a33a-e0bf-47fb-b9e3-58ca7463d29f;exit=success\]3008;start=83afb683-28af-4e81-b600-0ec950137b83;type=shell;machineid=ff20c998e40b476ca52a731b0af69e82;user=root;hostname=yee-live;bootid=5f955ece-8218-48fc-b698-74538a71f696;pid=558;cwd=/root\[?2004h[root@yee-live ~]# hostname; cat /proc/cmdline; for t in yee-welcome yee-release yee-login yee-session yee-shell yee-hwd yee-settings yee-files yee-lockscreen; do command -v $t; done; echo YEE_END
-[?2004l]3008;start=eb690171-d870-4f32-8940-d3bce0f97c9c;type=command;machineid=ff20c998e40b476ca52a731b0af69e82;user=root;hostname=yee-live;bootid=5f955ece-8218-48fc-b698-74538a71f696;pid=558;cwd=/root\-bash: hostname: command not found
+]3008;end=f3922737-b043-4cba-b5b7-7212dc7b3b29;exit=success\]3008;start=69457ae3-2569-4531-9738-e082ae8bd7d4;type=shell;machineid=31275d23e9284cf285c98657ddc2c70f;user=root;hostname=yee-live;bootid=e36aacad-46c0-4c8b-8dd8-1e90ea0a46b6;pid=586;cwd=/root\[?2004h[root@yee-live ~]# hostname; cat /proc/cmdline; for t in yee-welcome yee-release yee-login yee-session yee-shell yee-hwd yee-settings yee-files yee-lockscreen; do command -v $t; done; echo YEE_END
+[?2004l]3008;start=58d55197-bec1-4e58-b087-39de3c7f74b4;type=command;machineid=31275d23e9284cf285c98657ddc2c70f;user=root;hostname=yee-live;bootid=e36aacad-46c0-4c8b-8dd8-1e90ea0a46b6;pid=586;cwd=/root\-bash: hostname: command not found
 initrd=\yee\boot\x86_64\initramfs-linux.img archisobasedir=yee archisosearchuuid=2026-01-01-00-00-00-00 console=tty0 console=ttyS0,115200 systemd.firstboot=0
 /usr/local/bin/yee-welcome
 /usr/local/bin/yee-release
@@ -304,8 +300,8 @@ initrd=\yee\boot\x86_64\initramfs-linux.img archisobasedir=yee archisosearchuuid
 /usr/local/bin/yee-files
 /usr/local/bin/yee-lockscreen
 YEE_END
-]3008;end=eb690171-d870-4f32-8940-d3bce0f97c9c;exit=success\]3008;start=83afb683-28af-4e81-b600-0ec950137b83;type=shell;machineid=ff20c998e40b476ca52a731b0af69e82;user=root;hostname=yee-live;bootid=5f955ece-8218-48fc-b698-74538a71f696;pid=558;cwd=/root\[?2004h[root@yee-live ~]# echo; for p in iwlwifi rtl brcm amdgpu radeon nouveau nvidia ath mt76; do n=$(ls /usr/lib/firmware 2>/dev/null | grep -c "^$p"); echo "$p=$n"; done; echo ---; for d in intel-ucode amd-ucode; do test -d /usr/lib/firmware/$d && echo "$d=yes" || echo "$d=no"; done; echo "fw_mb=$(du -sm /usr/lib/firmware 2>/dev/null | cut -f1)"; for s in NetworkManager systemd-resolved yee-hwd; do systemctl is-enabled $s >/dev/null 2>&1 && echo "$s=enabled" || echo "$s=disabled"; done; for s in systemd-networkd iwd; do systemctl is-enabled $s >/dev/null 2>&1 && echo "$s=still_enabled" || echo "$s=retired"; done; test ! -e /etc/systemd/network/20-wired.network && echo netprofiles=removed || echo netprofiles=present; for b in labwc yee-shell yee-hwd yee-settings yee-files yee-lockscreen yee-login NetworkManager nmcli wpa_supplicant pipewire wireplumber wpctl; do command -v $b >/dev/null && echo "bin_$b=yes" || echo "bin_$b=no"; done; test -f /etc/pam.d/yee-login && echo pam_config=yes || echo pam_config=no; test -f /etc/yee-login/labwc/rc.xml && echo login_config=yes || echo login_config=no; nmcli --version 2>/dev/null | grep -q 'nmcli tool' && echo nmcli_version=yes || echo nmcli_version=no; ldconfig -p | grep -q libLayerShellQtInterface && echo layershell=yes || echo layershell=no; ldconfig -p | grep -q 'libpam.so' && echo libpam=yes || echo libpam=no; echo YEE_END
-[?2004l]3008;start=aadabbf4-1a1b-40c3-8471-1d2d55d0723f;type=command;machineid=ff20c998e40b476ca52a731b0af69e82;user=root;hostname=yee-live;bootid=5f955ece-8218-48fc-b698-74538a71f696;pid=558;cwd=/root\
+]3008;end=58d55197-bec1-4e58-b087-39de3c7f74b4;exit=success\]3008;start=69457ae3-2569-4531-9738-e082ae8bd7d4;type=shell;machineid=31275d23e9284cf285c98657ddc2c70f;user=root;hostname=yee-live;bootid=e36aacad-46c0-4c8b-8dd8-1e90ea0a46b6;pid=586;cwd=/root\[?2004h[root@yee-live ~]# echo; for p in iwlwifi rtl brcm amdgpu radeon nouveau nvidia ath mt76; do n=$(ls /usr/lib/firmware 2>/dev/null | grep -c "^$p"); echo "$p=$n"; done; echo ---; for d in intel-ucode amd-ucode; do test -d /usr/lib/firmware/$d && echo "$d=yes" || echo "$d=no"; done; echo "fw_mb=$(du -sm /usr/lib/firmware 2>/dev/null | cut -f1)"; for s in NetworkManager systemd-resolved yee-hwd; do systemctl is-enabled $s >/dev/null 2>&1 && echo "$s=enabled" || echo "$s=disabled"; done; for s in systemd-networkd iwd; do systemctl is-enabled $s >/dev/null 2>&1 && echo "$s=still_enabled" || echo "$s=retired"; done; test ! -e /etc/systemd/network/20-wired.network && echo netprofiles=removed || echo netprofiles=present; for b in labwc yee-shell yee-hwd yee-settings yee-files yee-lockscreen yee-login NetworkManager nmcli wpa_supplicant pipewire wireplumber wpctl; do command -v $b >/dev/null && echo "bin_$b=yes" || echo "bin_$b=no"; done; test -f /etc/pam.d/yee-login && echo pam_config=yes || echo pam_config=no; test -f /etc/yee-login/labwc/rc.xml && echo login_config=yes || echo login_config=no; nmcli --version 2>/dev/null | grep -q 'nmcli tool' && echo nmcli_version=yes || echo nmcli_version=no; ldconfig -p | grep -q libLayerShellQtInterface && echo layershell=yes || echo layershell=no; ldconfig -p | grep -q 'libpam.so' && echo libpam=yes || echo libpam=no; echo YEE_END
+[?2004l]3008;start=65598293-c044-4a5e-a745-a8f591fd5ccb;type=command;machineid=31275d23e9284cf285c98657ddc2c70f;user=root;hostname=yee-live;bootid=e36aacad-46c0-4c8b-8dd8-1e90ea0a46b6;pid=586;cwd=/root\
 iwlwifi=109
 rtl=3
 brcm=1
@@ -344,8 +340,8 @@ nmcli_version=yes
 layershell=yes
 libpam=yes
 YEE_END
-]3008;end=aadabbf4-1a1b-40c3-8471-1d2d55d0723f;exit=success\]3008;start=83afb683-28af-4e81-b600-0ec950137b83;type=shell;machineid=ff20c998e40b476ca52a731b0af69e82;user=root;hostname=yee-live;bootid=5f955ece-8218-48fc-b698-74538a71f696;pid=558;cwd=/root\[?2004h[root@yee-live ~]# echo; echo hwd_file=yes; test -s /run/yeeyee/hardware.json || echo hwd_file=no; echo hwd_state=$(systemctl is-active yee-hwd); yee-hwd --json; echo YEE_END
-[?2004l]3008;start=fb41faf7-ee8b-4198-ac44-54507ef25fb7;type=command;machineid=ff20c998e40b476ca52a731b0af69e82;user=root;hostname=yee-live;bootid=5f955ece-8218-48fc-b698-74538a71f696;pid=558;cwd=/root\
+]3008;end=65598293-c044-4a5e-a745-a8f591fd5ccb;exit=success\]3008;start=69457ae3-2569-4531-9738-e082ae8bd7d4;type=shell;machineid=31275d23e9284cf285c98657ddc2c70f;user=root;hostname=yee-live;bootid=e36aacad-46c0-4c8b-8dd8-1e90ea0a46b6;pid=586;cwd=/root\[?2004h[root@yee-live ~]# echo; echo hwd_file=yes; test -s /run/yeeyee/hardware.json || echo hwd_file=no; echo hwd_state=$(systemctl is-active yee-hwd); yee-hwd --json; echo YEE_END
+[?2004l]3008;start=365a8987-0e4e-4464-a98d-fff1c25d2242;type=command;machineid=31275d23e9284cf285c98657ddc2c70f;user=root;hostname=yee-live;bootid=e36aacad-46c0-4c8b-8dd8-1e90ea0a46b6;pid=586;cwd=/root\
 hwd_file=yes
 hwd_state=active
 {
@@ -428,7 +424,7 @@ hwd_state=active
                 "/run/archiso/bootmnt"
             ],
             "name": "/dev/sr0",
-            "size_bytes": 1144385536,
+            "size_bytes": 1144401920,
             "transport": "sata",
             "type": "rom"
         }
@@ -449,76 +445,76 @@ hwd_state=active
     "version": "0.7.0"
 }
 YEE_END
-]3008;end=fb41faf7-ee8b-4198-ac44-54507ef25fb7;exit=success\]3008;start=83afb683-28af-4e81-b600-0ec950137b83;type=shell;machineid=ff20c998e40b476ca52a731b0af69e82;user=root;hostname=yee-live;bootid=5f955ece-8218-48fc-b698-74538a71f696;pid=558;cwd=/root\[?2004h[root@yee-live ~]# yee-files --list /usr/share/yeeyee; echo YEE_END
-[?2004l]3008;start=272da6dc-3281-4701-b442-343c20dfe5ae;type=command;machineid=ff20c998e40b476ca52a731b0af69e82;user=root;hostname=yee-live;bootid=5f955ece-8218-48fc-b698-74538a71f696;pid=558;cwd=/root\{"entries":[{"isDir":true,"isSymlink":false,"kind":"folder","modified":"2026-01-01 00:00","name":"files","path":"/usr/share/yeeyee/files","size":0},{"isDir":true,"isSymlink":false,"kind":"folder","modified":"2026-01-01 00:00","name":"settings","path":"/usr/share/yeeyee/settings","size":0},{"isDir":true,"isSymlink":false,"kind":"folder","modified":"2026-01-01 00:00","name":"shell","path":"/usr/share/yeeyee/shell","size":0}],"parent":"/usr/share","path":"/usr/share/yeeyee"}
+]3008;end=365a8987-0e4e-4464-a98d-fff1c25d2242;exit=success\]3008;start=69457ae3-2569-4531-9738-e082ae8bd7d4;type=shell;machineid=31275d23e9284cf285c98657ddc2c70f;user=root;hostname=yee-live;bootid=e36aacad-46c0-4c8b-8dd8-1e90ea0a46b6;pid=586;cwd=/root\[?2004h[root@yee-live ~]# yee-files --list /usr/share/yeeyee; echo YEE_END
+[?2004l]3008;start=4bb259d0-2ca6-4599-a4c8-d5cdfd8ea82f;type=command;machineid=31275d23e9284cf285c98657ddc2c70f;user=root;hostname=yee-live;bootid=e36aacad-46c0-4c8b-8dd8-1e90ea0a46b6;pid=586;cwd=/root\{"entries":[{"isDir":true,"isSymlink":false,"kind":"folder","modified":"2026-01-01 00:00","name":"files","path":"/usr/share/yeeyee/files","size":0},{"isDir":true,"isSymlink":false,"kind":"folder","modified":"2026-01-01 00:00","name":"settings","path":"/usr/share/yeeyee/settings","size":0},{"isDir":true,"isSymlink":false,"kind":"folder","modified":"2026-01-01 00:00","name":"shell","path":"/usr/share/yeeyee/shell","size":0}],"parent":"/usr/share","path":"/usr/share/yeeyee"}
 YEE_END
-]3008;end=272da6dc-3281-4701-b442-343c20dfe5ae;exit=success\]3008;start=83afb683-28af-4e81-b600-0ec950137b83;type=shell;machineid=ff20c998e40b476ca52a731b0af69e82;user=root;hostname=yee-live;bootid=5f955ece-8218-48fc-b698-74538a71f696;pid=558;cwd=/root\[?2004h[root@yee-live ~]# echo; journalctl -b --no-pager 2>/dev/null | grep -c 'YEEYEEOS_LOGIN_READY version=0.7.0'; echo YEE_END
-[?2004l]3008;start=4dee7e1c-69d6-4525-908c-982867e1cdfa;type=command;machineid=ff20c998e40b476ca52a731b0af69e82;user=root;hostname=yee-live;bootid=5f955ece-8218-48fc-b698-74538a71f696;pid=558;cwd=/root\
+]3008;end=4bb259d0-2ca6-4599-a4c8-d5cdfd8ea82f;exit=success\]3008;start=69457ae3-2569-4531-9738-e082ae8bd7d4;type=shell;machineid=31275d23e9284cf285c98657ddc2c70f;user=root;hostname=yee-live;bootid=e36aacad-46c0-4c8b-8dd8-1e90ea0a46b6;pid=586;cwd=/root\[?2004h[root@yee-live ~]# echo; journalctl -b --no-pager 2>/dev/null | grep -c 'YEEYEEOS_LOGIN_READY version=0.7.0'; echo YEE_END
+[?2004l]3008;start=169b4225-a63b-47d1-8e51-d94fd9aa68ff;type=command;machineid=31275d23e9284cf285c98657ddc2c70f;user=root;hostname=yee-live;bootid=e36aacad-46c0-4c8b-8dd8-1e90ea0a46b6;pid=586;cwd=/root\
 2
 YEE_END
-]3008;end=4dee7e1c-69d6-4525-908c-982867e1cdfa;exit=success\]3008;start=83afb683-28af-4e81-b600-0ec950137b83;type=shell;machineid=ff20c998e40b476ca52a731b0af69e82;user=root;hostname=yee-live;bootid=5f955ece-8218-48fc-b698-74538a71f696;pid=558;cwd=/root\[?2004h[root@yee-live ~]# echo; pgrep -x yee-lockscreen >/dev/null && echo yee_proc_yee-lockscreen=yes || echo yee_proc_yee-lockscreen=no; echo YEE_END
-[?2004l]3008;start=5aafba55-28c8-46e8-b8fe-8ea0d02ace41;type=command;machineid=ff20c998e40b476ca52a731b0af69e82;user=root;hostname=yee-live;bootid=5f955ece-8218-48fc-b698-74538a71f696;pid=558;cwd=/root\
+]3008;end=169b4225-a63b-47d1-8e51-d94fd9aa68ff;exit=success\]3008;start=69457ae3-2569-4531-9738-e082ae8bd7d4;type=shell;machineid=31275d23e9284cf285c98657ddc2c70f;user=root;hostname=yee-live;bootid=e36aacad-46c0-4c8b-8dd8-1e90ea0a46b6;pid=586;cwd=/root\[?2004h[root@yee-live ~]# echo; pgrep -x yee-lockscreen >/dev/null && echo yee_proc_yee-lockscreen=yes || echo yee_proc_yee-lockscreen=no; echo YEE_END
+[?2004l]3008;start=c1ae2561-1c3b-4684-b6ac-9926cf81f861;type=command;machineid=31275d23e9284cf285c98657ddc2c70f;user=root;hostname=yee-live;bootid=e36aacad-46c0-4c8b-8dd8-1e90ea0a46b6;pid=586;cwd=/root\
 yee_proc_yee-lockscreen=yes
 YEE_END
-]3008;end=5aafba55-28c8-46e8-b8fe-8ea0d02ace41;exit=success\]3008;start=83afb683-28af-4e81-b600-0ec950137b83;type=shell;machineid=ff20c998e40b476ca52a731b0af69e82;user=root;hostname=yee-live;bootid=5f955ece-8218-48fc-b698-74538a71f696;pid=558;cwd=/root\[?2004h[root@yee-live ~]# echo; pgrep -x yee-shell >/dev/null && echo yee_proc_yee-shell=yes || echo yee_proc_yee-shell=no; echo YEE_END
-[?2004l]3008;start=c01529d0-a7fc-471a-b40f-caaf84bc9ffd;type=command;machineid=ff20c998e40b476ca52a731b0af69e82;user=root;hostname=yee-live;bootid=5f955ece-8218-48fc-b698-74538a71f696;pid=558;cwd=/root\
+]3008;end=c1ae2561-1c3b-4684-b6ac-9926cf81f861;exit=success\]3008;start=69457ae3-2569-4531-9738-e082ae8bd7d4;type=shell;machineid=31275d23e9284cf285c98657ddc2c70f;user=root;hostname=yee-live;bootid=e36aacad-46c0-4c8b-8dd8-1e90ea0a46b6;pid=586;cwd=/root\[?2004h[root@yee-live ~]# echo; pgrep -x yee-shell >/dev/null && echo yee_proc_yee-shell=yes || echo yee_proc_yee-shell=no; echo YEE_END
+[?2004l]3008;start=9dc9d499-a515-4807-9221-b66712a28705;type=command;machineid=31275d23e9284cf285c98657ddc2c70f;user=root;hostname=yee-live;bootid=e36aacad-46c0-4c8b-8dd8-1e90ea0a46b6;pid=586;cwd=/root\
 yee_proc_yee-shell=no
 YEE_END
-]3008;end=c01529d0-a7fc-471a-b40f-caaf84bc9ffd;exit=success\]3008;start=83afb683-28af-4e81-b600-0ec950137b83;type=shell;machineid=ff20c998e40b476ca52a731b0af69e82;user=root;hostname=yee-live;bootid=5f955ece-8218-48fc-b698-74538a71f696;pid=558;cwd=/root\[?2004h[root@yee-live ~]# echo; journalctl -b --no-pager 2>/dev/null | grep -c 'YEEYEEOS_LOGIN_FAILED'; echo YEE_END
-[?2004l]3008;start=081a2f8b-df32-4641-a289-bd8a91964a3d;type=command;machineid=ff20c998e40b476ca52a731b0af69e82;user=root;hostname=yee-live;bootid=5f955ece-8218-48fc-b698-74538a71f696;pid=558;cwd=/root\
+]3008;end=9dc9d499-a515-4807-9221-b66712a28705;exit=success\]3008;start=69457ae3-2569-4531-9738-e082ae8bd7d4;type=shell;machineid=31275d23e9284cf285c98657ddc2c70f;user=root;hostname=yee-live;bootid=e36aacad-46c0-4c8b-8dd8-1e90ea0a46b6;pid=586;cwd=/root\[?2004h[root@yee-live ~]# echo; journalctl -b --no-pager 2>/dev/null | grep -c 'YEEYEEOS_LOGIN_FAILED'; echo YEE_END
+[?2004l]3008;start=09d89c3b-6a1e-4ce2-b2b7-ffe5ed1789f3;type=command;machineid=31275d23e9284cf285c98657ddc2c70f;user=root;hostname=yee-live;bootid=e36aacad-46c0-4c8b-8dd8-1e90ea0a46b6;pid=586;cwd=/root\
 0
 YEE_END
-]3008;end=081a2f8b-df32-4641-a289-bd8a91964a3d;exit=success\]3008;start=83afb683-28af-4e81-b600-0ec950137b83;type=shell;machineid=ff20c998e40b476ca52a731b0af69e82;user=root;hostname=yee-live;bootid=5f955ece-8218-48fc-b698-74538a71f696;pid=558;cwd=/root\[?2004h[root@yee-live ~]# echo; journalctl -b --no-pager 2>/dev/null | grep -c 'YEEYEEOS_LOGIN_FAILED'; echo YEE_END
-[?2004l]3008;start=ebd47f43-9196-4453-99d9-962d6acbd373;type=command;machineid=ff20c998e40b476ca52a731b0af69e82;user=root;hostname=yee-live;bootid=5f955ece-8218-48fc-b698-74538a71f696;pid=558;cwd=/root\
+]3008;end=09d89c3b-6a1e-4ce2-b2b7-ffe5ed1789f3;exit=success\]3008;start=69457ae3-2569-4531-9738-e082ae8bd7d4;type=shell;machineid=31275d23e9284cf285c98657ddc2c70f;user=root;hostname=yee-live;bootid=e36aacad-46c0-4c8b-8dd8-1e90ea0a46b6;pid=586;cwd=/root\[?2004h[root@yee-live ~]# echo; journalctl -b --no-pager 2>/dev/null | grep -c 'YEEYEEOS_LOGIN_FAILED'; echo YEE_END
+[?2004l]3008;start=5221e757-0480-4732-b4cd-1ce545a518fa;type=command;machineid=31275d23e9284cf285c98657ddc2c70f;user=root;hostname=yee-live;bootid=e36aacad-46c0-4c8b-8dd8-1e90ea0a46b6;pid=586;cwd=/root\
 0
 YEE_END
-]3008;end=ebd47f43-9196-4453-99d9-962d6acbd373;exit=success\]3008;start=83afb683-28af-4e81-b600-0ec950137b83;type=shell;machineid=ff20c998e40b476ca52a731b0af69e82;user=root;hostname=yee-live;bootid=5f955ece-8218-48fc-b698-74538a71f696;pid=558;cwd=/root\[?2004h[root@yee-live ~]# echo; pgrep -x yee-lockscreen >/dev/null && echo yee_proc_yee-lockscreen=yes || echo yee_proc_yee-lockscreen=no; echo YEE_END
-[?2004l]3008;start=ccc076fc-fe22-4e8c-87a5-9a68fa1800d7;type=command;machineid=ff20c998e40b476ca52a731b0af69e82;user=root;hostname=yee-live;bootid=5f955ece-8218-48fc-b698-74538a71f696;pid=558;cwd=/root\
+]3008;end=5221e757-0480-4732-b4cd-1ce545a518fa;exit=success\]3008;start=69457ae3-2569-4531-9738-e082ae8bd7d4;type=shell;machineid=31275d23e9284cf285c98657ddc2c70f;user=root;hostname=yee-live;bootid=e36aacad-46c0-4c8b-8dd8-1e90ea0a46b6;pid=586;cwd=/root\[?2004h[root@yee-live ~]# echo; pgrep -x yee-lockscreen >/dev/null && echo yee_proc_yee-lockscreen=yes || echo yee_proc_yee-lockscreen=no; echo YEE_END
+[?2004l]3008;start=4d165d15-5b85-4681-ba26-6c86df0722c1;type=command;machineid=31275d23e9284cf285c98657ddc2c70f;user=root;hostname=yee-live;bootid=e36aacad-46c0-4c8b-8dd8-1e90ea0a46b6;pid=586;cwd=/root\
 yee_proc_yee-lockscreen=yes
 YEE_END
-]3008;end=ccc076fc-fe22-4e8c-87a5-9a68fa1800d7;exit=success\]3008;start=83afb683-28af-4e81-b600-0ec950137b83;type=shell;machineid=ff20c998e40b476ca52a731b0af69e82;user=root;hostname=yee-live;bootid=5f955ece-8218-48fc-b698-74538a71f696;pid=558;cwd=/root\[?2004h[root@yee-live ~]# echo; pgrep -x yee-shell >/dev/null && echo yee_proc_yee-shell=yes || echo yee_proc_yee-shell=no; echo YEE_END
-[?2004l]3008;start=079d7d38-1110-4cb2-8cd2-75276b4b97bc;type=command;machineid=ff20c998e40b476ca52a731b0af69e82;user=root;hostname=yee-live;bootid=5f955ece-8218-48fc-b698-74538a71f696;pid=558;cwd=/root\
+]3008;end=4d165d15-5b85-4681-ba26-6c86df0722c1;exit=success\]3008;start=69457ae3-2569-4531-9738-e082ae8bd7d4;type=shell;machineid=31275d23e9284cf285c98657ddc2c70f;user=root;hostname=yee-live;bootid=e36aacad-46c0-4c8b-8dd8-1e90ea0a46b6;pid=586;cwd=/root\[?2004h[root@yee-live ~]# echo; pgrep -x yee-shell >/dev/null && echo yee_proc_yee-shell=yes || echo yee_proc_yee-shell=no; echo YEE_END
+[?2004l]3008;start=019e96e5-1b97-4a8f-a0f9-1a8fbc477243;type=command;machineid=31275d23e9284cf285c98657ddc2c70f;user=root;hostname=yee-live;bootid=e36aacad-46c0-4c8b-8dd8-1e90ea0a46b6;pid=586;cwd=/root\
 yee_proc_yee-shell=no
 YEE_END
-]3008;end=079d7d38-1110-4cb2-8cd2-75276b4b97bc;exit=success\]3008;start=83afb683-28af-4e81-b600-0ec950137b83;type=shell;machineid=ff20c998e40b476ca52a731b0af69e82;user=root;hostname=yee-live;bootid=5f955ece-8218-48fc-b698-74538a71f696;pid=558;cwd=/root\[?2004h[root@yee-live ~]# echo; journalctl -b --no-pager 2>/dev/null | grep -c 'YEEYEEOS_LOGIN_FAILED'; echo YEE_END
-[?2004l]3008;start=8cebfaa3-e140-4c95-8d7d-3946b6d188c6;type=command;machineid=ff20c998e40b476ca52a731b0af69e82;user=root;hostname=yee-live;bootid=5f955ece-8218-48fc-b698-74538a71f696;pid=558;cwd=/root\
+]3008;end=019e96e5-1b97-4a8f-a0f9-1a8fbc477243;exit=success\]3008;start=69457ae3-2569-4531-9738-e082ae8bd7d4;type=shell;machineid=31275d23e9284cf285c98657ddc2c70f;user=root;hostname=yee-live;bootid=e36aacad-46c0-4c8b-8dd8-1e90ea0a46b6;pid=586;cwd=/root\[?2004h[root@yee-live ~]# echo; journalctl -b --no-pager 2>/dev/null | grep -c 'YEEYEEOS_LOGIN_FAILED'; echo YEE_END
+[?2004l]3008;start=8517d76a-cf57-49d1-9e6d-ce03631b1219;type=command;machineid=31275d23e9284cf285c98657ddc2c70f;user=root;hostname=yee-live;bootid=e36aacad-46c0-4c8b-8dd8-1e90ea0a46b6;pid=586;cwd=/root\
 0
 YEE_END
-]3008;end=8cebfaa3-e140-4c95-8d7d-3946b6d188c6;exit=success\]3008;start=83afb683-28af-4e81-b600-0ec950137b83;type=shell;machineid=ff20c998e40b476ca52a731b0af69e82;user=root;hostname=yee-live;bootid=5f955ece-8218-48fc-b698-74538a71f696;pid=558;cwd=/root\[?2004h[root@yee-live ~]# echo; journalctl -b --no-pager 2>/dev/null | grep -c 'YEEYEEOS_LOGIN_FAILED'; echo YEE_END
-[?2004l]3008;start=f520eee8-62e9-41d4-83de-8d0f2e6a11b5;type=command;machineid=ff20c998e40b476ca52a731b0af69e82;user=root;hostname=yee-live;bootid=5f955ece-8218-48fc-b698-74538a71f696;pid=558;cwd=/root\
+]3008;end=8517d76a-cf57-49d1-9e6d-ce03631b1219;exit=success\]3008;start=69457ae3-2569-4531-9738-e082ae8bd7d4;type=shell;machineid=31275d23e9284cf285c98657ddc2c70f;user=root;hostname=yee-live;bootid=e36aacad-46c0-4c8b-8dd8-1e90ea0a46b6;pid=586;cwd=/root\[?2004h[root@yee-live ~]# echo; journalctl -b --no-pager 2>/dev/null | grep -c 'YEEYEEOS_LOGIN_FAILED'; echo YEE_END
+[?2004l]3008;start=3ce688c9-55da-448a-b265-96372e48ab68;type=command;machineid=31275d23e9284cf285c98657ddc2c70f;user=root;hostname=yee-live;bootid=e36aacad-46c0-4c8b-8dd8-1e90ea0a46b6;pid=586;cwd=/root\
 0
 YEE_END
-]3008;end=f520eee8-62e9-41d4-83de-8d0f2e6a11b5;exit=success\]3008;start=83afb683-28af-4e81-b600-0ec950137b83;type=shell;machineid=ff20c998e40b476ca52a731b0af69e82;user=root;hostname=yee-live;bootid=5f955ece-8218-48fc-b698-74538a71f696;pid=558;cwd=/root\[?2004h[root@yee-live ~]# echo; journalctl -b --no-pager 2>/dev/null | grep -c 'YEEYEEOS_LOGIN_FAILED'; echo YEE_END
-[?2004l]3008;start=3e6a89c6-4f03-4a9d-b7d5-703ca0d99b85;type=command;machineid=ff20c998e40b476ca52a731b0af69e82;user=root;hostname=yee-live;bootid=5f955ece-8218-48fc-b698-74538a71f696;pid=558;cwd=/root\
+]3008;end=3ce688c9-55da-448a-b265-96372e48ab68;exit=success\]3008;start=69457ae3-2569-4531-9738-e082ae8bd7d4;type=shell;machineid=31275d23e9284cf285c98657ddc2c70f;user=root;hostname=yee-live;bootid=e36aacad-46c0-4c8b-8dd8-1e90ea0a46b6;pid=586;cwd=/root\[?2004h[root@yee-live ~]# echo; journalctl -b --no-pager 2>/dev/null | grep -c 'YEEYEEOS_LOGIN_FAILED'; echo YEE_END
+[?2004l]3008;start=9f173d2c-ebff-4650-9773-d46de4cae2d1;type=command;machineid=31275d23e9284cf285c98657ddc2c70f;user=root;hostname=yee-live;bootid=e36aacad-46c0-4c8b-8dd8-1e90ea0a46b6;pid=586;cwd=/root\
 0
 YEE_END
-]3008;end=3e6a89c6-4f03-4a9d-b7d5-703ca0d99b85;exit=success\]3008;start=83afb683-28af-4e81-b600-0ec950137b83;type=shell;machineid=ff20c998e40b476ca52a731b0af69e82;user=root;hostname=yee-live;bootid=5f955ece-8218-48fc-b698-74538a71f696;pid=558;cwd=/root\[?2004h[root@yee-live ~]# echo; journalctl -b --no-pager 2>/dev/null | grep -c 'YEEYEEOS_LOGIN_FAILED'; echo YEE_END
-[?2004l]3008;start=3bcc388f-3776-463e-9cf1-1a06c7656991;type=command;machineid=ff20c998e40b476ca52a731b0af69e82;user=root;hostname=yee-live;bootid=5f955ece-8218-48fc-b698-74538a71f696;pid=558;cwd=/root\
+]3008;end=9f173d2c-ebff-4650-9773-d46de4cae2d1;exit=success\]3008;start=69457ae3-2569-4531-9738-e082ae8bd7d4;type=shell;machineid=31275d23e9284cf285c98657ddc2c70f;user=root;hostname=yee-live;bootid=e36aacad-46c0-4c8b-8dd8-1e90ea0a46b6;pid=586;cwd=/root\[?2004h[root@yee-live ~]# echo; journalctl -b --no-pager 2>/dev/null | grep -c 'YEEYEEOS_LOGIN_FAILED'; echo YEE_END
+[?2004l]3008;start=a31f0978-a568-4019-908d-74ca22ce9ab5;type=command;machineid=31275d23e9284cf285c98657ddc2c70f;user=root;hostname=yee-live;bootid=e36aacad-46c0-4c8b-8dd8-1e90ea0a46b6;pid=586;cwd=/root\
 2
 YEE_END
-]3008;end=3bcc388f-3776-463e-9cf1-1a06c7656991;exit=success\]3008;start=83afb683-28af-4e81-b600-0ec950137b83;type=shell;machineid=ff20c998e40b476ca52a731b0af69e82;user=root;hostname=yee-live;bootid=5f955ece-8218-48fc-b698-74538a71f696;pid=558;cwd=/root\[?2004h[root@yee-live ~]# echo; pgrep -x yee-lockscreen >/dev/null && echo yee_proc_yee-lockscreen=yes || echo yee_proc_yee-lockscreen=no; echo YEE_END
-[?2004l]3008;start=ee7dc051-9a32-40fe-b68a-103686aee229;type=command;machineid=ff20c998e40b476ca52a731b0af69e82;user=root;hostname=yee-live;bootid=5f955ece-8218-48fc-b698-74538a71f696;pid=558;cwd=/root\
+]3008;end=a31f0978-a568-4019-908d-74ca22ce9ab5;exit=success\]3008;start=69457ae3-2569-4531-9738-e082ae8bd7d4;type=shell;machineid=31275d23e9284cf285c98657ddc2c70f;user=root;hostname=yee-live;bootid=e36aacad-46c0-4c8b-8dd8-1e90ea0a46b6;pid=586;cwd=/root\[?2004h[root@yee-live ~]# echo; pgrep -x yee-lockscreen >/dev/null && echo yee_proc_yee-lockscreen=yes || echo yee_proc_yee-lockscreen=no; echo YEE_END
+[?2004l]3008;start=1b89548c-999a-4dc6-b7e1-3806ae9f4a32;type=command;machineid=31275d23e9284cf285c98657ddc2c70f;user=root;hostname=yee-live;bootid=e36aacad-46c0-4c8b-8dd8-1e90ea0a46b6;pid=586;cwd=/root\
 yee_proc_yee-lockscreen=yes
 YEE_END
-]3008;end=ee7dc051-9a32-40fe-b68a-103686aee229;exit=success\]3008;start=83afb683-28af-4e81-b600-0ec950137b83;type=shell;machineid=ff20c998e40b476ca52a731b0af69e82;user=root;hostname=yee-live;bootid=5f955ece-8218-48fc-b698-74538a71f696;pid=558;cwd=/root\[?2004h[root@yee-live ~]# echo; pgrep -x yee-shell >/dev/null && echo yee_proc_yee-shell=yes || echo yee_proc_yee-shell=no; echo YEE_END
-[?2004l]3008;start=71198002-500c-4a1e-8715-40901b3f3e3b;type=command;machineid=ff20c998e40b476ca52a731b0af69e82;user=root;hostname=yee-live;bootid=5f955ece-8218-48fc-b698-74538a71f696;pid=558;cwd=/root\
+]3008;end=1b89548c-999a-4dc6-b7e1-3806ae9f4a32;exit=success\]3008;start=69457ae3-2569-4531-9738-e082ae8bd7d4;type=shell;machineid=31275d23e9284cf285c98657ddc2c70f;user=root;hostname=yee-live;bootid=e36aacad-46c0-4c8b-8dd8-1e90ea0a46b6;pid=586;cwd=/root\[?2004h[root@yee-live ~]# echo; pgrep -x yee-shell >/dev/null && echo yee_proc_yee-shell=yes || echo yee_proc_yee-shell=no; echo YEE_END
+[?2004l]3008;start=47e8e9b8-5cd7-41fb-8da9-4e1bf5d38eff;type=command;machineid=31275d23e9284cf285c98657ddc2c70f;user=root;hostname=yee-live;bootid=e36aacad-46c0-4c8b-8dd8-1e90ea0a46b6;pid=586;cwd=/root\
 yee_proc_yee-shell=no
 YEE_END
-]3008;end=71198002-500c-4a1e-8715-40901b3f3e3b;exit=success\]3008;start=83afb683-28af-4e81-b600-0ec950137b83;type=shell;machineid=ff20c998e40b476ca52a731b0af69e82;user=root;hostname=yee-live;bootid=5f955ece-8218-48fc-b698-74538a71f696;pid=558;cwd=/root\[?2004h[root@yee-live ~]# echo; journalctl -b --no-pager 2>/dev/null | grep -c 'YEEYEEOS_LOGIN_SUCCESS'; echo YEE_END
-[?2004l]3008;start=445798c5-5cc8-4c3f-8445-c108660f6e80;type=command;machineid=ff20c998e40b476ca52a731b0af69e82;user=root;hostname=yee-live;bootid=5f955ece-8218-48fc-b698-74538a71f696;pid=558;cwd=/root\
+]3008;end=47e8e9b8-5cd7-41fb-8da9-4e1bf5d38eff;exit=success\]3008;start=69457ae3-2569-4531-9738-e082ae8bd7d4;type=shell;machineid=31275d23e9284cf285c98657ddc2c70f;user=root;hostname=yee-live;bootid=e36aacad-46c0-4c8b-8dd8-1e90ea0a46b6;pid=586;cwd=/root\[?2004h[root@yee-live ~]# echo; journalctl -b --no-pager 2>/dev/null | grep -c 'YEEYEEOS_LOGIN_SUCCESS'; echo YEE_END
+[?2004l]3008;start=36c6b29e-d7a1-4594-b1ed-f35b8d5eb14f;type=command;machineid=31275d23e9284cf285c98657ddc2c70f;user=root;hostname=yee-live;bootid=e36aacad-46c0-4c8b-8dd8-1e90ea0a46b6;pid=586;cwd=/root\
 0
 YEE_END
-]3008;end=445798c5-5cc8-4c3f-8445-c108660f6e80;exit=success\]3008;start=83afb683-28af-4e81-b600-0ec950137b83;type=shell;machineid=ff20c998e40b476ca52a731b0af69e82;user=root;hostname=yee-live;bootid=5f955ece-8218-48fc-b698-74538a71f696;pid=558;cwd=/root\[?2004h[root@yee-live ~]# YEEYEEOS_SESSION_START version=0.7.0 compositor=labwc shell=yee-shell
+]3008;end=36c6b29e-d7a1-4594-b1ed-f35b8d5eb14f;exit=success\]3008;start=69457ae3-2569-4531-9738-e082ae8bd7d4;type=shell;machineid=31275d23e9284cf285c98657ddc2c70f;user=root;hostname=yee-live;bootid=e36aacad-46c0-4c8b-8dd8-1e90ea0a46b6;pid=586;cwd=/root\[?2004h[root@yee-live ~]# YEEYEEOS_SESSION_START version=0.7.0 compositor=labwc shell=yee-shell
 echo; journalctl -b --no-pager 2>/dev/null | grep -c 'YEEYEEOS_LOGIN_SUCCESS'; echo YEE_END
-[?2004l]3008;start=d038c44f-5f1e-4f83-8c56-30e5ec01bcec;type=command;machineid=ff20c998e40b476ca52a731b0af69e82;user=root;hostname=yee-live;bootid=5f955ece-8218-48fc-b698-74538a71f696;pid=558;cwd=/root\
+[?2004l]3008;start=7b82c88c-1677-4682-bad3-22b92390bd92;type=command;machineid=31275d23e9284cf285c98657ddc2c70f;user=root;hostname=yee-live;bootid=e36aacad-46c0-4c8b-8dd8-1e90ea0a46b6;pid=586;cwd=/root\
 2
 YEE_END
-]3008;end=d038c44f-5f1e-4f83-8c56-30e5ec01bcec;exit=success\]3008;start=83afb683-28af-4e81-b600-0ec950137b83;type=shell;machineid=ff20c998e40b476ca52a731b0af69e82;user=root;hostname=yee-live;bootid=5f955ece-8218-48fc-b698-74538a71f696;pid=558;cwd=/root\[?2004h[root@yee-live ~]# echo; pgrep -x yee-lockscreen >/dev/null && echo yee_proc_yee-lockscreen=yes || echo yee_proc_yee-lockscreen=no; echo YEE_END
-[?2004l]3008;start=8519f5b9-3bb1-4727-b259-247243f4eac7;type=command;machineid=ff20c998e40b476ca52a731b0af69e82;user=root;hostname=yee-live;bootid=5f955ece-8218-48fc-b698-74538a71f696;pid=558;cwd=/root\
+]3008;end=7b82c88c-1677-4682-bad3-22b92390bd92;exit=success\]3008;start=69457ae3-2569-4531-9738-e082ae8bd7d4;type=shell;machineid=31275d23e9284cf285c98657ddc2c70f;user=root;hostname=yee-live;bootid=e36aacad-46c0-4c8b-8dd8-1e90ea0a46b6;pid=586;cwd=/root\[?2004h[root@yee-live ~]# echo; pgrep -x yee-lockscreen >/dev/null && echo yee_proc_yee-lockscreen=yes || echo yee_proc_yee-lockscreen=no; echo YEE_END
+[?2004l]3008;start=b85460ec-6dcb-477b-9003-ddb1c701f10a;type=command;machineid=31275d23e9284cf285c98657ddc2c70f;user=root;hostname=yee-live;bootid=e36aacad-46c0-4c8b-8dd8-1e90ea0a46b6;pid=586;cwd=/root\
 yee_proc_yee-lockscreen=no
 YEE_END
-]3008;end=8519f5b9-3bb1-4727-b259-247243f4eac7;exit=success\]3008;start=83afb683-28af-4e81-b600-0ec950137b83;type=shell;machineid=ff20c998e40b476ca52a731b0af69e82;user=root;hostname=yee-live;bootid=5f955ece-8218-48fc-b698-74538a71f696;pid=558;cwd=/root\[?2004h[root@yee-live ~]# echo; pgrep -x labwc >/dev/null && echo proc_labwc=yes || echo proc_labwc=no; pgrep -x yee-shell >/dev/null && echo proc_shell=yes || echo proc_shell=no; pgrep -x yee-lockscreen >/dev/null && echo lockscreen=yes || echo lockscreen=no; pid=$(pidof yee-shell | awk '{print $1}'); if [ -n "$pid" ]; then tr '\0' '\n' < /proc/$pid/environ | grep -E '^(WAYLAND_DISPLAY|XDG_SESSION_TYPE|QT_QPA_PLATFORM|QT_QUICK_BACKEND)='; fi; journalctl -b -t yee-shell --no-pager 2>/dev/null | grep -q 'YEEYEEOS_SHELL_READY version=0.7.0' && echo shell_marker=yes || echo shell_marker=no; echo YEE_END
-[?2004l]3008;start=c5ee5ca6-5885-44a5-a60a-c9b979e518a1;type=command;machineid=ff20c998e40b476ca52a731b0af69e82;user=root;hostname=yee-live;bootid=5f955ece-8218-48fc-b698-74538a71f696;pid=558;cwd=/root\
+]3008;end=b85460ec-6dcb-477b-9003-ddb1c701f10a;exit=success\]3008;start=69457ae3-2569-4531-9738-e082ae8bd7d4;type=shell;machineid=31275d23e9284cf285c98657ddc2c70f;user=root;hostname=yee-live;bootid=e36aacad-46c0-4c8b-8dd8-1e90ea0a46b6;pid=586;cwd=/root\[?2004h[root@yee-live ~]# echo; pgrep -x labwc >/dev/null && echo proc_labwc=yes || echo proc_labwc=no; pgrep -x yee-shell >/dev/null && echo proc_shell=yes || echo proc_shell=no; pgrep -x yee-lockscreen >/dev/null && echo lockscreen=yes || echo lockscreen=no; pid=$(pidof yee-shell | awk '{print $1}'); if [ -n "$pid" ]; then tr '\0' '\n' < /proc/$pid/environ | grep -E '^(WAYLAND_DISPLAY|XDG_SESSION_TYPE|QT_QPA_PLATFORM|QT_QUICK_BACKEND)='; fi; journalctl -b -t yee-shell --no-pager 2>/dev/null | grep -q 'YEEYEEOS_SHELL_READY version=0.7.0' && echo shell_marker=yes || echo shell_marker=no; echo YEE_END
+[?2004l]3008;start=187cbb2e-5595-4775-920b-e1cb7c7218ea;type=command;machineid=31275d23e9284cf285c98657ddc2c70f;user=root;hostname=yee-live;bootid=e36aacad-46c0-4c8b-8dd8-1e90ea0a46b6;pid=586;cwd=/root\
 proc_labwc=yes
 proc_shell=yes
 lockscreen=no
@@ -528,8 +524,8 @@ WAYLAND_DISPLAY=wayland-0
 QT_QPA_PLATFORM=wayland
 shell_marker=no
 YEE_END
-]3008;end=c5ee5ca6-5885-44a5-a60a-c9b979e518a1;exit=success\]3008;start=83afb683-28af-4e81-b600-0ec950137b83;type=shell;machineid=ff20c998e40b476ca52a731b0af69e82;user=root;hostname=yee-live;bootid=5f955ece-8218-48fc-b698-74538a71f696;pid=558;cwd=/root\[?2004h[root@yee-live ~]# echo; pgrep -x labwc >/dev/null && echo proc_labwc=yes || echo proc_labwc=no; pgrep -x yee-shell >/dev/null && echo proc_shell=yes || echo proc_shell=no; pgrep -x yee-lockscreen >/dev/null && echo lockscreen=yes || echo lockscreen=no; pid=$(pidof yee-shell | awk '{print $1}'); if [ -n "$pid" ]; then tr '\0' '\n' < /proc/$pid/environ | grep -E '^(WAYLAND_DISPLAY|XDG_SESSION_TYPE|QT_QPA_PLATFORM|QT_QUICK_BACKEND)='; fi; journalctl -b -t yee-shell --no-pager 2>/dev/null | grep -q 'YEEYEEOS_SHELL_READY version=0.7.0' && echo shell_marker=yes || echo shell_marker=no; echo YEE_END
-[?2004l]3008;start=51503175-b59a-422d-82f4-091c821366ae;type=command;machineid=ff20c998e40b476ca52a731b0af69e82;user=root;hostname=yee-live;bootid=5f955ece-8218-48fc-b698-74538a71f696;pid=558;cwd=/root\
+]3008;end=187cbb2e-5595-4775-920b-e1cb7c7218ea;exit=success\]3008;start=69457ae3-2569-4531-9738-e082ae8bd7d4;type=shell;machineid=31275d23e9284cf285c98657ddc2c70f;user=root;hostname=yee-live;bootid=e36aacad-46c0-4c8b-8dd8-1e90ea0a46b6;pid=586;cwd=/root\[?2004h[root@yee-live ~]# echo; pgrep -x labwc >/dev/null && echo proc_labwc=yes || echo proc_labwc=no; pgrep -x yee-shell >/dev/null && echo proc_shell=yes || echo proc_shell=no; pgrep -x yee-lockscreen >/dev/null && echo lockscreen=yes || echo lockscreen=no; pid=$(pidof yee-shell | awk '{print $1}'); if [ -n "$pid" ]; then tr '\0' '\n' < /proc/$pid/environ | grep -E '^(WAYLAND_DISPLAY|XDG_SESSION_TYPE|QT_QPA_PLATFORM|QT_QUICK_BACKEND)='; fi; journalctl -b -t yee-shell --no-pager 2>/dev/null | grep -q 'YEEYEEOS_SHELL_READY version=0.7.0' && echo shell_marker=yes || echo shell_marker=no; echo YEE_END
+[?2004l]3008;start=f722de61-5495-441b-b0e8-e50ef88bc869;type=command;machineid=31275d23e9284cf285c98657ddc2c70f;user=root;hostname=yee-live;bootid=e36aacad-46c0-4c8b-8dd8-1e90ea0a46b6;pid=586;cwd=/root\
 proc_labwc=yes
 proc_shell=yes
 lockscreen=no
@@ -539,212 +535,671 @@ WAYLAND_DISPLAY=wayland-0
 QT_QPA_PLATFORM=wayland
 shell_marker=yes
 YEE_END
-]3008;end=51503175-b59a-422d-82f4-091c821366ae;exit=success\]3008;start=83afb683-28af-4e81-b600-0ec950137b83;type=shell;machineid=ff20c998e40b476ca52a731b0af69e82;user=root;hostname=yee-live;bootid=5f955ece-8218-48fc-b698-74538a71f696;pid=558;cwd=/root\[?2004h[root@yee-live ~]# echo; pgrep -x pipewire >/dev/null && echo pw=yes || echo pw=no; pgrep -x wireplumber >/dev/null && echo wp=yes || echo wp=no; echo YEE_END
-[?2004l]3008;start=d31d4a27-4ea7-45d4-a56e-ffdea22ea419;type=command;machineid=ff20c998e40b476ca52a731b0af69e82;user=root;hostname=yee-live;bootid=5f955ece-8218-48fc-b698-74538a71f696;pid=558;cwd=/root\
+]3008;end=f722de61-5495-441b-b0e8-e50ef88bc869;exit=success\]3008;start=69457ae3-2569-4531-9738-e082ae8bd7d4;type=shell;machineid=31275d23e9284cf285c98657ddc2c70f;user=root;hostname=yee-live;bootid=e36aacad-46c0-4c8b-8dd8-1e90ea0a46b6;pid=586;cwd=/root\[?2004h[root@yee-live ~]# echo; pgrep -x pipewire >/dev/null && echo pw=yes || echo pw=no; pgrep -x wireplumber >/dev/null && echo wp=yes || echo wp=no; echo YEE_END
+[?2004l]3008;start=3e7730a6-6c7a-4e3d-a7df-9a2e7efa943c;type=command;machineid=31275d23e9284cf285c98657ddc2c70f;user=root;hostname=yee-live;bootid=e36aacad-46c0-4c8b-8dd8-1e90ea0a46b6;pid=586;cwd=/root\
 pw=yes
 wp=yes
 YEE_END
-]3008;end=d31d4a27-4ea7-45d4-a56e-ffdea22ea419;exit=success\]3008;start=83afb683-28af-4e81-b600-0ec950137b83;type=shell;machineid=ff20c998e40b476ca52a731b0af69e82;user=root;hostname=yee-live;bootid=5f955ece-8218-48fc-b698-74538a71f696;pid=558;cwd=/root\[?2004h[root@yee-live ~]# echo; systemctl is-active NetworkManager; echo YEE_END
-[?2004l]3008;start=67801a53-c1a2-4544-b2e0-64631b88086b;type=command;machineid=ff20c998e40b476ca52a731b0af69e82;user=root;hostname=yee-live;bootid=5f955ece-8218-48fc-b698-74538a71f696;pid=558;cwd=/root\
+]3008;end=3e7730a6-6c7a-4e3d-a7df-9a2e7efa943c;exit=success\]3008;start=69457ae3-2569-4531-9738-e082ae8bd7d4;type=shell;machineid=31275d23e9284cf285c98657ddc2c70f;user=root;hostname=yee-live;bootid=e36aacad-46c0-4c8b-8dd8-1e90ea0a46b6;pid=586;cwd=/root\[?2004h[root@yee-live ~]# echo; systemctl is-active NetworkManager; echo YEE_END
+[?2004l]3008;start=1f5aabd4-cf32-4e93-b035-40c851e9d343;type=command;machineid=31275d23e9284cf285c98657ddc2c70f;user=root;hostname=yee-live;bootid=e36aacad-46c0-4c8b-8dd8-1e90ea0a46b6;pid=586;cwd=/root\
 active
 YEE_END
-]3008;end=67801a53-c1a2-4544-b2e0-64631b88086b;exit=success\]3008;start=83afb683-28af-4e81-b600-0ec950137b83;type=shell;machineid=ff20c998e40b476ca52a731b0af69e82;user=root;hostname=yee-live;bootid=5f955ece-8218-48fc-b698-74538a71f696;pid=558;cwd=/root\[?2004h[root@yee-live ~]# echo; yee-settings --network-json; echo YEE_END
-[?2004l]3008;start=498962dc-cd2f-4fa2-a7dc-682a1307e479;type=command;machineid=ff20c998e40b476ca52a731b0af69e82;user=root;hostname=yee-live;bootid=5f955ece-8218-48fc-b698-74538a71f696;pid=558;cwd=/root\
+]3008;end=1f5aabd4-cf32-4e93-b035-40c851e9d343;exit=success\]3008;start=69457ae3-2569-4531-9738-e082ae8bd7d4;type=shell;machineid=31275d23e9284cf285c98657ddc2c70f;user=root;hostname=yee-live;bootid=e36aacad-46c0-4c8b-8dd8-1e90ea0a46b6;pid=586;cwd=/root\[?2004h[root@yee-live ~]# echo; yee-settings --network-json; echo YEE_END
+[?2004l]3008;start=40fc541b-bb98-4972-852e-66dfa40748f0;type=command;machineid=31275d23e9284cf285c98657ddc2c70f;user=root;hostname=yee-live;bootid=e36aacad-46c0-4c8b-8dd8-1e90ea0a46b6;pid=586;cwd=/root\
 {"connectivity":"full","devices":[{"connection":"Wired connection 1","device":"enp0s2","ip4":["10.0.2.15/24"],"mac":"52:54:00:12:34:56","managed":true,"state":"connected","type":"ethernet"}],"has_wifi":false,"nm_version":"1.58.1-3","running":true,"state":"connected","wifi":[],"wifi_radio":true}
 YEE_END
-]3008;end=498962dc-cd2f-4fa2-a7dc-682a1307e479;exit=success\]3008;start=83afb683-28af-4e81-b600-0ec950137b83;type=shell;machineid=ff20c998e40b476ca52a731b0af69e82;user=root;hostname=yee-live;bootid=5f955ece-8218-48fc-b698-74538a71f696;pid=558;cwd=/root\[?2004h[root@yee-live ~]# echo; yee-settings --network-action disconnect enp0s2; echo rc=$?; echo YEE_END
-[?2004l]3008;start=7f71a148-5256-4c98-a82d-bd60d7c6f526;type=command;machineid=ff20c998e40b476ca52a731b0af69e82;user=root;hostname=yee-live;bootid=5f955ece-8218-48fc-b698-74538a71f696;pid=558;cwd=/root\
+]3008;end=40fc541b-bb98-4972-852e-66dfa40748f0;exit=success\]3008;start=69457ae3-2569-4531-9738-e082ae8bd7d4;type=shell;machineid=31275d23e9284cf285c98657ddc2c70f;user=root;hostname=yee-live;bootid=e36aacad-46c0-4c8b-8dd8-1e90ea0a46b6;pid=586;cwd=/root\[?2004h[root@yee-live ~]# echo; yee-settings --network-action disconnect enp0s2; echo rc=$?; echo YEE_END
+[?2004l]3008;start=73a714c4-a763-4b6e-9ea6-d53bbe02fb11;type=command;machineid=31275d23e9284cf285c98657ddc2c70f;user=root;hostname=yee-live;bootid=e36aacad-46c0-4c8b-8dd8-1e90ea0a46b6;pid=586;cwd=/root\
 Disconnected enp0s2.
 rc=0
 YEE_END
-]3008;end=7f71a148-5256-4c98-a82d-bd60d7c6f526;exit=success\]3008;start=83afb683-28af-4e81-b600-0ec950137b83;type=shell;machineid=ff20c998e40b476ca52a731b0af69e82;user=root;hostname=yee-live;bootid=5f955ece-8218-48fc-b698-74538a71f696;pid=558;cwd=/root\[?2004h[root@yee-live ~]# echo; yee-settings --network-json; echo YEE_END
-[?2004l]3008;start=ed7ff78a-f107-453f-868c-28b6cafcf127;type=command;machineid=ff20c998e40b476ca52a731b0af69e82;user=root;hostname=yee-live;bootid=5f955ece-8218-48fc-b698-74538a71f696;pid=558;cwd=/root\
+]3008;end=73a714c4-a763-4b6e-9ea6-d53bbe02fb11;exit=success\]3008;start=69457ae3-2569-4531-9738-e082ae8bd7d4;type=shell;machineid=31275d23e9284cf285c98657ddc2c70f;user=root;hostname=yee-live;bootid=e36aacad-46c0-4c8b-8dd8-1e90ea0a46b6;pid=586;cwd=/root\[?2004h[root@yee-live ~]# echo; yee-settings --network-json; echo YEE_END
+[?2004l]3008;start=8b32abeb-40b1-4283-850d-d6269bff3b65;type=command;machineid=31275d23e9284cf285c98657ddc2c70f;user=root;hostname=yee-live;bootid=e36aacad-46c0-4c8b-8dd8-1e90ea0a46b6;pid=586;cwd=/root\
 {"connectivity":"none","devices":[{"connection":"","device":"enp0s2","ip4":[],"mac":"52:54:00:12:34:56","managed":true,"state":"disconnected","type":"ethernet"}],"has_wifi":false,"nm_version":"1.58.1-3","running":true,"state":"disconnected","wifi":[],"wifi_radio":true}
 YEE_END
-]3008;end=ed7ff78a-f107-453f-868c-28b6cafcf127;exit=success\]3008;start=83afb683-28af-4e81-b600-0ec950137b83;type=shell;machineid=ff20c998e40b476ca52a731b0af69e82;user=root;hostname=yee-live;bootid=5f955ece-8218-48fc-b698-74538a71f696;pid=558;cwd=/root\[?2004h[root@yee-live ~]# echo; yee-settings --network-action connect enp0s2; echo rc=$?; echo YEE_END
-[?2004l]3008;start=d13b15ac-a0a7-4e0f-aa0e-ad363338c125;type=command;machineid=ff20c998e40b476ca52a731b0af69e82;user=root;hostname=yee-live;bootid=5f955ece-8218-48fc-b698-74538a71f696;pid=558;cwd=/root\
+]3008;end=8b32abeb-40b1-4283-850d-d6269bff3b65;exit=success\]3008;start=69457ae3-2569-4531-9738-e082ae8bd7d4;type=shell;machineid=31275d23e9284cf285c98657ddc2c70f;user=root;hostname=yee-live;bootid=e36aacad-46c0-4c8b-8dd8-1e90ea0a46b6;pid=586;cwd=/root\[?2004h[root@yee-live ~]# echo; yee-settings --network-action connect enp0s2; echo rc=$?; echo YEE_END
+[?2004l]3008;start=d69b511b-4f3b-4c73-a41c-52819fe90a1e;type=command;machineid=31275d23e9284cf285c98657ddc2c70f;user=root;hostname=yee-live;bootid=e36aacad-46c0-4c8b-8dd8-1e90ea0a46b6;pid=586;cwd=/root\
 Connected enp0s2.
 rc=0
 YEE_END
-]3008;end=d13b15ac-a0a7-4e0f-aa0e-ad363338c125;exit=success\]3008;start=83afb683-28af-4e81-b600-0ec950137b83;type=shell;machineid=ff20c998e40b476ca52a731b0af69e82;user=root;hostname=yee-live;bootid=5f955ece-8218-48fc-b698-74538a71f696;pid=558;cwd=/root\[?2004h[root@yee-live ~]# echo; yee-settings --network-json; echo YEE_END
-[?2004l]3008;start=5ab79189-7ef3-4619-9d76-08637b227193;type=command;machineid=ff20c998e40b476ca52a731b0af69e82;user=root;hostname=yee-live;bootid=5f955ece-8218-48fc-b698-74538a71f696;pid=558;cwd=/root\
+]3008;end=d69b511b-4f3b-4c73-a41c-52819fe90a1e;exit=success\]3008;start=69457ae3-2569-4531-9738-e082ae8bd7d4;type=shell;machineid=31275d23e9284cf285c98657ddc2c70f;user=root;hostname=yee-live;bootid=e36aacad-46c0-4c8b-8dd8-1e90ea0a46b6;pid=586;cwd=/root\[?2004h[root@yee-live ~]# echo; yee-settings --network-json; echo YEE_END
+[?2004l]3008;start=3e9ce806-5b04-4d95-8c3d-a60c42f226a2;type=command;machineid=31275d23e9284cf285c98657ddc2c70f;user=root;hostname=yee-live;bootid=e36aacad-46c0-4c8b-8dd8-1e90ea0a46b6;pid=586;cwd=/root\
 {"connectivity":"limited","devices":[{"connection":"Wired connection 1","device":"enp0s2","ip4":["10.0.2.15/24"],"mac":"52:54:00:12:34:56","managed":true,"state":"connected","type":"ethernet"}],"has_wifi":false,"nm_version":"1.58.1-3","running":true,"state":"connected (site only)","wifi":[],"wifi_radio":true}
 YEE_END
-]3008;end=5ab79189-7ef3-4619-9d76-08637b227193;exit=success\]3008;start=83afb683-28af-4e81-b600-0ec950137b83;type=shell;machineid=ff20c998e40b476ca52a731b0af69e82;user=root;hostname=yee-live;bootid=5f955ece-8218-48fc-b698-74538a71f696;pid=558;cwd=/root\[?2004h[root@yee-live ~]# echo; yee-settings --network-json; echo YEE_END
-[?2004l]3008;start=c2d1b56c-63c3-423a-985c-a0b6ceee57dc;type=command;machineid=ff20c998e40b476ca52a731b0af69e82;user=root;hostname=yee-live;bootid=5f955ece-8218-48fc-b698-74538a71f696;pid=558;cwd=/root\
+]3008;end=3e9ce806-5b04-4d95-8c3d-a60c42f226a2;exit=success\]3008;start=69457ae3-2569-4531-9738-e082ae8bd7d4;type=shell;machineid=31275d23e9284cf285c98657ddc2c70f;user=root;hostname=yee-live;bootid=e36aacad-46c0-4c8b-8dd8-1e90ea0a46b6;pid=586;cwd=/root\[?2004h[root@yee-live ~]# echo; yee-settings --network-json; echo YEE_END
+[?2004l]3008;start=5952c4b1-9b30-4bb2-9037-07d49c31ac71;type=command;machineid=31275d23e9284cf285c98657ddc2c70f;user=root;hostname=yee-live;bootid=e36aacad-46c0-4c8b-8dd8-1e90ea0a46b6;pid=586;cwd=/root\
 {"connectivity":"full","devices":[{"connection":"Wired connection 1","device":"enp0s2","ip4":["10.0.2.15/24"],"mac":"52:54:00:12:34:56","managed":true,"state":"connected","type":"ethernet"}],"has_wifi":false,"nm_version":"1.58.1-3","running":true,"state":"connected","wifi":[],"wifi_radio":true}
 YEE_END
-]3008;end=c2d1b56c-63c3-423a-985c-a0b6ceee57dc;exit=success\]3008;start=83afb683-28af-4e81-b600-0ec950137b83;type=shell;machineid=ff20c998e40b476ca52a731b0af69e82;user=root;hostname=yee-live;bootid=5f955ece-8218-48fc-b698-74538a71f696;pid=558;cwd=/root\[?2004h[root@yee-live ~]# echo; yee-settings --network-action wifi-off; echo rc=$?; echo YEE_END
-[?2004l]3008;start=3d515b64-85b4-4cb5-871b-99664d9d23db;type=command;machineid=ff20c998e40b476ca52a731b0af69e82;user=root;hostname=yee-live;bootid=5f955ece-8218-48fc-b698-74538a71f696;pid=558;cwd=/root\
+]3008;end=5952c4b1-9b30-4bb2-9037-07d49c31ac71;exit=success\]3008;start=69457ae3-2569-4531-9738-e082ae8bd7d4;type=shell;machineid=31275d23e9284cf285c98657ddc2c70f;user=root;hostname=yee-live;bootid=e36aacad-46c0-4c8b-8dd8-1e90ea0a46b6;pid=586;cwd=/root\[?2004h[root@yee-live ~]# echo; yee-settings --network-action wifi-off; echo rc=$?; echo YEE_END
+[?2004l]3008;start=d43709b9-c22e-4d4f-a85c-7ff515346f8a;type=command;machineid=31275d23e9284cf285c98657ddc2c70f;user=root;hostname=yee-live;bootid=e36aacad-46c0-4c8b-8dd8-1e90ea0a46b6;pid=586;cwd=/root\
 Wi-Fi radio turned off.
 rc=0
 YEE_END
-]3008;end=3d515b64-85b4-4cb5-871b-99664d9d23db;exit=success\]3008;start=83afb683-28af-4e81-b600-0ec950137b83;type=shell;machineid=ff20c998e40b476ca52a731b0af69e82;user=root;hostname=yee-live;bootid=5f955ece-8218-48fc-b698-74538a71f696;pid=558;cwd=/root\[?2004h[root@yee-live ~]# echo; yee-settings --network-json; echo YEE_END
-[?2004l]3008;start=2610dd22-bd97-4aa5-8d80-0b725d3944f9;type=command;machineid=ff20c998e40b476ca52a731b0af69e82;user=root;hostname=yee-live;bootid=5f955ece-8218-48fc-b698-74538a71f696;pid=558;cwd=/root\
+]3008;end=d43709b9-c22e-4d4f-a85c-7ff515346f8a;exit=success\]3008;start=69457ae3-2569-4531-9738-e082ae8bd7d4;type=shell;machineid=31275d23e9284cf285c98657ddc2c70f;user=root;hostname=yee-live;bootid=e36aacad-46c0-4c8b-8dd8-1e90ea0a46b6;pid=586;cwd=/root\[?2004h[root@yee-live ~]# echo; yee-settings --network-json; echo YEE_END
+[?2004l]3008;start=c3c09f36-5e7f-4857-8637-820e40d901c6;type=command;machineid=31275d23e9284cf285c98657ddc2c70f;user=root;hostname=yee-live;bootid=e36aacad-46c0-4c8b-8dd8-1e90ea0a46b6;pid=586;cwd=/root\
 {"connectivity":"full","devices":[{"connection":"Wired connection 1","device":"enp0s2","ip4":["10.0.2.15/24"],"mac":"52:54:00:12:34:56","managed":true,"state":"connected","type":"ethernet"}],"has_wifi":false,"nm_version":"1.58.1-3","running":true,"state":"connected","wifi":[],"wifi_radio":false}
 YEE_END
-]3008;end=2610dd22-bd97-4aa5-8d80-0b725d3944f9;exit=success\]3008;start=83afb683-28af-4e81-b600-0ec950137b83;type=shell;machineid=ff20c998e40b476ca52a731b0af69e82;user=root;hostname=yee-live;bootid=5f955ece-8218-48fc-b698-74538a71f696;pid=558;cwd=/root\[?2004h[root@yee-live ~]# echo; yee-settings --network-action wifi-on; echo rc=$?; echo YEE_END
-[?2004l]3008;start=655da5b1-9a9c-4fde-b404-5fb6b3867c01;type=command;machineid=ff20c998e40b476ca52a731b0af69e82;user=root;hostname=yee-live;bootid=5f955ece-8218-48fc-b698-74538a71f696;pid=558;cwd=/root\
+]3008;end=c3c09f36-5e7f-4857-8637-820e40d901c6;exit=success\]3008;start=69457ae3-2569-4531-9738-e082ae8bd7d4;type=shell;machineid=31275d23e9284cf285c98657ddc2c70f;user=root;hostname=yee-live;bootid=e36aacad-46c0-4c8b-8dd8-1e90ea0a46b6;pid=586;cwd=/root\[?2004h[root@yee-live ~]# echo; yee-settings --network-action wifi-on; echo rc=$?; echo YEE_END
+[?2004l]3008;start=af518235-3a3c-44b9-879d-e892b5663b50;type=command;machineid=31275d23e9284cf285c98657ddc2c70f;user=root;hostname=yee-live;bootid=e36aacad-46c0-4c8b-8dd8-1e90ea0a46b6;pid=586;cwd=/root\
 Wi-Fi radio turned on.
 rc=0
 YEE_END
-]3008;end=655da5b1-9a9c-4fde-b404-5fb6b3867c01;exit=success\]3008;start=83afb683-28af-4e81-b600-0ec950137b83;type=shell;machineid=ff20c998e40b476ca52a731b0af69e82;user=root;hostname=yee-live;bootid=5f955ece-8218-48fc-b698-74538a71f696;pid=558;cwd=/root\[?2004h[root@yee-live ~]# echo; yee-settings --network-json; echo YEE_END
-[?2004l]3008;start=888bed36-02e8-4e73-826c-c49e9102f632;type=command;machineid=ff20c998e40b476ca52a731b0af69e82;user=root;hostname=yee-live;bootid=5f955ece-8218-48fc-b698-74538a71f696;pid=558;cwd=/root\
+]3008;end=af518235-3a3c-44b9-879d-e892b5663b50;exit=success\]3008;start=69457ae3-2569-4531-9738-e082ae8bd7d4;type=shell;machineid=31275d23e9284cf285c98657ddc2c70f;user=root;hostname=yee-live;bootid=e36aacad-46c0-4c8b-8dd8-1e90ea0a46b6;pid=586;cwd=/root\[?2004h[root@yee-live ~]# echo; yee-settings --network-json; echo YEE_END
+[?2004l]3008;start=6ab77098-2488-4983-9c58-3e90645522ea;type=command;machineid=31275d23e9284cf285c98657ddc2c70f;user=root;hostname=yee-live;bootid=e36aacad-46c0-4c8b-8dd8-1e90ea0a46b6;pid=586;cwd=/root\
 {"connectivity":"full","devices":[{"connection":"Wired connection 1","device":"enp0s2","ip4":["10.0.2.15/24"],"mac":"52:54:00:12:34:56","managed":true,"state":"connected","type":"ethernet"}],"has_wifi":false,"nm_version":"1.58.1-3","running":true,"state":"connected","wifi":[],"wifi_radio":true}
 YEE_END
-]3008;end=888bed36-02e8-4e73-826c-c49e9102f632;exit=success\]3008;start=83afb683-28af-4e81-b600-0ec950137b83;type=shell;machineid=ff20c998e40b476ca52a731b0af69e82;user=root;hostname=yee-live;bootid=5f955ece-8218-48fc-b698-74538a71f696;pid=558;cwd=/root\[?2004h[root@yee-live ~]# echo; pgrep -x yee-settings >/dev/null && echo yee_proc_yee-settings=yes || echo yee_proc_yee-settings=no; echo YEE_END
-[?2004l]3008;start=3123a529-5b48-4ead-a985-df726633bb12;type=command;machineid=ff20c998e40b476ca52a731b0af69e82;user=root;hostname=yee-live;bootid=5f955ece-8218-48fc-b698-74538a71f696;pid=558;cwd=/root\
+]3008;end=6ab77098-2488-4983-9c58-3e90645522ea;exit=success\]3008;start=69457ae3-2569-4531-9738-e082ae8bd7d4;type=shell;machineid=31275d23e9284cf285c98657ddc2c70f;user=root;hostname=yee-live;bootid=e36aacad-46c0-4c8b-8dd8-1e90ea0a46b6;pid=586;cwd=/root\[?2004h[root@yee-live ~]# echo; pgrep -x yee-settings >/dev/null && echo yee_proc_yee-settings=yes || echo yee_proc_yee-settings=no; echo YEE_END
+[?2004l]3008;start=e4bb3514-1cee-4eac-b62c-d2237d218705;type=command;machineid=31275d23e9284cf285c98657ddc2c70f;user=root;hostname=yee-live;bootid=e36aacad-46c0-4c8b-8dd8-1e90ea0a46b6;pid=586;cwd=/root\
 yee_proc_yee-settings=yes
 YEE_END
-]3008;end=3123a529-5b48-4ead-a985-df726633bb12;exit=success\]3008;start=83afb683-28af-4e81-b600-0ec950137b83;type=shell;machineid=ff20c998e40b476ca52a731b0af69e82;user=root;hostname=yee-live;bootid=5f955ece-8218-48fc-b698-74538a71f696;pid=558;cwd=/root\[?2004h[root@yee-live ~]# echo; pid=$(pidof yee-settings | awk '{print $1}'); if [ -n "$pid" ]; then tr '\0' '\n' < /proc/$pid/environ | grep -E '^(WAYLAND_DISPLAY|QT_QPA_PLATFORM)='; fi; echo YEE_END
-[?2004l]3008;start=193792be-c7b7-4aae-84df-b87ce95c6549;type=command;machineid=ff20c998e40b476ca52a731b0af69e82;user=root;hostname=yee-live;bootid=5f955ece-8218-48fc-b698-74538a71f696;pid=558;cwd=/root\
+]3008;end=e4bb3514-1cee-4eac-b62c-d2237d218705;exit=success\]3008;start=69457ae3-2569-4531-9738-e082ae8bd7d4;type=shell;machineid=31275d23e9284cf285c98657ddc2c70f;user=root;hostname=yee-live;bootid=e36aacad-46c0-4c8b-8dd8-1e90ea0a46b6;pid=586;cwd=/root\[?2004h[root@yee-live ~]# echo; pid=$(pidof yee-settings | awk '{print $1}'); if [ -n "$pid" ]; then tr '\0' '\n' < /proc/$pid/environ | grep -E '^(WAYLAND_DISPLAY|QT_QPA_PLATFORM)='; fi; echo YEE_END
+[?2004l]3008;start=4e5ab202-8801-43d5-a340-5a3cd7c3bc83;type=command;machineid=31275d23e9284cf285c98657ddc2c70f;user=root;hostname=yee-live;bootid=e36aacad-46c0-4c8b-8dd8-1e90ea0a46b6;pid=586;cwd=/root\
 WAYLAND_DISPLAY=wayland-0
 QT_QPA_PLATFORM=wayland
 YEE_END
-]3008;end=193792be-c7b7-4aae-84df-b87ce95c6549;exit=success\]3008;start=83afb683-28af-4e81-b600-0ec950137b83;type=shell;machineid=ff20c998e40b476ca52a731b0af69e82;user=root;hostname=yee-live;bootid=5f955ece-8218-48fc-b698-74538a71f696;pid=558;cwd=/root\[?2004h[root@yee-live ~]# echo; yee-settings --network-json; echo YEE_END
-[?2004l]3008;start=6e90ed9b-a76a-49e0-b64c-2ece5a49053f;type=command;machineid=ff20c998e40b476ca52a731b0af69e82;user=root;hostname=yee-live;bootid=5f955ece-8218-48fc-b698-74538a71f696;pid=558;cwd=/root\
+]3008;end=4e5ab202-8801-43d5-a340-5a3cd7c3bc83;exit=success\]3008;start=69457ae3-2569-4531-9738-e082ae8bd7d4;type=shell;machineid=31275d23e9284cf285c98657ddc2c70f;user=root;hostname=yee-live;bootid=e36aacad-46c0-4c8b-8dd8-1e90ea0a46b6;pid=586;cwd=/root\[?2004h[root@yee-live ~]# echo; yee-settings --network-json; echo YEE_END
+[?2004l]3008;start=e1e5e160-844b-4bb8-aea7-a7fabf5eaf11;type=command;machineid=31275d23e9284cf285c98657ddc2c70f;user=root;hostname=yee-live;bootid=e36aacad-46c0-4c8b-8dd8-1e90ea0a46b6;pid=586;cwd=/root\
 {"connectivity":"none","devices":[{"connection":"","device":"enp0s2","ip4":[],"mac":"52:54:00:12:34:56","managed":true,"state":"disconnected","type":"ethernet"}],"has_wifi":false,"nm_version":"1.58.1-3","running":true,"state":"disconnected","wifi":[],"wifi_radio":true}
 YEE_END
-]3008;end=6e90ed9b-a76a-49e0-b64c-2ece5a49053f;exit=success\]3008;start=83afb683-28af-4e81-b600-0ec950137b83;type=shell;machineid=ff20c998e40b476ca52a731b0af69e82;user=root;hostname=yee-live;bootid=5f955ece-8218-48fc-b698-74538a71f696;pid=558;cwd=/root\[?2004h[root@yee-live ~]# echo; yee-settings --network-json; echo YEE_END
-[?2004l]3008;start=99994759-c063-4cce-a31f-97c0dc66a5ef;type=command;machineid=ff20c998e40b476ca52a731b0af69e82;user=root;hostname=yee-live;bootid=5f955ece-8218-48fc-b698-74538a71f696;pid=558;cwd=/root\
+]3008;end=e1e5e160-844b-4bb8-aea7-a7fabf5eaf11;exit=success\]3008;start=69457ae3-2569-4531-9738-e082ae8bd7d4;type=shell;machineid=31275d23e9284cf285c98657ddc2c70f;user=root;hostname=yee-live;bootid=e36aacad-46c0-4c8b-8dd8-1e90ea0a46b6;pid=586;cwd=/root\[?2004h[root@yee-live ~]# echo; yee-settings --network-json; echo YEE_END
+[?2004l]3008;start=0930cc6b-a99d-4e9e-bd4b-c0af0c696264;type=command;machineid=31275d23e9284cf285c98657ddc2c70f;user=root;hostname=yee-live;bootid=e36aacad-46c0-4c8b-8dd8-1e90ea0a46b6;pid=586;cwd=/root\
 {"connectivity":"full","devices":[{"connection":"Wired connection 1","device":"enp0s2","ip4":["10.0.2.15/24"],"mac":"52:54:00:12:34:56","managed":true,"state":"connected","type":"ethernet"}],"has_wifi":false,"nm_version":"1.58.1-3","running":true,"state":"connected","wifi":[],"wifi_radio":true}
 YEE_END
-]3008;end=99994759-c063-4cce-a31f-97c0dc66a5ef;exit=success\]3008;start=83afb683-28af-4e81-b600-0ec950137b83;type=shell;machineid=ff20c998e40b476ca52a731b0af69e82;user=root;hostname=yee-live;bootid=5f955ece-8218-48fc-b698-74538a71f696;pid=558;cwd=/root\[?2004h[root@yee-live ~]# echo; yee-settings --network-json; echo YEE_END
-[?2004l]3008;start=3d5c83e0-596f-4892-968e-25373d359fe5;type=command;machineid=ff20c998e40b476ca52a731b0af69e82;user=root;hostname=yee-live;bootid=5f955ece-8218-48fc-b698-74538a71f696;pid=558;cwd=/root\
+]3008;end=0930cc6b-a99d-4e9e-bd4b-c0af0c696264;exit=success\]3008;start=69457ae3-2569-4531-9738-e082ae8bd7d4;type=shell;machineid=31275d23e9284cf285c98657ddc2c70f;user=root;hostname=yee-live;bootid=e36aacad-46c0-4c8b-8dd8-1e90ea0a46b6;pid=586;cwd=/root\[?2004h[root@yee-live ~]# echo; yee-settings --network-json; echo YEE_END
+[?2004l]3008;start=c3e8f926-c11d-4dd0-b133-4fd865da7f6b;type=command;machineid=31275d23e9284cf285c98657ddc2c70f;user=root;hostname=yee-live;bootid=e36aacad-46c0-4c8b-8dd8-1e90ea0a46b6;pid=586;cwd=/root\
 {"connectivity":"full","devices":[{"connection":"Wired connection 1","device":"enp0s2","ip4":["10.0.2.15/24"],"mac":"52:54:00:12:34:56","managed":true,"state":"connected","type":"ethernet"}],"has_wifi":false,"nm_version":"1.58.1-3","running":true,"state":"connected","wifi":[],"wifi_radio":false}
 YEE_END
-]3008;end=3d5c83e0-596f-4892-968e-25373d359fe5;exit=success\]3008;start=83afb683-28af-4e81-b600-0ec950137b83;type=shell;machineid=ff20c998e40b476ca52a731b0af69e82;user=root;hostname=yee-live;bootid=5f955ece-8218-48fc-b698-74538a71f696;pid=558;cwd=/root\[?2004h[root@yee-live ~]# echo; yee-settings --network-json; echo YEE_END
-[?2004l]3008;start=249863d7-d004-4568-a02c-fb26e7f8acea;type=command;machineid=ff20c998e40b476ca52a731b0af69e82;user=root;hostname=yee-live;bootid=5f955ece-8218-48fc-b698-74538a71f696;pid=558;cwd=/root\
+]3008;end=c3e8f926-c11d-4dd0-b133-4fd865da7f6b;exit=success\]3008;start=69457ae3-2569-4531-9738-e082ae8bd7d4;type=shell;machineid=31275d23e9284cf285c98657ddc2c70f;user=root;hostname=yee-live;bootid=e36aacad-46c0-4c8b-8dd8-1e90ea0a46b6;pid=586;cwd=/root\[?2004h[root@yee-live ~]# echo; yee-settings --network-json; echo YEE_END
+[?2004l]3008;start=84c8424a-5706-445b-8444-767846cec26b;type=command;machineid=31275d23e9284cf285c98657ddc2c70f;user=root;hostname=yee-live;bootid=e36aacad-46c0-4c8b-8dd8-1e90ea0a46b6;pid=586;cwd=/root\
 {"connectivity":"full","devices":[{"connection":"Wired connection 1","device":"enp0s2","ip4":["10.0.2.15/24"],"mac":"52:54:00:12:34:56","managed":true,"state":"connected","type":"ethernet"}],"has_wifi":false,"nm_version":"1.58.1-3","running":true,"state":"connected","wifi":[],"wifi_radio":true}
 YEE_END
-]3008;end=249863d7-d004-4568-a02c-fb26e7f8acea;exit=success\]3008;start=83afb683-28af-4e81-b600-0ec950137b83;type=shell;machineid=ff20c998e40b476ca52a731b0af69e82;user=root;hostname=yee-live;bootid=5f955ece-8218-48fc-b698-74538a71f696;pid=558;cwd=/root\[?2004h[root@yee-live ~]# echo; pgrep -x yee-settings >/dev/null && echo yee_proc_yee-settings=yes || echo yee_proc_yee-settings=no; echo YEE_END
-[?2004l]3008;start=66eb6448-cff4-483a-98ae-b4dfb17dc0d3;type=command;machineid=ff20c998e40b476ca52a731b0af69e82;user=root;hostname=yee-live;bootid=5f955ece-8218-48fc-b698-74538a71f696;pid=558;cwd=/root\
+]3008;end=84c8424a-5706-445b-8444-767846cec26b;exit=success\]3008;start=69457ae3-2569-4531-9738-e082ae8bd7d4;type=shell;machineid=31275d23e9284cf285c98657ddc2c70f;user=root;hostname=yee-live;bootid=e36aacad-46c0-4c8b-8dd8-1e90ea0a46b6;pid=586;cwd=/root\[?2004h[root@yee-live ~]# echo; pgrep -x yee-settings >/dev/null && echo yee_proc_yee-settings=yes || echo yee_proc_yee-settings=no; echo YEE_END
+[?2004l]3008;start=b9643ac1-2348-48eb-8e4d-f154f55279fa;type=command;machineid=31275d23e9284cf285c98657ddc2c70f;user=root;hostname=yee-live;bootid=e36aacad-46c0-4c8b-8dd8-1e90ea0a46b6;pid=586;cwd=/root\
 yee_proc_yee-settings=no
 YEE_END
-]3008;end=66eb6448-cff4-483a-98ae-b4dfb17dc0d3;exit=success\]3008;start=83afb683-28af-4e81-b600-0ec950137b83;type=shell;machineid=ff20c998e40b476ca52a731b0af69e82;user=root;hostname=yee-live;bootid=5f955ece-8218-48fc-b698-74538a71f696;pid=558;cwd=/root\[?2004h[root@yee-live ~]# echo; pgrep -x yee-files >/dev/null && echo yee_proc_yee-files=yes || echo yee_proc_yee-files=no; echo YEE_END
-[?2004l]3008;start=bce85d15-39bf-4394-9f65-a2c6e724a234;type=command;machineid=ff20c998e40b476ca52a731b0af69e82;user=root;hostname=yee-live;bootid=5f955ece-8218-48fc-b698-74538a71f696;pid=558;cwd=/root\
+]3008;end=b9643ac1-2348-48eb-8e4d-f154f55279fa;exit=success\]3008;start=69457ae3-2569-4531-9738-e082ae8bd7d4;type=shell;machineid=31275d23e9284cf285c98657ddc2c70f;user=root;hostname=yee-live;bootid=e36aacad-46c0-4c8b-8dd8-1e90ea0a46b6;pid=586;cwd=/root\[?2004h[root@yee-live ~]# echo; pgrep -x yee-files >/dev/null && echo yee_proc_yee-files=yes || echo yee_proc_yee-files=no; echo YEE_END
+[?2004l]3008;start=4be15eb8-189d-4afa-bc96-78a27649130c;type=command;machineid=31275d23e9284cf285c98657ddc2c70f;user=root;hostname=yee-live;bootid=e36aacad-46c0-4c8b-8dd8-1e90ea0a46b6;pid=586;cwd=/root\
 yee_proc_yee-files=yes
 YEE_END
-]3008;end=bce85d15-39bf-4394-9f65-a2c6e724a234;exit=success\]3008;start=83afb683-28af-4e81-b600-0ec950137b83;type=shell;machineid=ff20c998e40b476ca52a731b0af69e82;user=root;hostname=yee-live;bootid=5f955ece-8218-48fc-b698-74538a71f696;pid=558;cwd=/root\[?2004h[root@yee-live ~]# echo; pgrep -x yee-files >/dev/null && echo yee_proc_yee-files=yes || echo yee_proc_yee-files=no; echo YEE_END
-[?2004l]3008;start=fb7a65c4-4e8b-4622-b9c5-7c0bb8dc2f17;type=command;machineid=ff20c998e40b476ca52a731b0af69e82;user=root;hostname=yee-live;bootid=5f955ece-8218-48fc-b698-74538a71f696;pid=558;cwd=/root\
+]3008;end=4be15eb8-189d-4afa-bc96-78a27649130c;exit=success\]3008;start=69457ae3-2569-4531-9738-e082ae8bd7d4;type=shell;machineid=31275d23e9284cf285c98657ddc2c70f;user=root;hostname=yee-live;bootid=e36aacad-46c0-4c8b-8dd8-1e90ea0a46b6;pid=586;cwd=/root\[?2004h[root@yee-live ~]# echo; pgrep -x yee-files >/dev/null && echo yee_proc_yee-files=yes || echo yee_proc_yee-files=no; echo YEE_END
+[?2004l]3008;start=710fcd42-011e-4886-b9f1-da3fc5dff58f;type=command;machineid=31275d23e9284cf285c98657ddc2c70f;user=root;hostname=yee-live;bootid=e36aacad-46c0-4c8b-8dd8-1e90ea0a46b6;pid=586;cwd=/root\
 yee_proc_yee-files=no
 YEE_END
-]3008;end=fb7a65c4-4e8b-4622-b9c5-7c0bb8dc2f17;exit=success\]3008;start=83afb683-28af-4e81-b600-0ec950137b83;type=shell;machineid=ff20c998e40b476ca52a731b0af69e82;user=root;hostname=yee-live;bootid=5f955ece-8218-48fc-b698-74538a71f696;pid=558;cwd=/root\[?2004h[root@yee-live ~]# echo; journalctl -b --no-pager 2>/dev/null | grep -c 'YEEYEEOS_LOCK_FAILED'; echo YEE_END
-[?2004l]3008;start=294f269e-70ef-4f4a-8389-2c255d4f6931;type=command;machineid=ff20c998e40b476ca52a731b0af69e82;user=root;hostname=yee-live;bootid=5f955ece-8218-48fc-b698-74538a71f696;pid=558;cwd=/root\
+]3008;end=710fcd42-011e-4886-b9f1-da3fc5dff58f;exit=success\]3008;start=69457ae3-2569-4531-9738-e082ae8bd7d4;type=shell;machineid=31275d23e9284cf285c98657ddc2c70f;user=root;hostname=yee-live;bootid=e36aacad-46c0-4c8b-8dd8-1e90ea0a46b6;pid=586;cwd=/root\[?2004h[root@yee-live ~]# echo; journalctl -b --no-pager 2>/dev/null | grep -c 'YEEYEEOS_LOCK_FAILED'; echo YEE_END
+[?2004l]3008;start=32489191-de0d-4a1a-9972-c6c543a71f29;type=command;machineid=31275d23e9284cf285c98657ddc2c70f;user=root;hostname=yee-live;bootid=e36aacad-46c0-4c8b-8dd8-1e90ea0a46b6;pid=586;cwd=/root\
 0
 YEE_END
-]3008;end=294f269e-70ef-4f4a-8389-2c255d4f6931;exit=success\]3008;start=83afb683-28af-4e81-b600-0ec950137b83;type=shell;machineid=ff20c998e40b476ca52a731b0af69e82;user=root;hostname=yee-live;bootid=5f955ece-8218-48fc-b698-74538a71f696;pid=558;cwd=/root\[?2004h[root@yee-live ~]# echo; journalctl -b --no-pager 2>/dev/null | grep -c 'YEEYEEOS_LOCK_UNLOCKED'; echo YEE_END
-[?2004l]3008;start=604cdba1-ddad-42ca-81f5-19057d99a0ec;type=command;machineid=ff20c998e40b476ca52a731b0af69e82;user=root;hostname=yee-live;bootid=5f955ece-8218-48fc-b698-74538a71f696;pid=558;cwd=/root\
+]3008;end=32489191-de0d-4a1a-9972-c6c543a71f29;exit=success\]3008;start=69457ae3-2569-4531-9738-e082ae8bd7d4;type=shell;machineid=31275d23e9284cf285c98657ddc2c70f;user=root;hostname=yee-live;bootid=e36aacad-46c0-4c8b-8dd8-1e90ea0a46b6;pid=586;cwd=/root\[?2004h[root@yee-live ~]# echo; journalctl -b --no-pager 2>/dev/null | grep -c 'YEEYEEOS_LOCK_UNLOCKED'; echo YEE_END
+[?2004l]3008;start=166cabdc-27cd-435f-bed7-5ad8d88dddc2;type=command;machineid=31275d23e9284cf285c98657ddc2c70f;user=root;hostname=yee-live;bootid=e36aacad-46c0-4c8b-8dd8-1e90ea0a46b6;pid=586;cwd=/root\
 0
 YEE_END
-]3008;end=604cdba1-ddad-42ca-81f5-19057d99a0ec;exit=success\]3008;start=83afb683-28af-4e81-b600-0ec950137b83;type=shell;machineid=ff20c998e40b476ca52a731b0af69e82;user=root;hostname=yee-live;bootid=5f955ece-8218-48fc-b698-74538a71f696;pid=558;cwd=/root\[?2004h[root@yee-live ~]# echo; journalctl -b --no-pager 2>/dev/null | grep -c 'YEEYEEOS_LOCK_ACTIVE version=0.7.0'; echo YEE_END
-[?2004l]3008;start=1b78d476-e98f-4f8e-93ed-bf7b582fba97;type=command;machineid=ff20c998e40b476ca52a731b0af69e82;user=root;hostname=yee-live;bootid=5f955ece-8218-48fc-b698-74538a71f696;pid=558;cwd=/root\
+]3008;end=166cabdc-27cd-435f-bed7-5ad8d88dddc2;exit=success\]3008;start=69457ae3-2569-4531-9738-e082ae8bd7d4;type=shell;machineid=31275d23e9284cf285c98657ddc2c70f;user=root;hostname=yee-live;bootid=e36aacad-46c0-4c8b-8dd8-1e90ea0a46b6;pid=586;cwd=/root\[?2004h[root@yee-live ~]# echo; journalctl -b --no-pager 2>/dev/null | grep -c 'YEEYEEOS_LOCK_ACTIVE version=0.7.0'; echo YEE_END
+[?2004l]3008;start=6c0c2514-cefc-4dba-a43b-1d21e042ba39;type=command;machineid=31275d23e9284cf285c98657ddc2c70f;user=root;hostname=yee-live;bootid=e36aacad-46c0-4c8b-8dd8-1e90ea0a46b6;pid=586;cwd=/root\
 2
 YEE_END
-]3008;end=1b78d476-e98f-4f8e-93ed-bf7b582fba97;exit=success\]3008;start=83afb683-28af-4e81-b600-0ec950137b83;type=shell;machineid=ff20c998e40b476ca52a731b0af69e82;user=root;hostname=yee-live;bootid=5f955ece-8218-48fc-b698-74538a71f696;pid=558;cwd=/root\[?2004h[root@yee-live ~]# echo; pgrep -x yee-lockscreen >/dev/null && echo yee_proc_yee-lockscreen=yes || echo yee_proc_yee-lockscreen=no; echo YEE_END
-[?2004l]3008;start=1a01be4b-b87e-4b0f-b4fb-280b66dd896f;type=command;machineid=ff20c998e40b476ca52a731b0af69e82;user=root;hostname=yee-live;bootid=5f955ece-8218-48fc-b698-74538a71f696;pid=558;cwd=/root\
+]3008;end=6c0c2514-cefc-4dba-a43b-1d21e042ba39;exit=success\]3008;start=69457ae3-2569-4531-9738-e082ae8bd7d4;type=shell;machineid=31275d23e9284cf285c98657ddc2c70f;user=root;hostname=yee-live;bootid=e36aacad-46c0-4c8b-8dd8-1e90ea0a46b6;pid=586;cwd=/root\[?2004h[root@yee-live ~]# echo; pgrep -x yee-lockscreen >/dev/null && echo yee_proc_yee-lockscreen=yes || echo yee_proc_yee-lockscreen=no; echo YEE_END
+[?2004l]3008;start=48238e38-2758-4e86-9a1c-40893e274d52;type=command;machineid=31275d23e9284cf285c98657ddc2c70f;user=root;hostname=yee-live;bootid=e36aacad-46c0-4c8b-8dd8-1e90ea0a46b6;pid=586;cwd=/root\
 yee_proc_yee-lockscreen=yes
 YEE_END
-]3008;end=1a01be4b-b87e-4b0f-b4fb-280b66dd896f;exit=success\]3008;start=83afb683-28af-4e81-b600-0ec950137b83;type=shell;machineid=ff20c998e40b476ca52a731b0af69e82;user=root;hostname=yee-live;bootid=5f955ece-8218-48fc-b698-74538a71f696;pid=558;cwd=/root\[?2004h[root@yee-live ~]# echo; pgrep -x yee-shell >/dev/null && echo yee_proc_yee-shell=yes || echo yee_proc_yee-shell=no; echo YEE_END
-[?2004l]3008;start=21fd2d86-352d-401f-bf8a-2dc87027c9b1;type=command;machineid=ff20c998e40b476ca52a731b0af69e82;user=root;hostname=yee-live;bootid=5f955ece-8218-48fc-b698-74538a71f696;pid=558;cwd=/root\
+]3008;end=48238e38-2758-4e86-9a1c-40893e274d52;exit=success\]3008;start=69457ae3-2569-4531-9738-e082ae8bd7d4;type=shell;machineid=31275d23e9284cf285c98657ddc2c70f;user=root;hostname=yee-live;bootid=e36aacad-46c0-4c8b-8dd8-1e90ea0a46b6;pid=586;cwd=/root\[?2004h[root@yee-live ~]# echo; pgrep -x yee-shell >/dev/null && echo yee_proc_yee-shell=yes || echo yee_proc_yee-shell=no; echo YEE_END
+[?2004l]3008;start=435ae622-f7e1-491d-95dd-e0d2d7169f6d;type=command;machineid=31275d23e9284cf285c98657ddc2c70f;user=root;hostname=yee-live;bootid=e36aacad-46c0-4c8b-8dd8-1e90ea0a46b6;pid=586;cwd=/root\
 yee_proc_yee-shell=yes
 YEE_END
-]3008;end=21fd2d86-352d-401f-bf8a-2dc87027c9b1;exit=success\]3008;start=83afb683-28af-4e81-b600-0ec950137b83;type=shell;machineid=ff20c998e40b476ca52a731b0af69e82;user=root;hostname=yee-live;bootid=5f955ece-8218-48fc-b698-74538a71f696;pid=558;cwd=/root\[?2004h[root@yee-live ~]# echo; journalctl -b --no-pager 2>/dev/null | grep -c 'YEEYEEOS_LOCK_FAILED'; echo YEE_END
-[?2004l]3008;start=a6bfb8e7-f210-4130-a8c9-e04ea11f67e0;type=command;machineid=ff20c998e40b476ca52a731b0af69e82;user=root;hostname=yee-live;bootid=5f955ece-8218-48fc-b698-74538a71f696;pid=558;cwd=/root\
+]3008;end=435ae622-f7e1-491d-95dd-e0d2d7169f6d;exit=success\]3008;start=69457ae3-2569-4531-9738-e082ae8bd7d4;type=shell;machineid=31275d23e9284cf285c98657ddc2c70f;user=root;hostname=yee-live;bootid=e36aacad-46c0-4c8b-8dd8-1e90ea0a46b6;pid=586;cwd=/root\[?2004h[root@yee-live ~]# echo; journalctl -b --no-pager 2>/dev/null | grep -c 'YEEYEEOS_LOCK_FAILED'; echo YEE_END
+[?2004l]3008;start=ca5697ee-28a9-426d-bb89-27c566466250;type=command;machineid=31275d23e9284cf285c98657ddc2c70f;user=root;hostname=yee-live;bootid=e36aacad-46c0-4c8b-8dd8-1e90ea0a46b6;pid=586;cwd=/root\
 0
 YEE_END
-]3008;end=a6bfb8e7-f210-4130-a8c9-e04ea11f67e0;exit=success\]3008;start=83afb683-28af-4e81-b600-0ec950137b83;type=shell;machineid=ff20c998e40b476ca52a731b0af69e82;user=root;hostname=yee-live;bootid=5f955ece-8218-48fc-b698-74538a71f696;pid=558;cwd=/root\[?2004h[root@yee-live ~]# echo; pgrep -x yee-lockscreen >/dev/null && echo yee_proc_yee-lockscreen=yes || echo yee_proc_yee-lockscreen=no; echo YEE_END
-[?2004l]3008;start=6b70b8bb-faed-4087-8bc6-fe2230f6996b;type=command;machineid=ff20c998e40b476ca52a731b0af69e82;user=root;hostname=yee-live;bootid=5f955ece-8218-48fc-b698-74538a71f696;pid=558;cwd=/root\
+]3008;end=ca5697ee-28a9-426d-bb89-27c566466250;exit=success\]3008;start=69457ae3-2569-4531-9738-e082ae8bd7d4;type=shell;machineid=31275d23e9284cf285c98657ddc2c70f;user=root;hostname=yee-live;bootid=e36aacad-46c0-4c8b-8dd8-1e90ea0a46b6;pid=586;cwd=/root\[?2004h[root@yee-live ~]# echo; pgrep -x yee-lockscreen >/dev/null && echo yee_proc_yee-lockscreen=yes || echo yee_proc_yee-lockscreen=no; echo YEE_END
+[?2004l]3008;start=30af63f8-14dd-4972-a243-c27e0cc3353c;type=command;machineid=31275d23e9284cf285c98657ddc2c70f;user=root;hostname=yee-live;bootid=e36aacad-46c0-4c8b-8dd8-1e90ea0a46b6;pid=586;cwd=/root\
 yee_proc_yee-lockscreen=yes
 YEE_END
-]3008;end=6b70b8bb-faed-4087-8bc6-fe2230f6996b;exit=success\]3008;start=83afb683-28af-4e81-b600-0ec950137b83;type=shell;machineid=ff20c998e40b476ca52a731b0af69e82;user=root;hostname=yee-live;bootid=5f955ece-8218-48fc-b698-74538a71f696;pid=558;cwd=/root\[?2004h[root@yee-live ~]# echo; journalctl -b --no-pager 2>/dev/null | grep -c 'YEEYEEOS_LOCK_FAILED'; echo YEE_END
-[?2004l]3008;start=921ffe89-b088-4ca4-91e7-e01b8841a466;type=command;machineid=ff20c998e40b476ca52a731b0af69e82;user=root;hostname=yee-live;bootid=5f955ece-8218-48fc-b698-74538a71f696;pid=558;cwd=/root\
+]3008;end=30af63f8-14dd-4972-a243-c27e0cc3353c;exit=success\]3008;start=69457ae3-2569-4531-9738-e082ae8bd7d4;type=shell;machineid=31275d23e9284cf285c98657ddc2c70f;user=root;hostname=yee-live;bootid=e36aacad-46c0-4c8b-8dd8-1e90ea0a46b6;pid=586;cwd=/root\[?2004h[root@yee-live ~]# echo; journalctl -b --no-pager 2>/dev/null | grep -c 'YEEYEEOS_LOCK_FAILED'; echo YEE_END
+[?2004l]3008;start=8c42c2e0-8999-41e7-8c07-3aeb2f6782a8;type=command;machineid=31275d23e9284cf285c98657ddc2c70f;user=root;hostname=yee-live;bootid=e36aacad-46c0-4c8b-8dd8-1e90ea0a46b6;pid=586;cwd=/root\
 0
 YEE_END
-]3008;end=921ffe89-b088-4ca4-91e7-e01b8841a466;exit=success\]3008;start=83afb683-28af-4e81-b600-0ec950137b83;type=shell;machineid=ff20c998e40b476ca52a731b0af69e82;user=root;hostname=yee-live;bootid=5f955ece-8218-48fc-b698-74538a71f696;pid=558;cwd=/root\[?2004h[root@yee-live ~]# echo; journalctl -b --no-pager 2>/dev/null | grep -c 'YEEYEEOS_LOCK_FAILED'; echo YEE_END
-[?2004l]3008;start=80934da6-c00e-4052-a2b5-d88a37c60ec3;type=command;machineid=ff20c998e40b476ca52a731b0af69e82;user=root;hostname=yee-live;bootid=5f955ece-8218-48fc-b698-74538a71f696;pid=558;cwd=/root\
+]3008;end=8c42c2e0-8999-41e7-8c07-3aeb2f6782a8;exit=success\]3008;start=69457ae3-2569-4531-9738-e082ae8bd7d4;type=shell;machineid=31275d23e9284cf285c98657ddc2c70f;user=root;hostname=yee-live;bootid=e36aacad-46c0-4c8b-8dd8-1e90ea0a46b6;pid=586;cwd=/root\[?2004h[root@yee-live ~]# echo; journalctl -b --no-pager 2>/dev/null | grep -c 'YEEYEEOS_LOCK_FAILED'; echo YEE_END
+[?2004l]3008;start=72daeff2-0700-4cf4-96bd-c4184e2fcfc1;type=command;machineid=31275d23e9284cf285c98657ddc2c70f;user=root;hostname=yee-live;bootid=e36aacad-46c0-4c8b-8dd8-1e90ea0a46b6;pid=586;cwd=/root\
 0
 YEE_END
-]3008;end=80934da6-c00e-4052-a2b5-d88a37c60ec3;exit=success\]3008;start=83afb683-28af-4e81-b600-0ec950137b83;type=shell;machineid=ff20c998e40b476ca52a731b0af69e82;user=root;hostname=yee-live;bootid=5f955ece-8218-48fc-b698-74538a71f696;pid=558;cwd=/root\[?2004h[root@yee-live ~]# echo; journalctl -b --no-pager 2>/dev/null | grep -c 'YEEYEEOS_LOCK_FAILED'; echo YEE_END
-[?2004l]3008;start=34abf6a1-a427-4744-a22e-11c2f1162bee;type=command;machineid=ff20c998e40b476ca52a731b0af69e82;user=root;hostname=yee-live;bootid=5f955ece-8218-48fc-b698-74538a71f696;pid=558;cwd=/root\
+]3008;end=72daeff2-0700-4cf4-96bd-c4184e2fcfc1;exit=success\]3008;start=69457ae3-2569-4531-9738-e082ae8bd7d4;type=shell;machineid=31275d23e9284cf285c98657ddc2c70f;user=root;hostname=yee-live;bootid=e36aacad-46c0-4c8b-8dd8-1e90ea0a46b6;pid=586;cwd=/root\[?2004h[root@yee-live ~]# echo; journalctl -b --no-pager 2>/dev/null | grep -c 'YEEYEEOS_LOCK_FAILED'; echo YEE_END
+[?2004l]3008;start=062f8f4b-8855-4527-9355-1fb92f121e0a;type=command;machineid=31275d23e9284cf285c98657ddc2c70f;user=root;hostname=yee-live;bootid=e36aacad-46c0-4c8b-8dd8-1e90ea0a46b6;pid=586;cwd=/root\
 0
 YEE_END
-]3008;end=34abf6a1-a427-4744-a22e-11c2f1162bee;exit=success\]3008;start=83afb683-28af-4e81-b600-0ec950137b83;type=shell;machineid=ff20c998e40b476ca52a731b0af69e82;user=root;hostname=yee-live;bootid=5f955ece-8218-48fc-b698-74538a71f696;pid=558;cwd=/root\[?2004h[root@yee-live ~]# echo; journalctl -b --no-pager 2>/dev/null | grep -c 'YEEYEEOS_LOCK_FAILED'; echo YEE_END
-[?2004l]3008;start=8ed5b722-dfac-47aa-9bc1-bcb049e6be96;type=command;machineid=ff20c998e40b476ca52a731b0af69e82;user=root;hostname=yee-live;bootid=5f955ece-8218-48fc-b698-74538a71f696;pid=558;cwd=/root\
-0
-YEE_END
-]3008;end=8ed5b722-dfac-47aa-9bc1-bcb049e6be96;exit=success\]3008;start=83afb683-28af-4e81-b600-0ec950137b83;type=shell;machineid=ff20c998e40b476ca52a731b0af69e82;user=root;hostname=yee-live;bootid=5f955ece-8218-48fc-b698-74538a71f696;pid=558;cwd=/root\[?2004h[root@yee-live ~]# echo; journalctl -b --no-pager 2>/dev/null | grep -c 'YEEYEEOS_LOCK_FAILED'; echo YEE_END
-[?2004l]3008;start=fdea1585-4d71-4988-992c-d45a7463a009;type=command;machineid=ff20c998e40b476ca52a731b0af69e82;user=root;hostname=yee-live;bootid=5f955ece-8218-48fc-b698-74538a71f696;pid=558;cwd=/root\
+]3008;end=062f8f4b-8855-4527-9355-1fb92f121e0a;exit=success\]3008;start=69457ae3-2569-4531-9738-e082ae8bd7d4;type=shell;machineid=31275d23e9284cf285c98657ddc2c70f;user=root;hostname=yee-live;bootid=e36aacad-46c0-4c8b-8dd8-1e90ea0a46b6;pid=586;cwd=/root\[?2004h[root@yee-live ~]# echo; journalctl -b --no-pager 2>/dev/null | grep -c 'YEEYEEOS_LOCK_FAILED'; echo YEE_END
+[?2004l]3008;start=7f6f989a-8048-4bd3-821e-ce0826b252b0;type=command;machineid=31275d23e9284cf285c98657ddc2c70f;user=root;hostname=yee-live;bootid=e36aacad-46c0-4c8b-8dd8-1e90ea0a46b6;pid=586;cwd=/root\
 2
 YEE_END
-]3008;end=fdea1585-4d71-4988-992c-d45a7463a009;exit=success\]3008;start=83afb683-28af-4e81-b600-0ec950137b83;type=shell;machineid=ff20c998e40b476ca52a731b0af69e82;user=root;hostname=yee-live;bootid=5f955ece-8218-48fc-b698-74538a71f696;pid=558;cwd=/root\[?2004h[root@yee-live ~]# echo; pgrep -x yee-lockscreen >/dev/null && echo yee_proc_yee-lockscreen=yes || echo yee_proc_yee-lockscreen=no; echo YEE_END
-[?2004l]3008;start=b99de423-b7bf-4870-98fb-f343724451a2;type=command;machineid=ff20c998e40b476ca52a731b0af69e82;user=root;hostname=yee-live;bootid=5f955ece-8218-48fc-b698-74538a71f696;pid=558;cwd=/root\
+]3008;end=7f6f989a-8048-4bd3-821e-ce0826b252b0;exit=success\]3008;start=69457ae3-2569-4531-9738-e082ae8bd7d4;type=shell;machineid=31275d23e9284cf285c98657ddc2c70f;user=root;hostname=yee-live;bootid=e36aacad-46c0-4c8b-8dd8-1e90ea0a46b6;pid=586;cwd=/root\[?2004h[root@yee-live ~]# echo; pgrep -x yee-lockscreen >/dev/null && echo yee_proc_yee-lockscreen=yes || echo yee_proc_yee-lockscreen=no; echo YEE_END
+[?2004l]3008;start=c38f7f0a-3c34-4eea-9cda-74ee85317d3e;type=command;machineid=31275d23e9284cf285c98657ddc2c70f;user=root;hostname=yee-live;bootid=e36aacad-46c0-4c8b-8dd8-1e90ea0a46b6;pid=586;cwd=/root\
 yee_proc_yee-lockscreen=yes
 YEE_END
-]3008;end=b99de423-b7bf-4870-98fb-f343724451a2;exit=success\]3008;start=83afb683-28af-4e81-b600-0ec950137b83;type=shell;machineid=ff20c998e40b476ca52a731b0af69e82;user=root;hostname=yee-live;bootid=5f955ece-8218-48fc-b698-74538a71f696;pid=558;cwd=/root\[?2004h[root@yee-live ~]# echo; journalctl -b --no-pager 2>/dev/null | grep -c 'YEEYEEOS_LOCK_UNLOCKED'; echo YEE_END
-[?2004l]3008;start=e5dea6c4-6515-49a3-9271-f1167e88188f;type=command;machineid=ff20c998e40b476ca52a731b0af69e82;user=root;hostname=yee-live;bootid=5f955ece-8218-48fc-b698-74538a71f696;pid=558;cwd=/root\
+]3008;end=c38f7f0a-3c34-4eea-9cda-74ee85317d3e;exit=success\]3008;start=69457ae3-2569-4531-9738-e082ae8bd7d4;type=shell;machineid=31275d23e9284cf285c98657ddc2c70f;user=root;hostname=yee-live;bootid=e36aacad-46c0-4c8b-8dd8-1e90ea0a46b6;pid=586;cwd=/root\[?2004h[root@yee-live ~]# echo; journalctl -b --no-pager 2>/dev/null | grep -c 'YEEYEEOS_LOCK_UNLOCKED'; echo YEE_END
+[?2004l]3008;start=9fdee7a2-3f4d-4018-8c8c-c7c096fb0d8a;type=command;machineid=31275d23e9284cf285c98657ddc2c70f;user=root;hostname=yee-live;bootid=e36aacad-46c0-4c8b-8dd8-1e90ea0a46b6;pid=586;cwd=/root\
 2
 YEE_END
-]3008;end=e5dea6c4-6515-49a3-9271-f1167e88188f;exit=success\]3008;start=83afb683-28af-4e81-b600-0ec950137b83;type=shell;machineid=ff20c998e40b476ca52a731b0af69e82;user=root;hostname=yee-live;bootid=5f955ece-8218-48fc-b698-74538a71f696;pid=558;cwd=/root\[?2004h[root@yee-live ~]# echo; pgrep -x yee-lockscreen >/dev/null && echo yee_proc_yee-lockscreen=yes || echo yee_proc_yee-lockscreen=no; echo YEE_END
-[?2004l]3008;start=0b47e755-b499-4cb8-9ed1-4c806ef795d2;type=command;machineid=ff20c998e40b476ca52a731b0af69e82;user=root;hostname=yee-live;bootid=5f955ece-8218-48fc-b698-74538a71f696;pid=558;cwd=/root\
+]3008;end=9fdee7a2-3f4d-4018-8c8c-c7c096fb0d8a;exit=success\]3008;start=69457ae3-2569-4531-9738-e082ae8bd7d4;type=shell;machineid=31275d23e9284cf285c98657ddc2c70f;user=root;hostname=yee-live;bootid=e36aacad-46c0-4c8b-8dd8-1e90ea0a46b6;pid=586;cwd=/root\[?2004h[root@yee-live ~]# echo; pgrep -x yee-lockscreen >/dev/null && echo yee_proc_yee-lockscreen=yes || echo yee_proc_yee-lockscreen=no; echo YEE_END
+[?2004l]3008;start=8f72f89a-007b-4379-ad97-e7f91476d8b5;type=command;machineid=31275d23e9284cf285c98657ddc2c70f;user=root;hostname=yee-live;bootid=e36aacad-46c0-4c8b-8dd8-1e90ea0a46b6;pid=586;cwd=/root\
 yee_proc_yee-lockscreen=no
 YEE_END
-]3008;end=0b47e755-b499-4cb8-9ed1-4c806ef795d2;exit=success\]3008;start=83afb683-28af-4e81-b600-0ec950137b83;type=shell;machineid=ff20c998e40b476ca52a731b0af69e82;user=root;hostname=yee-live;bootid=5f955ece-8218-48fc-b698-74538a71f696;pid=558;cwd=/root\[?2004h[root@yee-live ~]# echo; journalctl -b --no-pager 2>/dev/null | grep -c 'YEEYEEOS_LOCK_ACTIVE version=0.7.0'; echo YEE_END
-[?2004l]3008;start=aa0e764a-0b40-416a-aee5-7752b4fe6ce1;type=command;machineid=ff20c998e40b476ca52a731b0af69e82;user=root;hostname=yee-live;bootid=5f955ece-8218-48fc-b698-74538a71f696;pid=558;cwd=/root\
+]3008;end=8f72f89a-007b-4379-ad97-e7f91476d8b5;exit=success\]3008;start=69457ae3-2569-4531-9738-e082ae8bd7d4;type=shell;machineid=31275d23e9284cf285c98657ddc2c70f;user=root;hostname=yee-live;bootid=e36aacad-46c0-4c8b-8dd8-1e90ea0a46b6;pid=586;cwd=/root\[?2004h[root@yee-live ~]# echo; journalctl -b --no-pager 2>/dev/null | grep -c 'YEEYEEOS_LOCK_ACTIVE version=0.7.0'; echo YEE_END
+[?2004l]3008;start=d6a0ad30-7fc8-46f2-a9b0-fbdffa332bbc;type=command;machineid=31275d23e9284cf285c98657ddc2c70f;user=root;hostname=yee-live;bootid=e36aacad-46c0-4c8b-8dd8-1e90ea0a46b6;pid=586;cwd=/root\
 2
 YEE_END
-]3008;end=aa0e764a-0b40-416a-aee5-7752b4fe6ce1;exit=success\]3008;start=83afb683-28af-4e81-b600-0ec950137b83;type=shell;machineid=ff20c998e40b476ca52a731b0af69e82;user=root;hostname=yee-live;bootid=5f955ece-8218-48fc-b698-74538a71f696;pid=558;cwd=/root\[?2004h[root@yee-live ~]# echo; journalctl -b --no-pager 2>/dev/null | grep -c 'YEEYEEOS_LOCK_UNLOCKED'; echo YEE_END
-[?2004l]3008;start=5248b90f-483a-4362-acc1-cc17f0a758e7;type=command;machineid=ff20c998e40b476ca52a731b0af69e82;user=root;hostname=yee-live;bootid=5f955ece-8218-48fc-b698-74538a71f696;pid=558;cwd=/root\
+]3008;end=d6a0ad30-7fc8-46f2-a9b0-fbdffa332bbc;exit=success\]3008;start=69457ae3-2569-4531-9738-e082ae8bd7d4;type=shell;machineid=31275d23e9284cf285c98657ddc2c70f;user=root;hostname=yee-live;bootid=e36aacad-46c0-4c8b-8dd8-1e90ea0a46b6;pid=586;cwd=/root\[?2004h[root@yee-live ~]# echo; journalctl -b --no-pager 2>/dev/null | grep -c 'YEEYEEOS_LOCK_UNLOCKED'; echo YEE_END
+[?2004l]3008;start=83bcba59-4cb1-4e33-9ced-eb57c107f476;type=command;machineid=31275d23e9284cf285c98657ddc2c70f;user=root;hostname=yee-live;bootid=e36aacad-46c0-4c8b-8dd8-1e90ea0a46b6;pid=586;cwd=/root\
 2
 YEE_END
-]3008;end=5248b90f-483a-4362-acc1-cc17f0a758e7;exit=success\]3008;start=83afb683-28af-4e81-b600-0ec950137b83;type=shell;machineid=ff20c998e40b476ca52a731b0af69e82;user=root;hostname=yee-live;bootid=5f955ece-8218-48fc-b698-74538a71f696;pid=558;cwd=/root\[?2004h[root@yee-live ~]# echo; journalctl -b --no-pager 2>/dev/null | grep -c 'YEEYEEOS_LOCK_ACTIVE version=0.7.0'; echo YEE_END
-[?2004l]3008;start=d94900f8-a67d-4965-bf29-0bc0dd97f1d6;type=command;machineid=ff20c998e40b476ca52a731b0af69e82;user=root;hostname=yee-live;bootid=5f955ece-8218-48fc-b698-74538a71f696;pid=558;cwd=/root\
+]3008;end=83bcba59-4cb1-4e33-9ced-eb57c107f476;exit=success\]3008;start=69457ae3-2569-4531-9738-e082ae8bd7d4;type=shell;machineid=31275d23e9284cf285c98657ddc2c70f;user=root;hostname=yee-live;bootid=e36aacad-46c0-4c8b-8dd8-1e90ea0a46b6;pid=586;cwd=/root\[?2004h[root@yee-live ~]# echo; journalctl -b --no-pager 2>/dev/null | grep -c 'YEEYEEOS_LOCK_ACTIVE version=0.7.0'; echo YEE_END
+[?2004l]3008;start=dc1ca17d-de61-4ed6-b854-b659fa4d352e;type=command;machineid=31275d23e9284cf285c98657ddc2c70f;user=root;hostname=yee-live;bootid=e36aacad-46c0-4c8b-8dd8-1e90ea0a46b6;pid=586;cwd=/root\
 4
 YEE_END
-]3008;end=d94900f8-a67d-4965-bf29-0bc0dd97f1d6;exit=success\]3008;start=83afb683-28af-4e81-b600-0ec950137b83;type=shell;machineid=ff20c998e40b476ca52a731b0af69e82;user=root;hostname=yee-live;bootid=5f955ece-8218-48fc-b698-74538a71f696;pid=558;cwd=/root\[?2004h[root@yee-live ~]# echo; pgrep -x yee-lockscreen >/dev/null && echo yee_proc_yee-lockscreen=yes || echo yee_proc_yee-lockscreen=no; echo YEE_END
-[?2004l]3008;start=6720bdab-cc4c-44ea-aef0-820aa80e715d;type=command;machineid=ff20c998e40b476ca52a731b0af69e82;user=root;hostname=yee-live;bootid=5f955ece-8218-48fc-b698-74538a71f696;pid=558;cwd=/root\
+]3008;end=dc1ca17d-de61-4ed6-b854-b659fa4d352e;exit=success\]3008;start=69457ae3-2569-4531-9738-e082ae8bd7d4;type=shell;machineid=31275d23e9284cf285c98657ddc2c70f;user=root;hostname=yee-live;bootid=e36aacad-46c0-4c8b-8dd8-1e90ea0a46b6;pid=586;cwd=/root\[?2004h[root@yee-live ~]# echo; pgrep -x yee-lockscreen >/dev/null && echo yee_proc_yee-lockscreen=yes || echo yee_proc_yee-lockscreen=no; echo YEE_END
+[?2004l]3008;start=6bd3ec13-21b0-4203-b909-5258627706b4;type=command;machineid=31275d23e9284cf285c98657ddc2c70f;user=root;hostname=yee-live;bootid=e36aacad-46c0-4c8b-8dd8-1e90ea0a46b6;pid=586;cwd=/root\
 yee_proc_yee-lockscreen=yes
 YEE_END
-]3008;end=6720bdab-cc4c-44ea-aef0-820aa80e715d;exit=success\]3008;start=83afb683-28af-4e81-b600-0ec950137b83;type=shell;machineid=ff20c998e40b476ca52a731b0af69e82;user=root;hostname=yee-live;bootid=5f955ece-8218-48fc-b698-74538a71f696;pid=558;cwd=/root\[?2004h[root@yee-live ~]# echo; journalctl -b --no-pager 2>/dev/null | grep -c 'YEEYEEOS_LOCK_UNLOCKED'; echo YEE_END
-[?2004l]3008;start=5d74ed77-189d-4076-96f2-d9b7440f6a5c;type=command;machineid=ff20c998e40b476ca52a731b0af69e82;user=root;hostname=yee-live;bootid=5f955ece-8218-48fc-b698-74538a71f696;pid=558;cwd=/root\
+]3008;end=6bd3ec13-21b0-4203-b909-5258627706b4;exit=success\]3008;start=69457ae3-2569-4531-9738-e082ae8bd7d4;type=shell;machineid=31275d23e9284cf285c98657ddc2c70f;user=root;hostname=yee-live;bootid=e36aacad-46c0-4c8b-8dd8-1e90ea0a46b6;pid=586;cwd=/root\[?2004h[root@yee-live ~]# echo; journalctl -b --no-pager 2>/dev/null | grep -c 'YEEYEEOS_LOCK_UNLOCKED'; echo YEE_END
+[?2004l]3008;start=030d9ad1-6360-4cfb-ba52-632d5935a90a;type=command;machineid=31275d23e9284cf285c98657ddc2c70f;user=root;hostname=yee-live;bootid=e36aacad-46c0-4c8b-8dd8-1e90ea0a46b6;pid=586;cwd=/root\
 4
 YEE_END
-]3008;end=5d74ed77-189d-4076-96f2-d9b7440f6a5c;exit=success\]3008;start=83afb683-28af-4e81-b600-0ec950137b83;type=shell;machineid=ff20c998e40b476ca52a731b0af69e82;user=root;hostname=yee-live;bootid=5f955ece-8218-48fc-b698-74538a71f696;pid=558;cwd=/root\[?2004h[root@yee-live ~]# echo; pgrep -x yee-lockscreen >/dev/null && echo yee_proc_yee-lockscreen=yes || echo yee_proc_yee-lockscreen=no; echo YEE_END
-[?2004l]3008;start=21a87e8f-1557-4ce7-a238-c37591011061;type=command;machineid=ff20c998e40b476ca52a731b0af69e82;user=root;hostname=yee-live;bootid=5f955ece-8218-48fc-b698-74538a71f696;pid=558;cwd=/root\
+]3008;end=030d9ad1-6360-4cfb-ba52-632d5935a90a;exit=success\]3008;start=69457ae3-2569-4531-9738-e082ae8bd7d4;type=shell;machineid=31275d23e9284cf285c98657ddc2c70f;user=root;hostname=yee-live;bootid=e36aacad-46c0-4c8b-8dd8-1e90ea0a46b6;pid=586;cwd=/root\[?2004h[root@yee-live ~]# echo; pgrep -x yee-lockscreen >/dev/null && echo yee_proc_yee-lockscreen=yes || echo yee_proc_yee-lockscreen=no; echo YEE_END
+[?2004l]3008;start=f4d36915-12a4-445e-9ce4-b6cd6e048f8e;type=command;machineid=31275d23e9284cf285c98657ddc2c70f;user=root;hostname=yee-live;bootid=e36aacad-46c0-4c8b-8dd8-1e90ea0a46b6;pid=586;cwd=/root\
 yee_proc_yee-lockscreen=no
 YEE_END
-]3008;end=21a87e8f-1557-4ce7-a238-c37591011061;exit=success\]3008;start=83afb683-28af-4e81-b600-0ec950137b83;type=shell;machineid=ff20c998e40b476ca52a731b0af69e82;user=root;hostname=yee-live;bootid=5f955ece-8218-48fc-b698-74538a71f696;pid=558;cwd=/root\[?2004h[root@yee-live ~]# echo; pgrep -x yee-settings >/dev/null && echo yee_proc_yee-settings=yes || echo yee_proc_yee-settings=no; echo YEE_END
-[?2004l]3008;start=e3801144-d64e-4c30-a1e2-b3505dbbbce5;type=command;machineid=ff20c998e40b476ca52a731b0af69e82;user=root;hostname=yee-live;bootid=5f955ece-8218-48fc-b698-74538a71f696;pid=558;cwd=/root\
+]3008;end=f4d36915-12a4-445e-9ce4-b6cd6e048f8e;exit=success\]3008;start=69457ae3-2569-4531-9738-e082ae8bd7d4;type=shell;machineid=31275d23e9284cf285c98657ddc2c70f;user=root;hostname=yee-live;bootid=e36aacad-46c0-4c8b-8dd8-1e90ea0a46b6;pid=586;cwd=/root\[?2004h[root@yee-live ~]# echo; pgrep -x yee-settings >/dev/null && echo yee_proc_yee-settings=yes || echo yee_proc_yee-settings=no; echo YEE_END
+[?2004l]3008;start=e916dc09-f425-4e01-acc7-05ee5e7fd1f7;type=command;machineid=31275d23e9284cf285c98657ddc2c70f;user=root;hostname=yee-live;bootid=e36aacad-46c0-4c8b-8dd8-1e90ea0a46b6;pid=586;cwd=/root\
 yee_proc_yee-settings=yes
 YEE_END
-]3008;end=e3801144-d64e-4c30-a1e2-b3505dbbbce5;exit=success\]3008;start=83afb683-28af-4e81-b600-0ec950137b83;type=shell;machineid=ff20c998e40b476ca52a731b0af69e82;user=root;hostname=yee-live;bootid=5f955ece-8218-48fc-b698-74538a71f696;pid=558;cwd=/root\[?2004h[root@yee-live ~]# echo; pgrep -x yee-settings >/dev/null && echo yee_proc_yee-settings=yes || echo yee_proc_yee-settings=no; echo YEE_END
-[?2004l]3008;start=a73b9e02-229b-4a0f-bc21-bdb39517a65f;type=command;machineid=ff20c998e40b476ca52a731b0af69e82;user=root;hostname=yee-live;bootid=5f955ece-8218-48fc-b698-74538a71f696;pid=558;cwd=/root\
+]3008;end=e916dc09-f425-4e01-acc7-05ee5e7fd1f7;exit=success\]3008;start=69457ae3-2569-4531-9738-e082ae8bd7d4;type=shell;machineid=31275d23e9284cf285c98657ddc2c70f;user=root;hostname=yee-live;bootid=e36aacad-46c0-4c8b-8dd8-1e90ea0a46b6;pid=586;cwd=/root\[?2004h[root@yee-live ~]# echo; pgrep -x yee-settings >/dev/null && echo yee_proc_yee-settings=yes || echo yee_proc_yee-settings=no; echo YEE_END
+[?2004l]3008;start=627ceff7-d97c-4417-94d2-1b683d8c4ec4;type=command;machineid=31275d23e9284cf285c98657ddc2c70f;user=root;hostname=yee-live;bootid=e36aacad-46c0-4c8b-8dd8-1e90ea0a46b6;pid=586;cwd=/root\
 yee_proc_yee-settings=no
 YEE_END
-]3008;end=a73b9e02-229b-4a0f-bc21-bdb39517a65f;exit=success\]3008;start=83afb683-28af-4e81-b600-0ec950137b83;type=shell;machineid=ff20c998e40b476ca52a731b0af69e82;user=root;hostname=yee-live;bootid=5f955ece-8218-48fc-b698-74538a71f696;pid=558;cwd=/root\[?2004h[root@yee-live ~]# echo; pgrep -x yee-settings >/dev/null && echo yee_proc_yee-settings=yes || echo yee_proc_yee-settings=no; echo YEE_END
-[?2004l]3008;start=06050db0-08b6-4344-90f7-3dd7adfd2888;type=command;machineid=ff20c998e40b476ca52a731b0af69e82;user=root;hostname=yee-live;bootid=5f955ece-8218-48fc-b698-74538a71f696;pid=558;cwd=/root\
+]3008;end=627ceff7-d97c-4417-94d2-1b683d8c4ec4;exit=success\]3008;start=69457ae3-2569-4531-9738-e082ae8bd7d4;type=shell;machineid=31275d23e9284cf285c98657ddc2c70f;user=root;hostname=yee-live;bootid=e36aacad-46c0-4c8b-8dd8-1e90ea0a46b6;pid=586;cwd=/root\[?2004h[root@yee-live ~]# echo; pgrep -x yee-settings >/dev/null && echo yee_proc_yee-settings=yes || echo yee_proc_yee-settings=no; echo YEE_END
+[?2004l]3008;start=94f36b3a-b06b-4818-aa7f-a9a2a62ecb21;type=command;machineid=31275d23e9284cf285c98657ddc2c70f;user=root;hostname=yee-live;bootid=e36aacad-46c0-4c8b-8dd8-1e90ea0a46b6;pid=586;cwd=/root\
 yee_proc_yee-settings=yes
 YEE_END
-]3008;end=06050db0-08b6-4344-90f7-3dd7adfd2888;exit=success\]3008;start=83afb683-28af-4e81-b600-0ec950137b83;type=shell;machineid=ff20c998e40b476ca52a731b0af69e82;user=root;hostname=yee-live;bootid=5f955ece-8218-48fc-b698-74538a71f696;pid=558;cwd=/root\[?2004h[root@yee-live ~]# echo; pgrep -x yee-settings >/dev/null && echo yee_proc_yee-settings=yes || echo yee_proc_yee-settings=no; echo YEE_END
-[?2004l]3008;start=484ab053-ce41-46d9-8687-ad9f72edb651;type=command;machineid=ff20c998e40b476ca52a731b0af69e82;user=root;hostname=yee-live;bootid=5f955ece-8218-48fc-b698-74538a71f696;pid=558;cwd=/root\
+]3008;end=94f36b3a-b06b-4818-aa7f-a9a2a62ecb21;exit=success\]3008;start=69457ae3-2569-4531-9738-e082ae8bd7d4;type=shell;machineid=31275d23e9284cf285c98657ddc2c70f;user=root;hostname=yee-live;bootid=e36aacad-46c0-4c8b-8dd8-1e90ea0a46b6;pid=586;cwd=/root\[?2004h[root@yee-live ~]# echo; pgrep -x yee-settings >/dev/null && echo yee_proc_yee-settings=yes || echo yee_proc_yee-settings=no; echo YEE_END
+[?2004l]3008;start=1495e338-2146-4436-897a-547dc4808279;type=command;machineid=31275d23e9284cf285c98657ddc2c70f;user=root;hostname=yee-live;bootid=e36aacad-46c0-4c8b-8dd8-1e90ea0a46b6;pid=586;cwd=/root\
+yee_proc_yee-settings=yes
+YEE_END
+]3008;end=1495e338-2146-4436-897a-547dc4808279;exit=success\]3008;start=69457ae3-2569-4531-9738-e082ae8bd7d4;type=shell;machineid=31275d23e9284cf285c98657ddc2c70f;user=root;hostname=yee-live;bootid=e36aacad-46c0-4c8b-8dd8-1e90ea0a46b6;pid=586;cwd=/root\[?2004h[root@yee-live ~]# echo; pgrep -x yee-settings >/dev/null && echo yee_proc_yee-settings=yes || echo yee_proc_yee-settings=no; echo YEE_END
+[?2004l]3008;start=4435f596-2ce9-4bc0-b36c-f5be10ae2a62;type=command;machineid=31275d23e9284cf285c98657ddc2c70f;user=root;hostname=yee-live;bootid=e36aacad-46c0-4c8b-8dd8-1e90ea0a46b6;pid=586;cwd=/root\
 yee_proc_yee-settings=no
 YEE_END
-]3008;end=484ab053-ce41-46d9-8687-ad9f72edb651;exit=success\]3008;start=83afb683-28af-4e81-b600-0ec950137b83;type=shell;machineid=ff20c998e40b476ca52a731b0af69e82;user=root;hostname=yee-live;bootid=5f955ece-8218-48fc-b698-74538a71f696;pid=558;cwd=/root\[?2004h[root@yee-live ~]# echo; pgrep -x yee-files >/dev/null && echo yee_proc_yee-files=yes || echo yee_proc_yee-files=no; echo YEE_END
-[?2004l]3008;start=3bd27b94-e443-4add-91e1-3ac4fb80f520;type=command;machineid=ff20c998e40b476ca52a731b0af69e82;user=root;hostname=yee-live;bootid=5f955ece-8218-48fc-b698-74538a71f696;pid=558;cwd=/root\
+]3008;end=4435f596-2ce9-4bc0-b36c-f5be10ae2a62;exit=success\]3008;start=69457ae3-2569-4531-9738-e082ae8bd7d4;type=shell;machineid=31275d23e9284cf285c98657ddc2c70f;user=root;hostname=yee-live;bootid=e36aacad-46c0-4c8b-8dd8-1e90ea0a46b6;pid=586;cwd=/root\[?2004h[root@yee-live ~]# echo; pgrep -x yee-files >/dev/null && echo yee_proc_yee-files=yes || echo yee_proc_yee-files=no; echo YEE_END
+[?2004l]3008;start=f9c8b316-f039-4fcd-85ea-8e66f1dba111;type=command;machineid=31275d23e9284cf285c98657ddc2c70f;user=root;hostname=yee-live;bootid=e36aacad-46c0-4c8b-8dd8-1e90ea0a46b6;pid=586;cwd=/root\
 yee_proc_yee-files=yes
 YEE_END
-]3008;end=3bd27b94-e443-4add-91e1-3ac4fb80f520;exit=success\]3008;start=83afb683-28af-4e81-b600-0ec950137b83;type=shell;machineid=ff20c998e40b476ca52a731b0af69e82;user=root;hostname=yee-live;bootid=5f955ece-8218-48fc-b698-74538a71f696;pid=558;cwd=/root\[?2004h[root@yee-live ~]# echo; pgrep -x yee-files >/dev/null && echo yee_proc_yee-files=yes || echo yee_proc_yee-files=no; echo YEE_END
-[?2004l]3008;start=e36c5062-57ff-4648-bc41-f2640fd8193b;type=command;machineid=ff20c998e40b476ca52a731b0af69e82;user=root;hostname=yee-live;bootid=5f955ece-8218-48fc-b698-74538a71f696;pid=558;cwd=/root\
+]3008;end=f9c8b316-f039-4fcd-85ea-8e66f1dba111;exit=success\]3008;start=69457ae3-2569-4531-9738-e082ae8bd7d4;type=shell;machineid=31275d23e9284cf285c98657ddc2c70f;user=root;hostname=yee-live;bootid=e36aacad-46c0-4c8b-8dd8-1e90ea0a46b6;pid=586;cwd=/root\[?2004h[root@yee-live ~]# echo; pgrep -x yee-files >/dev/null && echo yee_proc_yee-files=yes || echo yee_proc_yee-files=no; echo YEE_END
+[?2004l]3008;start=114c4f79-964b-4a70-a1ec-12c120f9e43b;type=command;machineid=31275d23e9284cf285c98657ddc2c70f;user=root;hostname=yee-live;bootid=e36aacad-46c0-4c8b-8dd8-1e90ea0a46b6;pid=586;cwd=/root\
 yee_proc_yee-files=no
 YEE_END
-]3008;end=e36c5062-57ff-4648-bc41-f2640fd8193b;exit=success\]3008;start=83afb683-28af-4e81-b600-0ec950137b83;type=shell;machineid=ff20c998e40b476ca52a731b0af69e82;user=root;hostname=yee-live;bootid=5f955ece-8218-48fc-b698-74538a71f696;pid=558;cwd=/root\[?2004h[root@yee-live ~]# 
-Broadcast message from root@yee-live (Mon 2026-12-28 21:28:08 UTC):
+]3008;end=114c4f79-964b-4a70-a1ec-12c120f9e43b;exit=success\]3008;start=69457ae3-2569-4531-9738-e082ae8bd7d4;type=shell;machineid=31275d23e9284cf285c98657ddc2c70f;user=root;hostname=yee-live;bootid=e36aacad-46c0-4c8b-8dd8-1e90ea0a46b6;pid=586;cwd=/root\[?2004h[root@yee-live ~]# 
+Broadcast message from root@yee-live (Tue 2026-12-29 16:38:12 UTC):
+
+The system will reboot now!
+
+         Stopping [0;1;39mSession 1 of User root[0m...
+         Stopping [0;1;39mSession 3 of User root[0m...
+[?2004l[?2004h[?2004l
+[[0;32m  OK  [0m] Removed slice [0;1;39mSlice /system/modprobe[0m.
+]3008;end=0b71c5ee64c545c292131f3d4aff1492\[[0;32m  OK  [0m] Stopped target [0;1;39mGraphical Interface[0m.
+[[0;32m  OK  [0m] Stopped target [0;1;39mMulti-User System[0m.
+[[0;32m  OK  [0m] Stopped target [0;1;39mLogin Prompts[0m.
+[[0;32m  OK  [0m] Stopped target [0;1;39mVirtual Machines and Containers[0m.
+[[0;32m  OK  [0m] Stopped target [0;1;39mHost and Network Name Lookups[0m.
+[[0;32m  OK  [0m] Stopped target [0;1;39mRemote Encrypted Volumes[0m.
+[[0;32m  OK  [0m] Stopped target [0;1;39mRemote Integrity Protected Volumes[0m.
+[[0;32m  OK  [0m] Stopped target [0;1;39mRemote Verity Protected Volumes[0m.
+[[0;32m  OK  [0m] Stopped target [0;1;39mSound Card[0m.
+[[0;32m  OK  [0m] Stopped target [0;1;39mTimer Units[0m.
+[[0;32m  OK  [0m] Stopped [0;1;39mRefresh existing PGP keys of archlinux-keyring regularly[0m.
+[[0;32m  OK  [0m] Stopped [0;1;39mDaily verification of password and group files[0m.
+[[0;32m  OK  [0m] Stopped [0;1;39mDaily Cleanup of Temporary Directories[0m.
+[[0;32m  OK  [0m] Stopped target [0;1;39mSystem Time Set[0m.
+[[0;32m  OK  [0m] Closed [0;1;39mLoad/Save RF Kill Switch Status /dev/rfkill Watch[0m.
+         Stopping [0;1;39mGetty on tty1[0m...
+         Starting [0;1;39mGenerate shutdown-ramfs[0m...
+         Stopping [0;1;39mSerial Getty on ttyS0[0m...
+         Stopping [0;1;39mAttach File /sys/devices/…ock/sr0 to Loopback Block Device[0m...
+[[0;32m  OK  [0m] Stopped [0;1;39mSave Transient machine-id to Disk[0m.
+[[0;32m  OK  [0m] Stopped target [0;1;39mFirst Boot Complete[0m.
+[[0;32m  OK  [0m] Stopped [0;1;39mLoad udev Rules from Credentials[0m.
+[[0;32m  OK  [0m] Stopped [0;1;39mYeeYeeOS hardware detection[0m.
+[[0;32m  OK  [0m] Stopped [0;1;39mYeeYeeOS Linux release marker[0m.
+[[0;32m  OK  [0m] Stopped [0;1;39mGetty on tty1[0m.
+[[0;32m  OK  [0m] Removed slice [0;1;39mSlice /system/getty[0m.
+[[0;32m  OK  [0m] Stopped [0;1;39mSerial Getty on ttyS0[0m.
+[!p]104\[0m[?7h[1G[0J[18t7[32766;32766H[6n8]3008;end=49f5d08c377845fb8a0fc70b5f6bf136\[[0;32m  OK  [0m] Finished [0;1;39mGenerate shutdown-ramfs[0m.
+[[0;32m  OK  [0m] Stopped [0;1;39mAttach File /sys/devices/p…block/sr0 to Loopback Block Device[0m.
+[[0;32m  OK  [0m] Stopped [0;1;39mSession 3 of User root[0m.
+[[0;32m  OK  [0m] Removed slice [0;1;39mSlice /system/serial-getty[0m.
+[[0;32m  OK  [0m] Removed slice [0;1;39mSlice /system/systemd-loop[0m.
+         Stopping [0;1;39mPermit User Sessions[0m...
+[[0;32m  OK  [0m] Stopped [0;1;39mSession 1 of User root[0m.
+         Stopping [0;1;39mUser Manager for UID 0[0m...
+[[0;32m  OK  [0m] Stopped [0;1;39mPermit User Sessions[0m.
+[[0;32m  OK  [0m] Stopped target [0;1;39mNetwork[0m.
+[[0;32m  OK  [0m] Stopped target [0;1;39mRemote File Systems[0m.
+         Stopping [0;1;39mNetwork Manager[0m...
+         Stopping [0;1;39mHome Area Activation[0m...
+[[0;32m  OK  [0m] Stopped [0;1;39mLoad JSON user/group Records from Credentials[0m.
+[[0;32m  OK  [0m] Stopped [0;1;39mNetwork Manager[0m.
+[[0;32m  OK  [0m] Stopped target [0;1;39mPreparation for Network[0m.
+[[0;32m  OK  [0m] Stopped [0;1;39mGenerate Network Units from Kernel Command Line[0m.
+[[0;32m  OK  [0m] Stopped [0;1;39mUser Manager for UID 0[0m.
+[[0;32m  OK  [0m] Stopped [0;1;39mHome Area Activation[0m.
+         Stopping [0;1;39mHome Area Manager[0m...
+         Stopping [0;1;39mUser Runtime Directory /run/user/0[0m...
+[[0;32m  OK  [0m] Stopped [0;1;39mHome Area Manager[0m.
+[[0;32m  OK  [0m] Unmounted [0;1;39m/run/user/0[0m.
+[[0;32m  OK  [0m] Stopped [0;1;39mUser Runtime Directory /run/user/0[0m.
+[[0;32m  OK  [0m] Removed slice [0;1;39mUser Slice of UID 0[0m.
+         Stopping [0;1;39mUser Login Management[0m...
+[[0;32m  OK  [0m] Stopped [0;1;39mUser Login Management[0m.
+[[0;32m  OK  [0m] Stopped target [0;1;39mBasic System[0m.
+[[0;32m  OK  [0m] Stopped target [0;1;39mPath Units[0m.
+[[0;32m  OK  [0m] Stopped target [0;1;39mSlice Units[0m.
+[[0;32m  OK  [0m] Removed slice [0;1;39mUser and Session Slice[0m.
+[[0;32m  OK  [0m] Stopped target [0;1;39mSocket Units[0m.
+[[0;32m  OK  [0m] Closed [0;1;39mGnuPG network certificate m…ent daemon for /etc/pacman.d/gnupg[0m.
+[[0;32m  OK  [0m] Removed slice [0;1;39mSlice /system/dirmngr[0m.
+[[0;32m  OK  [0m] Closed [0;1;39mGnuPG cryptographic agent a… browsers) for /etc/pacman.d/gnupg[0m.
+[[0;32m  OK  [0m] Removed slice [0;1;39mSlice /system/gpg-agent-browser[0m.
+[[0;32m  OK  [0m] Closed [0;1;39mGnuPG cryptographic agent a…estricted) for /etc/pacman.d/gnupg[0m.
+[[0;32m  OK  [0m] Removed slice [0;1;39mSlice /system/gpg-agent-extra[0m.
+[[0;32m  OK  [0m] Closed [0;1;39mGnuPG cryptographic agent (…emulation) for /etc/pacman.d/gnupg[0m.
+[[0;32m  OK  [0m] Removed slice [0;1;39mSlice /system/gpg-agent-ssh[0m.
+[[0;32m  OK  [0m] Closed [0;1;39mGnuPG cryptographic agent a…rase cache for /etc/pacman.d/gnupg[0m.
+[[0;32m  OK  [0m] Removed slice [0;1;39mSlice /system/gpg-agent[0m.
+[[0;32m  OK  [0m] Closed [0;1;39mGnuPG public key management service for /etc/pacman.d/gnupg[0m.
+[[0;32m  OK  [0m] Removed slice [0;1;39mSlice /system/keyboxd[0m.
+[[0;32m  OK  [0m] Closed [0;1;39mAuthorization Manager Agent Helper[0m.
+[[0;32m  OK  [0m] Closed [0;1;39mFirst Boot Settings Service Socket[0m.
+[[0;32m  OK  [0m] Closed [0;1;39mHostname Service Socket[0m.
+[[0;32m  OK  [0m] Closed [0;1;39mDisk Image Download Service Socket[0m.
+[[0;32m  OK  [0m] Closed [0;1;39mUser Login Management Metrics Varlink Socket[0m.
+[[0;32m  OK  [0m] Closed [0;1;39mUser Login Management Varlink Socket[0m.
+[[0;32m  OK  [0m] Closed [0;1;39mVirtual Machine and Container Registration Service Socket[0m.
+[[0;32m  OK  [0m] Closed [0;1;39mDDI File System Mounter Socket[0m.
+[[0;32m  OK  [0m] Closed [0;1;39mConsole Output Muting Service Socket[0m.
+[[0;32m  OK  [0m] Closed [0;1;39mPTY Broker Socket[0m.
+[[0;32m  OK  [0m] Closed [0;1;39mDisk Repartitioning Service Socket[0m.
+[[0;32m  OK  [0m] Closed [0;1;39mCGroup Report Varlink Socket[0m.
+[[0;32m  OK  [0m] Closed [0;1;39mDisk Health Report Varlink Socket[0m.
+[[0;32m  OK  [0m] Closed [0;1;39mDisk Space Report Varlink Socket[0m.
+[[0;32m  OK  [0m] Closed [0;1;39mReport Files Metrics Socket[0m.
+[[0;32m  OK  [0m] Closed [0;1;39mHardware Monitor Report Varlink Socket[0m.
+[[0;32m  OK  [0m] Closed [0;1;39mNetwork Statistics Report Varlink Socket[0m.
+[[0;32m  OK  [0m] Closed [0;1;39mPower Source Report Varlink Socket[0m.
+[[0;32m  OK  [0m] Closed [0;1;39mReport Signing Socket (Local Software Key)[0m.
+[[0;32m  OK  [0m] Closed [0;1;39mSystem Install Tool[0m.
+[[0;32m  OK  [0m] Closed [0;1;39mTime & Date Service Socket[0m.
+[[0;32m  OK  [0m] Closed [0;1;39mVarlink Monitor Socket[0m.
+         Stopping [0;1;39mD-Bus System Message Bus[0m...
+[[0;32m  OK  [0m] Stopped [0;1;39mD-Bus System Message Bus[0m.
+[[0;32m  OK  [0m] Closed [0;1;39mD-Bus System Message Bus Socket[0m.
+[[0;32m  OK  [0m] Stopped target [0;1;39mSystem Initialization[0m.
+[[0;32m  OK  [0m] Unset automount [0;1;39mArbitrary Executab…ormats File System Automount Point[0m.
+[[0;32m  OK  [0m] Stopped target [0;1;39mLocal dm-clone Devices[0m.
+[[0;32m  OK  [0m] Stopped target [0;1;39mLocal Encrypted Volumes[0m.
+[[0;32m  OK  [0m] Stopped [0;1;39mDispatch Password Requests to Console Directory Watch[0m.
+[[0;32m  OK  [0m] Stopped [0;1;39mForward Password Requests to Wall Directory Watch[0m.
+[[0;32m  OK  [0m] Stopped target [0;1;39mImage Downloads[0m.
+[[0;32m  OK  [0m] Stopped target [0;1;39mLocal Integrity Protected Volumes[0m.
+[[0;32m  OK  [0m] Stopped target [0;1;39mLocal Verity Protected Volumes[0m.
+[[0;32m  OK  [0m] Stopped target [0;1;39mLocal Verity Protected Volumes (Pre)[0m.
+[[0;32m  OK  [0m] Stopped [0;1;39mUpdate Boot Loader Random Seed[0m.
+         Stopping [0;1;39mKernel Core Pattern Register[0m...
+         Stopping [0;1;39mNamespace Resource Manager[0m...
+         Stopping [0;1;39mLoad/Save OS Random Seed[0m...
+         Stopping [0;1;39mNetwork Time Synchronization[0m...
+[[0;32m  OK  [0m] Stopped [0;1;39mUpdate is Completed[0m.
+[[0;32m  OK  [0m] Stopped [0;1;39mRebuild Dynamic Linker Cache[0m.
+[[0;32m  OK  [0m] Stopped [0;1;39mAutomatic Boot Loader Update[0m.
+[[0;32m  OK  [0m] Stopped [0;1;39mRebuild Hardware Database[0m.
+[[0;32m  OK  [0m] Stopped [0;1;39mRebuild Journal Catalog[0m.
+         Stopping [0;1;39mRecord System Boot/Shutdown in UTMP[0m...
+[[0;32m  OK  [0m] Stopped [0;1;39mNamespace Resource Manager[0m.
+[[0;32m  OK  [0m] Stopped [0;1;39mNetwork Time Synchronization[0m.
+[[0;32m  OK  [0m] Stopped [0;1;39mKernel Core Pattern Register[0m.
+[[0;32m  OK  [0m] Stopped [0;1;39mLoad/Save OS Random Seed[0m.
+[[0;32m  OK  [0m] Stopped [0;1;39mRecord System Boot/Shutdown in UTMP[0m.
+[[0;32m  OK  [0m] Closed [0;1;39mNamespace Resource Manager Socket[0m.
+         Stopping [0;1;39mNetwork Name Resolution[0m...
+[[0;32m  OK  [0m] Stopped [0;1;39mCreate System Files and Directories[0m.
+         Stopping [0;1;39mListen Kernel Core Dump Socket[0m...
+[[0;32m  OK  [0m] Stopped [0;1;39mListen Kernel Core Dump Socket[0m.
+[[0;32m  OK  [0m] Stopped target [0;1;39mLocal File Systems[0m.
+[[0;32m  OK  [0m] Stopped target [0;1;39mPreparation for Local File Systems[0m.
+         Unmounting [0;1;39mTemporary Directory /tmp[0m...
+[[0;32m  OK  [0m] Stopped [0;1;39mEnroll Certificates into Kernel Keyrings[0m.
+[[0;32m  OK  [0m] Stopped [0;1;39mCreate Static Device Nodes in /dev[0m.
+[[0;32m  OK  [0m] Stopped [0;1;39mNetwork Name Resolution[0m.
+[[0;32m  OK  [0m] Closed [0;1;39mResolve Monitor Varlink Socket[0m.
+[[0;32m  OK  [0m] Closed [0;1;39mResolve Service Varlink Socket[0m.
+[[0;32m  OK  [0m] Stopped [0;1;39mApply Kernel Variables[0m.
+[[0;32m  OK  [0m] Closed [0;1;39mProcess Core Dump Socket[0m.
+[[0;32m  OK  [0m] Stopped [0;1;39mCreate System Users[0m.
+[[0;32m  OK  [0m] Stopped [0;1;39mRemount Root and Kernel File Systems[0m.
+[[0;32m  OK  [0m] Stopped [0;1;39mCreate Static Device Nodes in /dev gracefully[0m.
+[[0;32m  OK  [0m] Unmounted [0;1;39mTemporary Directory /tmp[0m.
+[[0;32m  OK  [0m] Stopped target [0;1;39mSwaps[0m.
+[[0;32m  OK  [0m] Reached target [0;1;39mSystem Shutdown[0m.
+[[0;32m  OK  [0m] Reached target [0;1;39mUnmount All Filesystems[0m.
+[[0;32m  OK  [0m] Reached target [0;1;39mLate Shutdown Services[0m.
+[[0;32m  OK  [0m] Finished [0;1;39mSystem Reboot[0m.
+[[0;32m  OK  [0m] Reached target [0;1;39mSystem Reboot[0m.
+[  210.008262][    T1] watchdog: watchdog0: watchdog did not stop!
+]3008;end=7ccdaccb11a44b62afe1eda09d636773\[18t7[32766;32766H[6n8[  210.055504][    T1] watchdog: watchdog0: watchdog did not stop!
+[!p]104\[0m[?7h[1G[0J[  210.480948][    T1] watchdog: watchdog0: watchdog did not stop!
+[  210.496426][    C0] net enp0s2: Unexpected TXQ (0) queue failure: -5
+[  210.533821][    T1] reboot: Restarting system
+[2J[01;01H[=3h[2J[01;01H[2J[01;01H[=3h[2J[01;01H[2J[01;01H[=3h[2J[01;01HBdsDxe: loading Boot0001 "UEFI QEMU DVD-ROM QM00005 " from PciRoot(0x0)/Pci(0x1F,0x2)/Sata(0x2,0xFFFF,0x0)
+BdsDxe: starting Boot0001 "UEFI QEMU DVD-ROM QM00005 " from PciRoot(0x0)/Pci(0x1F,0x2)/Sata(0x2,0xFFFF,0x0)
+ [1m[37m[40m[0m[37m[40m[2J[01;01H[15;25H[1m[30m[47m[0m[30m[47m   YeeYeeOS Linux 0.7.0 Developer Preview (UEFI)   [16;25H[1m[37m[40m[0m[37m[40m          Reboot Into Firmware Interface           [18;01H[1m[37m[40m[0m[37m[40m                                            Boot in 3s.                                            [17;22H[1m[37m[40m[0m[37m[40m─────────────────────────────────────────────────────────[18;01H[1m[37m[40m[0m[37m[40m                                            Boot in 2s.                                            [17;22H[1m[37m[40m[0m[37m[40m─────────────────────────────────────────────────────────[18;01H[1m[37m[40m[0m[37m[40m                                            Boot in 1s.                                            [17;22H[1m[37m[40m[0m[37m[40m─────────────────────────────────────────────────────────[1m[37m[40m[0m[37m[40m[2J[01;01H[    0.104920][    T1] virt/tdx: TDX not supported by the host platform
+:: running early hook [udev]
+Starting systemd-udevd version 263-1-arch
+:: running hook [udev]
+:: Triggering uevents...
+virtio_input_hid_handle_status: unknown type 20
+virtio_input_hid_handle_status: unknown type 20
+:: running hook [archiso]
+:: running hook [archiso_loop_mnt]
+:: Mounting '/dev/sr0' to '/run/archiso/bootmnt'
+:: Device '/dev/sr0' mounted successfully.
+:: Mounting /run/archiso/cowspace (tmpfs) filesystem, size=256M...
+:: Mounting '/dev/loop0' to '/run/archiso/airootfs'
+:: Device '/dev/loop0' mounted successfully.
+:: running cleanup hook [udev]
+P+q6E616D65\[c[18t7[32766;32766H[6n8[!p]104\[0m[?7h[1G[0J
+[0;1;39mWelcome to [0m[1;37;41mYeeYeeOS Linux 0.7.0 Developer Preview[0m[0;1;39m![0m
+
+]3008;start=1184bf2bc7d04edb88706b093b657af4;user=root;hostname=yee-live;machineid=94f2d5fc94b344c786b7510301886680;bootid=ea1ca5d912544a548550e7e84b235593;pid=1;pidfdid=1;comm=systemd;type=boot\[    3.666583][  T352] systemd-imds-generator[352]: Failed to open hwdb: No such file or directory
+[    3.686026][  T341] (generato[341]: '/usr/lib/systemd/system-generators/systemd-imds-generator' failed with exit status 1.
+[    3.810088][    T1] systemd[1]: Failed to preset all unit: Unit /etc/systemd/system/systemd-networkd-wait-online.service is masked
+[    3.810128][    T1] systemd[1]: Failed to preset all unit: Unit /etc/systemd/system/systemd-networkd.service is masked
+[[0;32m  OK  [0m] Created slice [0;1;39mSlice /system/dirmngr[0m.
+[[0;32m  OK  [0m] Created slice [0;1;39mSlice /system/getty[0m.
+[[0;32m  OK  [0m] Created slice [0;1;39mSlice /system/gpg-agent[0m.
+[[0;32m  OK  [0m] Created slice [0;1;39mSlice /system/gpg-agent-browser[0m.
+[[0;32m  OK  [0m] Created slice [0;1;39mSlice /system/gpg-agent-extra[0m.
+[[0;32m  OK  [0m] Created slice [0;1;39mSlice /system/gpg-agent-ssh[0m.
+[[0;32m  OK  [0m] Created slice [0;1;39mSlice /system/keyboxd[0m.
+[[0;32m  OK  [0m] Created slice [0;1;39mSlice /system/modprobe[0m.
+[[0;32m  OK  [0m] Created slice [0;1;39mSlice /system/serial-getty[0m.
+[[0;32m  OK  [0m] Created slice [0;1;39mUser and Session Slice[0m.
+[[0;32m  OK  [0m] Started [0;1;39mDispatch Password Requests to Console Directory Watch[0m.
+[[0;32m  OK  [0m] Started [0;1;39mForward Password Requests to Wall Directory Watch[0m.
+[[0;32m  OK  [0m] Set up automount [0;1;39mArbitrary Executa…ormats File System Automount Point[0m.
+         Expecting device [0;1;39m/dev/ttyS0[0m...
+[[0;32m  OK  [0m] Reached target [0;1;39mLocal dm-clone Devices[0m.
+[[0;32m  OK  [0m] Reached target [0;1;39mImage Downloads[0m.
+[[0;32m  OK  [0m] Reached target [0;1;39mLocal Integrity Protected Volumes[0m.
+[[0;32m  OK  [0m] Reached target [0;1;39mPath Units[0m.
+[[0;32m  OK  [0m] Reached target [0;1;39mRemote Encrypted Volumes[0m.
+[[0;32m  OK  [0m] Reached target [0;1;39mRemote File Systems[0m.
+[[0;32m  OK  [0m] Reached target [0;1;39mRemote Integrity Protected Volumes[0m.
+[[0;32m  OK  [0m] Reached target [0;1;39mSlice Units[0m.
+[[0;32m  OK  [0m] Reached target [0;1;39mSwaps[0m.
+[[0;32m  OK  [0m] Listening on [0;1;39mDevice-mapper event daemon FIFOs[0m.
+[[0;32m  OK  [0m] Listening on [0;1;39mQuery the User Interactively for a Password[0m.
+[[0;32m  OK  [0m] Listening on [0;1;39mProcess Core Dump Socket[0m.
+[[0;32m  OK  [0m] Listening on [0;1;39mCredential Encryption/Decryption[0m.
+[[0;32m  OK  [0m] Listening on [0;1;39mDisk Encryption Enrollment Service Socket[0m.
+[[0;32m  OK  [0m] Listening on [0;1;39mFactory Reset Management[0m.
+[[0;32m  OK  [0m] Listening on [0;1;39mFirst Boot Settings Service Socket[0m.
+[[0;32m  OK  [0m] Listening on [0;1;39mHostname Service Socket[0m.
+[[0;32m  OK  [0m] Listening on [0;1;39mJournal Audit Socket[0m.
+[[0;32m  OK  [0m] Listening on [0;1;39mJournal Socket (/dev/log)[0m.
+[[0;32m  OK  [0m] Listening on [0;1;39mJournal Metrics Varlink Socket[0m.
+[[0;32m  OK  [0m] Listening on [0;1;39mJournal Sockets[0m.
+[[0;32m  OK  [0m] Listening on [0;1;39mDDI File System Mounter Socket[0m.
+[[0;32m  OK  [0m] Listening on [0;1;39mConsole Output Muting Service Socket[0m.
+[[0;32m  OK  [0m] Listening on [0;1;39mNamespace Resource Manager Socket[0m.
+[[0;32m  OK  [0m] Listening on [0;1;39mPTY Broker Socket[0m.
+[[0;32m  OK  [0m] Listening on [0;1;39mDisk Repartitioning Service Socket[0m.
+[[0;32m  OK  [0m] Listening on [0;1;39mReport System Basic Metrics Socket[0m.
+[[0;32m  OK  [0m] Listening on [0;1;39mCGroup Report Varlink Socket[0m.
+[[0;32m  OK  [0m] Listening on [0;1;39mDisk Health Report Varlink Socket[0m.
+[[0;32m  OK  [0m] Listening on [0;1;39mDisk Space Report Varlink Socket[0m.
+[[0;32m  OK  [0m] Listening on [0;1;39mReport Files Metrics Socket[0m.
+[[0;32m  OK  [0m] Listening on [0;1;39mHardware Monitor Report Varlink Socket[0m.
+[[0;32m  OK  [0m] Listening on [0;1;39mNetwork Statistics Report Varlink Socket[0m.
+[[0;32m  OK  [0m] Listening on [0;1;39mPower Source Report Varlink Socket[0m.
+[[0;32m  OK  [0m] Listening on [0;1;39mReport Signing Socket (Local Software Key)[0m.
+[[0;32m  OK  [0m] Listening on [0;1;39mSystem Report Socket[0m.
+[[0;32m  OK  [0m] Listening on [0;1;39mResolve Monitor Varlink Socket[0m.
+[[0;32m  OK  [0m] Listening on [0;1;39mResolve Service Varlink Socket[0m.
+[[0;32m  OK  [0m] Listening on [0;1;39mSimple Block Device Backed Storage Provider[0m.
+[[0;32m  OK  [0m] Listening on [0;1;39mSimple File System Backed Storage Provider[0m.
+[[0;32m  OK  [0m] Listening on [0;1;39mSystem Install Tool[0m.
+[[0;32m  OK  [0m] Listening on [0;1;39mSystem Updates[0m.
+[[0;32m  OK  [0m] Listening on [0;1;39mTime & Date Service Socket[0m.
+[[0;32m  OK  [0m] Listening on [0;1;39mudev Kernel Socket[0m.
+[[0;32m  OK  [0m] Listening on [0;1;39mudev Varlink Socket[0m.
+[[0;32m  OK  [0m] Listening on [0;1;39mUser Database Manager Socket[0m.
+         Mounting [0;1;39mHuge Pages File System[0m...
+         Mounting [0;1;39mPOSIX Message Queue File System[0m...
+         Mounting [0;1;39mKernel Debug File System[0m...
+         Mounting [0;1;39mKernel Trace File System[0m...
+         Mounting [0;1;39mTemporary Directory /tmp[0m...
+         Starting [0;1;39mCreate List of Static Device Nodes[0m...
+         Mounting [0;1;39mKernel Configuration File System[0m...
+         Mounting [0;1;39mFUSE Control File System[0m...
+         Starting [0;1;39mJournal Service[0m...
+         Starting [0;1;39mEnroll Certificates into Kernel Keyrings[0m...
+         Starting [0;1;39mGenerate Network Units from Kernel Command Line[0m...
+         Starting [0;1;39mRemount Root and Kernel File Systems[0m...
+         Starting [0;1;39mApply Kernel Variables[0m...
+[[0;32m  OK  [0m] Reached target [0;1;39mLocal Encrypted Volumes[0m.
+         Starting [0;1;39mLoad udev Rules from Credentials[0m...
+         Starting [0;1;39mColdplug All udev Devices[0m...
+[[0;32m  OK  [0m] Finished [0;1;39mCreate List of Static Device Nodes[0m.
+[[0;32m  OK  [0m] Mounted [0;1;39mHuge Pages File System[0m.
+[[0;32m  OK  [0m] Mounted [0;1;39mKernel Debug File System[0m.
+[[0;32m  OK  [0m] Mounted [0;1;39mTemporary Directory /tmp[0m.
+[[0;32m  OK  [0m] Mounted [0;1;39mKernel Trace File System[0m.
+[[0;32m  OK  [0m] Mounted [0;1;39mKernel Configuration File System[0m.
+[[0;32m  OK  [0m] Mounted [0;1;39mPOSIX Message Queue File System[0m.
+[[0;32m  OK  [0m] Mounted [0;1;39mFUSE Control File System[0m.
+[[0;32m  OK  [0m] Finished [0;1;39mGenerate Network Units from Kernel Command Line[0m.
+[[0;32m  OK  [0m] Finished [0;1;39mRemount Root and Kernel File Systems[0m.
+[[0;32m  OK  [0m] Finished [0;1;39mApply Kernel Variables[0m.
+[[0;32m  OK  [0m] Finished [0;1;39mLoad udev Rules from Credentials[0m.
+[[0;32m  OK  [0m] Reached target [0;1;39mPreparation for Network[0m.
+         Starting [0;1;39mRebuild Hardware Database[0m...
+         Starting [0;1;39mLoad/Save OS Random Seed[0m...
+         Starting [0;1;39mCreate Static Device Nodes in /dev gracefully[0m...
+[[0;32m  OK  [0m] Started [0;1;39mJournal Service[0m.
+         Starting [0;1;39mFlush Journal to Persistent Storage[0m...
+[[0;32m  OK  [0m] Finished [0;1;39mLoad/Save OS Random Seed[0m.
+[[0;32m  OK  [0m] Reached target [0;1;39mFirst Boot Complete[0m.
+[[0;32m  OK  [0m] Finished [0;1;39mEnroll Certificates into Kernel Keyrings[0m.
+[[0;32m  OK  [0m] Reached target [0;1;39mLocal Verity Protected Volumes (Pre)[0m.
+[[0;32m  OK  [0m] Reached target [0;1;39mRemote Verity Protected Volumes[0m.
+[[0;32m  OK  [0m] Reached target [0;1;39mLocal Verity Protected Volumes[0m.
+         Starting [0;1;39mUser Database Manager[0m...
+[[0;32m  OK  [0m] Finished [0;1;39mColdplug All udev Devices[0m.
+[[0;32m  OK  [0m] Finished [0;1;39mFlush Journal to Persistent Storage[0m.
+[[0;32m  OK  [0m] Started [0;1;39mUser Database Manager[0m.
+         Starting [0;1;39mLoad Kernel Module tun[0m...
+[[0;32m  OK  [0m] Finished [0;1;39mLoad Kernel Module tun[0m.
+         Starting [0;1;39mNamespace Resource Manager[0m...
+[[0;32m  OK  [0m] Finished [0;1;39mRebuild Hardware Database[0m.
+[[0;32m  OK  [0m] Started [0;1;39mNamespace Resource Manager[0m.
+[[0;32m  OK  [0m] Finished [0;1;39mCreate Static Device Nodes in /dev gracefully[0m.
+         Starting [0;1;39mCreate System Users[0m...
+[[0;32m  OK  [0m] Finished [0;1;39mCreate System Users[0m.
+         Starting [0;1;39mJournal Metrics Report Socket[0m...
+         Starting [0;1;39mJournal Log Access Socket[0m...
+         Starting [0;1;39mNetwork Name Resolution[0m...
+         Starting [0;1;39mCreate Static Device Nodes in /dev[0m...
+[[0;32m  OK  [0m] Listening on [0;1;39mJournal Metrics Report Socket[0m.
+[[0;32m  OK  [0m] Listening on [0;1;39mJournal Log Access Socket[0m.
+[[0;32m  OK  [0m] Finished [0;1;39mCreate Static Device Nodes in /dev[0m.
+[[0;32m  OK  [0m] Reached target [0;1;39mPreparation for Local File Systems[0m.
+[[0;32m  OK  [0m] Reached target [0;1;39mLocal File Systems[0m.
+[[0;32m  OK  [0m] Reached target [0;1;39mVirtual Machines and Containers[0m.
+[[0;32m  OK  [0m] Listening on [0;1;39mBoot Loader Control Service Socket[0m.
+[[0;32m  OK  [0m] Listening on [0;1;39mDisk Image Download Service Socket[0m.
+[[0;32m  OK  [0m] Listening on [0;1;39mSystem Extension Image Management[0m.
+[[0;32m  OK  [0m] Listening on [0;1;39mBoot Loader UKI Auto-Link on Completed System Update[0m.
+[[0;32m  OK  [0m] Listening on [0;1;39mSystem Extension and …Refresh on Completed System Update[0m.
+         Starting [0;1;39mUpdate Boot Loader Random Seed[0m...
+         Starting [0;1;39mAutomatic Boot Loader Update[0m...
+         Starting [0;1;39mSave Transient machine-id to Disk[0m...
+         Starting [0;1;39mCreate System Files and Directories[0m...
+         Starting [0;1;39mRule-based Manager for Device Events and Files[0m...
+         Starting [0;1;39mLoad JSON user/group Records from Credentials[0m...
+         Starting [0;1;39mListen Kernel Core Dump Socket[0m...
+[[0;32m  OK  [0m] Started [0;1;39mNetwork Name Resolution[0m.
+[[0;32m  OK  [0m] Finished [0;1;39mUpdate Boot Loader Random Seed[0m.
+[[0;32m  OK  [0m] Finished [0;1;39mAutomatic Boot Loader Update[0m.
+[[0;32m  OK  [0m] Finished [0;1;39mSave Transient machine-id to Disk[0m.
+[[0;32m  OK  [0m] Reached target [0;1;39mHost and Network Name Lookups[0m.
+         Starting [0;1;39mNetwork Time Synchronization[0m...
+[[0;32m  OK  [0m] Finished [0;1;39mLoad JSON user/group Records from Credentials[0m.
+[[0;32m  OK  [0m] Started [0;1;39mNetwork Time Synchronization[0m.
+[[0;32m  OK  [0m] Reached target [0;1;39mSystem Time Set[0m.
+[[0;32m  OK  [0m] Started [0;1;39mRule-based Manager for Device Events and Files[0m.
+[[0;32m  OK  [0m] Finished [0;1;39mCreate System Files and Directories[0m.
+         Starting [0;1;39mRebuild Dynamic Linker Cache[0m...
+         Starting [0;1;39mRebuild Journal Catalog[0m...
+         Starting [0;1;39mRecord System Boot/Shutdown in UTMP[0m...
+[[0;32m  OK  [0m] Started [0;1;39mListen Kernel Core Dump Socket[0m.
+         Starting [0;1;39mKernel Core Pattern Register[0m...
+[[0;32m  OK  [0m] Found device [0;1;39m/dev/ttyS0[0m.
+[[0;32m  OK  [0m] Finished [0;1;39mRecord System Boot/Shutdown in UTMP[0m.
+[[0;32m  OK  [0m] Finished [0;1;39mKernel Core Pattern Register[0m.
+[[0;32m  OK  [0m] Finished [0;1;39mRebuild Journal Catalog[0m.
+[[0;32m  OK  [0m] Created slice [0;1;39mSlice /system/systemd-loop[0m.
+         Starting [0;1;39mAttach File /sys/devices/…ock/sr0 to Loopback Block Device[0m...
+[[0;32m  OK  [0m] Finished [0;1;39mAttach File /sys/devices/…block/sr0 to Loopback Block Device[0m.
+         Starting [0;1;39mVirtual Console Setup[0m...
+[[0;32m  OK  [0m] Stopped [0;1;39mVirtual Console Setup[0m.
+         Starting [0;1;39mVirtual Console Setup[0m...
+[[0;32m  OK  [0m] Finished [0;1;39mVirtual Console Setup[0m.
+[[0;32m  OK  [0m] Reached target [0;1;39mSound Card[0m.
+[[0;32m  OK  [0m] Finished [0;1;39mRebuild Dynamic Linker Cache[0m.
+         Starting [0;1;39mUpdate is Completed[0m...
+[[0;32m  OK  [0m] Finished [0;1;39mUpdate is Completed[0m.
+[[0;32m  OK  [0m] Reached target [0;1;39mSystem Initialization[0m.
+[[0;32m  OK  [0m] Started [0;1;39mRefresh existing PGP keys of archlinux-keyring regularly[0m.
+[[0;32m  OK  [0m] Started [0;1;39mDaily verification of password and group files[0m.
+[[0;32m  OK  [0m] Started [0;1;39mDaily Cleanup of Temporary Directories[0m.
+[[0;32m  OK  [0m] Reached target [0;1;39mTimer Units[0m.
+[[0;32m  OK  [0m] Listening on [0;1;39mD-Bus System Message Bus Socket[0m.
+[[0;32m  OK  [0m] Listening on [0;1;39mGnuPG network certifi…ent daemon for /etc/pacman.d/gnupg[0m.
+[[0;32m  OK  [0m] Listening on [0;1;39mGnuPG cryptographic a… browsers) for /etc/pacman.d/gnupg[0m.
+[[0;32m  OK  [0m] Listening on [0;1;39mGnuPG cryptographic a…estricted) for /etc/pacman.d/gnupg[0m.
+[[0;32m  OK  [0m] Listening on [0;1;39mGnuPG cryptographic a…emulation) for /etc/pacman.d/gnupg[0m.
+[[0;32m  OK  [0m] Listening on [0;1;39mGnuPG cryptographic a…rase cache for /etc/pacman.d/gnupg[0m.
+[[0;32m  OK  [0m] Listening on [0;1;39mGnuPG public key mana…nt service for /etc/pacman.d/gnupg[0m.
+[[0;32m  OK  [0m] Listening on [0;1;39mAuthorization Manager Agent Helper[0m.
+[[0;32m  OK  [0m] Listening on [0;1;39mUser Login Management Metrics Varlink Socket[0m.
+[[0;32m  OK  [0m] Listening on [0;1;39mUser Login Management Varlink Socket[0m.
+[[0;32m  OK  [0m] Listening on [0;1;39mVirtual Machine and C…tainer Registration Service Socket[0m.
+[[0;32m  OK  [0m] Listening on [0;1;39mVarlink Monitor Socket[0m.
+[[0;32m  OK  [0m] Reached target [0;1;39mSocket Units[0m.
+         Starting [0;1;39mD-Bus System Message Bus[0m...
+[[0;32m  OK  [0m] Started [0;1;39mD-Bus System Message Bus[0m.
+[[0;32m  OK  [0m] Reached target [0;1;39mBasic System[0m.
+         Starting [0;1;39mNetwork Manager[0m...
+         Starting [0;1;39mHome Area Manager[0m...
+         Starting [0;1;39mUser Login Management[0m...
+         Starting [0;1;39mYeeYeeOS hardware detection[0m...
+         Starting [0;1;39mYeeYeeOS Linux release marker[0m...
+[[0;32m  OK  [0m] Started [0;1;39mHome Area Manager[0m.
+[[0;32m  OK  [0m] Finished [0;1;39mHome Area Activation[0m.
+YEEYEEOS_LINUX_BOOT_OK version=0.7.0 arch=x86_64 init=systemd base=archlinux desktop=wayland-qt6 compositor=labwc
+[[0;32m  OK  [0m] Finished [0;1;39mYeeYeeOS Linux release marker[0m.
+[[0;32m  OK  [0m] Started [0;1;39mUser Login Management[0m.
+         Starting [0;1;39mHostname Service[0m...
+[[0;32m  OK  [0m] Finished [0;1;39mYeeYeeOS hardware detection[0m.
+[[0;32m  OK  [0m] Started [0;1;39mHostname Service[0m.
+[[0;32m  OK  [0m] Listening on [0;1;39mLoad/Save RF Kill Switch Status /dev/rfkill Watch[0m.
+[[0;32m  OK  [0m] Started [0;1;39mNetwork Manager[0m.
+[[0;32m  OK  [0m] Reached target [0;1;39mNetwork[0m.
+         Starting [0;1;39mPermit User Sessions[0m...
+[[0;32m  OK  [0m] Finished [0;1;39mPermit User Sessions[0m.
+[[0;32m  OK  [0m] Started [0;1;39mGetty on tty1[0m.
+[[0;32m  OK  [0m] Started [0;1;39mSerial Getty on ttyS0[0m.
+[[0;32m  OK  [0m] Reached target [0;1;39mLogin Prompts[0m.
+[[0;32m  OK  [0m] Reached target [0;1;39mMulti-User System[0m.
+[[0;32m  OK  [0m] Reached target [0;1;39mGraphical Interface[0m.
+[!p]104\[0m[?7h[1G[0J[18t7[32766;32766H[6n8[!p]104\[0m[?7h[1G[0J[18t7[32766;32766H[6n8]3008;start=2b1c14fcb9284c9cb618cb5bd0779f5a;user=root;hostname=yee-live;machineid=94f2d5fc94b344c786b7510301886680;bootid=ea1ca5d912544a548550e7e84b235593;pid=539;pidfdid=4341;comm=(agetty);servicename=serial-getty@ttyS0.service;invocationid=d7650d8f6a8f4dcba32ee4e75fd55bab;type=service\P+q6E616D65\[c
+YeeYeeOS Linux 0.7.0 Developer Preview 7.3.11-arch1-2 (ttyS0)
+yee-live login: root (automatic login)
+
+YeeYeeOS Linux 0.7.0 Developer Preview (System Integration)
+YeeYeeDevelopment  -  Linux handles the hardware; YeeYee builds the experience.
+
+This is a live development image. It boots from the ISO and keeps nothing
+you change in RAM after reboot. tty1 starts the YeeYeeOS login manager on
+labwc (Wayland); after sign-in it starts the Qt 6/QML YeeYeeOS desktop.
+This serial console stays a root shell. There is no installer yet.
+
+Live image desktop password: yeeyee   (root account, checked with PAM)
+Super+L locks the session. NetworkManager manages wired and Wi-Fi connections:
+  nmcli device status   nmcli device wifi list   nmcli radio wifi on
+Or use YeeYee Settings > Network in the desktop.
+
+Try: yee-welcome   yee-hwd --summary   yee-files --list /usr/share/yeeyee
+     yee-settings --network-json   cat /etc/os-release   uname -r
+]3008;start=b2d3d63f74cf4b3f8440d43016dc97e7;user=root;hostname=yee-live;machineid=94f2d5fc94b344c786b7510301886680;bootid=ea1ca5d912544a548550e7e84b235593;pid=539;pidfdid=4341;comm=login;targetuser=root;sessionid=3;type=session\
+  YeeYeeOS Linux 0.7.0 - Developer Preview
+  YeeYeeDevelopment
+  ------------------------------------------------------------
+  Kernel : Linux 7.3.11-arch1-2 (x86_64)
+  Base   : Arch Linux userland, systemd, UEFI systemd-boot
+  Desktop: Wayland (labwc) + Qt 6/QML shell on tty1 (0.7.0)
+  Login  : YeeYeeOS login screen on tty1 (root password: yeeyee)
+  Apps   : yee-settings, yee-files, yee-hwd, yee-lockscreen
+  Network: NetworkManager (nmcli) + systemd-resolved
+echo YEE_REBOOT_SHELL_OK
+  Host   : yee-live
+  Mode   : live ISO, RAM only; no installer yet
+  Help   : yee-welcome, yee-hwd --summary, cat /etc/os-release
+
+]3008;start=75a9a5bc-3039-4208-b795-ca63583a3667;type=shell;machineid=94f2d5fc94b344c786b7510301886680;user=root;hostname=yee-live;bootid=ea1ca5d9-1254-4a54-8550-e7e84b235593;pid=576;cwd=/root\[?2004h[root@yee-live ~]# echo YEE_REBOOT_SHELL_OK
+[?2004l]3008;start=b17ff978-799f-4374-8547-61046cf15048;type=command;machineid=94f2d5fc94b344c786b7510301886680;user=root;hostname=yee-live;bootid=ea1ca5d9-1254-4a54-8550-e7e84b235593;pid=576;cwd=/root\YEE_REBOOT_SHELL_OK
+]3008;end=b17ff978-799f-4374-8547-61046cf15048;exit=success\]3008;start=75a9a5bc-3039-4208-b795-ca63583a3667;type=shell;machineid=94f2d5fc94b344c786b7510301886680;user=root;hostname=yee-live;bootid=ea1ca5d9-1254-4a54-8550-e7e84b235593;pid=576;cwd=/root\[?2004h[root@yee-live ~]# echo; journalctl -b --no-pager 2>/dev/null | grep -c 'YEEYEEOS_LOGIN_READY version=0.7.0'; echo YEE_END
+[?2004l]3008;start=dc70d9d3-cc11-4951-87d3-462de1730107;type=command;machineid=94f2d5fc94b344c786b7510301886680;user=root;hostname=yee-live;bootid=ea1ca5d9-1254-4a54-8550-e7e84b235593;pid=576;cwd=/root\
+2
+YEE_END
+]3008;end=dc70d9d3-cc11-4951-87d3-462de1730107;exit=success\]3008;start=75a9a5bc-3039-4208-b795-ca63583a3667;type=shell;machineid=94f2d5fc94b344c786b7510301886680;user=root;hostname=yee-live;bootid=ea1ca5d9-1254-4a54-8550-e7e84b235593;pid=576;cwd=/root\[?2004h[root@yee-live ~]# echo; pgrep -x yee-lockscreen >/dev/null && echo yee_proc_yee-lockscreen=yes || echo yee_proc_yee-lockscreen=no; echo YEE_END
+[?2004l]3008;start=c6855abd-ee3d-49ec-af96-8e4c7114f051;type=command;machineid=94f2d5fc94b344c786b7510301886680;user=root;hostname=yee-live;bootid=ea1ca5d9-1254-4a54-8550-e7e84b235593;pid=576;cwd=/root\
+yee_proc_yee-lockscreen=yes
+YEE_END
+]3008;end=c6855abd-ee3d-49ec-af96-8e4c7114f051;exit=success\]3008;start=75a9a5bc-3039-4208-b795-ca63583a3667;type=shell;machineid=94f2d5fc94b344c786b7510301886680;user=root;hostname=yee-live;bootid=ea1ca5d9-1254-4a54-8550-e7e84b235593;pid=576;cwd=/root\[?2004h[root@yee-live ~]# echo; pgrep -x yee-shell >/dev/null && echo yee_proc_yee-shell=yes || echo yee_proc_yee-shell=no; echo YEE_END
+[?2004l]3008;start=06835075-8cdc-4c09-a86e-ce16d6080c5b;type=command;machineid=94f2d5fc94b344c786b7510301886680;user=root;hostname=yee-live;bootid=ea1ca5d9-1254-4a54-8550-e7e84b235593;pid=576;cwd=/root\
+yee_proc_yee-shell=no
+YEE_END
+]3008;end=06835075-8cdc-4c09-a86e-ce16d6080c5b;exit=success\]3008;start=75a9a5bc-3039-4208-b795-ca63583a3667;type=shell;machineid=94f2d5fc94b344c786b7510301886680;user=root;hostname=yee-live;bootid=ea1ca5d9-1254-4a54-8550-e7e84b235593;pid=576;cwd=/root\[?2004h[root@yee-live ~]# echo; journalctl -b --no-pager 2>/dev/null | grep -c 'YEEYEEOS_LOGIN_SUCCESS'; echo YEE_END
+[?2004l]3008;start=befdc52e-49e5-48b2-9886-d628d07f3b3f;type=command;machineid=94f2d5fc94b344c786b7510301886680;user=root;hostname=yee-live;bootid=ea1ca5d9-1254-4a54-8550-e7e84b235593;pid=576;cwd=/root\
+2
+YEE_END
+]3008;end=befdc52e-49e5-48b2-9886-d628d07f3b3f;exit=success\]3008;start=75a9a5bc-3039-4208-b795-ca63583a3667;type=shell;machineid=94f2d5fc94b344c786b7510301886680;user=root;hostname=yee-live;bootid=ea1ca5d9-1254-4a54-8550-e7e84b235593;pid=576;cwd=/root\[?2004h[root@yee-live ~]# YEEYEEOS_SESSION_START version=0.7.0 compositor=labwc shell=yee-shell
+echo; pgrep -x yee-shell >/dev/null && echo yee_proc_yee-shell=yes || echo yee_proc_yee-shell=no; echo YEE_END
+[?2004l]3008;start=47430108-d5fe-4c01-bcb7-d8838a865ef1;type=command;machineid=94f2d5fc94b344c786b7510301886680;user=root;hostname=yee-live;bootid=ea1ca5d9-1254-4a54-8550-e7e84b235593;pid=576;cwd=/root\
+yee_proc_yee-shell=no
+YEE_END
+]3008;end=47430108-d5fe-4c01-bcb7-d8838a865ef1;exit=success\]3008;start=75a9a5bc-3039-4208-b795-ca63583a3667;type=shell;machineid=94f2d5fc94b344c786b7510301886680;user=root;hostname=yee-live;bootid=ea1ca5d9-1254-4a54-8550-e7e84b235593;pid=576;cwd=/root\[?2004h[root@yee-live ~]# echo; pgrep -x yee-shell >/dev/null && echo yee_proc_yee-shell=yes || echo yee_proc_yee-shell=no; echo YEE_END
+[?2004l]3008;start=ea05c93b-120f-4952-a2ca-ad155bef5bb3;type=command;machineid=94f2d5fc94b344c786b7510301886680;user=root;hostname=yee-live;bootid=ea1ca5d9-1254-4a54-8550-e7e84b235593;pid=576;cwd=/root\
+yee_proc_yee-shell=yes
+YEE_END
+]3008;end=ea05c93b-120f-4952-a2ca-ad155bef5bb3;exit=success\]3008;start=75a9a5bc-3039-4208-b795-ca63583a3667;type=shell;machineid=94f2d5fc94b344c786b7510301886680;user=root;hostname=yee-live;bootid=ea1ca5d9-1254-4a54-8550-e7e84b235593;pid=576;cwd=/root\[?2004h[root@yee-live ~]# echo; pgrep -x yee-lockscreen >/dev/null && echo yee_proc_yee-lockscreen=yes || echo yee_proc_yee-lockscreen=no; echo YEE_END
+[?2004l]3008;start=4ab30f76-9a25-4d5f-b919-6e6912b4a30a;type=command;machineid=94f2d5fc94b344c786b7510301886680;user=root;hostname=yee-live;bootid=ea1ca5d9-1254-4a54-8550-e7e84b235593;pid=576;cwd=/root\
+yee_proc_yee-lockscreen=no
+YEE_END
+]3008;end=4ab30f76-9a25-4d5f-b919-6e6912b4a30a;exit=success\]3008;start=75a9a5bc-3039-4208-b795-ca63583a3667;type=shell;machineid=94f2d5fc94b344c786b7510301886680;user=root;hostname=yee-live;bootid=ea1ca5d9-1254-4a54-8550-e7e84b235593;pid=576;cwd=/root\[?2004h[root@yee-live ~]# 
+Broadcast message from root@yee-live (Tue 2026-12-29 16:38:58 UTC):
 
 The system will power off now!
 
          Stopping [0;1;39mSession 1 of User root[0m...
          Stopping [0;1;39mSession 3 of User root[0m...
-[[0;32m  OK  [0m] Removed slice [0;1;39mSlice /system/modprobe[0m.
+[?2004l[[0;32m  OK  [0m] Removed slice [0;1;39mSlice /system/modprobe[0m.
 [[0;32m  OK  [0m] Stopped target [0;1;39mGraphical Interface[0m.
 [[0;32m  OK  [0m] Stopped target [0;1;39mMulti-User System[0m.
 [[0;32m  OK  [0m] Stopped target [0;1;39mLogin Prompts[0m.
@@ -763,36 +1218,37 @@ The system will power off now!
          Stopping [0;1;39mGetty on tty1[0m...
          Starting [0;1;39mGenerate shutdown-ramfs[0m...
          Stopping [0;1;39mSerial Getty on ttyS0[0m...
-[?2004h[?2004l
-[?2004h[?2004l
-]3008;end=48123b1fac914ddcb4cc0d8c161bc39c\         Stopping [0;1;39mAttach File /sys/devices/…ock/sr0 to Loopback Block Device[0m...
+         Stopping [0;1;39mHostname Service[0m...
+         Stopping [0;1;39mAttach File /sys/devices/…ock/sr0 to Loopback Block Device[0m...
 [[0;32m  OK  [0m] Stopped [0;1;39mSave Transient machine-id to Disk[0m.
 [[0;32m  OK  [0m] Stopped target [0;1;39mFirst Boot Complete[0m.
 [[0;32m  OK  [0m] Stopped [0;1;39mLoad udev Rules from Credentials[0m.
 [[0;32m  OK  [0m] Stopped [0;1;39mYeeYeeOS hardware detection[0m.
 [[0;32m  OK  [0m] Stopped [0;1;39mYeeYeeOS Linux release marker[0m.
-[[0;32m  OK  [0m] Stopped [0;1;39mGetty on tty1[0m.
+[?2004h[?2004l
+]3008;end=b2d3d63f74cf4b3f8440d43016dc97e7\[[0;32m  OK  [0m] Stopped [0;1;39mSerial Getty on ttyS0[0m.
+[!p]104\[0m[?7h[1G[0J[18t7[32766;32766H[6n8]3008;end=2b1c14fcb9284c9cb618cb5bd0779f5a\[[0;32m  OK  [0m] Stopped [0;1;39mHostname Service[0m.
 [[0;32m  OK  [0m] Stopped [0;1;39mAttach File /sys/devices/p…block/sr0 to Loopback Block Device[0m.
-[[0;32m  OK  [0m] Removed slice [0;1;39mSlice /system/getty[0m.
-[[0;32m  OK  [0m] Removed slice [0;1;39mSlice /system/systemd-loop[0m.
-[[0;32m  OK  [0m] Stopped [0;1;39mSerial Getty on ttyS0[0m.
-[!p]104\[0m[?7h[1G[0J[18t7[32766;32766H[6n8]3008;end=087810916a5e4783bc79117b5f695ddb\[[0;32m  OK  [0m] Finished [0;1;39mGenerate shutdown-ramfs[0m.
 [[0;32m  OK  [0m] Stopped [0;1;39mSession 3 of User root[0m.
 [[0;32m  OK  [0m] Removed slice [0;1;39mSlice /system/serial-getty[0m.
+[[0;32m  OK  [0m] Removed slice [0;1;39mSlice /system/systemd-loop[0m.
+[[0;32m  OK  [0m] Stopped [0;1;39mGetty on tty1[0m.
+[[0;32m  OK  [0m] Removed slice [0;1;39mSlice /system/getty[0m.
          Stopping [0;1;39mPermit User Sessions[0m...
+[[0;32m  OK  [0m] Stopped [0;1;39mSession 1 of User root[0m.
 [[0;32m  OK  [0m] Stopped [0;1;39mPermit User Sessions[0m.
 [[0;32m  OK  [0m] Stopped target [0;1;39mNetwork[0m.
 [[0;32m  OK  [0m] Stopped target [0;1;39mRemote File Systems[0m.
          Stopping [0;1;39mNetwork Manager[0m...
          Stopping [0;1;39mHome Area Activation[0m...
 [[0;32m  OK  [0m] Stopped [0;1;39mLoad JSON user/group Records from Credentials[0m.
-[[0;32m  OK  [0m] Stopped [0;1;39mSession 1 of User root[0m.
-[[0;32m  OK  [0m] Stopped [0;1;39mNetwork Manager[0m.
-[[0;32m  OK  [0m] Stopped target [0;1;39mPreparation for Network[0m.
-[[0;32m  OK  [0m] Stopped [0;1;39mGenerate Network Units from Kernel Command Line[0m.
          Stopping [0;1;39mUser Manager for UID 0[0m...
+[[0;32m  OK  [0m] Stopped [0;1;39mNetwork Manager[0m.
+[[0;32m  OK  [0m] Finished [0;1;39mGenerate shutdown-ramfs[0m.
 [[0;32m  OK  [0m] Stopped [0;1;39mHome Area Activation[0m.
+[[0;32m  OK  [0m] Stopped target [0;1;39mPreparation for Network[0m.
          Stopping [0;1;39mHome Area Manager[0m...
+[[0;32m  OK  [0m] Stopped [0;1;39mGenerate Network Units from Kernel Command Line[0m.
 [[0;32m  OK  [0m] Stopped [0;1;39mHome Area Manager[0m.
 [[0;32m  OK  [0m] Stopped [0;1;39mUser Manager for UID 0[0m.
          Stopping [0;1;39mUser Runtime Directory /run/user/0[0m...
@@ -873,8 +1329,8 @@ The system will power off now!
          Stopping [0;1;39mNetwork Name Resolution[0m...
 [[0;32m  OK  [0m] Stopped [0;1;39mCreate System Files and Directories[0m.
          Stopping [0;1;39mListen Kernel Core Dump Socket[0m...
-[[0;32m  OK  [0m] Stopped [0;1;39mNetwork Name Resolution[0m.
 [[0;32m  OK  [0m] Stopped [0;1;39mListen Kernel Core Dump Socket[0m.
+[[0;32m  OK  [0m] Stopped [0;1;39mNetwork Name Resolution[0m.
 [[0;32m  OK  [0m] Stopped target [0;1;39mLocal File Systems[0m.
 [[0;32m  OK  [0m] Stopped target [0;1;39mPreparation for Local File Systems[0m.
 [[0;32m  OK  [0m] Closed [0;1;39mResolve Monitor Varlink Socket[0m.
@@ -894,4 +1350,4 @@ The system will power off now!
 [[0;32m  OK  [0m] Reached target [0;1;39mLate Shutdown Services[0m.
 [[0;32m  OK  [0m] Finished [0;1;39mSystem Power Off[0m.
 [[0;32m  OK  [0m] Reached target [0;1;39mSystem Power Off[0m.
-]3008;end=bdbf7b56de7847359c93b6826164738d\[18t7[32766;32766H[6n8[!p]104\[0m[?7h[1G[0J[  183.219651][    T1] reboot: Power down
+]3008;end=1184bf2bc7d04edb88706b093b657af4\[18t7[32766;32766H[6n8[!p]104\[0m[?7h[1G[0J[   38.424153][    T1] reboot: Power down

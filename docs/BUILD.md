@@ -104,10 +104,12 @@ python3 tests/test-iso-boot.py --iso build/iso-out/yeeyeeos-0.7.0-dev-x86_64.iso
 
 The test boots the ISO with OVMF (UEFI, KVM when available, `-m 1536`,
 `-smp 2`, virtio-gpu, virtio-net, virtio keyboard/tablet, and an emulated
-Intel HDA audio device with `-audiodev none`) and checks 30 items. Mouse
-clicks go through QMP `input-send-event` to the virtio tablet as three
-separate calls (absolute motion, button press, button release); the
-coordinates are measured on the 1280x800 frames:
+Intel HDA audio device with `-audiodev none`) and checks 34 items. Mouse
+clicks go through QMP `input-send-event` to the virtio tablet as separate
+calls (absolute motion, button press, button release); a drag sends motion
+in six steps between the press and the release. The coordinates are measured
+on the 1280x800 frames. QEMU runs without `-no-reboot` so the Restart check
+can reset the guest; a guest power-off still exits QEMU with code 0:
 
 1. boot under UEFI/OVMF to systemd with the YeeYeeOS 0.7.0 release marker;
 2. serial autologin root shell and `yee-welcome` banner;
@@ -151,7 +153,7 @@ coordinates are measured on the 1280x800 frames:
     (device down, no IPv4), connect (DHCP back), Wi-Fi radio off and on;
 16. a 1280x800 QMP screendump of the rendered desktop (lit/accent/bright pixel
     thresholds), saved as `yee-desktop.png`;
-17. F10 opens the Start launcher (lit pixels 26.43% → 43.83%), saved as
+17. F10 opens the Start launcher (lit pixels 26.52% → 43.92%), saved as
     `yee-start-panel.png`;
 18. Enter in the launcher starts `yee-settings`; the window renders over
     labwc with the Wayland env and a screen diff of 28.0% vs the desktop,
@@ -170,13 +172,13 @@ coordinates are measured on the 1280x800 frames:
     `yee-settings-network-wifi-on.png`);
 22. Alt+F4 closes the Settings window and the desktop returns (screen diff
     0.0%), saved as `yee-settings-closed.ppm`;
-23. Super+E starts `yee-files` and its window renders (screen diff 10.2% vs
+23. Super+E starts `yee-files` and its window renders (screen diff 10.3% vs
     the desktop, the window is mostly dark), saved as `yee-files.png`;
 24. Super+L starts `yee-lockscreen`; it locks the session
     (`YEEYEEOS_LOCK_ACTIVE`), labwc keybinds (F10) do not act while locked,
     and the screen is redrawn (diff 49.7% vs desktop, saved as
     `yee-lockscreen.png`);
-25. a mouse click outside the lock password field unfocuses it (diff 0.40%,
+25. a mouse click outside the lock password field unfocuses it (diff 0.17%,
     saved as `yee-lockscreen-unfocused.png`) and typing plus Enter is ignored
     (no `YEEYEEOS_LOCK_FAILED`); a mouse click on the field followed by a
     wrong password is rejected (`YEEYEEOS_LOCK_FAILED`, error shown, still
@@ -197,24 +199,61 @@ coordinates are measured on the 1280x800 frames:
     `yee-settings-row-click.png`); Alt+F4 closes it;
 28. a mouse click on **Settings** in the dock starts `yee-settings` and its
     window renders (diff 28.4% vs desktop, saved as
-    `yee-settings-dock-click.png`); Alt+F4 closes it;
-29. a mouse click on **Files** in the dock starts `yee-files` and its window
+    `yee-settings-dock-click.png`); the window stays open for the titlebar
+    checks;
+29. mouse clicks on the titlebar buttons of the Settings window. The test
+    finds the focused window frame from the red 1 px border of the YeeYee
+    theme: `(139, 82, 1140, 667)`. The button centers are `x1-75` (iconify),
+    `x1-45` (maximize), and `x1-15` (close) at `y0+13`, which matches the
+    measured button glyphs. A click on **maximize** fills the usable area
+    between the top bar and the dock; a maximized window has no red border,
+    so the check uses the screen diff (34.8% vs the window) and light glyph
+    pixels in three 16x16 boxes at the top right (14, 42, 13; saved as
+    `yee-settings-maximized.png`). A second click on **maximize** (now at
+    the top right) restores the frame `(139, 82, 1140, 667)` (diff 0.41%
+    vs the window). A click on **iconify** hides the window (diff 0.03% vs
+    the desktop, `yee-settings` still running; saved as
+    `yee-settings-minimized.png`), and **Alt+Tab** (labwc window switcher)
+    brings it back to the same frame (diff 0.48%);
+30. mouse drags on the Settings window: a drag on the titlebar from its
+    center (press, six motion steps, release) moves it by (+60, +15) to the
+    frame `(199, 96, 1200, 681)` (diff 24.2% vs before, saved as
+    `yee-settings-moved.png`); a drag on the right edge (2 px outside the
+    frame, inside labwc's 8 px invisible resize zone) by (-120, 0) resizes
+    it to `(199, 96, 1080, 681)` with the left, top, and bottom edges
+    unchanged (diff 6.1%, saved as `yee-settings-resized.png`);
+31. a mouse click on the **close** button of the titlebar closes the window:
+    `yee-settings` exits and the desktop returns (diff 0.0%, saved as
+    `yee-settings-titlebar-close.png`);
+32. a mouse click on **Files** in the dock starts `yee-files` and its window
     renders (diff 10.6% vs desktop, saved as `yee-files-dock-click.png`);
     Alt+F4 closes it;
-30. as the final check, a mouse click on **Power** in the dock opens the Power
-    panel (diff 4.4% vs desktop, saved as `yee-power-panel-poweroff.png`), a
-    mouse click on **Power off** calls `systemctl poweroff`, and the VM shuts
-    down cleanly: QEMU exits with code 0 in 3.3 s, and the serial console
-    (after terminal color codes are removed) shows the systemd power-off
-    target ("Reached target System Power Off", "Finished System Power Off")
-    and ends in `reboot: Power down`.
+33. a mouse click on **Restart** in the Power panel (opened by clicking
+    **Power** in the dock, saved as `yee-power-panel-restart.png`) calls
+    `systemctl reboot`. The check requires the systemd reboot target
+    ("Reached target System Reboot", "Finished System Reboot") and the
+    kernel line `reboot: Restarting system` within 30 s, a running QEMU
+    process, the release marker and serial shell banner on the second boot,
+    the login screen again (`yee-lockscreen` running, `yee-shell` not
+    running, `YEEYEEOS_LOGIN_READY` in the new boot's journal, saved as
+    `yee-login-restarted.png`), a second sign-in after a mouse click on the
+    password field plus `root`/`yeeyee` (`YEEYEEOS_LOGIN_SUCCESS`),
+    `yee-shell` back, the greeter gone, and the desktop restored (diff 0.0%
+    vs the first desktop, saved as `yee-desktop-restarted.png`);
+34. as the final check, a mouse click on **Power** in the dock opens the Power
+    panel (saved as `yee-power-panel-poweroff.png`), a mouse click on
+    **Power off** calls `systemctl poweroff`, and the VM shuts down cleanly:
+    QEMU exits with code 0 in 4.5 s, and the serial console (after terminal
+    color codes are removed) shows the systemd power-off target ("Reached
+    target System Power Off", "Finished System Power Off") and ends in
+    `reboot: Power down`.
 
 Artifacts go to `build/iso-test-artifacts/` (serial log, JSON results, PPM/PNG
 screenshots).
 
-### Recorded result (2026-12-28, 0.7.0)
+### Recorded result (2026-12-29, 0.7.0)
 
-- `tests/test-iso-boot.py`: **30/30 checks passed in 199.7 s** with KVM and
+- `tests/test-iso-boot.py`: **34/34 checks passed in 272.06 s** with KVM and
   OVMF, Linux 7.3.11-arch1-2 x86_64, hostname `yee-live`, ISO label/UUID
   `2026-01-01-00-00-00-00`, desktop 1280x800, `compositor=labwc`,
   `shell=yee-shell`, `platform=wayland`, Qt Quick software backend.
@@ -225,31 +264,59 @@ screenshots).
   `yee-login.png`). A mouse click outside unfocuses the field (diff 0.17%)
   and typing "wrong" plus Enter is ignored; a mouse click on the field
   focuses it (diff 0.17%), and the wrong password then produces
-  `YEEYEEOS_LOGIN_FAILED` and an error (diff 2.22% vs the login screen). A
+  `YEEYEEOS_LOGIN_FAILED` and an error (diff 1.95% vs the login screen). A
   mouse click on the field plus `root`/`yeeyee` gives
   `YEEYEEOS_LOGIN_SUCCESS`; the greeter exits and `yee-session` starts.
 - Lock screen: Super+L starts `yee-lockscreen`; `YEEYEEOS_LOCK_ACTIVE` is
   logged, F10 does not open the Start launcher, and the lock screen renders
   (diff 49.7% vs desktop, lit=54.31%, accent=0.23%). A click outside
-  unfocuses the field (diff 0.40%) and typing is ignored; a click on the
+  unfocuses the field (diff 0.17%) and typing is ignored; a click on the
   field plus a wrong password gives `YEEYEEOS_LOCK_FAILED` with an error
-  (diff 2.18%) and stays locked; a click on the field plus `yeeyee` gives
+  (diff 1.95%) and stays locked; a click on the field plus `yeeyee` gives
   `YEEYEEOS_LOCK_UNLOCKED` and the desktop returns (diff 0.0%).
 - Mouse paths: a click on dock **Power** opens the Power panel (diff 4.4%
   vs desktop); a click on **Lock** in the panel shows the lock screen (diff
   49.7%) and a click on the password field plus the password restores the
   desktop (diff 0.0%). A click on dock **Start** opens the Start launcher
   (diff 18.0%); a click on its **Settings** row opens YeeYee Settings (diff
-  28.0%). A click on dock **Settings** opens Settings (diff 28.4%), and a
-  click on dock **Files** opens Files (diff 10.6%). In the Network pane, a
-  click on **Disconnect** drops `enp0s2` (UI diff 14.2%), a click on
-  **Connect** brings DHCP back (UI diff 0.8%), and clicks on the Wi-Fi radio
-  button turn it off (UI diff 0.8%) and on again (UI diff 0.05%). A result
-  message bar appears after the first click and shifts the buttons down
-  45 px; the test uses the shifted coordinates.
+  28.0%). A click on dock **Settings** opens Settings (diff 28.4%) and leaves
+  the window open for the titlebar checks; a click on dock **Files** opens
+  Files (diff 10.6%), and Alt+F4 closes it. In the Network pane, a click on
+  **Disconnect** drops `enp0s2` (UI diff 14.2%), a click on **Connect**
+  brings DHCP back (UI diff 0.8%), and clicks on the Wi-Fi radio button turn
+  it off (UI diff 0.8%) and on again (UI diff 0.05%). A result message bar
+  appears after the first click and shifts the buttons down 45 px; the test
+  uses the shifted coordinates.
+- Titlebar buttons and mouse window management: the focused window frame is
+  measured from the red 1 px border of the YeeYee theme, and the titlebar
+  button centers are `x1-75` (iconify), `x1-45` (maximize), and `x1-15`
+  (close) at `y0+13`. A click on **maximize** fills the usable area between
+  top bar and dock (screen diff 34.8% vs the window, light glyph pixels 14,
+  42, 13 in the button boxes, saved as `yee-settings-maximized.png`); a
+  second click restores the frame `(139, 82, 1140, 667)` (diff 0.41%). A
+  click on **iconify** hides the window (diff 0.03% vs desktop, process still
+  running, saved as `yee-settings-minimized.png`); **Alt+Tab** brings it back
+  to the same frame (diff 0.48%). A titlebar drag (+60, +15) moves the frame
+  to `(199, 96, 1200, 681)` (diff 24.2%, saved as
+  `yee-settings-moved.png`); a drag on the right edge 2 px outside the frame
+  by (-120, 0) resizes it to `(199, 96, 1080, 681)` (diff 6.1%, saved as
+  `yee-settings-resized.png`). The titlebar **close** button exits
+  `yee-settings` and the desktop returns (diff 0.0%, saved as
+  `yee-settings-titlebar-close.png`).
+- Restart: a click on **Power** in the dock opens the Power panel (saved as
+  `yee-power-panel-restart.png`) and a click on **Restart** runs
+  `systemctl reboot`. Within 3.5 s the serial console shows "Reached target
+  System Reboot", "Finished System Reboot", and `reboot: Restarting
+  system`, and QEMU stays alive (the test runs QEMU without `-no-reboot`).
+  The live ISO boots a second time (release marker and serial shell banner
+  again, `YEEYEEOS_LOGIN_READY` in the new boot's journal) to the login
+  screen (saved as `yee-login-restarted.png`); a mouse click on the password
+  field plus `root`/`yeeyee` signs in again (`YEEYEEOS_LOGIN_SUCCESS`),
+  `yee-shell` starts, the greeter exits, and the desktop matches the first
+  desktop (diff 0.0%, saved as `yee-desktop-restarted.png`).
 - Power off: the final check clicks **Power** in the dock (Power panel open,
-  diff 4.4% vs desktop, saved as `yee-power-panel-poweroff.png`) and then
-  **Power off** in the panel. QEMU exits with code 0 after 3.3 s. The serial
+  saved as `yee-power-panel-poweroff.png`) and then
+  **Power off** in the panel. QEMU exits with code 0 after 4.5 s. The serial
   log shows the systemd shutdown sequence (services stopped, `/tmp`
   unmounted, "Finished System Power Off", "Reached target System Power
   Off") and ends with `reboot: Power down`. systemd colors its console
@@ -271,12 +338,12 @@ screenshots).
   `enp0s2` (virtio_net), storage `/dev/sr0` (rom), 1 audio card (HDA Intel),
   microcode `intel` + `amd`, `linux_firmware: true`.
 - `yee-files --list /usr/share/yeeyee`: `shell`, `settings`, `files`.
-- Desktop: `yee-desktop.png` lit=26.43%, accent=0.35%, bright=2.17%; F10
-  Start launcher lit 26.43% → 43.83%; Enter opens Settings (diff 28.0% vs
+- Desktop: `yee-desktop.png` lit=26.52%, accent=0.35%, bright=2.26%; F10
+  Start launcher lit 26.52% → 43.92%; Enter opens Settings (diff 28.0% vs
   desktop); Down, Down switches to the Network pane (diff 16.4% vs System);
-  Alt+F4 restores the desktop (diff 0.0%); Super+E opens Files (diff 10.2%).
-- ISO: `yeeyeeos-0.7.0-dev-x86_64.iso`, 1,144,385,536 bytes (1.07 GiB),
-  SHA-256 `91217c50bc07eeb2014417054be4c2278e83234f8b35e06326722b3e8a64a84c`.
+  Alt+F4 restores the desktop (diff 0.0%); Super+E opens Files (diff 10.3%).
+- ISO: `yeeyeeos-0.7.0-dev-x86_64.iso`, 1,144,401,920 bytes (1.07 GiB),
+  SHA-256 `2d0ac2bf3a50b3a08647ad9b06bd57e4dec8ee82093d73b406eeccc065305ef2`.
 - Viewed screenshots: `docs/screenshots/yee-login-0.7.0.png`,
   `yee-login-unfocused-0.7.0.png` (grey field ring), `yee-login-focused-0.7.0.png`
   (red focus ring), `yee-login-error-0.7.0.png`, `yee-desktop-0.7.0.png`,
@@ -287,8 +354,15 @@ screenshots).
   and result message), `yee-settings-network-wifi-off-0.7.0.png` (Turn Wi-Fi
   on), `yee-files-0.7.0.png`, `yee-lockscreen-0.7.0.png`,
   `yee-lockscreen-error-0.7.0.png`, `yee-lockscreen-power-0.7.0.png`,
-  `yee-lockscreen-unfocused-0.7.0.png`, and `yee-power-panel-poweroff-0.7.0.png`
-  (Power panel with the red Power off button, captured just before the click).
+  `yee-lockscreen-unfocused-0.7.0.png`,
+  `yee-power-panel-poweroff-0.7.0.png` (Power panel with the red Power off
+  button, captured just before the click), `yee-power-panel-restart-0.7.0.png`,
+  `yee-settings-maximized-0.7.0.png` (titlebar buttons at the top right of
+  the filled area), `yee-settings-minimized-0.7.0.png` (desktop, window
+  hidden), `yee-settings-moved-0.7.0.png`, `yee-settings-resized-0.7.0.png`,
+  `yee-settings-titlebar-close-0.7.0.png` (desktop after the Close click),
+  `yee-login-restarted-0.7.0.png` (login screen after Restart), and
+  `yee-desktop-restarted-0.7.0.png` (desktop after the second sign-in).
 - Evidence: `docs/test-evidence/linux-iso-boot-0.7.0.json`,
   `docs/test-evidence/linux-iso-boot-0.7.0-serial.log`, and the screenshots
   above. Earlier 0.6.0 and 0.5.0 evidence remains in `docs/test-evidence/`
@@ -306,9 +380,8 @@ screenshots).
   missing `aic94xx` and `xhci_pci_renesas` firmware; that is non-fatal.
 - Not tested: physical hardware (including Lenovo B50), TCG (non-KVM) boot,
   BIOS/legacy boot (UEFI only), mouse clicks on the Scan button, the Wi-Fi
-  join form controls, the titlebar minimize/maximize/close buttons, and
-  labwc mouse window-management bindings (drag/resize); Power panel Restart;
-  Settings Audio/Display/Hardware panes and text entry in the
+  join form controls, and the Settings Refresh button; labwc edge snapping
+  and corner resizing; Settings Audio/Display/Hardware panes and text entry in the
   Wi-Fi join form; Wi-Fi scan/join on real wireless hardware (QEMU has no
   Wi-Fi radio; only the radio on/off toggles were checked); logging in as a
   user other than `root`; `yee-login`'s console fallback after repeated fast

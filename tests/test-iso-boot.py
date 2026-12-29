@@ -5,8 +5,9 @@
 Checks the Linux foundation, firmware, yee-hwd, yee-files, the YeeYeeOS
 login manager (PAM login screen on tty1 via ext-session-lock), the labwc
 Wayland desktop + Qt 6/QML shell, NetworkManager and the YeeYee Settings
-network pane, the Start launcher, YeeYee Settings, YeeYee Files, PipeWire,
-the Super+L lock screen, and Power off from the Power panel.
+network pane, the Start launcher, YeeYee Settings, YeeYee Files, the labwc
+titlebar buttons, window move/resize with the mouse, PipeWire, the Super+L
+lock screen, and Restart and Power off from the Power panel.
 """
 from __future__ import annotations
 
@@ -158,6 +159,72 @@ def extract_json(region: str) -> dict | list | None:
         return None
 
 
+def bright_pixels(src: Path, x0: int, y0: int, x1: int, y1: int) -> int:
+    """Count light pixels (sum of R,G,B > 330) in an inclusive box."""
+    width, height, pixels = read_ppm(src)
+    total = 0
+    for y in range(max(0, y0), min(height, y1 + 1)):
+        for x in range(max(0, x0), min(width, x1 + 1)):
+            i = (y * width + x) * 3
+            if pixels[i] + pixels[i + 1] + pixels[i + 2] > 330:
+                total += 1
+    return total
+
+
+def window_frame(src: Path) -> tuple[int, int, int, int] | None:
+    """Bounding box (x0, y0, x1, y1) of the focused labwc window, or None.
+
+    The YeeYee theme draws a red 1 px border around the focused window. Its
+    top and bottom borders are the only horizontal red runs of 300+ px on the
+    1280x800 screen; the left and right borders are the vertical red runs
+    between them. Maximized windows have no border (only a titlebar).
+    """
+    width, height, pixels = read_ppm(src)
+
+    def is_red(x: int, y: int) -> bool:
+        i = (y * width + x) * 3
+        return pixels[i] > 180 and pixels[i + 1] < 80 and pixels[i + 2] < 80
+
+    rows = []
+    for y in range(height):
+        run = best = 0
+        for x in range(width):
+            if is_red(x, y):
+                run += 1
+                if run > best:
+                    best = run
+            else:
+                run = 0
+        if best >= 300:
+            rows.append(y)
+    if len(rows) < 2:
+        return None
+    top, bottom = rows[0], rows[-1]
+    min_col = (bottom - top) // 2
+    cols = []
+    for x in range(width):
+        run = best = 0
+        for y in range(top, bottom + 1):
+            if is_red(x, y):
+                run += 1
+                if run > best:
+                    best = run
+            else:
+                run = 0
+        if best >= min_col:
+            cols.append(x)
+    if len(cols) < 2:
+        return None
+    return (cols[0], top, cols[-1], bottom)
+
+
+def titlebar_button(frame: tuple[int, int, int, int], which: str) -> tuple[int, int]:
+    """Center of the iconify, max, or close button in a YeeYee titlebar."""
+    x0, y0, x1, y1 = frame
+    offset = {"iconify": 75, "max": 45, "close": 15}[which]
+    return x1 - offset, y0 + 13
+
+
 def run_test(args: argparse.Namespace) -> int:
     iso = Path(args.iso).resolve()
     if not iso.is_file():
@@ -218,7 +285,11 @@ def run_test(args: argparse.Namespace) -> int:
         "The Power panel opens by mouse click and its Lock button locks the session",
         "Mouse click on the dock Start button opens the Start launcher and its Settings row opens YeeYee Settings",
         "Mouse click on the dock Settings button opens YeeYee Settings",
+        "Mouse clicks on the titlebar buttons maximize, restore, and minimize the Settings window",
+        "Mouse drag on the Settings titlebar moves the window, and a drag on its right edge resizes it",
+        "Mouse click on the Settings titlebar close button closes the window and returns to the desktop",
         "Mouse click on the dock Files button opens YeeYee Files",
+        "Mouse click on the Restart button in the Power panel reboots the VM back to the desktop",
         "Mouse click on the Power off button in the Power panel shuts the VM down cleanly",
     ]
 
@@ -244,7 +315,8 @@ def run_test(args: argparse.Namespace) -> int:
         "-display", "none",
         "-serial", "stdio", "-monitor", "none",
         "-qmp", f"unix:{qmp_path},server=on,wait=off",
-        "-no-reboot",
+        # No -no-reboot: the Restart check needs QEMU to reset the guest and
+        # boot the live ISO again. A guest poweroff still exits QEMU with 0.
     ]
     if os.environ.get("QEMU_DATADIR"):
         cmd += ["-L", os.environ["QEMU_DATADIR"]]
@@ -270,15 +342,15 @@ def run_test(args: argparse.Namespace) -> int:
         with lock:
             return serial_buf.decode("utf-8", "replace")
 
-    def wait_for(pattern: str, timeout: float) -> bool:
+    def wait_for(pattern: str, timeout: float, start: int = 0) -> bool:
         deadline = time.monotonic() + timeout
         while time.monotonic() < deadline:
-            if pattern in text():
+            if pattern in text()[start:]:
                 return True
             if proc.poll() is not None:
-                return pattern in text()
+                return pattern in text()[start:]
             time.sleep(0.1)
-        return pattern in text()
+        return pattern in text()[start:]
 
     def send(line: str) -> None:
         proc.stdin.write(line.encode() + b"\r")
@@ -321,22 +393,35 @@ def run_test(args: argparse.Namespace) -> int:
         keys = [{"type": "qcode", "data": q} for q in qcodes]
         return qmp_command({"execute": "send-key", "arguments": {"keys": keys}})
 
-    def qmp_mouse(x: int, y: int) -> None:
-        # The virtio tablet reports 0..32767 on both axes for the 1280x800
-        # screen. Motion, press, and release must be separate QMP calls; in
-        # one batch the click is not delivered to the Wayland client.
+    # The virtio tablet reports 0..32767 on both axes for the 1280x800
+    # screen. Motion, press, and release must be separate QMP calls; in one
+    # batch a click or drag is not delivered to the Wayland client.
+    def qmp_pointer(x: int, y: int, settle: float = 0.25) -> None:
         ax = int(round(x * 32767 / 1280))
         ay = int(round(y * 32767 / 800))
         qmp_command({"execute": "input-send-event", "arguments": {"events": [
             {"type": "abs", "data": {"axis": "x", "value": ax}},
             {"type": "abs", "data": {"axis": "y", "value": ay}}]}})
-        time.sleep(0.25)
+        time.sleep(settle)
+
+    def qmp_button(down: bool, settle: float = 0.12) -> None:
         qmp_command({"execute": "input-send-event", "arguments": {"events": [
-            {"type": "btn", "data": {"down": True, "button": "left"}}]}})
-        time.sleep(0.12)
-        qmp_command({"execute": "input-send-event", "arguments": {"events": [
-            {"type": "btn", "data": {"down": False, "button": "left"}}]}})
-        time.sleep(0.4)
+            {"type": "btn", "data": {"down": down, "button": "left"}}]}})
+        time.sleep(settle)
+
+    def qmp_mouse(x: int, y: int) -> None:
+        qmp_pointer(x, y)
+        qmp_button(True)
+        qmp_button(False, settle=0.4)
+
+    def qmp_drag(x1: int, y1: int, x2: int, y2: int, steps: int = 6) -> None:
+        """Press the left button at (x1, y1), move in steps, release at (x2, y2)."""
+        qmp_pointer(x1, y1, settle=0.2)
+        qmp_button(True, settle=0.25)
+        for step in range(1, steps + 1):
+            qmp_pointer(x1 + (x2 - x1) * step // steps,
+                        y1 + (y2 - y1) * step // steps, settle=0.03)
+        qmp_button(False, settle=0.6)
 
     def grab(shot_ppm: Path, shot_png: Path, base_ppm: Path, min_diff: float) -> tuple[bool, float]:
         """Screendump to ppm + png; return (diff vs base_ppm >= min_diff, diff)."""
@@ -1216,19 +1301,212 @@ def run_test(args: argparse.Namespace) -> int:
                     win_ok, win_diff = grab(dock_settings_ppm, dock_settings_png, ppm, 0.20)
                     dock_settings_ok = win_ok
                     dock_settings_detail = f"dock Settings click opened YeeYee Settings (diff {win_diff:.1%} vs desktop)"
-                    if win_ok:
-                        qmp_key("alt", "f4")
-                        wait_gone("yee-settings", 10.0)
-                        time.sleep(1.0)
             check(names[27], dock_settings_ok,
                   dock_settings_detail if dock_settings_ok else f"Dock Settings button failed ({dock_settings_detail})")
+
+            # Titlebar buttons (labwc server-side decoration, YeeYee theme):
+            # maximize, restore, minimize, and restore from the labwc window
+            # switcher (Alt+Tab), because the desktop has no taskbar. The
+            # focused window has a red 1 px border; button centers are x1-75
+            # (iconify), x1-45 (maximize), x1-15 (close) at y0+13 of the
+            # measured window frame.
+            tb_base = window_frame(dock_settings_ppm) if dock_settings_ok else None
+            titlebar_buttons_ok = False
+            titlebar_buttons_detail = "Settings window not open"
+            tb_frame: tuple[int, int, int, int] | None = tb_base
+            if dock_settings_ok and tb_base is not None:
+                bx, by = titlebar_button(tb_base, "iconify")
+                mx, my = titlebar_button(tb_base, "max")
+                # Maximize. A maximized labwc window has no red border, so the
+                # check uses the screen diff and the three titlebar glyphs at
+                # the top-right of the usable area (below the top bar, above
+                # the dock).
+                qmp_mouse(mx, my)
+                time.sleep(1.0)
+                max_ppm = artifacts / "yee-settings-maximized.ppm"
+                max_png = artifacts / "yee-settings-maximized.png"
+                max_ok = False
+                max_diff = 0.0
+                max_detail = "maximize screendump failed"
+                if qmp_screendump(str(max_ppm)) and max_ppm.is_file():
+                    ppm_to_png(max_ppm, max_png)
+                    max_diff = ppm_diff_ratio(dock_settings_ppm, max_ppm)
+                    max_glyphs = [
+                        bright_pixels(max_ppm, gx - 8, 64 - 8, gx + 8, 64 + 8)
+                        for gx in (1205, 1235, 1265)
+                    ]
+                    max_ok = (
+                        max_diff >= 0.15
+                        and all(n >= 3 for n in max_glyphs)
+                        and max_png.stat().st_size > 8000
+                    )
+                    max_detail = (f"maximize -> screen diff {max_diff:.1%} vs the window, "
+                                  f"titlebar button glyph pixels {max_glyphs}")
+                # Restore: click the maximize button at its new top-right place.
+                restore_ok = False
+                restore_detail = "maximize failed"
+                if max_ok:
+                    qmp_mouse(1235, 64)
+                    time.sleep(1.0)
+                    rest_ppm = artifacts / "yee-settings-restored.ppm"
+                    if qmp_screendump(str(rest_ppm)) and rest_ppm.is_file():
+                        rest_diff = ppm_diff_ratio(dock_settings_ppm, rest_ppm)
+                        rest_frame = window_frame(rest_ppm)
+                        restore_ok = (
+                            rest_frame is not None
+                            and all(abs(a - b) <= 3 for a, b in zip(rest_frame, tb_base))
+                            and rest_diff < 0.02
+                        )
+                        restore_detail = (f"maximize click again -> frame {rest_frame} "
+                                          f"(diff {rest_diff:.2%} vs the window)")
+                        if rest_frame is not None:
+                            tb_frame = rest_frame
+                    else:
+                        restore_detail = "restore screendump failed"
+                # Minimize (iconify) hides the window; Alt+Tab brings it back.
+                min_ok = False
+                min_detail = "restore failed"
+                if restore_ok:
+                    qmp_mouse(bx, by)
+                    time.sleep(1.0)
+                    min_ppm = artifacts / "yee-settings-minimized.ppm"
+                    min_png = artifacts / "yee-settings-minimized.png"
+                    if qmp_screendump(str(min_ppm)) and min_ppm.is_file():
+                        ppm_to_png(min_ppm, min_png)
+                        min_diff = ppm_diff_ratio(ppm, min_ppm)
+                        still_running = proc_running("yee-settings")
+                        qmp_key("alt", "tab")
+                        time.sleep(1.5)
+                        minback_ppm = artifacts / "yee-settings-restored-from-minimize.ppm"
+                        minback_frame = None
+                        minback_diff = 1.0
+                        if qmp_screendump(str(minback_ppm)) and minback_ppm.is_file():
+                            minback_diff = ppm_diff_ratio(dock_settings_ppm, minback_ppm)
+                            minback_frame = window_frame(minback_ppm)
+                            if minback_frame is not None:
+                                tb_frame = minback_frame
+                        min_ok = (
+                            min_diff < 0.02 and still_running
+                            and minback_frame is not None
+                            and all(abs(a - b) <= 3 for a, b in zip(minback_frame, tb_base))
+                            and minback_diff < 0.02
+                        )
+                        min_detail = (
+                            f"minimize -> hidden (diff {min_diff:.2%} vs desktop), running={still_running}; "
+                            f"Alt+Tab -> frame {minback_frame} (diff {minback_diff:.2%})"
+                        )
+                    else:
+                        min_detail = "minimize screendump failed"
+                titlebar_buttons_ok = max_ok and restore_ok and min_ok
+                titlebar_buttons_detail = f"{max_detail}; {restore_detail}; {min_detail}"
+            check(names[28], titlebar_buttons_ok,
+                  titlebar_buttons_detail if titlebar_buttons_ok
+                  else f"Titlebar maximize/minimize buttons failed ({titlebar_buttons_detail})")
+
+            # Window drag and resize with the mouse: drag the titlebar (the
+            # labwc Title context covers the whole titlebar except buttons)
+            # 60 px right and 15 px down, then drag the right edge (labwc adds
+            # an 8 px invisible resize border outside the frame) 120 px left.
+            # The move keeps the bottom edge 16 px above the dock, so the
+            # window does not snap to the usable-area edge.
+            move_resize_ok = False
+            move_resize_detail = "Titlebar button check not passed"
+            final_frame: tuple[int, int, int, int] | None = None
+            if titlebar_buttons_ok and tb_frame is not None:
+                x0, y0, x1, y1 = tb_frame
+                qmp_drag((x0 + x1) // 2, y0 + 13, (x0 + x1) // 2 + 60, y0 + 13 + 15)
+                time.sleep(0.8)
+                moved_ppm = artifacts / "yee-settings-moved.ppm"
+                moved_png = artifacts / "yee-settings-moved.png"
+                moved_ok = False
+                moved_frame = None
+                moved_diff = 0.0
+                moved_detail = "move screendump failed"
+                if qmp_screendump(str(moved_ppm)) and moved_ppm.is_file():
+                    ppm_to_png(moved_ppm, moved_png)
+                    moved_frame = window_frame(moved_ppm)
+                    if moved_frame is not None:
+                        moved_diff = ppm_diff_ratio(dock_settings_ppm, moved_ppm)
+                        expect = (x0 + 60, y0 + 15, x1 + 60, y1 + 15)
+                        moved_ok = (
+                            all(abs(a - b) <= 3 for a, b in zip(moved_frame, expect))
+                            and moved_diff >= 0.08 and moved_png.stat().st_size > 8000
+                        )
+                        moved_detail = (f"titlebar drag (+60,+15) -> frame {moved_frame} "
+                                        f"(diff {moved_diff:.1%} vs before)")
+                    else:
+                        moved_detail = "window frame not found after the titlebar drag"
+                resize_ok = False
+                resize_detail = "move failed"
+                if moved_ok and moved_frame is not None:
+                    fx0, fy0, fx1, fy1 = moved_frame
+                    mid_y = (fy0 + fy1) // 2
+                    qmp_drag(fx1 + 2, mid_y, fx1 + 2 - 120, mid_y)
+                    time.sleep(0.8)
+                    resized_ppm = artifacts / "yee-settings-resized.ppm"
+                    resized_png = artifacts / "yee-settings-resized.png"
+                    if qmp_screendump(str(resized_ppm)) and resized_ppm.is_file():
+                        ppm_to_png(resized_ppm, resized_png)
+                        resized_frame = window_frame(resized_ppm)
+                        if resized_frame is not None:
+                            resized_diff = ppm_diff_ratio(moved_ppm, resized_ppm)
+                            resize_ok = (
+                                abs(resized_frame[0] - fx0) <= 3
+                                and abs(resized_frame[1] - fy0) <= 3
+                                and abs(resized_frame[2] - (fx1 - 120)) <= 4
+                                and abs(resized_frame[3] - fy1) <= 3
+                                and resized_diff >= 0.05
+                                and resized_png.stat().st_size > 8000
+                            )
+                            resize_detail = (f"right-edge drag (-120,0) -> frame {resized_frame} "
+                                             f"(diff {resized_diff:.1%})")
+                            final_frame = resized_frame
+                        else:
+                            resize_detail = "window frame not found after the resize drag"
+                    else:
+                        resize_detail = "resize screendump failed"
+                move_resize_ok = moved_ok and resize_ok
+                move_resize_detail = f"{moved_detail}; {resize_detail}"
+                if not move_resize_ok and proc_running("yee-settings"):
+                    qmp_key("alt", "f4")  # leave a clean desktop for later checks
+                    wait_gone("yee-settings", 8.0)
+                    time.sleep(1.0)
+            check(names[29], move_resize_ok,
+                  move_resize_detail if move_resize_ok else f"Window move/resize failed ({move_resize_detail})")
+
+            # Titlebar Close button: a mouse click closes the Settings window.
+            tb_close_ok = False
+            tb_close_detail = "Window move/resize check not passed"
+            if move_resize_ok and final_frame is not None:
+                cx, cy = titlebar_button(final_frame, "close")
+                qmp_mouse(cx, cy)
+                gone = wait_gone("yee-settings", 10.0)
+                time.sleep(1.2)
+                closed_ppm = artifacts / "yee-settings-titlebar-close.ppm"
+                closed_png = artifacts / "yee-settings-titlebar-close.png"
+                if gone and qmp_screendump(str(closed_ppm)) and closed_ppm.is_file():
+                    ppm_to_png(closed_ppm, closed_png)
+                    back_diff = ppm_diff_ratio(ppm, closed_ppm)
+                    tb_close_ok = back_diff < 0.02 and closed_png.stat().st_size > 8000
+                    tb_close_detail = (f"Close button click -> yee-settings exited, "
+                                       f"screen diff {back_diff:.1%} vs desktop")
+                elif not gone:
+                    tb_close_detail = "yee-settings still running after the titlebar Close click"
+                else:
+                    tb_close_detail = "screendump failed after the titlebar Close click"
+                if not gone:
+                    qmp_key("alt", "f4")
+                    wait_gone("yee-settings", 8.0)
+                    time.sleep(1.0)
+            check(names[30], tb_close_ok,
+                  tb_close_detail if tb_close_ok else f"Titlebar Close button failed ({tb_close_detail})")
 
             # Dock Files button opens YeeYee Files.
             dock_files_ppm = artifacts / "yee-files-dock-click.ppm"
             dock_files_png = artifacts / "yee-files-dock-click.png"
             dock_files_ok = False
-            dock_files_detail = "Dock Settings check not passed"
-            if dock_settings_ok:
+            dock_files_detail = "Titlebar Close check not passed"
+            if tb_close_ok:
                 qmp_mouse(707, 749)  # Files button in the dock
                 opened = wait_proc("yee-files", 8.0)
                 dock_files_detail = "dock Files click did not start yee-files"
@@ -1241,8 +1519,113 @@ def run_test(args: argparse.Namespace) -> int:
                         qmp_key("alt", "f4")
                         wait_gone("yee-files", 10.0)
                         time.sleep(1.0)
-            check(names[28], dock_files_ok,
+            check(names[31], dock_files_ok,
                   dock_files_detail if dock_files_ok else f"Dock Files button failed ({dock_files_detail})")
+
+            # Restart via mouse: dock Power -> Restart -> systemctl reboot.
+            # QEMU runs without -no-reboot, so the guest resets and boots the
+            # live ISO again. The check requires the systemd reboot target and
+            # kernel "reboot: Restarting system" lines, a second boot to the
+            # login screen, a second sign-in (mouse click on the password field
+            # plus root/yeeyee), and the desktop again before Power off.
+            # Coordinates on the 1280x800 screen: dock Power (814, 749),
+            # Restart button in the Power panel (814, 627).
+            restart_ok = False
+            restart_detail = "Dock Files check not passed"
+            if dock_files_ok:
+                rs_panel_ppm = artifacts / "yee-power-panel-restart.ppm"
+                rs_panel_png = artifacts / "yee-power-panel-restart.png"
+                boot2_ppm = artifacts / "yee-desktop-restarted.ppm"
+                boot2_png = artifacts / "yee-desktop-restarted.png"
+                qmp_mouse(814, 749)  # Power button in the dock
+                time.sleep(0.9)
+                panel_open, panel_diff = grab(rs_panel_ppm, rs_panel_png, ppm, 0.02)
+                if not panel_open:
+                    restart_detail = f"Power panel did not open (diff {panel_diff:.1%} vs desktop)"
+                else:
+                    reboot_offset = len(text())
+                    t_click = time.monotonic()
+                    qmp_mouse(814, 627)  # "Restart" button in the Power panel
+                    systemd_reboot: list[str] = []
+                    kernel_reboot = False
+                    reboot_secs = 0.0
+                    deadline = time.monotonic() + 30.0
+                    while time.monotonic() < deadline:
+                        reboot_log = strip_ansi(text()[reboot_offset:])
+                        systemd_reboot = [
+                            m for m in ("Reached target System Reboot",
+                                        "Finished System Reboot")
+                            if m in reboot_log
+                        ]
+                        kernel_reboot = "reboot: Restarting system" in reboot_log
+                        if kernel_reboot and systemd_reboot:
+                            break
+                        if proc.poll() is not None:
+                            break
+                        time.sleep(0.2)
+                    reboot_secs = time.monotonic() - t_click
+                    qemu_alive = proc.poll() is None
+                    # Second boot: release marker, serial shell, login screen.
+                    boot2 = False
+                    if kernel_reboot and qemu_alive:
+                        deadline = time.monotonic() + 90.0
+                        while time.monotonic() < deadline:
+                            if boot_marker in text()[reboot_offset:]:
+                                boot2 = True
+                                break
+                            if proc.poll() is not None:
+                                break
+                            time.sleep(0.2)
+                    banner2 = wait_for(banner, 30.0, start=reboot_offset) if boot2 else False
+                    shell2 = False
+                    if banner2:
+                        for _ in range(3):
+                            out2 = run_cmd("echo YEE_REBOOT_SHELL_OK", "YEE_REBOOT_SHELL_OK", timeout=6.0)
+                            if "YEE_REBOOT_SHELL_OK" in out2:
+                                shell2 = True
+                                break
+                            time.sleep(1.0)
+                    greeter_ppm = artifacts / "yee-login-restarted.ppm"
+                    greeter_png = artifacts / "yee-login-restarted.png"
+                    greeter2 = login2 = desktop2 = False
+                    login2_ready = wait_journal_count(
+                        "YEEYEEOS_LOGIN_READY version=0.7.0", 1, 60.0) if shell2 else False
+                    if login2_ready:
+                        time.sleep(1.0)
+                        greeter2 = proc_running("yee-lockscreen") and not proc_running("yee-shell")
+                        if greeter2 and qmp_screendump(str(greeter_ppm)) and greeter_ppm.is_file():
+                            ppm_to_png(greeter_ppm, greeter_png)
+                            greeter2 = greeter_png.stat().st_size > 8000
+                        else:
+                            greeter2 = False
+                        qmp_mouse(640, 431)  # click the password field
+                        time.sleep(0.5)
+                        qmp_type("yeeyee")
+                        qmp_key("ret")
+                        login2 = wait_journal_count("YEEYEEOS_LOGIN_SUCCESS", 1, 12.0)
+                    shell2_up = wait_proc("yee-shell", 25.0) if login2 else False
+                    lockscreen2_gone = wait_gone("yee-lockscreen", 10.0) if login2 else False
+                    desktop2_diff = 1.0
+                    if login2 and shell2_up and lockscreen2_gone:
+                        time.sleep(2.0)
+                        if qmp_screendump(str(boot2_ppm)) and boot2_ppm.is_file():
+                            ppm_to_png(boot2_ppm, boot2_png)
+                            desktop2_diff = ppm_diff_ratio(ppm, boot2_ppm)
+                            desktop2 = desktop2_diff < 0.02 and boot2_png.stat().st_size > 8000
+                    restart_ok = (
+                        kernel_reboot and bool(systemd_reboot) and qemu_alive and boot2
+                        and shell2 and login2_ready and greeter2 and login2
+                        and shell2_up and lockscreen2_gone and desktop2
+                    )
+                    restart_detail = (
+                        f"Restart click -> systemd [{', '.join(systemd_reboot) or 'none'}], "
+                        f"kernel 'reboot: Restarting system'={kernel_reboot}, "
+                        f"QEMU still running={qemu_alive} (reboot in {reboot_secs:.1f} s); "
+                        f"second boot={boot2}, serial shell={shell2}, login screen={greeter2}, "
+                        f"second sign-in={login2}, desktop restored (diff {desktop2_diff:.1%})"
+                    )
+            check(names[32], restart_ok,
+                  restart_detail if restart_ok else f"Power panel Restart failed ({restart_detail})")
 
             # Final check: dock Power -> Power off button -> clean VM shutdown.
             # Coordinates on the 1280x800 screen: dock Power (814, 749),
@@ -1250,14 +1633,15 @@ def run_test(args: argparse.Namespace) -> int:
             po_panel_ppm = artifacts / "yee-power-panel-poweroff.ppm"
             po_panel_png = artifacts / "yee-power-panel-poweroff.png"
             poweroff_ok = False
-            poweroff_detail = "Dock Files check not passed"
-            if dock_files_ok:
+            poweroff_detail = "Power panel Restart check not passed"
+            if restart_ok:
                 qmp_mouse(814, 749)  # Power button in the dock
                 time.sleep(0.9)
                 panel_open, panel_diff = grab(po_panel_ppm, po_panel_png, ppm, 0.02)
                 if not panel_open:
                     poweroff_detail = f"Power panel did not open (diff {panel_diff:.1%} vs desktop)"
                 else:
+                    po_offset = len(text())
                     t_click = time.monotonic()
                     qmp_mouse(923, 627)  # "Power off" button in the Power panel
                     deadline = time.monotonic() + 45.0
@@ -1272,7 +1656,7 @@ def run_test(args: argparse.Namespace) -> int:
                         # systemd colors its messages on a serial console, so the
                         # raw log has escapes inside words (for example "Reached
                         # target <color>System Power Off"). Match plain text.
-                        shutdown_log = strip_ansi(text())
+                        shutdown_log = strip_ansi(text()[po_offset:])
                         systemd_markers = [
                             m for m in ("Reached target System Power Off",
                                         "Finished System Power Off", "systemd-shutdown")
@@ -1285,7 +1669,7 @@ def run_test(args: argparse.Namespace) -> int:
                             f"Power off click -> QEMU exited in {shutdown_secs:.1f} s with code {rc}; "
                             f"serial shutdown markers: {', '.join(markers) or 'none'}"
                         )
-            check(names[29], poweroff_ok,
+            check(names[33], poweroff_ok,
                   poweroff_detail if poweroff_ok else f"Power off failed ({poweroff_detail})")
         else:
             for name in names[2:]:

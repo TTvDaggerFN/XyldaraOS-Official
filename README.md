@@ -77,10 +77,12 @@ ecosystem on top.
     and are exercised by the test.
   - **Power panel**: Restart and Power off call `systemctl reboot` /
     `systemctl poweroff`; **Lock** starts `yee-lockscreen`. The automated test
-    clicks Power in the dock and Lock in the panel with the mouse. As its
-    last check it clicks Power in the dock and **Power off**: the VM shuts
-    down cleanly in 3.3 s (QEMU exit code 0, serial shows the systemd
-    power-off sequence and `reboot: Power down`). Restart is not pressed.
+    clicks Power in the dock and, with the mouse, **Lock**, **Restart**, and
+    **Power off** in the panel. After **Restart** the guest reboots, boots
+    the live ISO again, and a second sign-in through the login screen returns
+    to the desktop. After **Power off** the VM shuts down cleanly in 4.5 s
+    (QEMU exit code 0, serial shows the systemd power-off sequence and
+    `reboot: Power down`).
 - **labwc shortcuts** (`/etc/xdg/labwc/rc.xml`): F10 / Super+Space toggle the
   Start launcher; **Super+Return** opens YeeYee Settings; **Super+E** opens
   YeeYee Files; **Super+L** locks the session; **Ctrl+Super+Left/Right** switch
@@ -138,8 +140,8 @@ ecosystem on top.
   (zstd), `/etc/os-release` 0.7.0, hostname `yee-live`,
   `yee-release.service`, `yee-welcome` banner, `yee-session`; tty1 runs
   `yee-login` (login screen → desktop session), and ttyS0 auto-logs in root.
-- **QEMU/OVMF boot and desktop test**: `tests/test-iso-boot.py` passes **30/30**
-  checks in 199.7 s with KVM: boot + serial shell, os-release/kernel/tools,
+- **QEMU/OVMF boot and desktop test**: `tests/test-iso-boot.py` passes **34/34**
+  checks in 272 s with KVM: boot + serial shell, os-release/kernel/tools,
   firmware/microcode/NetworkManager/resolved/login tools, `yee-hwd --json`,
   `yee-files --list`, login screen (labwc + ext-session-lock, PAM), typing
   ignored while the field is unfocused, wrong password rejected, clicking the
@@ -152,9 +154,14 @@ ecosystem on top.
   screen, typing ignored until the lock password field is clicked, wrong and
   right passwords on the lock screen, mouse clicks on the dock Power button
   and the Power panel Lock button, mouse clicks on dock Start (opening the
-  launcher and its Settings row), dock Settings, and dock Files, and finally a
-  mouse click on the Power panel's Power off button, after which the VM shuts
-  down cleanly (QEMU exit code 0, `reboot: Power down`).
+  launcher and its Settings row) and dock Settings, mouse clicks on the
+  Settings titlebar buttons (maximize, restore, minimize, Alt+Tab back,
+  close), mouse drags that move the window by its titlebar and resize it from
+  its right edge, dock Files, a mouse click on the Power panel's **Restart**
+  button (the VM reboots, boots the ISO again, and a second mouse sign-in
+  returns to the desktop), and finally a mouse click on the Power panel's
+  Power off button, after which the VM shuts down cleanly (QEMU exit code 0,
+  `reboot: Power down`).
   Evidence: [results JSON](docs/test-evidence/linux-iso-boot-0.7.0.json),
   [serial log](docs/test-evidence/linux-iso-boot-0.7.0-serial.log).
 

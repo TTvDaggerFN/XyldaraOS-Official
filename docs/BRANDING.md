@@ -8,10 +8,12 @@ window theme (`/usr/share/themes/YeeYee/openbox-3/`). See
 `docs/screenshots/yee-login-0.7.0.png`,
 `yee-login-unfocused-0.7.0.png`, `yee-login-focused-0.7.0.png`,
 `yee-lockscreen-0.7.0.png`, `yee-desktop-0.7.0.png`,
-`yee-power-panel-0.7.0.png`, `yee-power-panel-poweroff-0.7.0.png`,
-`yee-start-panel-0.7.0.png`,
+`yee-power-panel-0.7.0.png`, `yee-power-panel-restart-0.7.0.png`,
+`yee-power-panel-poweroff-0.7.0.png`, `yee-start-panel-0.7.0.png`,
 `yee-start-panel-mouse-0.7.0.png`, `yee-settings-0.7.0.png`,
-`yee-settings-network-0.7.0.png`,
+`yee-settings-maximized-0.7.0.png`, `yee-settings-minimized-0.7.0.png`,
+`yee-settings-moved-0.7.0.png`, `yee-settings-resized-0.7.0.png`,
+`yee-settings-titlebar-close-0.7.0.png`, `yee-settings-network-0.7.0.png`,
 `yee-settings-network-disconnected-0.7.0.png`, and `yee-files-0.7.0.png`.
 
 ## Direction

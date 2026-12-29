@@ -188,6 +188,22 @@ def color_pixels(src: Path, x0: int, y0: int, x1: int, y1: int, kind: str) -> in
     return total
 
 
+def changed_pixels(src_a: Path, src_b: Path, x0: int, y0: int, x1: int, y1: int) -> int:
+    """Count pixels that differ visibly inside an inclusive box of two screendumps."""
+    wa, ha, pa = read_ppm(src_a)
+    wb, hb, pb = read_ppm(src_b)
+    if (wa, ha) != (wb, hb):
+        return -1
+    total = 0
+    for y in range(max(0, y0), min(ha, y1 + 1)):
+        for x in range(max(0, x0), min(wa, x1 + 1)):
+            i = (y * wa + x) * 3
+            if (abs(pa[i] - pb[i]) > 8 or abs(pa[i + 1] - pb[i + 1]) > 8
+                    or abs(pa[i + 2] - pb[i + 2]) > 8):
+                total += 1
+    return total
+
+
 def window_frame(src: Path) -> tuple[int, int, int, int] | None:
     """Bounding box (x0, y0, x1, y1) of the focused labwc window, or None.
 
@@ -310,6 +326,10 @@ def run_test(args: argparse.Namespace) -> int:
         "Mouse clicks and typing in the Wi-Fi join form reject a wrong password and join the simulated network",
         "Mouse clicks on the Audio pane Volume down and Volume up buttons lower and raise the output volume (wpctl)",
         "Mouse click on the Audio pane Mute button mutes and unmutes the output (wpctl)",
+        "Mouse click on the Settings sidebar System row opens the System pane",
+        "Mouse click on the Settings sidebar Hardware row opens the Hardware pane",
+        "Mouse click on the Settings sidebar Display row opens the Display pane",
+        "Mouse click on the Settings Refresh button re-reads the output volume (wpctl) and updates the timestamp",
         "Mouse click on the Restart button in the Power panel reboots the VM back to the desktop",
         "Mouse click on the Power off button in the Power panel shuts the VM down cleanly",
     ]
@@ -1775,20 +1795,37 @@ def run_test(args: argparse.Namespace) -> int:
             AUDIO_MUTE = (627, 314)
             AUDIO_CARD_BOX = (345, 238, 1125, 370)    # volume card (green meter fill only)
             AUDIO_STATE_BOX = (950, 245, 1112, 292)   # "40%" / "Muted" state text
+            # Remaining Settings panes and the header Refresh button. Sidebar
+            # rows are 46 px apart (System 202 ... Display 386); the selected
+            # row shows a red 3x18 px accent bar at x 154-156.
+            REFRESH_BUTTON = (1072, 136)
+            TIMESTAMP_BOX = (905, 124, 1020, 148)   # "Updated HH:MM:SS"
+
+            # The serial shell has no session environment, so point wpctl at
+            # the PipeWire socket of the running desktop session.
+            WPCTL_ENV = (
+                'for d in /run/user/0 /run/yee-session; do '
+                '[ -S "$d/pipewire-0" ] && export XDG_RUNTIME_DIR="$d"; done; ')
+
+            def pane_accent(ppm_path: Path, row_y: int) -> int:
+                return color_pixels(ppm_path, 152, row_y - 11, 158, row_y + 11, "red")
 
             def sink_state() -> tuple[float, bool] | None:
-                # The serial shell has no session environment, so point wpctl
-                # at the PipeWire socket of the running desktop session.
                 out = run_cmd(
-                    "echo; for d in /run/user/0 /run/yee-session; do "
-                    "[ -S \"$d/pipewire-0\" ] && export XDG_RUNTIME_DIR=\"$d\"; done; "
-                    "wpctl get-volume @DEFAULT_AUDIO_SINK@; echo rc=$?; echo YEE_END",
+                    "echo; " + WPCTL_ENV + "wpctl get-volume @DEFAULT_AUDIO_SINK@; echo rc=$?; echo YEE_END",
                     "YEE_END", timeout=8.0)
                 plain = strip_ansi(out)
                 m = re.search(r"Volume:\s*([0-9]+(?:\.[0-9]+)?)", plain)
                 if not m or not has_output_line(plain, "rc=0"):
                     return None
                 return float(m.group(1)), "[MUTED]" in plain
+
+            def set_sink_volume(value: float) -> bool:
+                out = run_cmd(
+                    "echo; " + WPCTL_ENV
+                    + f"wpctl set-volume @DEFAULT_AUDIO_SINK@ {value:.2f}; echo rc=$?; echo YEE_END",
+                    "YEE_END", timeout=8.0)
+                return has_output_line(strip_ansi(out), "rc=0")
 
             audio_pane_ppm = artifacts / "yee-settings-audio-pane.ppm"
             audio_pane_png = artifacts / "yee-settings-audio-pane.png"
@@ -1929,6 +1966,123 @@ def run_test(args: argparse.Namespace) -> int:
             check(names[35], mute_ok,
                   mute_detail if mute_ok else f"Audio pane Mute button failed ({mute_detail})")
 
+            # Remaining Settings panes: mouse clicks on the sidebar System,
+            # Hardware, and Display rows. Each click must move the red
+            # selection accent to that row and redraw the pane content.
+            system_ppm = artifacts / "yee-settings-system.ppm"
+            system_png = artifacts / "yee-settings-system.png"
+            hardware_ppm = artifacts / "yee-settings-hardware.ppm"
+            hardware_png = artifacts / "yee-settings-hardware.png"
+            display_ppm = artifacts / "yee-settings-display.ppm"
+            display_png = artifacts / "yee-settings-display.png"
+            pane_ref = (audio_unmute_ppm if (mute_ok and audio_unmute_ppm.is_file())
+                        else (audio_pane_ppm if audio_pane_ppm.is_file() else settings_ppm))
+            system_ok = hardware_ok = display_ok = False
+            system_detail = "Settings window was not open"
+            hardware_detail = "System pane check not passed"
+            display_detail = "Hardware pane check not passed"
+            if wifi_settings_open and proc_running("yee-settings"):
+                def check_pane(label: str, row_y: int, prev_y: int, prev_ppm: Path,
+                               ppm_path: Path, png_path: Path) -> tuple[bool, str]:
+                    qmp_mouse(AUDIO_ROW[0], row_y)  # sidebar row
+                    time.sleep(1.1)
+                    shot_ok = audio_shot(ppm_path, png_path)
+                    if not shot_ok or not ppm_path.is_file():
+                        return False, f"click on the {label} row: screendump failed"
+                    diff = ppm_diff_ratio(prev_ppm, ppm_path) if prev_ppm.is_file() else 0.0
+                    accent = pane_accent(ppm_path, row_y)
+                    prev_accent = pane_accent(ppm_path, prev_y)
+                    pane_ok = (diff >= 0.01 and accent >= 30 and prev_accent <= 5
+                               and png_path.stat().st_size > 8000)
+                    pane_detail = (
+                        f"{label} row click -> pane redrawn (screen diff {diff:.1%} vs previous pane), "
+                        f"selection accent pixels {accent} on the {label} row, "
+                        f"{prev_accent} on the previous row")
+                    return pane_ok, pane_detail
+
+                system_ok, system_detail = check_pane(
+                    "System", 202, AUDIO_ROW[1], pane_ref, system_ppm, system_png)
+                if system_ok:
+                    hardware_ok, hardware_detail = check_pane(
+                        "Hardware", 248, 202, system_ppm, hardware_ppm, hardware_png)
+                if hardware_ok:
+                    display_ok, display_detail = check_pane(
+                        "Display", 386, 248, hardware_ppm, display_ppm, display_png)
+            check(names[36], system_ok,
+                  system_detail if system_ok else f"Settings System pane click failed ({system_detail})")
+            check(names[37], hardware_ok,
+                  hardware_detail if hardware_ok else f"Settings Hardware pane click failed ({hardware_detail})")
+            check(names[38], display_ok,
+                  display_detail if display_ok else f"Settings Display pane click failed ({display_detail})")
+
+            # Refresh button in the Settings header: selecting the Audio pane
+            # reads the volume; then change the sink out-of-band with wpctl
+            # (the pane still shows the old value), click Refresh, and the meter
+            # must show the new volume. Put the sink back and refresh again.
+            refresh_before_ppm = artifacts / "yee-settings-audio-refresh-before.ppm"
+            refresh_before_png = artifacts / "yee-settings-audio-refresh-before.png"
+            refresh_after_ppm = artifacts / "yee-settings-audio-refresh.ppm"
+            refresh_after_png = artifacts / "yee-settings-audio-refresh.png"
+            refresh_back_ppm = artifacts / "yee-settings-audio-refresh-restored.ppm"
+            refresh_back_png = artifacts / "yee-settings-audio-refresh-restored.png"
+            refresh_ok = False
+            refresh_detail = "Display pane check not passed"
+            if display_ok and proc_running("yee-settings"):
+                qmp_mouse(*AUDIO_ROW)  # Audio row in the Settings sidebar
+                time.sleep(1.3)
+                before_shot = audio_shot(refresh_before_ppm, refresh_before_png)
+                s0 = sink_state()
+                if not before_shot or s0 is None:
+                    refresh_detail = "Audio pane screenshot or wpctl get-volume failed before Refresh"
+                else:
+                    v0, _ = s0
+                    target = 0.25 if v0 >= 0.30 else min(1.0, round(v0 + 0.15, 2))
+                    green0 = color_pixels(refresh_before_ppm, *AUDIO_CARD_BOX, "green")
+                    set_ok = set_sink_volume(target)
+                    s_set = sink_state() if set_ok else None
+                    time.sleep(0.3)
+                    qmp_mouse(*REFRESH_BUTTON)  # Refresh in the Settings header
+                    time.sleep(1.3)
+                    after_shot = audio_shot(refresh_after_ppm, refresh_after_png)
+                    s1 = sink_state()
+                    green1 = color_pixels(refresh_after_ppm, *AUDIO_CARD_BOX, "green") if after_shot else -1
+                    stamp1 = (changed_pixels(refresh_before_ppm, refresh_after_ppm, *TIMESTAMP_BOX)
+                              if (before_shot and after_shot) else -1)
+                    pane_diff1 = ppm_diff_ratio(refresh_before_ppm, refresh_after_ppm)
+                    # Put the sink back and refresh again so the pane and the
+                    # sink return to the starting volume.
+                    back_set_ok = set_sink_volume(v0)
+                    time.sleep(0.3)
+                    qmp_mouse(*REFRESH_BUTTON)
+                    time.sleep(1.3)
+                    back_shot = audio_shot(refresh_back_ppm, refresh_back_png)
+                    s2 = sink_state()
+                    green2 = color_pixels(refresh_back_ppm, *AUDIO_CARD_BOX, "green") if back_shot else -1
+                    stamp2 = (changed_pixels(refresh_after_ppm, refresh_back_ppm, *TIMESTAMP_BOX)
+                              if (after_shot and back_shot) else -1)
+                    # A 15% step moves the meter fill by about 870 pixels;
+                    # allow for rounding.
+                    if target > v0:
+                        meter_ok = green1 - green0 >= 250 and abs(green2 - green0) <= 90
+                    else:
+                        meter_ok = green0 - green1 >= 250 and abs(green2 - green0) <= 90
+                    refresh_ok = (
+                        set_ok and s_set is not None and abs(s_set[0] - target) <= 0.011
+                        and after_shot and s1 is not None and abs(s1[0] - target) <= 0.011
+                        and back_set_ok and s2 is not None and abs(s2[0] - v0) <= 0.011
+                        and back_shot and meter_ok and stamp1 >= 8 and stamp2 >= 8
+                        and 0.0002 <= pane_diff1 < 0.02
+                        and refresh_after_png.stat().st_size > 8000
+                        and refresh_back_png.stat().st_size > 8000
+                    )
+                    refresh_detail = (
+                        f"wpctl volume {v0:.2f} -> set {target:.2f} out-of-band, click Refresh -> pane shows "
+                        f"{s1[0] if s1 else 'n/a'}; meter green pixels {green0} -> {green1} -> {green2} "
+                        f"(restored {v0:.2f}); timestamp pixels changed {stamp1} / {stamp2}; "
+                        f"screen diff {pane_diff1:.2%}")
+            check(names[39], refresh_ok,
+                  refresh_detail if refresh_ok else f"Settings Refresh click failed ({refresh_detail})")
+
             # Close Settings and stop the simulated radios before Restart.
             if wifi_settings_open and proc_running("yee-settings"):
                 qmp_key("alt", "f4")
@@ -1947,8 +2101,9 @@ def run_test(args: argparse.Namespace) -> int:
             # Coordinates on the 1280x800 screen: dock Power (814, 749),
             # Restart button in the Power panel (814, 627).
             restart_ok = False
-            restart_detail = "Wi-Fi and audio checks not passed"
-            if scan_ok and join_ok and volume_ok and mute_ok:
+            restart_detail = "Wi-Fi, audio, pane, and refresh checks not passed"
+            if (scan_ok and join_ok and volume_ok and mute_ok
+                    and system_ok and hardware_ok and display_ok and refresh_ok):
                 rs_panel_ppm = artifacts / "yee-power-panel-restart.ppm"
                 rs_panel_png = artifacts / "yee-power-panel-restart.png"
                 boot2_ppm = artifacts / "yee-desktop-restarted.ppm"
@@ -2040,7 +2195,7 @@ def run_test(args: argparse.Namespace) -> int:
                         f"second boot={boot2}, serial shell={shell2}, login screen={greeter2}, "
                         f"second sign-in={login2}, desktop restored (diff {desktop2_diff:.1%})"
                     )
-            check(names[36], restart_ok,
+            check(names[40], restart_ok,
                   restart_detail if restart_ok else f"Power panel Restart failed ({restart_detail})")
 
             # Final check: dock Power -> Power off button -> clean VM shutdown.
@@ -2085,7 +2240,7 @@ def run_test(args: argparse.Namespace) -> int:
                             f"Power off click -> QEMU exited in {shutdown_secs:.1f} s with code {rc}; "
                             f"serial shutdown markers: {', '.join(markers) or 'none'}"
                         )
-            check(names[37], poweroff_ok,
+            check(names[41], poweroff_ok,
                   poweroff_detail if poweroff_ok else f"Power off failed ({poweroff_detail})")
         else:
             for name in names[2:]:

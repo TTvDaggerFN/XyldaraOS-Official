@@ -80,7 +80,7 @@ ecosystem on top.
     clicks Power in the dock and, with the mouse, **Lock**, **Restart**, and
     **Power off** in the panel. After **Restart** the guest reboots, boots
     the live ISO again, and a second sign-in through the login screen returns
-    to the desktop. After **Power off** the VM shuts down cleanly in 4.3 s
+    to the desktop. After **Power off** the VM shuts down cleanly in 4.7 s
     (QEMU exit code 0, serial shows the systemd power-off sequence and
     `reboot: Power down`).
 - **labwc shortcuts** (`/etc/xdg/labwc/rc.xml`): F10 / Super+Space toggle the
@@ -114,8 +114,11 @@ ecosystem on top.
   form into view. The test also clicks the sidebar **Audio** row and the
   **Volume down**, **Volume up**, and **Mute** buttons with the mouse, and
   `wpctl` confirms the volume steps 0.40 → 0.35 → 0.40 and the mute toggle.
-  The System, Hardware, and Display panes were not clicked, and real Wi-Fi
-  hardware was not tested.
+  It then clicks the sidebar **System**, **Hardware**, and **Display** rows
+  (the pane redraws and the red selection bar moves to the clicked row) and
+  clicks **Refresh**: a sink volume of 0.25 set from the shell appears in the
+  Audio pane only after the click, and the "Updated" time changes. Real
+  Wi-Fi hardware was not tested.
 - **Networking (NetworkManager)**: `NetworkManager` 1.58 replaces `iwd`,
   `systemd-networkd`, and `dhcpcd` (all removed from the image; the
   systemd-networkd units are masked so the Arch preset cannot re-enable
@@ -161,8 +164,8 @@ ecosystem on top.
   (zstd), `/etc/os-release` 0.7.0, hostname `yee-live`,
   `yee-release.service`, `yee-welcome` banner, `yee-session`; tty1 runs
   `yee-login` (login screen → desktop session), and ttyS0 auto-logs in root.
-- **QEMU/OVMF boot and desktop test**: `tests/test-iso-boot.py` passes **38/38**
-  checks in 397 s with KVM: boot + serial shell, os-release/kernel/tools,
+- **QEMU/OVMF boot and desktop test**: `tests/test-iso-boot.py` passes **42/42**
+  checks in 452 s with KVM: boot + serial shell, os-release/kernel/tools,
   firmware/microcode/NetworkManager/resolved/login tools, `yee-hwd --json`,
   `yee-files --list`, login screen (labwc + ext-session-lock, PAM), typing
   ignored while the field is unfocused, wrong password rejected, clicking the
@@ -183,7 +186,10 @@ ecosystem on top.
   and the right password joining the simulated WPA2 access point with DHCP
   (after mouse wheel scrolling of the pane), mouse clicks on the Audio
   pane's **Volume down**, **Volume up**, and **Mute** buttons with `wpctl`
-  confirming the volume steps and the mute toggle, a mouse click on the Power
+  confirming the volume steps and the mute toggle, mouse clicks on the sidebar
+  **System**, **Hardware**, and **Display** rows, a mouse click on **Refresh**
+  (an out-of-band `wpctl` volume change appears in the Audio pane after the
+  click and the "Updated" time changes), a mouse click on the Power
   panel's **Restart** button (the VM reboots, boots the ISO again, and a
   second mouse sign-in returns to the desktop), and finally a mouse click on
   the Power panel's

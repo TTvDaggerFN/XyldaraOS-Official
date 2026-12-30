@@ -68,6 +68,16 @@ start_sim() {
         sleep 0.1
     done
     nmcli device set "$AP_IF" managed no >/dev/null 2>&1 || true
+    # Wait until NetworkManager has released the interface, then bring it down
+    # so no scan or other request is using the radio when hostapd configures it.
+    for _ in $(seq 1 50); do
+        if ! nmcli -t -f DEVICE device status 2>/dev/null | grep -qx "$AP_IF"; then
+            break
+        fi
+        sleep 0.1
+    done
+    ip link set "$AP_IF" down 2>/dev/null || true
+    sleep 0.3
 
     cat > "$RUNDIR/hostapd.conf" <<EOF
 interface=$AP_IF
@@ -83,15 +93,38 @@ wpa_key_mgmt=WPA-PSK
 rsn_pairwise=CCMP
 auth_algs=1
 EOF
-    hostapd -B -P "$RUNDIR/hostapd.pid" -f "$RUNDIR/hostapd.log" "$RUNDIR/hostapd.conf"
-    for _ in $(seq 1 100); do
+    # hostapd can fail with "Could not set channel for kernel driver" when the
+    # radio is still busy right after the module loads (a NetworkManager scan
+    # on the fresh interface). Stop the failed hostapd, reset the interface,
+    # and try again a few times before giving up.
+    started=0
+    for _ in 1 2 3; do
+        hostapd -B -P "$RUNDIR/hostapd.pid" -f "$RUNDIR/hostapd.log" "$RUNDIR/hostapd.conf" >/dev/null 2>&1 || true
+        for _ in $(seq 1 40); do
+            if is_ap; then
+                break
+            fi
+            if [ -f "$RUNDIR/hostapd.pid" ] && ! kill -0 "$(cat "$RUNDIR/hostapd.pid" 2>/dev/null)" 2>/dev/null; then
+                break
+            fi
+            sleep 0.1
+        done
         if is_ap; then
+            started=1
             break
         fi
-        sleep 0.1
+        if [ -f "$RUNDIR/hostapd.pid" ]; then
+            kill "$(cat "$RUNDIR/hostapd.pid" 2>/dev/null)" 2>/dev/null || true
+            rm -f "$RUNDIR/hostapd.pid"
+        fi
+        ip link set "$AP_IF" down 2>/dev/null || true
+        sleep 0.8
     done
-    if ! is_ap; then
+    if [ "$started" -ne 1 ]; then
         echo "yee-wifi-sim: hostapd did not start the access point" >&2
+        if [ -f "$RUNDIR/hostapd.log" ]; then
+            tail -n 5 "$RUNDIR/hostapd.log" >&2 || true
+        fi
         return 1
     fi
     ip addr replace "$AP_ADDR/24" dev "$AP_IF"

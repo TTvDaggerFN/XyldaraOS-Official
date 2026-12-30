@@ -150,21 +150,30 @@ builds the experience, services, runtime, and ecosystem.
   the old target is moved to the Trash first. `trashEntry()` moves an item to
   `$HOME/.local/share/Trash/files/<name>` and writes
   `info/<name>.trashinfo` (`[Trash Info]`, `Path=`, `DeletionDate=`).
-  `canUndo()`/`undoLast()` keep a stack of copy, move, rename, trash, and
-  replace operations (a permanent delete is not undoable). The backend
+  `removePaths()` (Delete) moves each item into the session holding area
+  `$HOME/.local/share/yee-files/undo/` (unique names) and pushes a `delete`
+  step, so Undo moves it back; the undo stack keeps at most 50 records and
+  drops the held copies of delete records that leave the stack, and the GUI
+  backend removes the holding area when the app exits (`--list` CLI
+  instances never touch it). `canUndo()`/`undoLast()` keep a stack of copy,
+  move, rename, trash, delete, and replace operations. The backend
   refuses `/`, a folder copied or moved into itself, an empty name, `.`/`..`,
   names with `/`, and names longer than 255 bytes. In QML a toolbar holds
   Copy…, Move…, Rename…, Delete, Trash, and Undo plus a green/red status
   line. A single click selects a file or folder, Ctrl+click toggles items,
-  Ctrl+A selects all, a folder opens with a double-click or Enter, Up/Down
-  move the selection, F2 opens Rename, Ctrl+Z runs Undo, and the Delete key
-  opens the delete confirmation. A modal dialog collects the new name or
+  Ctrl+A selects all, dragging on the empty list area draws a rubber band
+  that selects every row it touches (Ctrl adds to the selection, a plain
+  click on the empty area clears it), a folder opens with a double-click or
+  Enter, Up/Down move the selection, F2 opens Rename, Ctrl+Z runs Undo, and
+  the Delete key opens the delete confirmation (the dialog notes that Undo
+  can restore the item). A modal dialog collects the new name or
   destination folder path (the default destination is the folder one level
   up) with Enter to confirm and Esc to cancel, and the same dialog shows the
   **Replace existing item?** prompt with Cancel and Replace. Dragging a row
-  more than 10 px onto a folder row moves the item into that folder (a name
-  conflict shows a red status). After an operation the folder reloads and
-  selects the result in the same folder. `yee-files --list PATH` runs the
+  more than 10 px onto a folder row moves the item into that folder; a name
+  conflict opens the same **Replace existing item?** prompt, and Replace
+  moves the old target to the Trash first. After an operation the folder
+  reloads and selects the result in the same folder. `yee-files --list PATH` runs the
   same backend under `QCoreApplication` and prints the listing without a
   display.
 - Hardware report: `yee-hwd` reads `/etc/os-release`, `uname`, DMI files,

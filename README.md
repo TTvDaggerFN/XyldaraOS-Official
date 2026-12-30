@@ -178,13 +178,18 @@ ecosystem on top.
   the dialogs take a typed new name or destination folder path (Enter
   confirms, Esc cancels). The toolbar also has **Trash** (moves the selection
   to `~/.local/share/Trash` with a `.trashinfo` file) and **Undo** (Ctrl+Z;
-  steps back through copy, move, rename, trash, and replace operations).
-  Ctrl+click selects several items, Ctrl+A selects all, and **Copy…** or
-  **Move…** with several items asks **Replace existing item?** before
-  replacing a name that already exists (the old copy goes to the Trash).
-  Dragging a row onto a folder row moves it there. Copy and Move work
-  recursively for folders and refuse to copy or move a folder into itself; a
-  green status line reports the result. Changes last for the live session.
+  steps back through copy, move, rename, trash, delete, and replace
+  operations). **Delete** keeps the item in a session undo area
+  (`~/.local/share/yee-files/undo`) so Undo can restore it; closing Files
+  removes that area. Ctrl+click selects several items, Ctrl+A selects all, a
+  drag on the empty list area draws a rubber band that selects every row it
+  touches, and **Copy…** or **Move…** with several items asks **Replace
+  existing item?** before replacing a name that already exists (the old copy
+  goes to the Trash). Dragging a row onto a folder row moves it there, and a
+  name conflict on that drop opens the same Replace prompt. Copy and Move
+  work recursively for folders and refuse to copy or move a folder into
+  itself; a green status line reports the result. Changes last for the live
+  session.
   `yee-files --list PATH` prints the folder listing as JSON for scripts and
   tests.
 - **Hardware detection (`yee-hwd`)**: a Qt 6 Core tool and enabled oneshot
@@ -223,8 +228,8 @@ ecosystem on top.
   `yee-release.service`, `yee-welcome` banner, `yee-session`; tty1 runs
   `yee-login` (login screen → desktop session), ttyS0 auto-logs in root, and
   tty2 (`Ctrl+Alt+F2`) has a text login for the hardware test kit command.
-- **QEMU/OVMF boot and desktop test**: `tests/test-iso-boot.py` passes **57/57**
-  checks in 683 s with KVM: boot + serial shell, os-release/kernel/tools,
+- **QEMU/OVMF boot and desktop test**: `tests/test-iso-boot.py` passes **60/60**
+  checks in 757 s with KVM: boot + serial shell, os-release/kernel/tools,
   firmware/microcode/NetworkManager/resolved/login tools, `yee-hwd --json`,
   `yee-files --list`, login screen (labwc + ext-session-lock, PAM), typing
   ignored while the field is unfocused, wrong password rejected, clicking the
@@ -248,8 +253,12 @@ ecosystem on top.
   and for a folder, Move… with a typed path and Enter, the Delete key and a
   dialog click on Delete, **Trash** and **Undo**, Ctrl+click multi-select
   into the **Replace existing item?** prompt with **Replace** and **Ctrl+Z**
-  Undo, and a drag of a file row onto a folder row, each result checked on
-  disk from the serial shell), a mouse click on **Scan** and on the listed
+  Undo, a drag of a file row onto a folder row, a rubber-band drag that
+  selects two rows with **Trash** and **Ctrl+Z**, a drag onto a folder row
+  with a name conflict opening the Replace prompt with **Replace** and
+  **Ctrl+Z**, and a Delete that waits in the session undo area until
+  **Undo**, each result checked on disk from the serial shell; closing Files
+  removes the session undo area), a mouse click on **Scan** and on the listed
   network in the Wi-Fi card, a wrong password in the join form being rejected
   and the right password joining the simulated WPA2 access point with DHCP
   (after mouse wheel scrolling of the pane), mouse clicks on the Audio
@@ -368,10 +377,10 @@ for this ISO yet. The kit and the evidence template are ready.
   session only), and the top-bar clock format. Other display settings
   (resolution, scale) and the Hardware pane are read-only, and the computer
   name and clock format reset at reboot.
-- YeeYee Files limits: multi-select is click and Ctrl+click (no rubber-band
-  box); dragging moves a row onto a folder row only and has no Replace
-  prompt (a name conflict shows a red status); a permanent delete cannot be
-  undone.
+- YeeYee Files limits: a drag moves rows onto a folder row in the same
+  folder only (no drag between windows or drag copy); there is no New folder
+  button or file search in the Files window, and changes last for the live
+  session.
 - Wi-Fi on real wireless hardware: Scan, the join form, and joining a WPA2
   network are tested against a simulated access point (`yee-wifi-sim`) in
   QEMU, but no real Wi-Fi adapter or access point has been tested.

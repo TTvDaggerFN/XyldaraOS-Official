@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: LicenseRef-YeeYeeOS-Proprietary
 // YeeYee Files 0.7.0: folder browser and file previewer for the live desktop.
-// Copy, Move, Rename, Delete (permanent), Trash, and Undo work on the selected
-// file or folder through the toolbar buttons, F2, the Delete key, and Ctrl+Z.
-// Ctrl+click adds items to the selection, Ctrl+A selects all, and dragging a
-// row onto a folder row moves it there. An existing target name opens a
-// Replace confirmation; replaced items go to the Trash first so Undo can
-// restore them.
+// Copy, Move, Rename, Delete, Trash, and Undo work on the selected file or
+// folder through the toolbar buttons, F2, the Delete key, and Ctrl+Z.
+// Ctrl+click adds items to the selection, Ctrl+A selects all, dragging on the
+// empty list area draws a rubber band that selects the rows it touches, and
+// dragging a row onto a folder row moves it there. An existing target name
+// opens a Replace confirmation (from the dialogs or from a drag); replaced
+// items go to the Trash first so Undo can restore them. Delete keeps the item
+// in a session undo area until Undo or until the app exits.
 import QtQuick
 import QtQuick.Window
 
@@ -46,6 +48,15 @@ Window {
     property string dragLabel: ""
     property real dragX: 0
     property real dragY: 0
+    property bool rubberActive: false
+    property real rubberX0: 0
+    property real rubberY0: 0
+    property real rubberX1: 0
+    property real rubberY1: 0
+    readonly property real rubberLeft: Math.min(rubberX0, rubberX1)
+    readonly property real rubberTop: Math.min(rubberY0, rubberY1)
+    readonly property real rubberWidth: Math.abs(rubberX1 - rubberX0)
+    readonly property real rubberHeight: Math.abs(rubberY1 - rubberY0)
     readonly property bool hasSelection: selectedPaths.length > 0
     readonly property int selectionCount: selectedPaths.length
 
@@ -284,9 +295,63 @@ Window {
         listRoot.forceActiveFocus();
     }
 
+    // Rubber-band selection: press on the empty list area and drag to select
+    // every row the band touches (Ctrl adds to the current selection). A
+    // plain click on the empty area clears the selection.
+    function beginRubber(x, y) {
+        rubberX0 = x;
+        rubberY0 = y;
+        rubberX1 = x;
+        rubberY1 = y;
+        rubberActive = true;
+    }
+
+    function updateRubber(x, y) {
+        rubberX1 = Math.max(0, Math.min(fileList.width, x));
+        rubberY1 = Math.max(0, Math.min(fileList.height, y));
+    }
+
+    function finishRubber(additive) {
+        var x0 = rubberLeft;
+        var x1 = rubberLeft + rubberWidth;
+        var y0 = rubberTop;
+        var y1 = rubberTop + rubberHeight;
+        rubberActive = false;
+        statusText = "";
+        if (rubberWidth < 4 && rubberHeight < 4) {
+            if (!additive) {
+                selectedPaths = [];
+                selectedPath = "";
+                previewData = ({});
+            }
+            return;
+        }
+        var list = additive ? selectedPaths.slice() : [];
+        var first = null;
+        for (var i = 0; i < entries.length; ++i) {
+            var top = i * 40 - fileList.contentY;
+            var bottom = top + 38;
+            if (bottom > y0 && top < y1 && x1 > 0 && x0 < fileList.width) {
+                if (list.indexOf(entries[i].path) < 0)
+                    list.push(entries[i].path);
+                if (first === null)
+                    first = entries[i];
+            }
+        }
+        selectedPaths = list;
+        if (first !== null) {
+            selectedPath = first.path;
+            showPreview(first);
+        } else if (!additive) {
+            selectedPath = "";
+            previewData = ({});
+        }
+    }
+
     // Drag and drop: dragging rows shows a ghost label and highlights a
     // folder row under the pointer; dropping on it moves the dragged entries
     // (all selected entries when the dragged row is selected) into that folder.
+    // A name conflict opens the Replace prompt instead of a red status.
     function startDrag(entry) {
         var list = selectedPaths.indexOf(entry.path) >= 0 ? selectedPaths.slice() : [entry.path];
         dragPaths = list;
@@ -310,6 +375,18 @@ Window {
             data = JSON.parse(files.movePaths(JSON.stringify(paths), target, false));
         } catch (e) {
             data = { error: "The operation failed." };
+        }
+        if (data.exists) {
+            // The target folder already has an item with this name: ask before
+            // replacing it. The dialog input carries the destination folder.
+            dialogError = "";
+            pendingReplaceKind = "move";
+            pendingReplaceText = data.error;
+            pendingPaths = paths;
+            dialogInput.text = target;
+            dialogKind = "replace";
+            dialogScope.forceActiveFocus();
+            return;
         }
         if (data.error) {
             statusOk = false;
@@ -545,7 +622,7 @@ Window {
         }
     }
 
-    // Action toolbar: Copy, Move, Rename, Delete (permanent), Trash, and Undo
+    // Action toolbar: Copy, Move, Rename, Delete (undoable), Trash, and Undo
     // for the selected entries.
     Rectangle {
         id: toolbar
@@ -759,6 +836,35 @@ Window {
                 }
             }
 
+            // Empty-area mouse handler for rubber-band selection. It sits
+            // below the ListView (declared first) and the ListView is not
+            // interactive, so presses on rows reach the row delegates and
+            // presses on empty space reach this area.
+            MouseArea {
+                id: rubberArea
+                anchors.top: listHeader.bottom
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.bottom: parent.bottom
+                onPressed: function (mouse) {
+                    if (win.dialogKind !== "" || win.dragActive)
+                        return;
+                    listRoot.forceActiveFocus();
+                    win.beginRubber(mouse.x, mouse.y);
+                }
+                onPositionChanged: function (mouse) {
+                    if (pressed && win.rubberActive)
+                        win.updateRubber(mouse.x, mouse.y);
+                }
+                onReleased: function (mouse) {
+                    if (!win.rubberActive)
+                        return;
+                    win.updateRubber(mouse.x, mouse.y);
+                    win.finishRubber((mouse.modifiers & Qt.ControlModifier) !== 0);
+                }
+                onCanceled: win.rubberActive = false
+            }
+
             Rectangle {
                 id: listHeader
                 anchors.top: parent.top
@@ -796,6 +902,7 @@ Window {
                 anchors.right: parent.right
                 anchors.bottom: parent.bottom
                 clip: true
+                interactive: false
                 boundsBehavior: Flickable.StopAtBounds
                 model: win.entries
                 spacing: 2
@@ -924,6 +1031,20 @@ Window {
                         font.pixelSize: 11
                     }
                 }
+            }
+
+            // Rubber-band rectangle drawn over the rows while dragging.
+            Rectangle {
+                visible: win.rubberActive
+                x: rubberArea.x + win.rubberLeft
+                y: rubberArea.y + win.rubberTop
+                width: win.rubberWidth
+                height: win.rubberHeight
+                color: Qt.rgba(0.84, 0.17, 0.17, 0.14)
+                border.width: 1
+                border.color: win.cRed
+                z: 15
+                enabled: false
             }
 
             Text {
@@ -1156,8 +1277,8 @@ Window {
                     var count = win.pendingPaths.length;
                     if (win.dialogKind === "delete") {
                         if (count > 1)
-                            return "Delete " + count + " items? This cannot be undone.";
-                        return "Delete \"" + name + "\"? This cannot be undone.";
+                            return "Delete " + count + " items? You can restore them with Undo.";
+                        return "Delete \"" + name + "\"? You can restore it with Undo.";
                     }
                     if (win.dialogKind === "rename")
                         return "New name for \"" + name + "\"";

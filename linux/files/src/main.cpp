@@ -3,8 +3,10 @@
 // Lists folders, navigates the file system, previews text and images, copies,
 // moves, renames, trashes, deletes, and undoes operations on files and
 // folders (single or multi-select). Trashed items go to the freedesktop Trash
-// under ~/.local/share/Trash with a .trashinfo file. The live ISO runs from
-// RAM, so changes last only for the session.
+// under ~/.local/share/Trash with a .trashinfo file. Delete moves the item to
+// a session undo area (~/.local/share/yee-files/undo) so Undo can restore
+// it; the area is removed when the app exits. The live ISO runs from RAM, so
+// changes last only for the session.
 #include <QDateTime>
 #include <QDebug>
 #include <QDir>
@@ -22,6 +24,15 @@
 class YeeFilesBackend final : public QObject {
     Q_OBJECT
 public:
+    // The GUI instance owns the session undo area and removes it on exit; the
+    // --list CLI instance must not touch it.
+    void enableSessionUndoArea() { m_ownsUndoArea = true; }
+    ~YeeFilesBackend() override
+    {
+        if (m_ownsUndoArea)
+            removeTree(undoRoot());
+    }
+
     Q_INVOKABLE QString homePath() const { return QDir::homePath(); }
 
     Q_INVOKABLE QString list(const QString &path)
@@ -320,7 +331,9 @@ public:
         return batchOk(QStringLiteral("trash"), sources, targets, label, false);
     }
 
-    // Permanently delete every item in pathsJson. Not undoable.
+    // Delete every item in pathsJson. Each item moves to the session undo area
+    // first, so Undo can restore it until the app exits (or the record leaves
+    // the undo stack). Items do not go to the freedesktop Trash.
     Q_INVOKABLE QString removePaths(const QString &paths)
     {
         const QStringList items = parsePaths(paths);
@@ -336,14 +349,24 @@ public:
             if (!QFileInfo(src.absolutePath()).isWritable())
                 return errorJson(QStringLiteral("Permission denied: the folder is read-only."));
         }
+        QList<UndoStep> steps;
         QStringList sources;
+        QStringList targets;
         for (const QString &p : items) {
             const QString source = QFileInfo(p).absoluteFilePath();
-            if (!removeTree(source))
-                return errorJson(QStringLiteral("Delete failed (permission denied)."));
+            QString derr;
+            const QString held = deletePath(source, &derr);
+            if (held.isEmpty()) {
+                pushUndoIfAny(QStringLiteral("delete"), steps, sources);
+                return errorJson(derr.isEmpty() ? QStringLiteral("Delete failed (permission denied).") : derr);
+            }
+            steps.append(UndoStep{QStringLiteral("delete"), source, held});
             sources.append(source);
+            targets.append(held);
         }
-        return batchOk(QStringLiteral("delete"), sources, QStringList(), QString(), false);
+        const QString label = labelFor(QStringLiteral("delete"), sources);
+        pushUndo(label, steps);
+        return batchOk(QStringLiteral("delete"), sources, targets, label, false);
     }
 
     // Rename a file or folder inside its current folder.
@@ -378,9 +401,10 @@ public:
 
     Q_INVOKABLE bool canUndo() const { return !m_undo.isEmpty(); }
 
-    // Reverse the last undoable operation (copy, move, rename, trash, or a
-    // replace: the new item is removed or moved back, and the replaced item
-    // comes back from the Trash).
+    // Reverse the last undoable operation (copy, move, rename, trash, delete,
+    // or a replace: the new item is removed or moved back, the replaced item
+    // comes back from the Trash, and a deleted item comes back from the
+    // session undo area).
     Q_INVOKABLE QString undoLast()
     {
         if (m_undo.isEmpty())
@@ -392,7 +416,8 @@ public:
             if (s.kind == QLatin1String("copy")) {
                 if (pathExists(QFileInfo(s.b)) && !removeTree(s.b))
                     err = QStringLiteral("Cannot undo: the copied item could not be removed.");
-            } else if (s.kind == QLatin1String("move") || s.kind == QLatin1String("rename")) {
+            } else if (s.kind == QLatin1String("move") || s.kind == QLatin1String("rename")
+                       || s.kind == QLatin1String("delete")) {
                 if (pathExists(QFileInfo(s.a))) {
                     err = QStringLiteral("Cannot undo: %1 already exists.").arg(QFileInfo(s.a).fileName());
                 } else {
@@ -443,15 +468,16 @@ public:
 
 private:
     struct UndoStep {
-        QString kind;   // copy, move, rename, trash, restore
+        QString kind;   // copy, move, rename, trash, delete, restore
         QString a;      // source / original path (the place undo restores)
-        QString b;      // target / Trash file path (where the item is now)
+        QString b;      // target / Trash file path / undo-area path (where the item is now)
     };
     struct UndoRecord {
         QString label;
         QList<UndoStep> steps;
     };
     QList<UndoRecord> m_undo;
+    bool m_ownsUndoArea = false;
 
     static QString compact(const QJsonObject &obj)
     {
@@ -561,8 +587,13 @@ private:
         rec.label = label;
         rec.steps = steps;
         m_undo.append(rec);
-        while (m_undo.size() > 50)
-            m_undo.removeFirst();
+        while (m_undo.size() > 50) {
+            const UndoRecord old = m_undo.takeFirst();
+            for (const UndoStep &s : old.steps) {
+                if (s.kind == QLatin1String("delete"))
+                    removeTree(s.b);
+            }
+        }
     }
 
     void pushUndoIfAny(const QString &verb, const QList<UndoStep> &steps, const QStringList &sources)
@@ -574,6 +605,37 @@ private:
     static QString trashRoot()
     {
         return QDir(QDir::homePath()).filePath(QStringLiteral(".local/share/Trash"));
+    }
+
+    // Session-only holding area for items removed with Delete.
+    static QString undoRoot()
+    {
+        return QDir(QDir::homePath()).filePath(QStringLiteral(".local/share/yee-files/undo"));
+    }
+
+    // Move path into the session undo area so Undo can restore it. Returns
+    // the holding path, or an empty string with *error set.
+    static QString deletePath(const QString &path, QString *error)
+    {
+        const QFileInfo info(path);
+        const QString root = undoRoot();
+        if (!QDir().mkpath(root)) {
+            if (error)
+                *error = QStringLiteral("Cannot create the session undo folder.");
+            return QString();
+        }
+        const QString base = info.fileName();
+        QString name = base;
+        for (int n = 2; pathExists(QFileInfo(QDir(root).filePath(name))); ++n)
+            name = base + QLatin1Char('.') + QString::number(n);
+        const QString held = QDir(root).filePath(name);
+        const QString err = movePath(info.absoluteFilePath(), held);
+        if (!err.isEmpty()) {
+            if (error)
+                *error = err;
+            return QString();
+        }
+        return held;
     }
 
     static QString trashInfoPath(const QString &trashFile)
@@ -789,6 +851,7 @@ int main(int argc, char **argv)
     app.setOrganizationName(QStringLiteral("YeeYeeDevelopment"));
 
     YeeFilesBackend backend;
+    backend.enableSessionUndoArea();
 
     QFont font(QStringLiteral("DejaVu Sans"));
     font.setPointSize(10);

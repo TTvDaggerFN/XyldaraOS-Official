@@ -347,6 +347,9 @@ def run_test(args: argparse.Namespace) -> int:
         "Trash in YeeYee Files moves a file to the Trash and Undo restores it",
         "Multi-select copy in YeeYee Files replaces an existing file after the Replace prompt, and Undo restores it",
         "Drag and drop in YeeYee Files moves a file row onto a folder row",
+        "Rubber-band selection in YeeYee Files selects the rows under the band, and Trash + Ctrl+Z work on both",
+        "Drag and drop onto a folder row with a name conflict in YeeYee Files opens the Replace prompt, and Ctrl+Z restores both files",
+        "Delete in YeeYee Files moves the file to the session undo area; Undo restores it and closing Files removes the area",
         "Mouse click on the Scan button in YeeYee Settings lists the simulated Wi-Fi network (yee-wifi-sim)",
         "Mouse clicks and typing in the Wi-Fi join form reject a wrong password and join the simulated network",
         "Mouse clicks on the Audio pane Volume down and Volume up buttons lower and raise the output volume (wpctl)",
@@ -2122,11 +2125,228 @@ def run_test(args: argparse.Namespace) -> int:
             check(names[39], drag_ok,
                   drag_detail if drag_ok else f"Drag and drop in YeeYee Files failed ({drag_detail})")
 
-            # Close the Files window before the Settings checks.
+            # Remaining Files limits: rubber-band selection, a Replace prompt
+            # for a drag name conflict, and Undo for Delete. Rows after the
+            # drag check: docs (0), renamed.txt (1), trashme.txt (2); the
+            # empty list area starts below y 360.
+            rubber_ppm = artifacts / "yee-files-rubber-band.ppm"
+            rubber_png = artifacts / "yee-files-rubber-band.png"
+            rubber_trash_ppm = artifacts / "yee-files-rubber-trash.ppm"
+            rubber_trash_png = artifacts / "yee-files-rubber-trash.png"
+            rubber_undo_ppm = artifacts / "yee-files-rubber-undo.ppm"
+            rubber_undo_png = artifacts / "yee-files-rubber-undo.png"
+            drag_replace_dialog_ppm = artifacts / "yee-files-drag-replace-dialog.ppm"
+            drag_replace_dialog_png = artifacts / "yee-files-drag-replace-dialog.png"
+            drag_replace_done_ppm = artifacts / "yee-files-drag-replaced.ppm"
+            drag_replace_done_png = artifacts / "yee-files-drag-replaced.png"
+            drag_replace_undo_ppm = artifacts / "yee-files-drag-replace-undo.ppm"
+            drag_replace_undo_png = artifacts / "yee-files-drag-replace-undo.png"
+            delete_undo_dialog_ppm = artifacts / "yee-files-delete-undo-dialog.ppm"
+            delete_undo_dialog_png = artifacts / "yee-files-delete-undo-dialog.png"
+            delete_undo_done_ppm = artifacts / "yee-files-delete-undo-done.ppm"
+            delete_undo_done_png = artifacts / "yee-files-delete-undo-done.png"
+            delete_undo_restored_ppm = artifacts / "yee-files-undo-delete.ppm"
+            delete_undo_restored_png = artifacts / "yee-files-undo-delete.png"
+            rubber_ok = drag_replace_ok = delete_undo_ok = False
+            rubber_detail = "Drag check not passed"
+            drag_replace_detail = "Rubber-band check not passed"
+            delete_undo_detail = "Drag Replace check not passed"
+            if drag_ok and drag_ppm.is_file():
+                # Rubber band: press on the empty list area below the rows at
+                # (380,470), drag to (600,300) so the band covers rows 1 and 2,
+                # take a screenshot while the band is visible, then release:
+                # renamed.txt and trashme.txt are selected. Trash moves both to
+                # the Trash at once; Ctrl+Z restores both.
+                qmp_pointer(380, 470, settle=0.3)
+                qmp_button(True, settle=0.25)
+                for px, py in ((400, 445), (430, 420), (460, 395), (490, 370),
+                               (520, 345), (550, 330), (575, 315), (600, 300)):
+                    qmp_pointer(px, py, settle=0.03)
+                time.sleep(0.4)
+                rb_shot = qmp_screendump(str(rubber_ppm)) and rubber_ppm.is_file()
+                rb_diff = 0.0
+                rb_changed = 0
+                if rb_shot:
+                    ppm_to_png(rubber_ppm, rubber_png)
+                    rb_diff = ppm_diff_ratio(drag_ppm, rubber_ppm)
+                    rb_changed = changed_pixels(drag_ppm, rubber_ppm, 360, 285, 620, 480)
+                qmp_button(False, settle=0.5)
+                time.sleep(0.5)
+                qmp_mouse(*FILES_TRASH_BTN)
+                time.sleep(1.3)
+                probe_rubber_trash = files_probe(
+                    "test ! -e /root/lab/renamed.txt && test ! -e /root/lab/trashme.txt "
+                    "&& grep -qx 'hello from yee-files' /root/.local/share/Trash/files/renamed.txt "
+                    "&& grep -qx 'trash me' /root/.local/share/Trash/files/trashme.txt "
+                    "&& grep -qx 'Path=/root/lab/renamed.txt' /root/.local/share/Trash/info/renamed.txt.trashinfo "
+                    "&& grep -qx 'Path=/root/lab/trashme.txt' /root/.local/share/Trash/info/trashme.txt.trashinfo "
+                    "&& test -f /root/lab/docs/renamed.txt && test -d /root/lab/docs")
+                rt_shot = qmp_screendump(str(rubber_trash_ppm)) and rubber_trash_ppm.is_file()
+                rt_green = color_pixels(rubber_trash_ppm, *FILES_STATUS_BOX, "green") if rt_shot else -1
+                rt_diff = ppm_diff_ratio(rubber_ppm, rubber_trash_ppm) if (rb_shot and rt_shot) else 0.0
+                if rt_shot:
+                    ppm_to_png(rubber_trash_ppm, rubber_trash_png)
+                qmp_key("ctrl", "z")
+                time.sleep(1.3)
+                probe_rubber_undo = files_probe(
+                    "grep -qx 'hello from yee-files' /root/lab/renamed.txt "
+                    "&& grep -qx 'trash me' /root/lab/trashme.txt "
+                    "&& test ! -e /root/.local/share/Trash/files/renamed.txt "
+                    "&& test ! -e /root/.local/share/Trash/files/trashme.txt "
+                    "&& test ! -e /root/.local/share/Trash/info/renamed.txt.trashinfo "
+                    "&& test ! -e /root/.local/share/Trash/info/trashme.txt.trashinfo")
+                ru_shot = qmp_screendump(str(rubber_undo_ppm)) and rubber_undo_ppm.is_file()
+                ru_green = color_pixels(rubber_undo_ppm, *FILES_STATUS_BOX, "green") if ru_shot else -1
+                ru_diff = ppm_diff_ratio(rubber_trash_ppm, rubber_undo_ppm) if (rt_shot and ru_shot) else 0.0
+                if ru_shot:
+                    ppm_to_png(rubber_undo_ppm, rubber_undo_png)
+                rubber_ok = (
+                    rb_shot and rb_diff >= 0.001 and rb_changed >= 300
+                    and probe_rubber_trash and rt_shot and rt_green >= 20 and rt_diff >= 0.002
+                    and probe_rubber_undo and ru_shot and ru_green >= 20 and ru_diff >= 0.002
+                    and rubber_png.stat().st_size > 8000
+                    and rubber_trash_png.stat().st_size > 8000
+                    and rubber_undo_png.stat().st_size > 8000
+                )
+                rubber_detail = (
+                    f"rubber band from the empty list area over rows 1-2 (mid-drag UI diff "
+                    f"{rb_diff:.2%}, {rb_changed} changed pixels in the band); Trash click -> both "
+                    f"files in the Trash with Path= info and docs/renamed.txt still present, green "
+                    f"status pixels {rt_green}, UI diff {rt_diff:.2%}; Ctrl+Z -> both files restored "
+                    f"and Trash entries removed, green status pixels {ru_green}, UI diff {ru_diff:.2%}")
+            if rubber_ok:
+                # Drag conflict: give /root/lab/renamed.txt its own content, then
+                # drag renamed.txt (row 1) onto the docs folder row (row 0).
+                # docs/renamed.txt already exists, so the drop opens the Replace
+                # prompt instead of a red status. Replace replaces the old copy
+                # (which goes to the Trash); Ctrl+Z restores both files.
+                run_cmd("printf 'root copy\\n' > /root/lab/renamed.txt; echo YEE_RENAMED", "YEE_RENAMED",
+                        timeout=6.0)
+                qmp_drag(FILES_LIST_X, FILES_ROW0_Y + FILES_ROW_PITCH, FILES_LIST_X, FILES_ROW0_Y)
+                time.sleep(1.0)
+                drd_shot = qmp_screendump(str(drag_replace_dialog_ppm)) and drag_replace_dialog_ppm.is_file()
+                drd_red = 0
+                drd_diff = 0.0
+                if drd_shot:
+                    ppm_to_png(drag_replace_dialog_ppm, drag_replace_dialog_png)
+                    drd_red = color_pixels(drag_replace_dialog_ppm, *FILES_DIALOG_BTN_BOX, "red")
+                    drd_diff = ppm_diff_ratio(rubber_undo_ppm, drag_replace_dialog_ppm)
+                qmp_mouse(*FILES_DIALOG_OK)  # Replace button in the prompt
+                time.sleep(1.3)
+                probe_dr = files_probe(
+                    "test ! -e /root/lab/renamed.txt "
+                    "&& grep -qx 'root copy' /root/lab/docs/renamed.txt "
+                    "&& grep -qx 'hello from yee-files' /root/.local/share/Trash/files/renamed.txt "
+                    "&& grep -qx 'Path=/root/lab/docs/renamed.txt' /root/.local/share/Trash/info/renamed.txt.trashinfo")
+                dr_shot = qmp_screendump(str(drag_replace_done_ppm)) and drag_replace_done_ppm.is_file()
+                dr_green = color_pixels(drag_replace_done_ppm, *FILES_STATUS_BOX, "green") if dr_shot else -1
+                dr_diff = (ppm_diff_ratio(drag_replace_dialog_ppm, drag_replace_done_ppm)
+                           if (drd_shot and dr_shot) else 0.0)
+                if dr_shot:
+                    ppm_to_png(drag_replace_done_ppm, drag_replace_done_png)
+                qmp_key("ctrl", "z")
+                time.sleep(1.3)
+                probe_dru = files_probe(
+                    "grep -qx 'root copy' /root/lab/renamed.txt "
+                    "&& grep -qx 'hello from yee-files' /root/lab/docs/renamed.txt "
+                    "&& test ! -e /root/.local/share/Trash/files/renamed.txt "
+                    "&& test ! -e /root/.local/share/Trash/info/renamed.txt.trashinfo")
+                dru_shot = qmp_screendump(str(drag_replace_undo_ppm)) and drag_replace_undo_ppm.is_file()
+                dru_green = color_pixels(drag_replace_undo_ppm, *FILES_STATUS_BOX, "green") if dru_shot else -1
+                dru_diff = (ppm_diff_ratio(drag_replace_done_ppm, drag_replace_undo_ppm)
+                            if (dr_shot and dru_shot) else 0.0)
+                if dru_shot:
+                    ppm_to_png(drag_replace_undo_ppm, drag_replace_undo_png)
+                drag_replace_ok = (
+                    drd_shot and drd_red >= 250 and drd_diff >= 0.05
+                    and probe_dr and dr_shot and dr_green >= 20 and dr_diff >= 0.05
+                    and probe_dru and dru_shot and dru_green >= 20 and dru_diff >= 0.002
+                    and drag_replace_dialog_png.stat().st_size > 8000
+                    and drag_replace_done_png.stat().st_size > 8000
+                    and drag_replace_undo_png.stat().st_size > 8000
+                )
+                drag_replace_detail = (
+                    f"drag renamed.txt row 1 onto the docs folder row while docs/renamed.txt exists -> "
+                    f"Replace prompt (UI diff {drd_diff:.1%}, red button pixels {drd_red}); Replace click -> "
+                    f"docs/renamed.txt has the dragged file ('root copy'), the old copy is in the Trash "
+                    f"with Path=/root/lab/docs/renamed.txt, green status pixels {dr_green}, UI diff "
+                    f"{dr_diff:.1%}; Ctrl+Z -> both files restored and the Trash entry removed, green "
+                    f"status pixels {dru_green}, UI diff {dru_diff:.2%}")
+            if drag_replace_ok:
+                # Undo for Delete: trashme.txt (row 2) is deleted with the Delete
+                # key and the dialog Delete button. The file leaves the folder
+                # and waits in ~/.local/share/yee-files/undo (not in the Trash);
+                # Undo restores it.
+                qmp_mouse(*files_row(2))
+                time.sleep(0.6)
+                qmp_key("delete")
+                time.sleep(0.8)
+                dud_shot = qmp_screendump(str(delete_undo_dialog_ppm)) and delete_undo_dialog_ppm.is_file()
+                dud_red = 0
+                dud_diff = 0.0
+                if dud_shot:
+                    ppm_to_png(delete_undo_dialog_ppm, delete_undo_dialog_png)
+                    dud_red = color_pixels(delete_undo_dialog_ppm, *FILES_DIALOG_BTN_BOX, "red")
+                    dud_diff = ppm_diff_ratio(drag_replace_undo_ppm, delete_undo_dialog_ppm)
+                qmp_mouse(*FILES_DIALOG_OK)  # Delete button in the dialog
+                time.sleep(1.2)
+                probe_du = files_probe(
+                    "test ! -e /root/lab/trashme.txt "
+                    "&& test ! -e /root/.local/share/Trash/files/trashme.txt "
+                    "&& grep -qx 'trash me' /root/.local/share/yee-files/undo/trashme.txt")
+                du_shot = qmp_screendump(str(delete_undo_done_ppm)) and delete_undo_done_ppm.is_file()
+                du_green = color_pixels(delete_undo_done_ppm, *FILES_STATUS_BOX, "green") if du_shot else -1
+                du_diff = (ppm_diff_ratio(delete_undo_dialog_ppm, delete_undo_done_ppm)
+                           if (dud_shot and du_shot) else 0.0)
+                if du_shot:
+                    ppm_to_png(delete_undo_done_ppm, delete_undo_done_png)
+                qmp_mouse(*FILES_UNDO_BTN)
+                time.sleep(1.3)
+                probe_du2 = files_probe(
+                    "grep -qx 'trash me' /root/lab/trashme.txt "
+                    "&& test ! -e /root/.local/share/yee-files/undo/trashme.txt "
+                    "&& test -f /root/lab/renamed.txt && test -d /root/lab/docs")
+                dur_shot = qmp_screendump(str(delete_undo_restored_ppm)) and delete_undo_restored_ppm.is_file()
+                dur_green = color_pixels(delete_undo_restored_ppm, *FILES_STATUS_BOX, "green") if dur_shot else -1
+                dur_diff = (ppm_diff_ratio(delete_undo_done_ppm, delete_undo_restored_ppm)
+                            if (du_shot and dur_shot) else 0.0)
+                if dur_shot:
+                    ppm_to_png(delete_undo_restored_ppm, delete_undo_restored_png)
+                delete_undo_ok = (
+                    dud_shot and dud_red >= 250 and dud_diff >= 0.05
+                    and probe_du and du_shot and du_green >= 20 and du_diff >= 0.05
+                    and probe_du2 and dur_shot and dur_green >= 20 and dur_diff >= 0.002
+                    and delete_undo_dialog_png.stat().st_size > 8000
+                    and delete_undo_done_png.stat().st_size > 8000
+                    and delete_undo_restored_png.stat().st_size > 8000
+                )
+                delete_undo_detail = (
+                    f"trashme.txt row 2 + Delete key -> confirmation dialog (red button pixels "
+                    f"{dud_red}, UI diff {dud_diff:.1%}); Delete click -> file gone from /root/lab, "
+                    f"not in the Trash, held in ~/.local/share/yee-files/undo, green status pixels "
+                    f"{du_green}; Undo click -> file restored with its content and the held copy "
+                    f"removed, green status pixels {dur_green}, UI diff {dur_diff:.2%}")
+
+            # Close the Files window before the Settings checks. Closing Files
+            # removes the session undo folder, so earlier deleted items can no
+            # longer be restored.
+            files_closed = False
             if proc_running("yee-files"):
                 qmp_key("alt", "f4")
-                wait_gone("yee-files", 10.0)
+                files_closed = wait_gone("yee-files", 10.0)
                 time.sleep(1.0)
+            undo_area_cleared = files_closed and files_probe("test ! -e /root/.local/share/yee-files/undo")
+            if delete_undo_ok and not undo_area_cleared:
+                delete_undo_detail += "; closing Files did not remove the session undo folder"
+            delete_undo_ok = delete_undo_ok and undo_area_cleared
+
+            check(names[40], rubber_ok,
+                  rubber_detail if rubber_ok else f"Rubber-band selection in YeeYee Files failed ({rubber_detail})")
+            check(names[41], drag_replace_ok,
+                  drag_replace_detail if drag_replace_ok else f"Drag Replace prompt in YeeYee Files failed ({drag_replace_detail})")
+            check(names[42], delete_undo_ok,
+                  (delete_undo_detail + "; closing Files removed the session undo folder")
+                  if delete_undo_ok else f"Delete undo in YeeYee Files failed ({delete_undo_detail})")
 
             # Simulated Wi-Fi access point: mac80211_hwsim radios + hostapd +
             # dnsmasq (yee-wifi-sim) give the Network pane a real WPA2 network
@@ -2236,7 +2456,7 @@ def run_test(args: argparse.Namespace) -> int:
                                 scan_detail = "screendump failed after the Scan click"
                         else:
                             scan_detail = "screendump failed in the Network pane"
-            check(names[40], scan_ok,
+            check(names[43], scan_ok,
                   scan_detail if scan_ok else f"Wi-Fi Scan button failed ({scan_detail})")
 
             # Wi-Fi join form: scroll the list into view with the mouse wheel,
@@ -2337,7 +2557,7 @@ def run_test(args: argparse.Namespace) -> int:
                             f"{join_dev.get('ip4') if join_dev else []}, wifi in_use="
                             f"{join_net.get('in_use') if join_net else None}, green message pixels "
                             f"{joined_green}, UI diff {joined_diff:.1%}")
-            check(names[41], join_ok,
+            check(names[44], join_ok,
                   join_detail if join_ok else f"Wi-Fi join form failed ({join_detail})")
 
             # Audio pane: mouse clicks on Volume down, Volume up, and Mute
@@ -2467,7 +2687,7 @@ def run_test(args: argparse.Namespace) -> int:
                             f"{green0} -> {green1} -> {green2}, UI diff {diff1:.2%} then {diff2:.2%}")
                 else:
                     volume_detail = "Audio pane screenshot missing or blank"
-            check(names[42], volume_ok,
+            check(names[45], volume_ok,
                   volume_detail if volume_ok else f"Audio pane volume buttons failed ({volume_detail})")
 
             if volume_ok:
@@ -2519,7 +2739,7 @@ def run_test(args: argparse.Namespace) -> int:
                         f"volume {mv0:.2f} kept ({sm1[0] if sm1 else 'n/a'} / {sm2[0] if sm2 else 'n/a'}); "
                         f"card green pixels {green_m1} / {green_m2}, state-text red pixels {red_m1} / "
                         f"{red_m2}, UI diff {diff_m:.2%}")
-            check(names[43], mute_ok,
+            check(names[46], mute_ok,
                   mute_detail if mute_ok else f"Audio pane Mute button failed ({mute_detail})")
 
             # Output-device picker: the emulated machine has one HDA output,
@@ -2706,7 +2926,7 @@ def run_test(args: argparse.Namespace) -> int:
                                 picker_detail = f"click back on the Built-in Audio row failed ({picker_detail})"
                             elif not stop_ok:
                                 picker_detail = f"null sink destroy failed ({picker_detail})"
-            check(names[44], picker_ok,
+            check(names[47], picker_ok,
                   picker_detail if picker_ok else f"Audio pane output picker failed ({picker_detail})")
 
             # Input (default source) controls: the emulated HDA duplex codec
@@ -2928,9 +3148,9 @@ def run_test(args: argparse.Namespace) -> int:
                             f"{sv2[0] if sv2 else 'n/a'}; Mute click -> muted={sv3[1] if sv3 else 'n/a'}, "
                             f"Unmute click -> muted={sv4[1] if sv4 else 'n/a'}; after pkill the list is "
                             f"empty again and the UI diff vs the listed row is {gone_diff:.2%}")
-            check(names[45], input_ok,
+            check(names[48], input_ok,
                   input_detail if input_ok else f"Audio pane input controls failed ({input_detail})")
-            check(names[46], apps_ok,
+            check(names[49], apps_ok,
                   apps_detail if apps_ok else f"Audio pane application mixer failed ({apps_detail})")
 
             # Remaining Settings panes: mouse clicks on the sidebar System,
@@ -2975,7 +3195,7 @@ def run_test(args: argparse.Namespace) -> int:
                 if hardware_ok:
                     display_ok, display_detail = check_pane(
                         "Display", 386, 248, hardware_ppm, display_ppm, display_png)
-            check(names[47], system_ok,
+            check(names[50], system_ok,
                   system_detail if system_ok else f"Settings System pane click failed ({system_detail})")
 
             # System pane control: COMPUTER NAME field (500,300), Apply button
@@ -3029,11 +3249,11 @@ def run_test(args: argparse.Namespace) -> int:
                     f"{'yee-lab' if probe_ok else 'not changed'}, yee-settings --system-json hostname "
                     f"{hs_host!r}, green message pixels {hs_green}, UI diff {hs_diff:.2%}; CLI restore "
                     f"to yee-live: {'ok' if restored else 'failed'}")
-            check(names[48], hostname_ok,
+            check(names[51], hostname_ok,
                   hostname_detail if hostname_ok else f"System pane computer name control failed ({hostname_detail})")
-            check(names[49], hardware_ok,
+            check(names[52], hardware_ok,
                   hardware_detail if hardware_ok else f"Settings Hardware pane click failed ({hardware_detail})")
-            check(names[50], display_ok,
+            check(names[53], display_ok,
                   display_detail if display_ok else f"Settings Display pane click failed ({display_detail})")
 
             # Display pane controls: TOP BAR CLOCK buttons. Seconds button
@@ -3120,7 +3340,7 @@ def run_test(args: argparse.Namespace) -> int:
                     f"(pane diff {pane_diff_s:.2%}); second click -> {clock_o} pixels, pill x {pill_o}; "
                     f"24-hour click -> clock24={d3.get('clock24')} ({clock_12} pixels, pill x {pill_12}); "
                     f"click again -> clock24={d4.get('clock24')} ({clock_24} pixels, pill x {pill_24})")
-            check(names[51], display_clock_ok,
+            check(names[54], display_clock_ok,
                   display_clock_detail if display_clock_ok
                   else f"Display pane top-bar clock controls failed ({display_clock_detail})")
 
@@ -3189,7 +3409,7 @@ def run_test(args: argparse.Namespace) -> int:
                         f"{s1[0] if s1 else 'n/a'}; meter green pixels {green0} -> {green1} -> {green2} "
                         f"(restored {v0:.2f}); timestamp pixels changed {stamp1} / {stamp2}; "
                         f"screen diff {pane_diff1:.2%}")
-            check(names[52], refresh_ok,
+            check(names[55], refresh_ok,
                   refresh_detail if refresh_ok else f"Settings Refresh click failed ({refresh_detail})")
 
             # F5 in the Settings window: the key calls the same refresh() as
@@ -3273,7 +3493,7 @@ def run_test(args: argparse.Namespace) -> int:
                         f"(restored {v0:.2f}); timestamp pixels changed {stamp1} / {stamp2}; "
                         f"screen diff {pane_diff1:.2%}; vs Refresh-button result: {same_stamp} timestamp "
                         f"pixels differ, {same_other} other pixels differ")
-            check(names[53], f5_ok,
+            check(names[56], f5_ok,
                   f5_detail if f5_ok else f"Settings F5 key failed ({f5_detail})")
 
             # Close Settings and stop the simulated radios before Restart.
@@ -3383,7 +3603,7 @@ def run_test(args: argparse.Namespace) -> int:
                     f"getty@tty2={tty2_note}; "
                     f"bundle={bundle or 'none'}; HWKIT_RC={'0' if 'HWKIT_RC=0' in kit_plain else 'nonzero or missing'}"
                 )
-            check(names[54], hwkit_ok, hwkit_detail if hwkit_ok else f"hardware test kit failed ({hwkit_detail})")
+            check(names[57], hwkit_ok, hwkit_detail if hwkit_ok else f"hardware test kit failed ({hwkit_detail})")
 
             # Restart via mouse: dock Power -> Restart -> systemctl reboot.
             # QEMU runs without -no-reboot, so the guest resets and boots the
@@ -3396,7 +3616,8 @@ def run_test(args: argparse.Namespace) -> int:
             restart_ok = False
             restart_detail = "Files, search, Wi-Fi, audio, mixer, pane, clock, refresh, F5, and hardware-kit checks not passed"
             if (rename_ok and copy_ok and move_ok and delete_ok and trash_undo_ok and replace_ok
-                    and drag_ok and search_ok and scan_ok and join_ok and volume_ok and mute_ok
+                    and drag_ok and rubber_ok and drag_replace_ok and delete_undo_ok
+                    and search_ok and scan_ok and join_ok and volume_ok and mute_ok
                     and picker_ok and input_ok and apps_ok and system_ok and hostname_ok
                     and hardware_ok and display_ok and display_clock_ok and refresh_ok and f5_ok
                     and hwkit_ok):
@@ -3491,7 +3712,7 @@ def run_test(args: argparse.Namespace) -> int:
                         f"second boot={boot2}, serial shell={shell2}, login screen={greeter2}, "
                         f"second sign-in={login2}, desktop restored (diff {desktop2_diff:.1%})"
                     )
-            check(names[55], restart_ok,
+            check(names[58], restart_ok,
                   restart_detail if restart_ok else f"Power panel Restart failed ({restart_detail})")
 
             # Final check: dock Power -> Power off button -> clean VM shutdown.
@@ -3536,7 +3757,7 @@ def run_test(args: argparse.Namespace) -> int:
                             f"Power off click -> QEMU exited in {shutdown_secs:.1f} s with code {rc}; "
                             f"serial shutdown markers: {', '.join(markers) or 'none'}"
                         )
-            check(names[56], poweroff_ok,
+            check(names[59], poweroff_ok,
                   poweroff_detail if poweroff_ok else f"Power off failed ({poweroff_detail})")
         else:
             for name in names[2:]:

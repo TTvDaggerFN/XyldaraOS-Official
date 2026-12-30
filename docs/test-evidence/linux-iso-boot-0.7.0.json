@@ -1,11 +1,11 @@
 {
   "iso": "/workspace/chats/8207515a5ea64b463d6ad46a/build/iso-out/yeeyeeos-0.7.0-dev-x86_64.iso",
-  "iso_sha256": "b7f9aef21b1a89212cfa812921e2b798b84fbb144e70b996dbd172494f49eee5",
+  "iso_sha256": "6644b9cc682119e5507de710764756d3dc5eda5b8d065b5f84e2c24d118d97b8",
   "emulator": "qemu-system-x86_64",
   "firmware": "/workspace/homes/8207515a5ea64b463d6ad46a/toolchain/root/usr/share/OVMF",
   "acceleration": "kvm",
   "suite": "linux-iso-boot",
-  "duration_seconds": 497.96,
+  "duration_seconds": 500.64,
   "failures": [],
   "checks": [
     {
@@ -86,12 +86,12 @@
     {
       "name": "The YeeYeeOS desktop renders over labwc (1280x800 screendump)",
       "ok": true,
-      "detail": "1280x800, lit=26.42%, accent=0.35%, bright=2.17%"
+      "detail": "1280x800, lit=26.30%, accent=0.35%, bright=2.04%"
     },
     {
       "name": "Start launcher opens with F10 (labwc keybind -> yee-shell)",
       "ok": true,
-      "detail": "lit 26.42% -> 43.83%"
+      "detail": "lit 26.30% -> 43.71%"
     },
     {
       "name": "Enter in the Start launcher opens YeeYee Settings as a labwc window",
@@ -121,7 +121,7 @@
     {
       "name": "Super+E launches YeeYee Files and its window renders",
       "ok": true,
-      "detail": "window rendered, screen diff 10.8% vs desktop"
+      "detail": "window rendered, screen diff 10.6% vs desktop"
     },
     {
       "name": "Super+L locks the session with the YeeYeeOS lock screen (ext-session-lock)",
@@ -131,7 +131,7 @@
     {
       "name": "The lock screen ignores typing until the password field is clicked; wrong stays locked, right unlocks",
       "ok": true,
-      "detail": "click outside unfocused (diff 0.17%), typing ignored=True; click on field + wrong password rejected by PAM (error diff 1.95%), still locked=True; click on field + correct password unlocked, desktop restored (diff 0.0%)"
+      "detail": "click outside unfocused (diff 0.17%), typing ignored=True; click on field + wrong password rejected by PAM (error diff 2.07%), still locked=True; click on field + correct password unlocked, desktop restored (diff 0.0%)"
     },
     {
       "name": "The Power panel opens by mouse click and its Lock button locks the session",
@@ -151,7 +151,7 @@
     {
       "name": "Mouse clicks on the titlebar buttons maximize, restore, and minimize the Settings window",
       "ok": true,
-      "detail": "maximize -> screen diff 34.8% vs the window, titlebar button glyph pixels [14, 42, 13]; maximize click again -> frame (139, 82, 1140, 667) (diff 0.41% vs the window); minimize -> hidden (diff 0.03% vs desktop), running=True; Alt+Tab -> frame (139, 82, 1140, 667) (diff 0.48%)"
+      "detail": "maximize -> screen diff 34.8% vs the window, titlebar button glyph pixels [14, 42, 13]; maximize click again -> frame (139, 82, 1140, 667) (diff 0.41% vs the window); minimize -> hidden (diff 0.03% vs desktop), running=True; Alt+Tab -> frame (139, 82, 1140, 667) (diff 0.49%)"
     },
     {
       "name": "Mouse drag on the Settings titlebar moves the window, and a drag on its right edge resizes it",
@@ -166,7 +166,7 @@
     {
       "name": "Mouse click on the dock Files button opens YeeYee Files",
       "ok": true,
-      "detail": "dock Files click opened YeeYee Files (diff 11.1% vs desktop)"
+      "detail": "dock Files click opened YeeYee Files (diff 11.0% vs desktop)"
     },
     {
       "name": "F2 in YeeYee Files renames a file with the keyboard",
@@ -181,12 +181,12 @@
     {
       "name": "Move button in YeeYee Files moves a file with a typed path and Enter",
       "ok": true,
-      "detail": "draft.txt row click + Move\u2026 click + typed '/root/lab/docs' (red button pixels 3532) + Enter -> /root/lab/docs/draft.txt has 'move me' and /root/lab/draft.txt is gone; green status pixels 405, UI diff 0.37% vs before the move"
+      "detail": "draft.txt row click + Move\u2026 click + typed '/root/lab/docs' (red button pixels 3532) + Enter -> /root/lab/docs/draft.txt has 'move me' and /root/lab/draft.txt is gone; green status pixels 405, UI diff 0.35% vs before the move"
     },
     {
       "name": "Delete key in YeeYee Files deletes a file after a mouse click on Delete",
       "ok": true,
-      "detail": "temp.txt row click + Delete key -> confirmation dialog (red button pixels 3508), mouse click on Delete -> /root/lab/temp.txt is gone and the other entries remain; green status pixels 236, UI diff 0.27% vs before the delete"
+      "detail": "temp.txt row click + Delete key -> confirmation dialog (red button pixels 3508), mouse click on Delete -> /root/lab/temp.txt is gone and the other entries remain; green status pixels 236, UI diff 0.26% vs before the delete"
     },
     {
       "name": "Mouse click on the Scan button in YeeYee Settings lists the simulated Wi-Fi network (yee-wifi-sim)",
@@ -209,9 +209,14 @@
       "detail": "wpctl muted False -> click Mute -> muted True, click again -> muted False; volume 0.40 kept (0.4 / 0.4); card green pixels 0 / 2332, state-text red pixels 208 / 0, UI diff 0.50%"
     },
     {
+      "name": "Mouse click on an output device row in the Audio pane changes the default output sink (WirePlumber)",
+      "ok": true,
+      "detail": "null sink yee_lab_output (node 58) listed after Refresh with the Default badge on the Built-in row (green pixels 120 / 0); mouse click on the YeeYee Lab Output row -> default sink 'yee_lab_output', volume 100%, Default badge moved (green pixels 0 / 120, UI diff 3.93%); mouse click on the Built-in Audio row -> default sink 'alsa_output.pci-0000_00_03.0.analog-stereo' (green pixels 120 / 0, UI diff 5.96%); pw-cli destroy 58 -> outputs=[('alsa_output.pci-0000_00_03.0.analog-stereo', 'Built-in Audio Analog Stereo', True, 49)]"
+    },
+    {
       "name": "Mouse click on the Settings sidebar System row opens the System pane",
       "ok": true,
-      "detail": "System row click -> pane redrawn (screen diff 14.7% vs previous pane), selection accent pixels 54 on the System row, 0 on the previous row"
+      "detail": "System row click -> pane redrawn (screen diff 12.9% vs previous pane), selection accent pixels 54 on the System row, 0 on the previous row"
     },
     {
       "name": "Mouse click on the Settings sidebar Hardware row opens the Hardware pane",
@@ -226,17 +231,17 @@
     {
       "name": "Mouse click on the Settings Refresh button re-reads the output volume (wpctl) and updates the timestamp",
       "ok": true,
-      "detail": "wpctl volume 0.40 -> set 0.25 out-of-band, click Refresh -> pane shows 0.25; meter green pixels 2332 -> 1452 -> 2332 (restored 0.40); timestamp pixels changed 102 / 67; screen diff 0.34%"
+      "detail": "wpctl volume 0.40 -> set 0.25 out-of-band, click Refresh -> pane shows 0.25; meter green pixels 2332 -> 1452 -> 2332 (restored 0.40); timestamp pixels changed 91 / 67; screen diff 0.34%"
     },
     {
       "name": "F5 in the Settings window re-reads the output volume (wpctl) and shows the same pane as the Refresh button",
       "ok": true,
-      "detail": "wpctl volume 0.40 -> set 0.25 out-of-band, press F5 -> pane shows 0.25; meter green pixels 2332 -> 1452 -> 2332 (restored 0.40); timestamp pixels changed 39 / 56; screen diff 0.10%; vs Refresh-button result: 28 timestamp pixels differ, 0 other pixels differ"
+      "detail": "wpctl volume 0.40 -> set 0.25 out-of-band, press F5 -> pane shows 0.25; meter green pixels 2332 -> 1452 -> 2332 (restored 0.40); timestamp pixels changed 25 / 62; screen diff 0.10%; vs Refresh-button result: 42 timestamp pixels differ, 0 other pixels differ"
     },
     {
       "name": "Mouse click on the Restart button in the Power panel reboots the VM back to the desktop",
       "ok": true,
-      "detail": "Restart click -> systemd [Reached target System Reboot, Finished System Reboot], kernel 'reboot: Restarting system'=True, QEMU still running=True (reboot in 3.3 s); second boot=True, serial shell=True, login screen=True, second sign-in=True, desktop restored (diff 0.0%)"
+      "detail": "Restart click -> systemd [Reached target System Reboot, Finished System Reboot], kernel 'reboot: Restarting system'=True, QEMU still running=True (reboot in 3.1 s); second boot=True, serial shell=True, login screen=True, second sign-in=True, desktop restored (diff 0.0%)"
     },
     {
       "name": "Mouse click on the Power off button in the Power panel shuts the VM down cleanly",

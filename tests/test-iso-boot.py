@@ -9,8 +9,9 @@ network pane, the Start launcher, YeeYee Settings, YeeYee Files (rename with F2,
 move, and delete with mouse and keyboard), the labwc
 titlebar buttons, window move/resize with the mouse, mouse wheel scrolling,
 a Wi-Fi scan and join against a simulated access point (yee-wifi-sim),
-PipeWire, the Super+L lock screen, and Restart and Power off from the Power
-panel.
+PipeWire (volume, mute, and the Settings output-device picker against a
+second PipeWire output added by the test), the Super+L lock screen, and
+Restart and Power off from the Power panel.
 """
 from __future__ import annotations
 
@@ -331,6 +332,7 @@ def run_test(args: argparse.Namespace) -> int:
         "Mouse clicks and typing in the Wi-Fi join form reject a wrong password and join the simulated network",
         "Mouse clicks on the Audio pane Volume down and Volume up buttons lower and raise the output volume (wpctl)",
         "Mouse click on the Audio pane Mute button mutes and unmutes the output (wpctl)",
+        "Mouse click on an output device row in the Audio pane changes the default output sink (WirePlumber)",
         "Mouse click on the Settings sidebar System row opens the System pane",
         "Mouse click on the Settings sidebar Hardware row opens the Hardware pane",
         "Mouse click on the Settings sidebar Display row opens the Display pane",
@@ -2255,6 +2257,180 @@ def run_test(args: argparse.Namespace) -> int:
             check(names[39], mute_ok,
                   mute_detail if mute_ok else f"Audio pane Mute button failed ({mute_detail})")
 
+            # Output-device picker: the emulated machine has one HDA output,
+            # so the test adds a second real PipeWire sink: a null sink
+            # created with pw-cli from the serial shell (object.linger=true,
+            # so the node stays after the short-lived pw-cli process). A mouse
+            # click on Refresh in the Settings header re-reads the Audio pane,
+            # which must list both outputs; a mouse click on the new row must
+            # make it the default output through WirePlumber (wpctl
+            # set-default), checked with wpctl and `yee-settings --audio-json`;
+            # a mouse click on the Built-in Audio row must make the HDA sink
+            # the default again, and `pw-cli destroy` must remove the null sink.
+            # Coordinates on the 1280x800 screen: the two output rows in the
+            # Audio card (card top 242; rows at y 364-403 and 410-449).
+            AUDIO_OUTPUT_ROW1 = (760, 383)   # Built-in Audio Analog Stereo
+            AUDIO_OUTPUT_ROW2 = (760, 430)   # YeeYee Lab Output (added by the test)
+            AUDIO_ROW1_BOX = (360, 366, 1110, 401)
+            AUDIO_ROW2_BOX = (360, 412, 1110, 447)
+            # pw-cli does not return after the command, so timeout ends it
+            # (rc 124); the node lingers because object.linger=true.
+            NULL_SINK_CMD = (
+                "timeout 3 pw-cli create-node adapter '{ factory.name=support.null-audio-sink "
+                "node.name=yee_lab_output node.description=\"YeeYee Lab Output\" "
+                "media.class=Audio/Sink object.linger=true audio.position=[FL FR] }' "
+                ">/tmp/yee-lab-output.log 2>&1")
+
+            def get_audio_json() -> dict | None:
+                out = run_cmd(
+                    "echo; " + WPCTL_ENV + "yee-settings --audio-json; echo YEE_END",
+                    "YEE_END", timeout=15.0)
+                data = extract_json(strip_ansi(out))
+                return data if isinstance(data, dict) else None
+
+            def default_sink_name() -> str:
+                out = run_cmd(
+                    "echo; " + WPCTL_ENV + "wpctl inspect @DEFAULT_AUDIO_SINK@ 2>/dev/null; "
+                    "echo rc=$?; echo YEE_END", "YEE_END", timeout=10.0)
+                plain = strip_ansi(out)
+                if not has_output_line(plain, "rc=0"):
+                    return ""
+                m = re.search(r'node\.name\s*=\s*"([^"]+)"', plain)
+                return m.group(1) if m else ""
+
+            def output_rows(data: dict | None) -> list[tuple[str, str, bool, int]]:
+                if not data:
+                    return []
+                rows_out: list[tuple[str, str, bool, int]] = []
+                for item in (data.get("outputs") or []):
+                    if isinstance(item, dict):
+                        rows_out.append((str(item.get("name", "")),
+                                         str(item.get("description", "")),
+                                         bool(item.get("is_default")),
+                                         int(item.get("id", 0))))
+                return rows_out
+
+            picker_ok = False
+            picker_detail = "Audio pane Mute check not passed"
+            if mute_ok and proc_running("yee-settings"):
+                outputs_ppm = artifacts / "yee-settings-audio-outputs.ppm"
+                outputs_png = artifacts / "yee-settings-audio-outputs.png"
+                picked_ppm = artifacts / "yee-settings-audio-output-picked.ppm"
+                picked_png = artifacts / "yee-settings-audio-output-picked.png"
+                back_ppm = artifacts / "yee-settings-audio-output-back.ppm"
+                back_png = artifacts / "yee-settings-audio-output-back.png"
+                before_default = default_sink_name()
+                before_json = get_audio_json()
+                rows_before = output_rows(before_json)
+                if not before_default or len(rows_before) != 1 or not rows_before[0][2]:
+                    picker_detail = (
+                        f"Audio pane was not on the single built-in output before the picker check "
+                        f"(default={before_default!r}, outputs={rows_before})")
+                else:
+                    run_cmd(
+                        "echo; " + WPCTL_ENV + NULL_SINK_CMD
+                        + "; sleep 2; echo YEE_END",
+                        "YEE_END", timeout=14.0)
+                    qmp_mouse(*REFRESH_BUTTON)  # Refresh: re-read the output devices
+                    time.sleep(1.8)
+                    shot1 = audio_shot(outputs_ppm, outputs_png)
+                    after_load = get_audio_json()
+                    default_list = default_sink_name()
+                    rows_list = output_rows(after_load)
+                    lab_rows = [r for r in rows_list if r[0] == "yee_lab_output"]
+                    builtin_rows = [r for r in rows_list if r[0] == before_default]
+                    list_ok = (
+                        after_load is not None and after_load.get("available") is True
+                        and after_load.get("sink") == before_default
+                        and default_list == before_default
+                        and len(rows_list) == 2 and len(lab_rows) == 1 and len(builtin_rows) == 1
+                        and rows_list[0][0] == before_default
+                        and rows_list[1][0] == "yee_lab_output"
+                        and lab_rows[0][1] == "YeeYee Lab Output"
+                        and builtin_rows[0][2] is True and lab_rows[0][2] is False
+                        and builtin_rows[0][3] != 0 and lab_rows[0][3] != 0
+                    )
+                    green_r1_0 = color_pixels(outputs_ppm, *AUDIO_ROW1_BOX, "green") if shot1 else -1
+                    green_r2_0 = color_pixels(outputs_ppm, *AUDIO_ROW2_BOX, "green") if shot1 else -1
+                    if not (list_ok and shot1 and green_r1_0 >= 20 and green_r2_0 <= 4):
+                        picker_detail = (
+                            f"output list after Refresh: outputs={rows_list}, "
+                            f"default={default_list!r}, badge green row1={green_r1_0} "
+                            f"row2={green_r2_0}, shot={shot1}")
+                    else:
+                        qmp_mouse(*AUDIO_OUTPUT_ROW2)  # YeeYee Lab Output row
+                        time.sleep(1.7)
+                        default1 = default_sink_name()
+                        picked_json = get_audio_json()
+                        rows_picked = output_rows(picked_json)
+                        shot2 = audio_shot(picked_ppm, picked_png)
+                        green_r1_1 = color_pixels(picked_ppm, *AUDIO_ROW1_BOX, "green") if shot2 else -1
+                        green_r2_1 = color_pixels(picked_ppm, *AUDIO_ROW2_BOX, "green") if shot2 else -1
+                        diff1 = ppm_diff_ratio(outputs_ppm, picked_ppm) if (shot1 and shot2) else 0.0
+                        picked_ok = (
+                            default1 == "yee_lab_output"
+                            and picked_json is not None and picked_json.get("available") is True
+                            and picked_json.get("sink") == "yee_lab_output"
+                            and any(r[0] == "yee_lab_output" and r[2] is True for r in rows_picked)
+                            and any(r[0] == before_default and r[2] is False for r in rows_picked)
+                            and shot2 and green_r2_1 >= 20 and green_r1_1 <= 4
+                            and diff1 >= 0.0004 and picked_png.stat().st_size > 8000
+                        )
+                        if not picked_ok:
+                            picker_detail = (
+                                f"click on the YeeYee Lab Output row: default sink {default1!r} "
+                                f"(expected 'yee_lab_output'), outputs={rows_picked}, "
+                                f"badge green row1={green_r1_1} row2={green_r2_1}, UI diff {diff1:.2%}")
+                        else:
+                            qmp_mouse(*AUDIO_OUTPUT_ROW1)  # Built-in Audio row
+                            time.sleep(1.7)
+                            default2 = default_sink_name()
+                            back_json = get_audio_json()
+                            rows_back = output_rows(back_json)
+                            shot3 = audio_shot(back_ppm, back_png)
+                            green_r1_2 = color_pixels(back_ppm, *AUDIO_ROW1_BOX, "green") if shot3 else -1
+                            green_r2_2 = color_pixels(back_ppm, *AUDIO_ROW2_BOX, "green") if shot3 else -1
+                            diff2 = ppm_diff_ratio(picked_ppm, back_ppm) if (shot2 and shot3) else 0.0
+                            back_ok = (
+                                default2 == before_default
+                                and back_json is not None and back_json.get("available") is True
+                                and back_json.get("sink") == before_default
+                                and any(r[0] == before_default and r[2] is True for r in rows_back)
+                                and any(r[0] == "yee_lab_output" and r[2] is False for r in rows_back)
+                                and shot3 and green_r1_2 >= 20 and green_r2_2 <= 4
+                                and diff2 >= 0.0004 and back_png.stat().st_size > 8000
+                            )
+                            # Remove the null sink again with pw-cli destroy
+                            # (the node id comes from the app's output list).
+                            lab_id = rows_list[1][3]
+                            stop_out = run_cmd(
+                                "echo; " + WPCTL_ENV + f"pw-cli destroy {lab_id}; echo rc=$?; "
+                                "sleep 1.5; echo YEE_END", "YEE_END", timeout=10.0)
+                            final_json = get_audio_json()
+                            rows_final = output_rows(final_json)
+                            stop_ok = (
+                                has_output_line(strip_ansi(stop_out), "rc=0")
+                                and final_json is not None and final_json.get("available") is True
+                                and final_json.get("sink") == before_default
+                                and [r[0] for r in rows_final] == [before_default]
+                            )
+                            picker_ok = back_ok and stop_ok
+                            picker_detail = (
+                                f"null sink yee_lab_output (node {lab_id}) listed after "
+                                f"Refresh with the Default badge on the Built-in row (green pixels "
+                                f"{green_r1_0} / {green_r2_0}); mouse click on the YeeYee Lab Output row "
+                                f"-> default sink {default1!r}, volume {picked_json.get('volume') if picked_json else 'n/a'}%, "
+                                f"Default badge moved (green pixels {green_r1_1} / {green_r2_1}, "
+                                f"UI diff {diff1:.2%}); mouse click on the Built-in Audio row -> default "
+                                f"sink {default2!r} (green pixels {green_r1_2} / {green_r2_2}, "
+                                f"UI diff {diff2:.2%}); pw-cli destroy {lab_id} -> outputs={rows_final}")
+                            if not back_ok:
+                                picker_detail = f"click back on the Built-in Audio row failed ({picker_detail})"
+                            elif not stop_ok:
+                                picker_detail = f"null sink destroy failed ({picker_detail})"
+            check(names[40], picker_ok,
+                  picker_detail if picker_ok else f"Audio pane output picker failed ({picker_detail})")
+
             # Remaining Settings panes: mouse clicks on the sidebar System,
             # Hardware, and Display rows. Each click must move the red
             # selection accent to that row and redraw the pane content.
@@ -2297,11 +2473,11 @@ def run_test(args: argparse.Namespace) -> int:
                 if hardware_ok:
                     display_ok, display_detail = check_pane(
                         "Display", 386, 248, hardware_ppm, display_ppm, display_png)
-            check(names[40], system_ok,
+            check(names[41], system_ok,
                   system_detail if system_ok else f"Settings System pane click failed ({system_detail})")
-            check(names[41], hardware_ok,
+            check(names[42], hardware_ok,
                   hardware_detail if hardware_ok else f"Settings Hardware pane click failed ({hardware_detail})")
-            check(names[42], display_ok,
+            check(names[43], display_ok,
                   display_detail if display_ok else f"Settings Display pane click failed ({display_detail})")
 
             # Refresh button in the Settings header: selecting the Audio pane
@@ -2331,7 +2507,7 @@ def run_test(args: argparse.Namespace) -> int:
                     s_set = sink_state() if set_ok else None
                     time.sleep(0.3)
                     qmp_mouse(*REFRESH_BUTTON)  # Refresh in the Settings header
-                    time.sleep(1.3)
+                    time.sleep(1.5)
                     after_shot = audio_shot(refresh_after_ppm, refresh_after_png)
                     s1 = sink_state()
                     green1 = color_pixels(refresh_after_ppm, *AUDIO_CARD_BOX, "green") if after_shot else -1
@@ -2343,7 +2519,7 @@ def run_test(args: argparse.Namespace) -> int:
                     back_set_ok = set_sink_volume(v0)
                     time.sleep(0.3)
                     qmp_mouse(*REFRESH_BUTTON)
-                    time.sleep(1.3)
+                    time.sleep(1.5)
                     back_shot = audio_shot(refresh_back_ppm, refresh_back_png)
                     s2 = sink_state()
                     green2 = color_pixels(refresh_back_ppm, *AUDIO_CARD_BOX, "green") if back_shot else -1
@@ -2369,7 +2545,7 @@ def run_test(args: argparse.Namespace) -> int:
                         f"{s1[0] if s1 else 'n/a'}; meter green pixels {green0} -> {green1} -> {green2} "
                         f"(restored {v0:.2f}); timestamp pixels changed {stamp1} / {stamp2}; "
                         f"screen diff {pane_diff1:.2%}")
-            check(names[43], refresh_ok,
+            check(names[44], refresh_ok,
                   refresh_detail if refresh_ok else f"Settings Refresh click failed ({refresh_detail})")
 
             # F5 in the Settings window: the key calls the same refresh() as
@@ -2402,7 +2578,7 @@ def run_test(args: argparse.Namespace) -> int:
                     s_set = sink_state() if set_ok else None
                     time.sleep(0.3)
                     qmp_key("f5")  # F5 in the Settings window
-                    time.sleep(1.3)
+                    time.sleep(1.5)
                     after_shot = audio_shot(f5_after_ppm, f5_after_png)
                     s1 = sink_state()
                     green1 = color_pixels(f5_after_ppm, *AUDIO_CARD_BOX, "green") if after_shot else -1
@@ -2426,7 +2602,7 @@ def run_test(args: argparse.Namespace) -> int:
                     back_set_ok = set_sink_volume(v0)
                     time.sleep(0.3)
                     qmp_key("f5")
-                    time.sleep(1.3)
+                    time.sleep(1.5)
                     back_shot = audio_shot(f5_back_ppm, f5_back_png)
                     s2 = sink_state()
                     green2 = color_pixels(f5_back_ppm, *AUDIO_CARD_BOX, "green") if back_shot else -1
@@ -2453,7 +2629,7 @@ def run_test(args: argparse.Namespace) -> int:
                         f"(restored {v0:.2f}); timestamp pixels changed {stamp1} / {stamp2}; "
                         f"screen diff {pane_diff1:.2%}; vs Refresh-button result: {same_stamp} timestamp "
                         f"pixels differ, {same_other} other pixels differ")
-            check(names[44], f5_ok,
+            check(names[45], f5_ok,
                   f5_detail if f5_ok else f"Settings F5 key failed ({f5_detail})")
 
             # Close Settings and stop the simulated radios before Restart.
@@ -2474,9 +2650,9 @@ def run_test(args: argparse.Namespace) -> int:
             # Coordinates on the 1280x800 screen: dock Power (814, 749),
             # Restart button in the Power panel (814, 627).
             restart_ok = False
-            restart_detail = "Files, Wi-Fi, audio, pane, refresh, and F5 checks not passed"
+            restart_detail = "Files, Wi-Fi, audio, output picker, pane, refresh, and F5 checks not passed"
             if (rename_ok and copy_ok and move_ok and delete_ok
-                    and scan_ok and join_ok and volume_ok and mute_ok
+                    and scan_ok and join_ok and volume_ok and mute_ok and picker_ok
                     and system_ok and hardware_ok and display_ok and refresh_ok and f5_ok):
                 rs_panel_ppm = artifacts / "yee-power-panel-restart.ppm"
                 rs_panel_png = artifacts / "yee-power-panel-restart.png"
@@ -2569,7 +2745,7 @@ def run_test(args: argparse.Namespace) -> int:
                         f"second boot={boot2}, serial shell={shell2}, login screen={greeter2}, "
                         f"second sign-in={login2}, desktop restored (diff {desktop2_diff:.1%})"
                     )
-            check(names[45], restart_ok,
+            check(names[46], restart_ok,
                   restart_detail if restart_ok else f"Power panel Restart failed ({restart_detail})")
 
             # Final check: dock Power -> Power off button -> clean VM shutdown.
@@ -2614,7 +2790,7 @@ def run_test(args: argparse.Namespace) -> int:
                             f"Power off click -> QEMU exited in {shutdown_secs:.1f} s with code {rc}; "
                             f"serial shutdown markers: {', '.join(markers) or 'none'}"
                         )
-            check(names[46], poweroff_ok,
+            check(names[47], poweroff_ok,
                   poweroff_detail if poweroff_ok else f"Power off failed ({poweroff_detail})")
         else:
             for name in names[2:]:

@@ -4,8 +4,9 @@
 // WirePlumber default audio output and shows them in QML panes (System,
 // Hardware, Network, Audio, Display). The Network pane can scan Wi-Fi, join a
 // network, and disconnect or reconnect devices through nmcli (NetworkManager);
-// the Audio pane can change the output volume and mute through wpctl
-// (WirePlumber). Results are reported back to QML.
+// the Audio pane lists the output devices, and changes the default output,
+// volume, and mute through wpctl / pw-dump (WirePlumber and PipeWire).
+// Results are reported back to QML.
 #include <QCoreApplication>
 #include <QDebug>
 #include <QDir>
@@ -67,6 +68,13 @@ ToolOutput runWpctl(const QStringList &args, int timeoutMs = 5000)
                    QStringLiteral("wpctl is not installed or cannot start."),
                    QStringLiteral("WirePlumber did not answer in time."));
 }
+
+struct AudioOutput {
+    int id = 0;
+    QString name;
+    QString description;
+    bool isDefault = false;
+};
 
 // Split one line of `nmcli -t` output. Terse mode separates fields with ':'
 // and escapes literal colons and backslashes with a backslash.
@@ -167,10 +175,130 @@ QString networkSuccessMessage(const QString &action, const QString &arg1)
     return QStringLiteral("Done.");
 }
 
-// Build the wpctl argument list for one Audio pane action. Every action
-// targets @DEFAULT_AUDIO_SINK@ so it follows the default output device.
-bool wpctlArguments(const QString &action, QStringList *args, QString *error)
+// List output devices from one `pw-dump` snapshot. Each Audio/Sink node has
+// an id, a node.name, and a node.description; the default flag comes from a
+// comparison with the node.name of @DEFAULT_AUDIO_SINK@.
+QList<AudioOutput> outputsFromPwDump(const QString &defaultSink)
 {
+    QList<AudioOutput> list;
+    const ToolOutput dump = runTool(
+        QStringLiteral("pw-dump"), {}, 6000,
+        QStringLiteral("pw-dump is not installed or cannot start."),
+        QStringLiteral("PipeWire did not answer in time."));
+    if (!dump.ok)
+        return list;
+    QJsonParseError parseError;
+    const QJsonDocument doc = QJsonDocument::fromJson(dump.out.toUtf8(), &parseError);
+    if (parseError.error != QJsonParseError::NoError || !doc.isArray())
+        return list;
+    const QJsonArray objects = doc.array();
+    for (const QJsonValue &value : objects) {
+        const QJsonObject object = value.toObject();
+        if (!object.value(QStringLiteral("type")).toString().endsWith(QLatin1String("Node")))
+            continue;
+        const QJsonObject props =
+            object.value(QStringLiteral("info")).toObject().value(QStringLiteral("props")).toObject();
+        if (props.value(QStringLiteral("media.class")).toString() != QLatin1String("Audio/Sink"))
+            continue;
+        const QString name = props.value(QStringLiteral("node.name")).toString();
+        if (name.isEmpty())
+            continue;
+        AudioOutput out;
+        out.id = object.value(QStringLiteral("id")).toInt();
+        out.name = name;
+        out.description = props.value(QStringLiteral("node.description")).toString();
+        if (out.description.isEmpty())
+            out.description = name;
+        out.isDefault = !defaultSink.isEmpty() && name == defaultSink;
+        list.append(out);
+    }
+    return list;
+}
+
+// Fallback output list parsed from the Sinks section of `wpctl status`
+// (lines like "  *   45. Built-in Audio Analog Stereo   [vol: 0.40]").
+QList<AudioOutput> outputsFromWpctlStatus()
+{
+    QList<AudioOutput> list;
+    const ToolOutput status = runWpctl({QStringLiteral("status")}, 5000);
+    if (!status.ok)
+        return list;
+    static const QRegularExpression sinkRe(QStringLiteral(
+        "^[^0-9*]*(\\*)?\\s*(\\d+)\\.\\s+(.+?)(?:\\s+\\[vol:[^\\]]*\\])?\\s*$"));
+    bool inSinks = false;
+    const QStringList lines = status.out.split(QLatin1Char('\n'));
+    for (const QString &line : lines) {
+        if (line.contains(QLatin1String("Sinks:"))) {
+            inSinks = true;
+            continue;
+        }
+        if (!inSinks)
+            continue;
+        if (line.contains(QLatin1String("Sources:")) || line.contains(QLatin1String("Streams:"))
+            || line.contains(QLatin1String("Video")) || line.contains(QStringLiteral("├─"))
+            || line.contains(QStringLiteral("└─")))
+            break;
+        const QRegularExpressionMatch match = sinkRe.match(line);
+        if (!match.hasMatch())
+            continue;
+        AudioOutput out;
+        out.id = match.captured(2).toInt();
+        out.description = match.captured(3).trimmed();
+        out.isDefault = match.captured(1) == QLatin1String("*");
+        if (!out.description.isEmpty())
+            list.append(out);
+    }
+    return list;
+}
+
+// Build the output-device array for the Audio pane. Devices are sorted by
+// description (then node name) so rows keep their place when the default
+// changes. Falls back to the wpctl status parse when pw-dump is unavailable.
+QJsonArray audioOutputList(const QString &defaultSink)
+{
+    QList<AudioOutput> list = outputsFromPwDump(defaultSink);
+    if (list.isEmpty())
+        list = outputsFromWpctlStatus();
+    std::sort(list.begin(), list.end(), [](const AudioOutput &a, const AudioOutput &b) {
+        const int byDescription =
+            QString::compare(a.description, b.description, Qt::CaseInsensitive);
+        if (byDescription != 0)
+            return byDescription < 0;
+        return QString::compare(a.name, b.name) < 0;
+    });
+    QJsonArray array;
+    for (const AudioOutput &out : list) {
+        QJsonObject item;
+        item.insert(QStringLiteral("id"), out.id);
+        item.insert(QStringLiteral("name"), out.name);
+        item.insert(QStringLiteral("description"), out.description);
+        item.insert(QStringLiteral("is_default"), out.isDefault);
+        array.append(item);
+    }
+    return array;
+}
+
+// Build the wpctl argument list for one Audio pane action. Volume and mute
+// actions target @DEFAULT_AUDIO_SINK@ so they follow the default output
+// device; set-default takes a sink id from the output list.
+bool wpctlArguments(const QString &action, const QString &arg, QStringList *args, QString *error)
+{
+    if (action == QLatin1String("set-default")) {
+        const QString id = arg.trimmed();
+        bool numeric = !id.isEmpty();
+        for (const QChar ch : id) {
+            if (!ch.isDigit()) {
+                numeric = false;
+                break;
+            }
+        }
+        if (!numeric) {
+            *error = QStringLiteral("Select an output device first.");
+            return false;
+        }
+        *args = {QStringLiteral("set-default"), id};
+        return true;
+    }
     if (action == QLatin1String("volume-up")) {
         *args = {QStringLiteral("set-volume"), QStringLiteral("@DEFAULT_AUDIO_SINK@"),
                  QStringLiteral("5%+")};
@@ -198,6 +326,8 @@ QString audioSuccessMessage(const QString &action)
         return QStringLiteral("Volume lowered by 5%.");
     if (action == QLatin1String("toggle-mute"))
         return QStringLiteral("Output mute toggled.");
+    if (action == QLatin1String("set-default"))
+        return QStringLiteral("Default output changed.");
     return QStringLiteral("Done.");
 }
 
@@ -426,8 +556,8 @@ public:
         return QString::fromUtf8(QJsonDocument(obj).toJson(QJsonDocument::Compact));
     }
 
-    // Snapshot of the default audio output for the Audio pane, read from
-    // WirePlumber through wpctl (locale-independent field parsing).
+    // Snapshot of the default audio output and every output device for the
+    // Audio pane, read from WirePlumber/PipeWire through wpctl and pw-dump.
     Q_INVOKABLE QString audioJson()
     {
         QJsonObject obj;
@@ -436,6 +566,7 @@ public:
         obj.insert(QStringLiteral("muted"), false);
         obj.insert(QStringLiteral("sink"), QString());
         obj.insert(QStringLiteral("description"), QString());
+        obj.insert(QStringLiteral("outputs"), QJsonArray());
 
         const ToolOutput vol = runWpctl(
             {QStringLiteral("get-volume"), QStringLiteral("@DEFAULT_AUDIO_SINK@")}, 4000);
@@ -475,6 +606,7 @@ public:
             if (descMatch.hasMatch())
                 obj.insert(QStringLiteral("description"), descMatch.captured(1));
         }
+        obj.insert(QStringLiteral("outputs"), audioOutputList(obj.value(QStringLiteral("sink")).toString()));
         return QString::fromUtf8(QJsonDocument(obj).toJson(QJsonDocument::Compact));
     }
 
@@ -539,8 +671,8 @@ public:
     }
 
     // Runs one WirePlumber action asynchronously (volume-up, volume-down,
-    // toggle-mute) and emits audioFinished when done.
-    Q_INVOKABLE void audioAction(const QString &action)
+    // toggle-mute, set-default) and emits audioFinished when done.
+    Q_INVOKABLE void audioAction(const QString &action, const QString &arg)
     {
         if (m_audioProcess) {
             emit audioFinished(false, QStringLiteral("An audio task is already running."));
@@ -548,7 +680,7 @@ public:
         }
         QStringList args;
         QString error;
-        if (!wpctlArguments(action, &args, &error)) {
+        if (!wpctlArguments(action, arg, &args, &error)) {
             emit audioFinished(false, error);
             return;
         }
@@ -579,11 +711,11 @@ public:
     }
 
     // Synchronous variant used by `yee-settings --audio-action ...`.
-    bool audioActionSync(const QString &action, QString *message)
+    bool audioActionSync(const QString &action, const QString &arg, QString *message)
     {
         QStringList args;
         QString error;
-        if (!wpctlArguments(action, &args, &error)) {
+        if (!wpctlArguments(action, arg, &args, &error)) {
             *message = error;
             return false;
         }
@@ -618,7 +750,7 @@ private:
 //   yee-settings --network-json
 //   yee-settings --network-action <scan|join|connect|disconnect|wifi-on|wifi-off> [arg1] [arg2]
 //   yee-settings --audio-json
-//   yee-settings --audio-action <volume-up|volume-down|toggle-mute>
+//   yee-settings --audio-action <volume-up|volume-down|toggle-mute|set-default> [arg]
 static int runCli(int argc, char **argv)
 {
     const QString mode = QString::fromLocal8Bit(argv[1]);
@@ -641,11 +773,13 @@ static int runCli(int argc, char **argv)
     }
     if (mode == QLatin1String("--audio-action")) {
         if (argc < 3) {
-            fprintf(stderr, "usage: yee-settings --audio-action <volume-up|volume-down|toggle-mute>\n");
+            fprintf(stderr, "usage: yee-settings --audio-action <volume-up|volume-down|toggle-mute|set-default> [arg]\n");
             return 64;
         }
+        const QString action = QString::fromLocal8Bit(argv[2]);
+        const QString arg = argc > 3 ? QString::fromLocal8Bit(argv[3]) : QString();
         QString message;
-        const bool ok = backend.audioActionSync(QString::fromLocal8Bit(argv[2]), &message);
+        const bool ok = backend.audioActionSync(action, arg, &message);
         fprintf(stdout, "%s\n", message.toUtf8().constData());
         return ok ? 0 : 1;
     }

@@ -2,9 +2,9 @@
 // YeeYee Settings 0.7.0: reads the yee-hwd hardware report, runtime facts,
 // NetworkManager state, and the WirePlumber default audio output. The Network
 // pane can scan Wi-Fi, join a network, and disconnect or reconnect devices;
-// the Audio pane can change the output volume and mute through wpctl.
-// Up/Down or Left/Right switch panes; F5 refreshes. All values come from the
-// live system.
+// the Audio pane lists the output devices and changes the default output,
+// volume, and mute through wpctl. Up/Down or Left/Right switch panes; F5
+// refreshes. All values come from the live system.
 import QtQuick
 import QtQuick.Window
 
@@ -51,7 +51,7 @@ Window {
         { id: "system", label: "System", glyph: "S", sub: "Operating system, kernel, and session identity" },
         { id: "hardware", label: "Hardware", glyph: "H", sub: "CPU, memory, graphics, storage, and firmware" },
         { id: "network", label: "Network", glyph: "N", sub: "NetworkManager: devices, Wi-Fi scan, and connections" },
-        { id: "audio", label: "Audio", glyph: "A", sub: "PipeWire stack, volume, mute, and sound hardware" },
+        { id: "audio", label: "Audio", glyph: "A", sub: "PipeWire stack, output devices, volume, mute, and sound hardware" },
         { id: "display", label: "Display", glyph: "D", sub: "Output mode and rendering stack" }
     ]
 
@@ -95,12 +95,12 @@ Window {
         lastRefresh = Qt.formatTime(new Date(), "HH:mm:ss");
     }
 
-    function audioAction(action) {
+    function audioAction(action, value) {
         if (audBusy)
             return;
         audBusy = true;
         audMessage = "";
-        backend.audioAction(action);
+        backend.audioAction(action, value || "");
     }
 
     function selectPane(id) {
@@ -691,6 +691,101 @@ Window {
                                ? "#F05A5A" : win.cMetalDim
                         font.family: "DejaVu Sans"
                         font.pixelSize: 11
+                    }
+                }
+
+                // Output-device picker: every output sink that WirePlumber
+                // reports. A click makes that sink the default output.
+                Item {
+                    visible: win.aud.outputs !== undefined && win.aud.outputs.length > 0
+                    width: parent.width
+                    height: visible ? 14 : 0
+                    Text {
+                        text: "OUTPUT DEVICES"
+                        color: win.cMetal
+                        font.family: "DejaVu Sans"
+                        font.pixelSize: 11
+                        font.weight: Font.DemiBold
+                        font.letterSpacing: 1.2
+                        anchors.left: parent.left
+                        anchors.verticalCenter: parent.verticalCenter
+                    }
+                }
+
+                Column {
+                    id: audioOutputs
+                    visible: win.aud.outputs !== undefined && win.aud.outputs.length > 0
+                    width: parent.width
+                    spacing: 6
+
+                    Repeater {
+                        model: win.aud.outputs || []
+                        Rectangle {
+                            width: audioOutputs.width
+                            height: 40
+                            radius: 8
+                            color: outMouse.containsMouse ? "#1B2027" : "#11151A"
+                            border.width: 1
+                            border.color: modelData.is_default === true ? "#2F6B4F" : "#232A33"
+
+                            MouseArea {
+                                id: outMouse
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: win.audioAction("set-default", String(modelData.id))
+                            }
+
+                            Column {
+                                anchors.left: parent.left
+                                anchors.leftMargin: 12
+                                anchors.right: outDefault.visible ? outDefault.left : parent.right
+                                anchors.rightMargin: 12
+                                anchors.verticalCenter: parent.verticalCenter
+                                spacing: 2
+                                Text {
+                                    width: parent.width
+                                    text: modelData.description
+                                    elide: Text.ElideRight
+                                    color: win.cWhite
+                                    font.family: "DejaVu Sans"
+                                    font.pixelSize: 12
+                                    font.weight: Font.DemiBold
+                                }
+                                Text {
+                                    width: parent.width
+                                    visible: text.length > 0
+                                    text: modelData.name ? String(modelData.name) : ""
+                                    elide: Text.ElideMiddle
+                                    color: win.cMetalDim
+                                    font.family: "DejaVu Sans"
+                                    font.pixelSize: 10
+                                }
+                            }
+
+                            Rectangle {
+                                id: outDefault
+                                visible: modelData.is_default === true
+                                anchors.right: parent.right
+                                anchors.rightMargin: 12
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: outDefaultText.implicitWidth + 16
+                                height: 20
+                                radius: 10
+                                color: "#1B2027"
+                                border.width: 1
+                                border.color: "#2F6B4F"
+                                Text {
+                                    id: outDefaultText
+                                    anchors.centerIn: parent
+                                    text: "Default"
+                                    color: "#4CC38A"
+                                    font.family: "DejaVu Sans"
+                                    font.pixelSize: 10
+                                    font.weight: Font.DemiBold
+                                }
+                            }
+                        }
                     }
                 }
 

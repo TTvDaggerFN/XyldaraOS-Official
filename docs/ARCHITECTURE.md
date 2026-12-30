@@ -27,9 +27,9 @@ builds the experience, services, runtime, and ecosystem.
 | CPU microcode / firmware | `intel-ucode`, `amd-ucode`, `linux-firmware` default set without `linux-firmware-amd` (1.5 GiB non-GPU AMD) | Installed in the live root (402 MiB of firmware) |
 | Hardware detection | `yee-hwd` + enabled oneshot `yee-hwd.service` | Writes `/run/yeeyee/hardware.json` at boot; `--json` and `--summary` for tools and consoles |
 | Wi-Fi / network stack | `NetworkManager` 1.58 + `wpa_supplicant` + `systemd-resolved` (`dns=systemd-resolved`) | `NetworkManager` and `systemd-resolved` enabled; `iwd`, `systemd-networkd` (masked against the Arch preset), and `dhcpcd` removed. Wired DHCP, Wi-Fi radio control, and Wi-Fi scan/join verified in QEMU (scan and join against a simulated AP from `yee-wifi-sim`: `mac80211_hwsim` + `hostapd` + `dnsmasq`); real Wi-Fi hardware untested |
-| Audio | PipeWire 1.6 + WirePlumber 0.5 (`pipewire`, `pipewire-pulse`, `pipewire-alsa`, `wireplumber`) | Started by `yee-session`, which waits for the PipeWire socket before starting WirePlumber; XF86 volume/mute keys call `wpctl`; the YeeYee Settings Audio pane changes the default sink volume (5% steps) and mute through `wpctl` (`--audio-json`, `--audio-action`) |
+| Audio | PipeWire 1.6 + WirePlumber 0.5 (`pipewire`, `pipewire-pulse`, `pipewire-alsa`, `wireplumber`) | Started by `yee-session`, which waits for the PipeWire socket before starting WirePlumber; XF86 volume/mute keys call `wpctl`; the YeeYee Settings Audio pane lists the output sinks (`pw-dump`, with `wpctl status` as fallback) and changes the default output (WirePlumber `wpctl set-default`), volume (5% steps), and mute (`wpctl`); `--audio-json` includes `outputs`, and `--audio-action` accepts `set-default <id>` |
 | Login manager / lock screen | YeeYee own: `yee-login` + `yee-lockscreen` | `yee-login` (tty1) runs labwc with `/etc/yee-login/labwc/rc.xml` and `yee-lockscreen --login`; PAM service `yee-login` (`pam_unix`). Lock screen uses `ext-session-lock-v1` (Super+L / Power panel Lock). Qt offscreen + wl_shm drawing, xkbcommon keyboard, wl_pointer focus for the password field |
-| Settings | `yee-settings` | Panes over live data (System, Hardware, Network, Audio, Display); Network pane has NetworkManager controls (Disconnect/Connect of managed Ethernet/Wi-Fi devices, Wi-Fi radio, Scan, network list, join form; result message in a fixed bar above the scrolling list, join form, scrolled into view when a network is selected); the Audio pane has WirePlumber controls (Volume down, Volume up, Mute/Unmute, level meter, live percentage). System, Hardware, and Display have no controls; clicks on the sidebar rows switch panes, and Refresh re-reads hardware, runtime, NetworkManager, and WirePlumber data |
+| Settings | `yee-settings` | Panes over live data (System, Hardware, Network, Audio, Display); Network pane has NetworkManager controls (Disconnect/Connect of managed Ethernet/Wi-Fi devices, Wi-Fi radio, Scan, network list, join form; result message in a fixed bar above the scrolling list, join form, scrolled into view when a network is selected); the Audio pane has WirePlumber controls (output-device list with a green Default badge where a click makes that sink the default output, Volume down, Volume up, Mute/Unmute, level meter, live percentage). System, Hardware, and Display have no controls; clicks on the sidebar rows switch panes, and Refresh re-reads hardware, runtime, NetworkManager, and WirePlumber data |
 
 ## 0.7.0 desktop session
 
@@ -113,9 +113,11 @@ builds the experience, services, runtime, and ecosystem.
   command asynchronously (scan, join, connect, disconnect, wifi-on, wifi-off)
   and emits `networkFinished(ok, message)`. The same argument builder is used
   by `yee-settings --network-json` and `--network-action ...` for scripts.
-  `audioJson()` and `audioAction(action)` read the default output sink and
-  run Volume down, Volume up, and Mute/Unmute through `wpctl`; the same
-  argument builder serves `--audio-json` and `--audio-action`. In QML a
+  `audioJson()` lists the output sinks (`pw-dump` JSON, with `wpctl status`
+  as fallback) and reads the default output sink and volume;
+  `audioAction(action, arg)` runs Volume down, Volume up, Mute/Unmute, and
+  Set default (`wpctl set-default <id>`) through `wpctl`; the same argument
+  builder serves `--audio-json` and `--audio-action`. In QML a
   full-window `keyCatcher` item gets active focus to handle
   Up/Down/Left/Right pane switching and F5 refresh; the content item calls
   the same `handleKey()` for keys a focused child (the Wi-Fi password field)
@@ -159,7 +161,7 @@ builds the experience, services, runtime, and ecosystem.
 
 | Layer | Choice | State |
 | --- | --- | --- |
-| Settings change controls | Display controls and an audio output-device picker in `yee-settings` | Not started (Network and Audio controls exist; System, Hardware, and Display panes are read-only) |
+| Settings change controls | Display controls in `yee-settings` | Not started (Network and Audio controls, including the audio output-device picker, exist; System, Hardware, and Display panes are read-only) |
 | Multi-user login | PAM accounts beyond `root`, session picker | Not started (login screen signs in as `root` with PAM) |
 | File operations beyond single items | Multi-select, drag and drop, overwrite prompt, undo/trash in `yee-files` | Not started (single-item copy, move, rename, and delete are done in 0.7.0; changes stay in RAM) |
 

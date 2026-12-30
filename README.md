@@ -97,13 +97,17 @@ ecosystem on top.
   connection, IPv4, MAC) with **Disconnect**/**Connect**, a **Wi-Fi** section
   with radio **Turn Wi-Fi off/on**, **Scan**, a network list, and a join form
   (SSID and password) with result messages. The **Audio** pane has real
-  WirePlumber controls for the default output: **Volume down**, **Volume up**
-  (5% steps), and **Mute**/**Unmute** through `wpctl`, with the live
-  percentage, a level meter, and the default sink name. The same backend also
-  exposes `yee-settings --network-json`, `yee-settings --network-action
+  WirePlumber controls for the default output: an **output-device list** (each
+  sink with its node name; a click makes it the default output and the green
+  **Default** badge moves to that row), **Volume down**, **Volume up** (5%
+  steps), and **Mute**/**Unmute** through `wpctl`, with the live percentage, a
+  level meter, and the default sink name. The same backend also exposes
+  `yee-settings --network-json`, `yee-settings --network-action
   <scan|join|connect|disconnect|wifi-on|wifi-off> [args]`, `yee-settings
-  --audio-json`, and `yee-settings --audio-action
-  <volume-up|volume-down|toggle-mute>` on the command line. The test clicks
+  --audio-json` (with the output devices), and `yee-settings --audio-action
+  <volume-up|volume-down|toggle-mute|set-default> [arg]` on the command line.
+  The output list updates on Refresh, F5, or a pane switch (no automatic
+  hot-plug refresh). The test clicks
   the Network pane's Disconnect, Connect, and Wi-Fi radio buttons with the
   mouse, and also checks the same actions through the CLI. Against a
   simulated Wi-Fi access point (`yee-wifi-sim`: `mac80211_hwsim` radios +
@@ -114,6 +118,10 @@ ecosystem on top.
   form into view. The test also clicks the sidebar **Audio** row and the
   **Volume down**, **Volume up**, and **Mute** buttons with the mouse, and
   `wpctl` confirms the volume steps 0.40 → 0.35 → 0.40 and the mute toggle.
+  It adds a second PipeWire sink (a null sink) from the shell, clicks
+  **Refresh**, clicks the new output row (WirePlumber makes it the default
+  output, checked with `wpctl` and `yee-settings --audio-json`), clicks the
+  built-in output row to switch back, and then removes the null sink.
   It then clicks the sidebar **System**, **Hardware**, and **Display** rows
   (the pane redraws and the red selection bar moves to the clicked row) and
   clicks **Refresh**: a sink volume of 0.25 set from the shell appears in the
@@ -156,9 +164,11 @@ ecosystem on top.
   and waits for its socket before starting `wireplumber` (the Arch user units
   skip root; starting both at once made WirePlumber exit early). In a manual
   session `wpctl status` listed the emulated HDA sink (`Built-in Audio Analog
-  Stereo`). The YeeYee Settings **Audio** pane changes the default output
-  volume (5% steps) and mute through `wpctl`; the boot test clicks those
-  buttons with the mouse. No sound output was played or recorded.
+  Stereo`). The YeeYee Settings **Audio** pane lists the output devices and
+  changes the default output (WirePlumber), volume (5% steps), and mute
+  (`wpctl`); the boot test clicks the buttons and output rows with the mouse.
+  The second output in the test is a PipeWire null sink; real sound hardware
+  was not tested. No sound output was played or recorded.
 - **Hardware enablement for real laptops (Lenovo B50 target)**:
   - `linux-firmware` default set, 402 MiB installed (all vendor packages
     except the 1.5 GiB `linux-firmware-amd` non-GPU package): Intel Wi-Fi,
@@ -172,8 +182,8 @@ ecosystem on top.
   (zstd), `/etc/os-release` 0.7.0, hostname `yee-live`,
   `yee-release.service`, `yee-welcome` banner, `yee-session`; tty1 runs
   `yee-login` (login screen → desktop session), and ttyS0 auto-logs in root.
-- **QEMU/OVMF boot and desktop test**: `tests/test-iso-boot.py` passes **47/47**
-  checks in 498 s with KVM: boot + serial shell, os-release/kernel/tools,
+- **QEMU/OVMF boot and desktop test**: `tests/test-iso-boot.py` passes **48/48**
+  checks in 501 s with KVM: boot + serial shell, os-release/kernel/tools,
   firmware/microcode/NetworkManager/resolved/login tools, `yee-hwd --json`,
   `yee-files --list`, login screen (labwc + ext-session-lock, PAM), typing
   ignored while the field is unfocused, wrong password rejected, clicking the
@@ -199,7 +209,10 @@ ecosystem on top.
   and the right password joining the simulated WPA2 access point with DHCP
   (after mouse wheel scrolling of the pane), mouse clicks on the Audio
   pane's **Volume down**, **Volume up**, and **Mute** buttons with `wpctl`
-  confirming the volume steps and the mute toggle, mouse clicks on the sidebar
+  confirming the volume steps and the mute toggle, a second PipeWire sink
+  (null sink) added from the shell and mouse clicks on its row and on the
+  built-in row changing the default output sink through WirePlumber (checked
+  with `wpctl`), mouse clicks on the sidebar
   **System**, **Hardware**, and **Display** rows, a mouse click on **Refresh**
   (an out-of-band `wpctl` volume change appears in the Audio pane after the
   click and the "Updated" time changes), the **F5** key doing the same
@@ -291,9 +304,10 @@ for what to record.
   and drop, undo, or trash. An existing target name is refused with a
   message instead of asking to overwrite.
 - Display and system change controls in YeeYee Settings (System, Hardware,
-  and Display panes show live facts only). The Audio pane has volume and mute
-  buttons, but there is no output-device picker, input volume, or
-  per-application mixer.
+  and Display panes show live facts only). The Audio pane has output-device,
+  volume, and mute controls for the default output; the output list updates
+  only on Refresh, F5, or a pane switch (no automatic hot-plug refresh), and
+  there is no input volume or per-application mixer.
 - Wi-Fi on real wireless hardware: Scan, the join form, and joining a WPA2
   network are tested against a simulated access point (`yee-wifi-sim`) in
   QEMU, but no real Wi-Fi adapter or access point has been tested.

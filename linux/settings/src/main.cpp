@@ -7,10 +7,11 @@
 // the Audio pane lists the output devices, the input source, and playback
 // streams, and changes the default output, output/input volume and mute, and
 // per-application volume and mute through wpctl / pw-dump. The System pane
-// sets the computer name with hostnamectl; the Display pane writes top-bar
-// clock options to /etc/yeeyee/display.conf for the YeeYee shell and reads and
-// changes the labwc output mode and scale with wlr-randr. Results are reported
-// back to QML.
+// sets the computer name with hostnamectl and the time zone and language with
+// timedatectl / localectl; the Display pane writes top-bar clock options to
+// /etc/yeeyee/display.conf for the YeeYee shell and reads and changes the
+// labwc output mode and scale with wlr-randr. Results are reported back to
+// QML.
 #include <QCoreApplication>
 #include <QDebug>
 #include <QDir>
@@ -471,6 +472,176 @@ bool validHostname(const QString &raw, QString *name, QString *error)
         return false;
     }
     *name = trimmed;
+    return true;
+}
+
+// Regional settings for the System pane: a short list of time zones and
+// locales. timedatectl/localectl make the change; if the systemd D-Bus
+// services do not answer, the same files they write (/etc/localtime and the
+// LANG line of /etc/locale.conf) are written directly.
+const QStringList &timezoneIds()
+{
+    static const QStringList ids = {
+        QStringLiteral("UTC"), QStringLiteral("Europe/Berlin"),
+        QStringLiteral("America/New_York"), QStringLiteral("Asia/Tokyo")};
+    return ids;
+}
+
+const QStringList &localeIds()
+{
+    static const QStringList ids = {
+        QStringLiteral("C.UTF-8"), QStringLiteral("en_US.UTF-8"),
+        QStringLiteral("de_DE.UTF-8")};
+    return ids;
+}
+
+QString localeLabel(const QString &id)
+{
+    if (id == QLatin1String("C.UTF-8"))
+        return QStringLiteral("C.UTF-8 (default)");
+    if (id == QLatin1String("en_US.UTF-8"))
+        return QStringLiteral("English (US)");
+    if (id == QLatin1String("de_DE.UTF-8"))
+        return QStringLiteral("Deutsch");
+    return id;
+}
+
+QString readTimezone()
+{
+    const QFileInfo link(QStringLiteral("/etc/localtime"));
+    if (link.isSymLink()) {
+        const QString target = link.symLinkTarget();
+        const int idx = target.indexOf(QLatin1String("zoneinfo/"));
+        if (idx >= 0) {
+            const QString zone = target.mid(idx + 9);
+            if (!zone.isEmpty())
+                return zone;
+        }
+    }
+    QFile file(QStringLiteral("/etc/timezone"));
+    if (file.open(QIODevice::ReadOnly)) {
+        const QString zone = QString::fromUtf8(file.readAll()).trimmed();
+        if (!zone.isEmpty())
+            return zone;
+    }
+    const ToolOutput out = runTool(
+        QStringLiteral("timedatectl"),
+        {QStringLiteral("show"), QStringLiteral("-p"), QStringLiteral("Timezone"),
+         QStringLiteral("--value")}, 4000, QString(), QString());
+    if (out.ok) {
+        const QString zone = out.out.trimmed();
+        // A live image without /etc/localtime reports Etc/UTC; the pane
+        // lists UTC as the default zone.
+        if (zone == QLatin1String("Etc/UTC") || zone == QLatin1String("Etc/GMT"))
+            return QStringLiteral("UTC");
+        if (!zone.isEmpty() && zone != QLatin1String("n/a"))
+            return zone;
+    }
+    return QStringLiteral("UTC");
+}
+
+QString readLocale()
+{
+    QFile file(QStringLiteral("/etc/locale.conf"));
+    if (file.open(QIODevice::ReadOnly)) {
+        const QStringList lines = QString::fromUtf8(file.readAll()).split(QLatin1Char('\n'));
+        for (const QString &raw : lines) {
+            const QString line = raw.trimmed();
+            if (line.startsWith(QLatin1String("LANG="))) {
+                QString value = line.mid(5).trimmed();
+                if (value.size() >= 2 && value.startsWith(QLatin1Char('"'))
+                    && value.endsWith(QLatin1Char('"')))
+                    value = value.mid(1, value.size() - 2);
+                if (!value.isEmpty())
+                    return value;
+            }
+        }
+    }
+    return QStringLiteral("C.UTF-8");
+}
+
+// Fallback writer for /etc/locale.conf: keeps every line except LANG.
+bool writeLocaleConf(const QString &locale)
+{
+    QStringList kept;
+    QFile file(QStringLiteral("/etc/locale.conf"));
+    if (file.open(QIODevice::ReadOnly)) {
+        const QStringList lines = QString::fromUtf8(file.readAll()).split(QLatin1Char('\n'));
+        for (const QString &raw : lines) {
+            const QString line = raw.trimmed();
+            if (line.isEmpty() || line.startsWith(QLatin1String("LANG=")))
+                continue;
+            kept.append(line);
+        }
+        file.close();
+    }
+    kept.prepend(QStringLiteral("LANG=%1").arg(locale));
+    if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate | QIODevice::Text))
+        return false;
+    const QByteArray data = (kept.join(QLatin1Char('\n')) + QLatin1Char('\n')).toUtf8();
+    const bool ok = file.write(data) == data.size();
+    file.close();
+    return ok;
+}
+
+bool setTimezone(const QString &raw, QString *message)
+{
+    const QString zone = raw.trimmed();
+    static const QRegularExpression zoneRe(
+        QStringLiteral("^[A-Za-z0-9_+\\-]+(/[A-Za-z0-9_+\\-]+)*$"));
+    if (!timezoneIds().contains(zone) || !zoneRe.match(zone).hasMatch()
+        || !QFileInfo::exists(QStringLiteral("/usr/share/zoneinfo/") + zone)) {
+        *message = QStringLiteral("Unknown time zone. Pick one of the listed zones.");
+        return false;
+    }
+    const ToolOutput result = runTool(
+        QStringLiteral("timedatectl"), {QStringLiteral("set-timezone"), zone}, 8000,
+        QStringLiteral("timedatectl is not installed or cannot start."),
+        QStringLiteral("timedated did not answer in time."));
+    if (result.ok) {
+        *message = QStringLiteral("Time zone changed to %1.").arg(zone);
+        return true;
+    }
+    // Fallback without systemd-timedated: point /etc/localtime at the zone
+    // file (glibc and timedatectl both read that link).
+    const QString source = QStringLiteral("/usr/share/zoneinfo/") + zone;
+    QFile::remove(QStringLiteral("/etc/localtime"));
+    if (!QFile::link(source, QStringLiteral("/etc/localtime"))) {
+        *message = result.err.isEmpty() ? QStringLiteral("Could not change the time zone.")
+                                        : result.err;
+        return false;
+    }
+    QFile tz(QStringLiteral("/etc/timezone"));
+    if (tz.open(QIODevice::WriteOnly | QIODevice::Truncate | QIODevice::Text)) {
+        tz.write((zone + QLatin1Char('\n')).toUtf8());
+        tz.close();
+    }
+    *message = QStringLiteral("Time zone changed to %1.").arg(zone);
+    return true;
+}
+
+bool setLocale(const QString &raw, QString *message)
+{
+    const QString locale = raw.trimmed();
+    if (!localeIds().contains(locale)) {
+        *message = QStringLiteral("Unknown language. Pick one of the listed languages.");
+        return false;
+    }
+    const ToolOutput result = runTool(
+        QStringLiteral("localectl"),
+        {QStringLiteral("set-locale"), QStringLiteral("LANG=") + locale}, 8000,
+        QStringLiteral("localectl is not installed or cannot start."),
+        QStringLiteral("localed did not answer in time."));
+    bool ok = result.ok;
+    if (!ok)
+        ok = writeLocaleConf(locale);
+    if (!ok) {
+        *message = result.err.isEmpty() ? QStringLiteral("Could not change the language.")
+                                        : result.err;
+        return false;
+    }
+    *message = QStringLiteral("Language set to %1. It applies to new sessions.")
+                   .arg(localeLabel(locale));
     return true;
 }
 
@@ -1077,15 +1248,41 @@ public:
             hostname = QString::fromUtf8(file.readAll()).trimmed();
         QJsonObject obj;
         obj.insert(QStringLiteral("hostname"), hostname);
+        obj.insert(QStringLiteral("timezone"), readTimezone());
+        obj.insert(QStringLiteral("locale"), readLocale());
+        QJsonArray zones;
+        for (const QString &zone : timezoneIds()) {
+            QJsonObject entry;
+            entry.insert(QStringLiteral("id"), zone);
+            entry.insert(QStringLiteral("label"), zone);
+            zones.append(entry);
+        }
+        obj.insert(QStringLiteral("zones"), zones);
+        QJsonArray locales;
+        for (const QString &id : localeIds()) {
+            QJsonObject entry;
+            entry.insert(QStringLiteral("id"), id);
+            entry.insert(QStringLiteral("label"), localeLabel(id));
+            locales.append(entry);
+        }
+        obj.insert(QStringLiteral("locales"), locales);
         return QString::fromUtf8(QJsonDocument(obj).toJson(QJsonDocument::Compact));
     }
 
     // Runs one system action asynchronously (set-hostname) and emits
-    // systemFinished when done.
+    // systemFinished when done. Time zone and language changes are fast and
+    // run in place.
     Q_INVOKABLE void systemAction(const QString &action, const QString &arg)
     {
         if (m_systemProcess) {
             emit systemFinished(false, QStringLiteral("A system task is already running."));
+            return;
+        }
+        if (action == QLatin1String("set-timezone") || action == QLatin1String("set-locale")) {
+            QString message;
+            const bool ok = action == QLatin1String("set-timezone")
+                ? setTimezone(arg, &message) : setLocale(arg, &message);
+            emit systemFinished(ok, message);
             return;
         }
         if (action != QLatin1String("set-hostname")) {
@@ -1128,6 +1325,10 @@ public:
     // Synchronous variant used by `yee-settings --system-action ...`.
     bool systemActionSync(const QString &action, const QString &arg, QString *message)
     {
+        if (action == QLatin1String("set-timezone"))
+            return setTimezone(arg, message);
+        if (action == QLatin1String("set-locale"))
+            return setLocale(arg, message);
         if (action != QLatin1String("set-hostname")) {
             *message = QStringLiteral("Unknown system action.");
             return false;
@@ -1309,7 +1510,7 @@ private:
 //                               input-volume-up|input-volume-down|toggle-input-mute|
 //                               stream-volume-up|stream-volume-down|toggle-stream-mute> [arg]
 //   yee-settings --system-json
-//   yee-settings --system-action <set-hostname> [name]
+//   yee-settings --system-action <set-hostname|set-timezone|set-locale> [arg]
 //   yee-settings --display-json
 //   yee-settings --display-action <set-clock24|set-seconds|set-mode|set-scale> [arg]
 static int runCli(int argc, char **argv)
@@ -1362,7 +1563,7 @@ static int runCli(int argc, char **argv)
     }
     if (mode == QLatin1String("--system-action")) {
         if (argc < 3) {
-            fprintf(stderr, "usage: yee-settings --system-action <set-hostname> [name]\n");
+            fprintf(stderr, "usage: yee-settings --system-action <set-hostname|set-timezone|set-locale> [arg]\n");
             return 64;
         }
         const QString action = QString::fromLocal8Bit(argv[2]);

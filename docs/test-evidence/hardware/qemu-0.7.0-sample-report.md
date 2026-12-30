@@ -1,10 +1,10 @@
 # YeeYeeOS hardware test report
 
 - Tool: yee-hw-report 0.7.0 (YeeYeeOS Linux 0.7.0 live image)
-- Collected: 2026-12-30 10:31:02 UTC
+- Collected: 2026-12-30 19:15:05 UTC
 - Kernel: 7.3.11-arch1-2
 - Hostname: yee-live
-- Bundle: /tmp/yee-hw-kit/yee-hw-report-20261230-103102
+- Bundle: /tmp/yee-hw-kit/yee-hw-report-20261230-191505
 
 ## Tester notes (fill in on the machine or in docs/test-evidence/hardware/)
 
@@ -27,7 +27,7 @@ YeeYeeOS hardware report
   System:  YeeYeeOS Linux 0.7.0 Developer Preview
   Kernel:  7.3.11-arch1-2 (x86_64)
   Machine: QEMU Standard PC (Q35 + ICH9, 2009)
-  CPU:     Intel(R) Xeon(R) E-2386G CPU @ 3.50GHz x2
+  CPU:     AMD Ryzen 7 3800X 8-Core Processor x2
   Memory:  1447 MiB
   GPU:     Red Hat, Inc. Virtio 1.0 GPU [1af4:1050] (rev 01) [virtio-pci]
   Network: enp0s2 up [virtio_net] 10.0.2.15/24
@@ -71,11 +71,10 @@ dmi.board_name=
 
 ```
 $ dmesg | grep -iE "firmware|microcode|ucode" | tail -n 30
-[    0.000000] [      T0] x86/CPU: Model not found in latest microcode list
-[    0.062014] [      T0] MMIO Stale Data: Vulnerable: Clear CPU buffers attempted, no microcode
-[    3.182968] [      T1] systemd[1]: Clear SysFail Entry If The Boot Is Successful skipped, unmet condition check ConditionPathExists=/sys/firmware/efi/efivars/LoaderEntrySysFail-4a67b082-0a4c-41cf-b6c7-440b29bb8c4f
-[    3.183040] [      T1] systemd[1]: Clear Stale Hibernate Storage Info skipped, unmet condition check ConditionPathExists=/sys/firmware/efi/efivars/HibernateLocation-8cf2644b-4b0b-428f-9387-6d876050dc67
-[  503.633159] [     T37] faux_driver regulatory: Direct firmware load for regulatory.db failed with error -2
+[    0.067390] [      T0] Spectre V2 : Enabling Speculation Barrier for firmware calls
+[    3.688926] [      T1] systemd[1]: Clear SysFail Entry If The Boot Is Successful skipped, unmet condition check ConditionPathExists=/sys/firmware/efi/efivars/LoaderEntrySysFail-4a67b082-0a4c-41cf-b6c7-440b29bb8c4f
+[    3.688989] [      T1] systemd[1]: Clear Stale Hibernate Storage Info skipped, unmet condition check ConditionPathExists=/sys/firmware/efi/efivars/HibernateLocation-8cf2644b-4b0b-428f-9387-6d876050dc67
+[  500.195670] [     T31] faux_driver regulatory: Direct firmware load for regulatory.db failed with error -2
 ```
 
 ## PCI devices (lspci -nnk)
@@ -129,20 +128,22 @@ $ lsusb 2>&1
 
 ```
 $ dmesg | grep -iE "error|fail|missing|taint|denied|timeout" | tail -n 60
-[    1.277007] [      T1] RAS: Correctable Errors collector initialized.
-[    2.810615] [    T348] systemd-imds-generator[348]: Failed to open hwdb: No such file or directory
-[    2.833517] [    T337] (generato[337]: '/usr/lib/systemd/system-generators/systemd-imds-generator' failed with exit status 1.
-[    2.932532] [      T1] systemd[1]: Failed to preset all unit: Unit /etc/systemd/system/systemd-networkd-wait-online.service is masked
-[    2.932573] [      T1] systemd[1]: Failed to preset all unit: Unit /etc/systemd/system/systemd-networkd.service is masked
-[    2.932595] [      T1] systemd[1]: Created symlink '/etc/systemd/system/sysinit.target.wants/systemd-boot-clear-sysfail.service' → '/usr/lib/systemd/system/systemd-boot-clear-sysfail.service'.
-[    3.182968] [      T1] systemd[1]: Clear SysFail Entry If The Boot Is Successful skipped, unmet condition check ConditionPathExists=/sys/firmware/efi/efivars/LoaderEntrySysFail-4a67b082-0a4c-41cf-b6c7-440b29bb8c4f
-[   37.417614] [     T38] audit: type=1100 audit(1798625874.729:146): pid=607 uid=0 auid=0 ses=1 msg='op=PAM:authentication grantors=? acct="root" exe="/usr/local/bin/yee-lockscreen" hostname=? addr=? terminal=? res=failed'
-[   40.000896] [    T607] YEEYEEOS_LOGIN_FAILED version=0.7.0 mode=login user=root
-[  122.089908] [     T38] audit: type=1100 audit(1798625959.401:165): pid=1546 uid=0 auid=0 ses=1 msg='op=PAM:authentication grantors=? acct="root" exe="/usr/local/bin/yee-lockscreen" hostname=yee-live addr=? terminal=tty1 res=failed'
-[  123.791285] [   T1546] YEEYEEOS_LOCK_FAILED version=0.7.0 mode=lock user=root
-[  503.633159] [     T37] faux_driver regulatory: Direct firmware load for regulatory.db failed with error -2
-[  503.633172] [     T37] cfg80211: failed to load regulatory.db
-[  571.456586] [     T74] wlan0: deauthenticated from 02:00:00:00:01:00 (Reason: 15=4WAY_HANDSHAKE_TIMEOUT)
+[    0.000000] [      T0] x86 CPU feature dependency check failure: CPU0 has '18*32+31' enabled but '18*32+26' disabled. Kernel might be fine, but no guarantees.
+[    1.428429] [      T1] RAS: Correctable Errors collector initialized.
+[    3.235792] [    T347] systemd-imds-generator[347]: Failed to open hwdb: No such file or directory
+[    3.256839] [    T336] (generato[336]: '/usr/lib/systemd/system-generators/systemd-imds-generator' failed with exit status 1.
+[    3.391238] [      T1] systemd[1]: Failed to preset all unit: Unit /etc/systemd/system/systemd-networkd-wait-online.service is masked
+[    3.391282] [      T1] systemd[1]: Failed to preset all unit: Unit /etc/systemd/system/systemd-networkd.service is masked
+[    3.391318] [      T1] systemd[1]: Created symlink '/etc/systemd/system/sysinit.target.wants/systemd-boot-clear-sysfail.service' → '/usr/lib/systemd/system/systemd-boot-clear-sysfail.service'.
+[    3.688926] [      T1] systemd[1]: Clear SysFail Entry If The Boot Is Successful skipped, unmet condition check ConditionPathExists=/sys/firmware/efi/efivars/LoaderEntrySysFail-4a67b082-0a4c-41cf-b6c7-440b29bb8c4f
+[   10.518325] [     T38] audit: type=1103 audit(1798657291.818:99): pid=529 uid=0 auid=4294967295 ses=4294967295 msg='op=PAM:setcred grantors=pam_shells,pam_faillock,pam_permit,pam_env,pam_faillock acct="root" exe="/usr/bin/login" hostname=yee-live addr=? terminal=/dev/tty1 res=success'
+[   40.560702] [     T38] audit: type=1100 audit(1798657321.860:146): pid=608 uid=0 auid=0 ses=1 msg='op=PAM:authentication grantors=? acct="root" exe="/usr/local/bin/yee-lockscreen" hostname=? addr=? terminal=? res=failed'
+[   43.025542] [    T608] YEEYEEOS_LOGIN_FAILED version=0.7.0 mode=login user=root
+[  125.233055] [     T38] audit: type=1100 audit(1798657406.532:171): pid=1550 uid=0 auid=0 ses=1 msg='op=PAM:authentication grantors=? acct="root" exe="/usr/local/bin/yee-lockscreen" hostname=yee-live addr=? terminal=tty1 res=failed'
+[  127.543038] [   T1550] YEEYEEOS_LOCK_FAILED version=0.7.0 mode=lock user=root
+[  500.195670] [     T31] faux_driver regulatory: Direct firmware load for regulatory.db failed with error -2
+[  500.195674] [     T31] cfg80211: failed to load regulatory.db
+[  567.380371] [     T74] wlan0: deauthenticated from 02:00:00:00:01:00 (Reason: 15=4WAY_HANDSHAKE_TIMEOUT)
 ```
 
 ## Network: devices (nmcli device status)
@@ -159,7 +160,7 @@ lo      loopback  connected (externally)  lo
 ```
 $ ip -br addr; echo; ip route
 lo               UNKNOWN        127.0.0.1/8 ::1/128 
-enp0s2           UP             10.0.2.15/24 fec0::5086:c54d:a323:dc7f/64 fe80::f287:3716:5c6c:7399/64 
+enp0s2           UP             10.0.2.15/24 fec0::13b4:aa23:902b:4b83/64 fe80::1030:39b8:7fd:dd40/64 
 
 default via 10.0.2.2 dev enp0s2 proto dhcp src 10.0.2.15 metric 100 
 10.0.2.0/24 dev enp0s2 proto kernel scope link src 10.0.2.15 metric 100 
@@ -239,7 +240,7 @@ From 10.0.2.2 icmp_seq=1 Destination Net Unreachable
 From 10.0.2.2 icmp_seq=2 Destination Net Unreachable
 
 --- 1.1.1.1 ping statistics ---
-2 packets transmitted, 0 received, +2 errors, 100% packet loss, time 1026ms
+2 packets transmitted, 0 received, +2 errors, 100% packet loss, time 1002ms
 
 ping rc=1
 ```
@@ -248,25 +249,26 @@ ping rc=1
 
 ```
 $ dmesg | grep -iE "iwlwifi|rtl|r8169|ath[0-9]|ath10k|ath11k|mt76|brcm|bcma|firmware.*(failed|error)|NetworkManager" | tail -n 25
-[   52.330139] [     T38] audit: type=1111 audit(1798625889.642:149): pid=500 uid=0 auid=4294967295 ses=4294967295 msg='op=device-disconnect interface="enp0s2" ifindex=2 pid=888 uid=0 result=success exe="/usr/bin/NetworkManager" hostname=? addr=? terminal=? res=success'
-[   52.947118] [     T38] audit: type=1111 audit(1798625890.257:151): pid=500 uid=0 auid=4294967295 ses=4294967295 msg='op=connection-activate uuid=98088a05-6d88-3d7e-bf92-e9c7e92db951 name=576972656420636F6E6E656374696F6E2031 pid=934 uid=0 result=success exe="/usr/bin/NetworkManager" hostname=? addr=? terminal=? res=success'
-[   52.949270] [     T38] audit: type=1300 audit(1798625890.260:152): arch=c000003e syscall=321 success=yes exit=27 a0=5 a1=7fff37a5c2a0 a2=a8 a3=0 items=0 ppid=1 pid=500 auid=4294967295 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=4294967295 comm="NetworkManager" exe="/usr/bin/NetworkManager" key=(null)
-[   53.065721] [     T38] audit: type=1300 audit(1798625890.377:153): arch=c000003e syscall=321 success=yes exit=27 a0=5 a1=7fff37a5c2a0 a2=a8 a3=0 items=0 ppid=1 pid=500 auid=4294967295 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=4294967295 comm="NetworkManager" exe="/usr/bin/NetworkManager" key=(null)
-[   54.984011] [     T38] audit: type=1111 audit(1798625892.295:155): pid=500 uid=0 auid=4294967295 ses=4294967295 msg='op=radio-control arg="wireless-enabled:off" pid=1015 uid=0 result=success exe="/usr/bin/NetworkManager" hostname=? addr=? terminal=? res=success'
-[   55.490540] [     T38] audit: type=1111 audit(1798625892.802:156): pid=500 uid=0 auid=4294967295 ses=4294967295 msg='op=radio-control arg="wireless-enabled:on" pid=1060 uid=0 result=success exe="/usr/bin/NetworkManager" hostname=? addr=? terminal=? res=success'
-[   68.772447] [     T38] audit: type=1111 audit(1798625906.084:157): pid=500 uid=0 auid=4294967295 ses=4294967295 msg='op=device-disconnect interface="enp0s2" ifindex=2 pid=1209 uid=0 result=success exe="/usr/bin/NetworkManager" hostname=? addr=? terminal=? res=success'
-[   72.930657] [     T38] audit: type=1111 audit(1798625910.242:159): pid=500 uid=0 auid=4294967295 ses=4294967295 msg='op=connection-activate uuid=98088a05-6d88-3d7e-bf92-e9c7e92db951 name=576972656420636F6E6E656374696F6E2031 pid=1282 uid=0 result=success exe="/usr/bin/NetworkManager" hostname=? addr=? terminal=? res=success'
-[   72.937131] [     T38] audit: type=1300 audit(1798625910.246:160): arch=c000003e syscall=321 success=yes exit=27 a0=5 a1=7fff37a5c2a0 a2=a8 a3=0 items=0 ppid=1 pid=500 auid=4294967295 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=4294967295 comm="NetworkManager" exe="/usr/bin/NetworkManager" key=(null)
-[   73.083227] [     T38] audit: type=1300 audit(1798625910.392:161): arch=c000003e syscall=321 success=yes exit=27 a0=5 a1=7fff37a5c2a0 a2=a8 a3=0 items=0 ppid=1 pid=500 auid=4294967295 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=4294967295 comm="NetworkManager" exe="/usr/bin/NetworkManager" key=(null)
-[   77.291708] [     T38] audit: type=1111 audit(1798625914.603:163): pid=500 uid=0 auid=4294967295 ses=4294967295 msg='op=radio-control arg="wireless-enabled:off" pid=1355 uid=0 result=success exe="/usr/bin/NetworkManager" hostname=? addr=? terminal=? res=success'
-[   81.671459] [     T38] audit: type=1111 audit(1798625918.983:164): pid=500 uid=0 auid=4294967295 ses=4294967295 msg='op=radio-control arg="wireless-enabled:on" pid=1428 uid=0 result=success exe="/usr/bin/NetworkManager" hostname=? addr=? terminal=? res=success'
-[  503.633159] [     T37] faux_driver regulatory: Direct firmware load for regulatory.db failed with error -2
-[  504.394851] [     T38] audit: type=1111 audit(1798626341.705:171): pid=500 uid=0 auid=4294967295 ses=4294967295 msg='op=device-managed interface="wlan1" ifindex=4 pid=2016 uid=0 result=success exe="/usr/bin/NetworkManager" hostname=? addr=? terminal=? res=success'
-[  563.589193] [     T38] audit: type=1111 audit(1798626400.900:174): pid=500 uid=0 auid=4294967295 ses=4294967295 msg='op=connection-add-activate uuid=a7730926-3432-4ecc-840a-8a554f15e308 name="YeeYee-Lab" pid=2897 uid=0 result=success exe="/usr/bin/NetworkManager" hostname=? addr=? terminal=? res=success'
-[  595.185192] [     T38] audit: type=1111 audit(1798626432.497:175): pid=500 uid=0 auid=4294967295 ses=4294967295 msg='op=connection-update uuid=a7730926-3432-4ecc-840a-8a554f15e308 name="YeeYee-Lab" args=802-11-wireless-security.psk pid=3134 uid=0 result=success exe="/usr/bin/NetworkManager" hostname=? addr=? terminal=? res=success'
-[  595.191446] [     T38] audit: type=1111 audit(1798626432.503:176): pid=500 uid=0 auid=4294967295 ses=4294967295 msg='op=connection-activate uuid=a7730926-3432-4ecc-840a-8a554f15e308 name="YeeYee-Lab" pid=3134 uid=0 result=success exe="/usr/bin/NetworkManager" hostname=? addr=? terminal=? res=success'
-[  602.046431] [     T38] audit: type=1300 audit(1798626439.341:177): arch=c000003e syscall=321 success=yes exit=36 a0=5 a1=7fff37a5c2a0 a2=a8 a3=0 items=0 ppid=1 pid=500 auid=4294967295 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=4294967295 comm="NetworkManager" exe="/usr/bin/NetworkManager" key=(null)
-[  602.218609] [     T38] audit: type=1300 audit(1798626439.527:179): arch=c000003e syscall=321 success=yes exit=36 a0=5 a1=7fff37a5c2a0 a2=a8 a3=0 items=0 ppid=1 pid=500 auid=4294967295 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=4294967295 comm="NetworkManager" exe="/usr/bin/NetworkManager" key=(null)
+[   55.388339] [     T38] audit: type=1111 audit(1798657336.688:149): pid=500 uid=0 auid=4294967295 ses=4294967295 msg='op=device-disconnect interface="enp0s2" ifindex=2 pid=888 uid=0 result=success exe="/usr/bin/NetworkManager" hostname=? addr=? terminal=? res=success'
+[   55.982211] [     T38] audit: type=1111 audit(1798657337.281:151): pid=500 uid=0 auid=4294967295 ses=4294967295 msg='op=connection-activate uuid=1bdaa62c-561a-3a1e-b885-955b5059901b name=576972656420636F6E6E656374696F6E2031 pid=934 uid=0 result=success exe="/usr/bin/NetworkManager" hostname=? addr=? terminal=? res=success'
+[   55.986763] [     T38] audit: type=1300 audit(1798657337.285:152): arch=c000003e syscall=321 success=yes exit=27 a0=5 a1=7ffd302bc000 a2=a8 a3=0 items=0 ppid=1 pid=500 auid=4294967295 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=4294967295 comm="NetworkManager" exe="/usr/bin/NetworkManager" key=(null)
+[   58.045543] [     T38] audit: type=1111 audit(1798657339.345:155): pid=500 uid=0 auid=4294967295 ses=4294967295 msg='op=radio-control arg="wireless-enabled:off" pid=1015 uid=0 result=success exe="/usr/bin/NetworkManager" hostname=? addr=? terminal=? res=success'
+[   58.642298] [     T38] audit: type=1111 audit(1798657339.942:156): pid=500 uid=0 auid=4294967295 ses=4294967295 msg='op=radio-control arg="wireless-enabled:on" pid=1060 uid=0 result=success exe="/usr/bin/NetworkManager" hostname=? addr=? terminal=? res=success'
+[   72.153515] [     T38] audit: type=1111 audit(1798657353.453:161): pid=500 uid=0 auid=4294967295 ses=4294967295 msg='op=device-disconnect interface="enp0s2" ifindex=2 pid=1211 uid=0 result=success exe="/usr/bin/NetworkManager" hostname=? addr=? terminal=? res=success'
+[   72.170003] [     T38] audit: type=1300 audit(1798657353.467:162): arch=c000003e syscall=3 success=yes exit=0 a0=1d a1=0 a2=0 a3=0 items=0 ppid=1 pid=500 auid=4294967295 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=4294967295 comm="NetworkManager" exe="/usr/bin/NetworkManager" key=(null)
+[   76.307987] [     T38] audit: type=1111 audit(1798657357.607:163): pid=500 uid=0 auid=4294967295 ses=4294967295 msg='op=connection-activate uuid=1bdaa62c-561a-3a1e-b885-955b5059901b name=576972656420636F6E6E656374696F6E2031 pid=1284 uid=0 result=success exe="/usr/bin/NetworkManager" hostname=? addr=? terminal=? res=success'
+[   76.313590] [     T38] audit: type=1300 audit(1798657357.612:164): arch=c000003e syscall=321 success=yes exit=27 a0=5 a1=7ffd302bc000 a2=a8 a3=0 items=0 ppid=1 pid=500 auid=4294967295 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=4294967295 comm="NetworkManager" exe="/usr/bin/NetworkManager" key=(null)
+[   76.478709] [     T38] audit: type=1300 audit(1798657357.777:165): arch=c000003e syscall=321 success=yes exit=27 a0=5 a1=7ffd302bc000 a2=a8 a3=0 items=0 ppid=1 pid=500 auid=4294967295 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=4294967295 comm="NetworkManager" exe="/usr/bin/NetworkManager" key=(null)
+[   80.701366] [     T38] audit: type=1111 audit(1798657362.000:167): pid=500 uid=0 auid=4294967295 ses=4294967295 msg='op=radio-control arg="wireless-enabled:off" pid=1357 uid=0 result=success exe="/usr/bin/NetworkManager" hostname=? addr=? terminal=? res=success'
+[   85.081473] [     T38] audit: type=1111 audit(1798657366.381:168): pid=500 uid=0 auid=4294967295 ses=4294967295 msg='op=radio-control arg="wireless-enabled:on" pid=1430 uid=0 result=success exe="/usr/bin/NetworkManager" hostname=? addr=? terminal=? res=success'
+[  500.195670] [     T31] faux_driver regulatory: Direct firmware load for regulatory.db failed with error -2
+[  500.449885] [     T38] audit: type=1111 audit(1798657781.749:193): pid=500 uid=0 auid=4294967295 ses=4294967295 msg='op=device-managed interface="wlan1" ifindex=4 pid=2035 uid=0 result=success exe="/usr/bin/NetworkManager" hostname=? addr=? terminal=? res=success'
+[  559.603745] [     T38] audit: type=1111 audit(1798657840.903:204): pid=500 uid=0 auid=4294967295 ses=4294967295 msg='op=connection-add-activate uuid=4374dd0e-b862-4936-8bee-281e22d4310c name="YeeYee-Lab" pid=2920 uid=0 result=success exe="/usr/bin/NetworkManager" hostname=? addr=? terminal=? res=success'
+[  590.571899] [     T38] audit: type=1111 audit(1798657871.871:205): pid=500 uid=0 auid=4294967295 ses=4294967295 msg='op=connection-update uuid=4374dd0e-b862-4936-8bee-281e22d4310c name="YeeYee-Lab" args=802-11-wireless-security.psk pid=3157 uid=0 result=success exe="/usr/bin/NetworkManager" hostname=? addr=? terminal=? res=success'
+[  590.575911] [     T38] audit: type=1111 audit(1798657871.875:206): pid=500 uid=0 auid=4294967295 ses=4294967295 msg='op=connection-activate uuid=4374dd0e-b862-4936-8bee-281e22d4310c name="YeeYee-Lab" pid=3157 uid=0 result=success exe="/usr/bin/NetworkManager" hostname=? addr=? terminal=? res=success'
+[  597.368473] [     T38] audit: type=1300 audit(1798657878.666:207): arch=c000003e syscall=321 success=yes exit=36 a0=5 a1=7ffd302bc000 a2=a8 a3=0 items=0 ppid=1 pid=500 auid=4294967295 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=4294967295 comm="NetworkManager" exe="/usr/bin/NetworkManager" key=(null)
+[  597.552603] [     T38] audit: type=1300 audit(1798657878.851:208): arch=c000003e syscall=46 success=yes exit=68 a0=d a1=7ffd302b8690 a2=0 a3=0 items=0 ppid=1 pid=500 auid=4294967295 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=4294967295 comm="NetworkManager" exe="/usr/bin/NetworkManager" key=(null)
+[  597.559694] [     T38] audit: type=1300 audit(1798657878.855:209): arch=c000003e syscall=321 success=yes exit=36 a0=5 a1=7ffd302bc000 a2=a8 a3=0 items=0 ppid=1 pid=500 auid=4294967295 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=4294967295 comm="NetworkManager" exe="/usr/bin/NetworkManager" key=(null)
 ```
 
 ## Audio: ALSA cards and devices
@@ -278,13 +280,13 @@ $ cat /proc/asound/cards 2>&1; echo; echo "/dev/snd:"; ls -l /dev/snd 2>&1; echo
 
 /dev/snd:
 total 0
-drwxr-xr-x 2 root root       60 Dec 30 10:17 by-path
-crw-rw---- 1 root audio 116,  5 Dec 30 10:17 controlC0
-crw-rw---- 1 root audio 116,  4 Dec 30 10:17 hwC0D0
-crw-rw---- 1 root audio 116,  3 Dec 30 10:18 pcmC0D0c
-crw-rw---- 1 root audio 116,  2 Dec 30 10:28 pcmC0D0p
-crw-rw---- 1 root audio 116,  1 Dec 30 10:18 seq
-crw-rw---- 1 root audio 116, 33 Dec 30 10:17 timer
+drwxr-xr-x 2 root root       60 Dec 30 19:01 by-path
+crw-rw---- 1 root audio 116,  5 Dec 30 19:01 controlC0
+crw-rw---- 1 root audio 116,  4 Dec 30 19:01 hwC0D0
+crw-rw---- 1 root audio 116,  3 Dec 30 19:02 pcmC0D0c
+crw-rw---- 1 root audio 116,  2 Dec 30 19:12 pcmC0D0p
+crw-rw---- 1 root audio 116,  1 Dec 30 19:02 seq
+crw-rw---- 1 root audio 116, 33 Dec 30 19:01 timer
 
 /proc/asound/modules:
  0 snd_hda_intel
@@ -294,27 +296,27 @@ crw-rw---- 1 root audio 116, 33 Dec 30 10:17 timer
 
 ```
 $ dmesg | grep -iE "snd|hda|sof-audio|sound|audio" | tail -n 25
-[    5.437332] [    T474] snd_hda_codec_generic hdaudioC0D0: autoconfig for Generic: line_outs=1 (0x3/0x0/0x0/0x0/0x0) type:line
-[    5.437338] [    T474] snd_hda_codec_generic hdaudioC0D0:    speaker_outs=0 (0x0/0x0/0x0/0x0/0x0)
-[    5.437340] [    T474] snd_hda_codec_generic hdaudioC0D0:    hp_outs=0 (0x0/0x0/0x0/0x0/0x0)
-[    5.437341] [    T474] snd_hda_codec_generic hdaudioC0D0:    mono: mono_out=0x0
-[    5.437341] [    T474] snd_hda_codec_generic hdaudioC0D0:    inputs:
-[    5.437342] [    T474] snd_hda_codec_generic hdaudioC0D0:      Line=0x5
+[    6.981566] [    T465] snd_hda_codec_generic hdaudioC0D0: autoconfig for Generic: line_outs=1 (0x3/0x0/0x0/0x0/0x0) type:line
+[    6.981598] [    T465] snd_hda_codec_generic hdaudioC0D0:    speaker_outs=0 (0x0/0x0/0x0/0x0/0x0)
+[    6.981600] [    T465] snd_hda_codec_generic hdaudioC0D0:    hp_outs=0 (0x0/0x0/0x0/0x0/0x0)
+[    6.981601] [    T465] snd_hda_codec_generic hdaudioC0D0:    mono: mono_out=0x0
+[    6.981628] [    T465] snd_hda_codec_generic hdaudioC0D0:    inputs:
+[    6.981629] [    T465] snd_hda_codec_generic hdaudioC0D0:      Line=0x5
 ```
 
 ## Audio: PipeWire status (wpctl status)
 
 ```
 $ wpctl status
-PipeWire 'pipewire-0' [1.6.12, root@yee-live, cookie:2123210218]
+PipeWire 'pipewire-0' [1.6.12, root@yee-live, cookie:451059408]
  └─ Clients:
-        32. WirePlumber                         [1.6.12, root@yee-live, pid:780]
-        41. WirePlumber [client]                [1.6.12, root@yee-live, pid:780]
-        61. wpctl                               [1.6.12, root@yee-live, pid:5372]
+        32. WirePlumber                         [1.6.12, root@yee-live, pid:777]
+        41. WirePlumber [client]                [1.6.12, root@yee-live, pid:777]
+        58. wpctl                               [1.6.12, root@yee-live, pid:5526]
 
 Audio
  ├─ Devices:
- │      42. Built-in Audio                      [alsa]
+ │      45. Built-in Audio                      [alsa]
  │  
  ├─ Sinks:
  │  *   49. Built-in Audio Analog Stereo        [vol: 0.40]
@@ -384,9 +386,9 @@ $ lspci -nnk | grep -A4 -iE "VGA compatible|3D controller|Display controller"
 ```
 $ ls -l /dev/dri 2>&1; echo; for c in /sys/class/drm/card*-*; do [ -e "$c/status" ] || continue; printf "%s: status=%s modes=%s\n" "$(basename "$c")" "$(cat "$c/status")" "$(head -n 3 "$c/modes" 2>/dev/null | tr "\n" " ")"; done; echo; echo "backlight:"; ls /sys/class/backlight 2>&1
 total 0
-drwxr-xr-x 2 root root         80 Dec 30 10:17 by-path
-crw-rw---- 1 root video  226,   1 Dec 30 10:30 card1
-crw-rw-rw- 1 root render 226, 128 Dec 30 10:17 renderD128
+drwxr-xr-x 2 root root         80 Dec 30 19:01 by-path
+crw-rw---- 1 root video  226,   1 Dec 30 19:14 card1
+crw-rw-rw- 1 root render 226, 128 Dec 30 19:01 renderD128
 
 card1-Virtual-1: status=connected modes=1280x800 5120x2160 4096x2160 
 
@@ -397,10 +399,10 @@ backlight:
 
 ```
 $ for p in labwc yee-shell yee-lockscreen pipewire wireplumber yee-settings yee-files; do pgrep -a -x "$p" 2>/dev/null | head -n 2; done; echo; echo "yee-shell environment:"; pid=$(pgrep -x yee-shell | head -n 1); if [ -n "$pid" ]; then tr "\0" "\n" < "/proc/$pid/environ" 2>/dev/null | grep -E "^(WLR_RENDERER|QT_QUICK_BACKEND|LIBGL_ALWAYS_SOFTWARE|XDG_SESSION_TYPE|XDG_RUNTIME_DIR)="; else echo "yee-shell is not running"; fi
-781 labwc
+778 labwc
 799 /usr/local/bin/yee-shell
-773 pipewire
-780 wireplumber
+774 pipewire
+777 wireplumber
 
 yee-shell environment:
 QT_QUICK_BACKEND=software
@@ -414,41 +416,41 @@ XDG_RUNTIME_DIR=/run/user/0
 
 ```
 $ journalctl -b -t yee-session --no-pager 2>&1 | tail -n 12; echo; journalctl -b -t yee-login --no-pager 2>&1 | tail -n 12
-Dec 30 10:18:06 yee-live yee-session[782]: 00:00:00.022 [ERROR] [xwayland/server.c:473] Cannot find Xwayland binary "/usr/bin/Xwayland"
-Dec 30 10:18:06 yee-live yee-session[782]: 00:00:00.022 [ERROR] [../labwc/src/xwayland.c:1099] failed to create xwayland server, continuing without
-Dec 30 10:18:06 yee-live yee-session[782]: Environment variable $XCURSOR_SIZE not set, ignoring.
-Dec 30 10:18:06 yee-live yee-session[782]: Environment variable $XCURSOR_THEME not set, ignoring.
-Dec 30 10:19:00 yee-live yee-session[782]: YEEYEEOS_LOCK_ACTIVE version=0.7.0 mode=lock compositor=labwc user=root
-Dec 30 10:19:21 yee-live yee-session[782]: YEEYEEOS_LOCK_FAILED version=0.7.0 mode=lock user=root
-Dec 30 10:19:29 yee-live yee-session[782]: YEEYEEOS_LOCK_UNLOCKED version=0.7.0 mode=lock user=root
+Dec 30 19:02:13 yee-live yee-session[779]: 00:00:00.021 [ERROR] [xwayland/server.c:473] Cannot find Xwayland binary "/usr/bin/Xwayland"
+Dec 30 19:02:13 yee-live yee-session[779]: 00:00:00.021 [ERROR] [../labwc/src/xwayland.c:1099] failed to create xwayland server, continuing without
+Dec 30 19:02:13 yee-live yee-session[779]: Environment variable $XCURSOR_SIZE not set, ignoring.
+Dec 30 19:02:13 yee-live yee-session[779]: Environment variable $XCURSOR_THEME not set, ignoring.
+Dec 30 19:03:08 yee-live yee-session[779]: YEEYEEOS_LOCK_ACTIVE version=0.7.0 mode=lock compositor=labwc user=root
+Dec 30 19:03:28 yee-live yee-session[779]: YEEYEEOS_LOCK_FAILED version=0.7.0 mode=lock user=root
+Dec 30 19:03:37 yee-live yee-session[779]: YEEYEEOS_LOCK_UNLOCKED version=0.7.0 mode=lock user=root
 
-Dec 30 10:17:25 yee-live yee-login[576]: 00:00:00.157 [ERROR] [xwayland/server.c:473] Cannot find Xwayland binary "/usr/bin/Xwayland"
-Dec 30 10:17:25 yee-live yee-login[576]: 00:00:00.157 [ERROR] [../labwc/src/xwayland.c:1099] failed to create xwayland server, continuing without
-Dec 30 10:17:25 yee-live yee-login[576]: Environment variable $XCURSOR_SIZE not set, ignoring.
-Dec 30 10:17:25 yee-live yee-login[576]: Environment variable $XCURSOR_THEME not set, ignoring.
-Dec 30 10:17:25 yee-live yee-login[576]: YEEYEEOS_LOGIN_READY version=0.7.0 mode=login compositor=labwc user=root
-Dec 30 10:17:57 yee-live yee-login[576]: YEEYEEOS_LOGIN_FAILED version=0.7.0 mode=login user=root
-Dec 30 10:18:06 yee-live yee-login[576]: YEEYEEOS_LOGIN_SUCCESS version=0.7.0 mode=login compositor=labwc user=root
+Dec 30 19:01:32 yee-live yee-login[601]: 00:00:00.210 [ERROR] [xwayland/server.c:473] Cannot find Xwayland binary "/usr/bin/Xwayland"
+Dec 30 19:01:32 yee-live yee-login[601]: 00:00:00.210 [ERROR] [../labwc/src/xwayland.c:1099] failed to create xwayland server, continuing without
+Dec 30 19:01:32 yee-live yee-login[601]: Environment variable $XCURSOR_SIZE not set, ignoring.
+Dec 30 19:01:32 yee-live yee-login[601]: Environment variable $XCURSOR_THEME not set, ignoring.
+Dec 30 19:01:32 yee-live yee-login[601]: YEEYEEOS_LOGIN_READY version=0.7.0 mode=login compositor=labwc user=root
+Dec 30 19:02:04 yee-live yee-login[601]: YEEYEEOS_LOGIN_FAILED version=0.7.0 mode=login user=root
+Dec 30 19:02:13 yee-live yee-login[601]: YEEYEEOS_LOGIN_SUCCESS version=0.7.0 mode=login compositor=labwc user=root
 ```
 
 ## Rendering: DRM kernel messages (dmesg)
 
 ```
 $ dmesg | grep -iE "drm|i915|amdgpu|radeon|nouveau|simpledrm|efifb|vesafb|backlight|virtio_gpu" | tail -n 30
-[    1.161694] [      T1] ACPI: bus type drm_connector registered
-[    1.187722] [      T1] simple-framebuffer simple-framebuffer.0: [drm] Registered 1 planes with drm panic
-[    1.187787] [      T1] [drm] Initialized simpledrm 1.0.0 for simple-framebuffer.0 on minor 0
-[    1.206470] [      T1] simple-framebuffer simple-framebuffer.0: [drm] fb0: simpledrmdrmfb frame buffer device
-[    1.628292] [    T133] [drm] pci: virtio-vga detected at 0000:00:01.0
-[    1.647023] [    T133] [drm] features: -virgl +edid -resource_blob -host_visible
-[    1.647025] [    T133] [drm] features: -context_init -blob_alignment
-[    1.653285] [    T133] [drm] number of scanouts: 1
-[    1.653328] [    T133] [drm] number of cap sets: 0
-[    1.653698] [    T133] virtio-pci 0000:00:01.0: [drm] Registered 1 planes with drm panic
-[    1.656703] [    T133] [drm] Initialized virtio_gpu 0.1.0 for 0000:00:01.0 on minor 1
-[    1.658560] [    T133] fbcon: virtio_gpudrmfb (fb0) is primary device
-[    1.699320] [    T133] virtio-pci 0000:00:01.0: [drm] fb0: virtio_gpudrmfb frame buffer device
-[    3.173963] [      T1] systemd[1]: Load Kernel Module drm skipped, unmet condition check ConditionKernelModuleLoaded=!drm
+[    1.183280] [      T1] ACPI: bus type drm_connector registered
+[    1.200781] [      T1] simple-framebuffer simple-framebuffer.0: [drm] Registered 1 planes with drm panic
+[    1.200914] [      T1] [drm] Initialized simpledrm 1.0.0 for simple-framebuffer.0 on minor 0
+[    1.259687] [      T1] simple-framebuffer simple-framebuffer.0: [drm] fb0: simpledrmdrmfb frame buffer device
+[    1.886305] [    T126] [drm] pci: virtio-vga detected at 0000:00:01.0
+[    1.905709] [    T126] [drm] features: -virgl +edid -resource_blob -host_visible
+[    1.905710] [    T126] [drm] features: -context_init -blob_alignment
+[    1.908374] [    T126] [drm] number of scanouts: 1
+[    1.908391] [    T126] [drm] number of cap sets: 0
+[    1.909312] [    T126] virtio-pci 0000:00:01.0: [drm] Registered 1 planes with drm panic
+[    1.920201] [    T126] [drm] Initialized virtio_gpu 0.1.0 for 0000:00:01.0 on minor 1
+[    1.926206] [    T126] fbcon: virtio_gpudrmfb (fb0) is primary device
+[    1.953471] [    T126] virtio-pci 0000:00:01.0: [drm] fb0: virtio_gpudrmfb frame buffer device
+[    3.682372] [      T1] systemd[1]: Load Kernel Module drm skipped, unmet condition check ConditionKernelModuleLoaded=!drm
 ```
 
 ## Bundle files

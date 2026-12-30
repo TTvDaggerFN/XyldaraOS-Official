@@ -85,6 +85,9 @@ ln -sfn ../run/systemd/resolve/stub-resolv.conf "$AIROOT/etc/resolv.conf"
     cp /usr/lib/modules/"$KVER"/vmlinuz /boot/vmlinuz-linux
     /usr/bin/mkinitcpio -g /boot/initramfs-linux.img -k /boot/vmlinuz-linux
     if [ -x /usr/bin/fc-cache ]; then /usr/bin/fc-cache -f >/dev/null 2>&1 || true; fi
+    # Generate the locales listed in /etc/locale.gen (en_US.UTF-8 and
+    # de_DE.UTF-8) for the YeeYee Settings SYSTEM pane language choices.
+    if [ -x /usr/bin/locale-gen ]; then /usr/bin/locale-gen; fi
     mkdir -p /var/lib/systemd/network
 '
 
@@ -146,6 +149,9 @@ for unit in \
     "$AIROOT/usr/share/yeeyee/settings/NetButton.qml" \
     "$AIROOT/usr/share/yeeyee/files/main.qml" \
     "$AIROOT/usr/bin/labwc" \
+    "$AIROOT/usr/share/zoneinfo/Europe/Berlin" \
+    "$AIROOT/usr/bin/timedatectl" \
+    "$AIROOT/usr/bin/localectl" \
     "$AIROOT/usr/bin/NetworkManager" \
     "$AIROOT/usr/bin/nmcli" \
     "$AIROOT/usr/bin/wpa_supplicant" \

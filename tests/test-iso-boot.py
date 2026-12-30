@@ -6,7 +6,8 @@ Checks the Linux foundation, firmware, yee-hwd, yee-files, the YeeYeeOS
 login manager (PAM login screen on tty1 via ext-session-lock), the labwc
 Wayland desktop + Qt 6/QML shell, the Start launcher and its search box,
 NetworkManager and the YeeYee Settings network pane, YeeYee Settings
-(System with the computer-name field, Hardware, Display with the top-bar
+(System with the computer-name, time zone, and language controls,
+Hardware, Display with the top-bar
 clock buttons and the output resolution and scale controls, Audio with
 output/input volume, mute, the output-device
 picker, the application mixer, and the hot-plug device watch, plus Refresh
@@ -363,6 +364,7 @@ def run_test(args: argparse.Namespace) -> int:
         "A playback stream appears in the Audio pane Applications list and its mouse buttons change stream volume and mute (wpctl)",
         "Mouse click on the Settings sidebar System row opens the System pane",
         "Computer name field and Apply button in the System pane change the hostname",
+        "Time zone and language buttons in the System pane change the system time zone and locale",
         "Mouse click on the Settings sidebar Hardware row opens the Hardware pane",
         "Mouse click on the Settings sidebar Display row opens the Display pane",
         "Top bar clock buttons in the Display pane change the shell clock live",
@@ -3505,6 +3507,8 @@ def run_test(args: argparse.Namespace) -> int:
             system_detail = "Settings window was not open"
             hardware_detail = "System pane check not passed"
             display_detail = "Hardware pane check not passed"
+            region_ok = False
+            region_detail = "System pane computer name check not passed"
             if wifi_settings_open and proc_running("yee-settings"):
                 def check_pane(label: str, row_y: int, prev_y: int, prev_ppm: Path,
                                ppm_path: Path, png_path: Path) -> tuple[bool, str]:
@@ -3588,9 +3592,116 @@ def run_test(args: argparse.Namespace) -> int:
                     f"to yee-live: {'ok' if restored else 'failed'}")
             check(names[54], hostname_ok,
                   hostname_detail if hostname_ok else f"System pane computer name control failed ({hostname_detail})")
-            check(names[55], hardware_ok,
+
+            # System pane regional controls: the REGIONAL card sits below the
+            # COMPUTER NAME card and holds TIME ZONE chips (UTC,
+            # Europe/Berlin, America/New_York, Asia/Tokyo) and LANGUAGE chips
+            # (C.UTF-8, English (US), Deutsch). A click runs timedatectl or
+            # localectl and shows a green message in the card. The CLI
+            # rejects unknown ids and restores UTC / C.UTF-8 at the end.
+            REGION_ZONE_BERLIN = (458, 429)
+            REGION_LOCALE_DE = (614, 482)
+            REGION_MSG_BOX = (360, 498, 900, 522)
+            zone_ppm = artifacts / "yee-settings-system-timezone.ppm"
+            zone_png = artifacts / "yee-settings-system-timezone.png"
+            locale_ppm = artifacts / "yee-settings-system-locale.ppm"
+            locale_png = artifacts / "yee-settings-system-locale.png"
+            if hostname_ok and proc_running("yee-settings"):
+                # The hostname check left the System pane open: click the
+                # Europe/Berlin chip in the TIME ZONE row.
+                qmp_mouse(*REGION_ZONE_BERLIN)
+                time.sleep(1.8)
+                tz_out = run_cmd(
+                    "echo; echo tz=$(timedatectl show -p Timezone --value 2>&1 | tr -d '\\n'); "
+                    "echo tzname=$(date +%Z); echo tzlink=$(readlink /etc/localtime); "
+                    "yee-settings --system-json; echo YEE_END", "YEE_END", timeout=8.0)
+                tz_plain = strip_ansi(tz_out)
+                tz_json = extract_json(tz_plain)
+                tz_json = tz_json if isinstance(tz_json, dict) else {}
+                zone_shot = audio_shot(zone_ppm, zone_png)
+                zone_green = color_pixels(zone_ppm, *REGION_MSG_BOX, "green") if zone_shot else -1
+                zone_diff = (ppm_diff_ratio(hostname_ppm, zone_ppm)
+                             if (zone_shot and hostname_ppm.is_file()) else 0.0)
+                zone_ok = (
+                    zone_shot and zone_green >= 10 and zone_diff >= 0.0005
+                    and zone_png.stat().st_size > 8000
+                    and has_output_line(tz_plain, "tz=Europe/Berlin")
+                    and (has_output_line(tz_plain, "tzname=CET")
+                         or has_output_line(tz_plain, "tzname=CEST"))
+                    and bool(re.search(r"^tzlink=.*zoneinfo/Europe/Berlin\r?$", tz_plain, re.M))
+                    and tz_json.get("timezone") == "Europe/Berlin"
+                    and tz_json.get("locale") == "C.UTF-8"
+                )
+                # Click the Deutsch chip in the LANGUAGE row.
+                qmp_mouse(*REGION_LOCALE_DE)
+                time.sleep(1.8)
+                loc_out = run_cmd(
+                    "echo; echo lang=$(grep '^LANG=' /etc/locale.conf); "
+                    "echo locavail=$(locale -a 2>/dev/null | grep -ci '^de_DE'); "
+                    "yee-settings --system-json; echo YEE_END", "YEE_END", timeout=8.0)
+                loc_plain = strip_ansi(loc_out)
+                loc_json = extract_json(loc_plain)
+                loc_json = loc_json if isinstance(loc_json, dict) else {}
+                locale_shot = audio_shot(locale_ppm, locale_png)
+                locale_green = (color_pixels(locale_ppm, *REGION_MSG_BOX, "green")
+                                if locale_shot else -1)
+                locale_diff = (ppm_diff_ratio(zone_ppm, locale_ppm)
+                               if (locale_shot and zone_shot) else 0.0)
+                locale_ok = (
+                    locale_shot and locale_green >= 10 and locale_diff >= 0.0005
+                    and locale_png.stat().st_size > 8000
+                    and has_output_line(loc_plain, "lang=LANG=de_DE.UTF-8")
+                    and has_output_line(loc_plain, "locavail=1")
+                    and loc_json.get("locale") == "de_DE.UTF-8"
+                    and loc_json.get("timezone") == "Europe/Berlin"
+                )
+                # The CLI rejects ids outside the list and keeps the state.
+                neg_out = run_cmd(
+                    "echo; yee-settings --system-action set-timezone Mars/Olympus; echo tzrc=$?; "
+                    "yee-settings --system-action set-locale xx_XX.UTF-8; echo locrc=$?; "
+                    "yee-settings --system-json; echo YEE_END", "YEE_END", timeout=15.0)
+                neg_plain = strip_ansi(neg_out)
+                neg_json = extract_json(neg_plain)
+                neg_json = neg_json if isinstance(neg_json, dict) else {}
+                neg_ok = (
+                    has_output_line(neg_plain, "tzrc=1")
+                    and has_output_line(neg_plain, "locrc=1")
+                    and neg_json.get("timezone") == "Europe/Berlin"
+                    and neg_json.get("locale") == "de_DE.UTF-8"
+                )
+                # Restore the live defaults with the CLI.
+                rs_out = run_cmd(
+                    "echo; yee-settings --system-action set-locale C.UTF-8; echo locok=$?; "
+                    "yee-settings --system-action set-timezone UTC; echo tzok=$?; "
+                    "echo lang=$(grep '^LANG=' /etc/locale.conf); "
+                    "echo tzname=$(date +%Z); echo tzlink=$(readlink /etc/localtime); "
+                    "yee-settings --system-json; echo YEE_END", "YEE_END", timeout=15.0)
+                rs_plain = strip_ansi(rs_out)
+                rs_json = extract_json(rs_plain)
+                rs_json = rs_json if isinstance(rs_json, dict) else {}
+                restored = (
+                    has_output_line(rs_plain, "locok=0")
+                    and has_output_line(rs_plain, "tzok=0")
+                    and has_output_line(rs_plain, "lang=LANG=C.UTF-8")
+                    and has_output_line(rs_plain, "tzname=UTC")
+                    and bool(re.search(r"^tzlink=.*zoneinfo/UTC\r?$", rs_plain, re.M))
+                    and rs_json.get("timezone") == "UTC"
+                    and rs_json.get("locale") == "C.UTF-8"
+                )
+                region_ok = (zone_ok and locale_ok and neg_ok and restored)
+                region_detail = (
+                    f"Europe/Berlin chip click -> timedatectl tz='{tz_json.get('timezone', 'n/a')}', "
+                    f"date %Z=CET/CEST, /etc/localtime links to Europe/Berlin, green message pixels "
+                    f"{zone_green}, UI diff {zone_diff:.2%}; Deutsch chip click -> "
+                    f"/etc/locale.conf LANG=de_DE.UTF-8, locale -a lists de_DE, JSON locale "
+                    f"{loc_json.get('locale', 'n/a')!r}, green message pixels {locale_green}, UI diff "
+                    f"{locale_diff:.2%}; CLI rejects unknown zone/locale: {'ok' if neg_ok else 'failed'}; "
+                    f"CLI restore to UTC / C.UTF-8: {'ok' if restored else 'failed'}")
+            check(names[55], region_ok,
+                  region_detail if region_ok else f"System pane time zone and language controls failed ({region_detail})")
+            check(names[56], hardware_ok,
                   hardware_detail if hardware_ok else f"Settings Hardware pane click failed ({hardware_detail})")
-            check(names[56], display_ok,
+            check(names[57], display_ok,
                   display_detail if display_ok else f"Settings Display pane click failed ({display_detail})")
 
             # Display pane controls: TOP BAR CLOCK buttons (they sit below
@@ -3680,7 +3791,7 @@ def run_test(args: argparse.Namespace) -> int:
                     f"(pane diff {pane_diff_s:.2%}); second click -> {clock_o} pixels, pill x {pill_o}; "
                     f"24-hour click -> clock24={d3.get('clock24')} ({clock_12} pixels, pill x {pill_12}); "
                     f"click again -> clock24={d4.get('clock24')} ({clock_24} pixels, pill x {pill_24})")
-            check(names[57], display_clock_ok,
+            check(names[58], display_clock_ok,
                   display_clock_detail if display_clock_ok
                   else f"Display pane top-bar clock controls failed ({display_clock_detail})")
 
@@ -3813,7 +3924,7 @@ def run_test(args: argparse.Namespace) -> int:
                             "wlr-randr --output Virtual-1 --mode 1280x800 --scale 1; echo YEE_END",
                             "YEE_END", timeout=8.0)
                     time.sleep(1.5)
-            check(names[58], display_screen_ok,
+            check(names[59], display_screen_ok,
                   display_screen_detail if display_screen_ok
                   else f"Display pane resolution/scale controls failed ({display_screen_detail})")
 
@@ -3882,7 +3993,7 @@ def run_test(args: argparse.Namespace) -> int:
                         f"{s1[0] if s1 else 'n/a'}; meter green pixels {green0} -> {green1} -> {green2} "
                         f"(restored {v0:.2f}); timestamp pixels changed {stamp1} / {stamp2}; "
                         f"screen diff {pane_diff1:.2%}")
-            check(names[59], refresh_ok,
+            check(names[60], refresh_ok,
                   refresh_detail if refresh_ok else f"Settings Refresh click failed ({refresh_detail})")
 
             # F5 in the Settings window: the key calls the same refresh() as
@@ -3966,7 +4077,7 @@ def run_test(args: argparse.Namespace) -> int:
                         f"(restored {v0:.2f}); timestamp pixels changed {stamp1} / {stamp2}; "
                         f"screen diff {pane_diff1:.2%}; vs Refresh-button result: {same_stamp} timestamp "
                         f"pixels differ, {same_other} other pixels differ")
-            check(names[60], f5_ok,
+            check(names[61], f5_ok,
                   f5_detail if f5_ok else f"Settings F5 key failed ({f5_detail})")
 
             # Close Settings and stop the simulated radios before Restart.
@@ -4076,7 +4187,7 @@ def run_test(args: argparse.Namespace) -> int:
                     f"getty@tty2={tty2_note}; "
                     f"bundle={bundle or 'none'}; HWKIT_RC={'0' if 'HWKIT_RC=0' in kit_plain else 'nonzero or missing'}"
                 )
-            check(names[61], hwkit_ok, hwkit_detail if hwkit_ok else f"hardware test kit failed ({hwkit_detail})")
+            check(names[62], hwkit_ok, hwkit_detail if hwkit_ok else f"hardware test kit failed ({hwkit_detail})")
 
             # Restart via mouse: dock Power -> Restart -> systemctl reboot.
             # QEMU runs without -no-reboot, so the guest resets and boots the
@@ -4087,13 +4198,13 @@ def run_test(args: argparse.Namespace) -> int:
             # Coordinates on the 1280x800 screen: dock Power (814, 749),
             # Restart button in the Power panel (814, 627).
             restart_ok = False
-            restart_detail = "Files, search, Wi-Fi, audio, mixer, pane, clock, screen, refresh, F5, hardware-kit, and window snapping checks not passed"
+            restart_detail = "Files, search, Wi-Fi, audio, mixer, pane, clock, screen, refresh, F5, hardware-kit, regional settings, and window snapping checks not passed"
             if (rename_ok and copy_ok and move_ok and delete_ok and trash_undo_ok and replace_ok
                     and drag_ok and rubber_ok and drag_replace_ok and delete_undo_ok
                     and newfolder_ok and file_search_ok
                     and search_ok and scan_ok and join_ok and volume_ok and mute_ok
                     and picker_ok and input_ok and apps_ok and system_ok and hostname_ok
-                    and hardware_ok and display_ok and display_clock_ok and display_screen_ok
+                    and region_ok and hardware_ok and display_ok and display_clock_ok and display_screen_ok
                     and refresh_ok and f5_ok and hwkit_ok and snap_resize_ok):
                 rs_panel_ppm = artifacts / "yee-power-panel-restart.ppm"
                 rs_panel_png = artifacts / "yee-power-panel-restart.png"
@@ -4186,7 +4297,7 @@ def run_test(args: argparse.Namespace) -> int:
                         f"second boot={boot2}, serial shell={shell2}, login screen={greeter2}, "
                         f"second sign-in={login2}, desktop restored (diff {desktop2_diff:.1%})"
                     )
-            check(names[62], restart_ok,
+            check(names[63], restart_ok,
                   restart_detail if restart_ok else f"Power panel Restart failed ({restart_detail})")
 
             # Final check: dock Power -> Power off button -> clean VM shutdown.
@@ -4231,7 +4342,7 @@ def run_test(args: argparse.Namespace) -> int:
                             f"Power off click -> QEMU exited in {shutdown_secs:.1f} s with code {rc}; "
                             f"serial shutdown markers: {', '.join(markers) or 'none'}"
                         )
-            check(names[63], poweroff_ok,
+            check(names[64], poweroff_ok,
                   poweroff_detail if poweroff_ok else f"Power off failed ({poweroff_detail})")
         else:
             for name in names[2:]:

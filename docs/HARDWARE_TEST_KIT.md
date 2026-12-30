@@ -43,7 +43,7 @@ box per row; write details in the notes.
 | 3 | Desktop draws the background, top bar clock, and dock; text is readable (software rendering; note if slow) | | | | |
 | 4 | Super+L locks the session; the password unlocks it | | | | |
 | 5 | Start (F10 or dock button) opens; typing filters the rows; Enter opens YeeYee Settings | | | | |
-| 6 | Settings panes open: Hardware (shows this machine), Network (lists the devices), Audio (lists output and input), Display (top-bar clock buttons) | | | | |
+| 6 | Settings panes open: System (computer name, time zone, and language controls), Hardware (shows this machine), Network (lists the devices), Audio (lists output and input), Display (top-bar clock buttons) | | | | |
 | 7 | YeeYee Files opens from the dock and lists folders | | | | |
 | 8 | Wired network: `nmcli device status` shows the device connected with an IPv4 address; the report probe reaches the internet | | | | |
 | 9 | Wi-Fi: Scan lists access points; the join form connects with the password | | | | |

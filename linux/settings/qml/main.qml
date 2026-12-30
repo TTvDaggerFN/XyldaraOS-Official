@@ -6,7 +6,8 @@
 // streams, and changes the default output, output/input volume and mute, and
 // application volume and mute through wpctl (a timer watches for hot-plugged
 // devices while the pane is open). The System pane sets the computer name
-// (hostnamectl); the Display pane writes top-bar clock options to
+// (hostnamectl) and the time zone and language (timedatectl / localectl); the
+// Display pane writes top-bar clock options to
 // /etc/yeeyee/display.conf for the YeeYee shell and lists and changes the
 // labwc output mode and scale with wlr-randr. Up/Down or Left/Right switch
 // panes; F5 refreshes. All values come from the live system.
@@ -51,12 +52,16 @@ Window {
     property bool audMessageOk: true
     readonly property bool netBarVisible: win.pane === "network" && win.netMessage.length > 0
 
-    // System pane control state (computer name through hostnamectl).
+    // System pane control state (computer name through hostnamectl, time
+    // zone and language through timedatectl / localectl).
     property var sysInfo: ({})
     property string hostnameInput: ""
     property bool sysBusy: false
     property string sysMessage: ""
     property bool sysMessageOk: true
+    property string sysLastAction: ""
+    property string regionMessage: ""
+    property bool regionMessageOk: true
 
     // Display pane control state: top-bar clock in /etc/yeeyee/display.conf
     // and the labwc output mode/scale from wlr-randr.
@@ -163,8 +168,17 @@ Window {
         if (sysBusy)
             return;
         sysBusy = true;
+        sysLastAction = "set-hostname";
         sysMessage = "";
         backend.systemAction("set-hostname", hostnameInput);
+    }
+
+    function regionAction(action, value) {
+        if (sysBusy)
+            return;
+        sysLastAction = action;
+        regionMessage = "";
+        backend.systemAction(action, value);
     }
 
     function screenOutputInfo() {
@@ -442,8 +456,13 @@ Window {
 
         function onSystemFinished(ok, message) {
             win.sysBusy = false;
-            win.sysMessageOk = ok;
-            win.sysMessage = message;
+            if (win.sysLastAction === "set-timezone" || win.sysLastAction === "set-locale") {
+                win.regionMessageOk = ok;
+                win.regionMessage = message;
+            } else {
+                win.sysMessageOk = ok;
+                win.sysMessage = message;
+            }
             win.refreshSystem();
             if (ok)
                 keyCatcher.forceActiveFocus();
@@ -1382,6 +1401,154 @@ Window {
                             color: win.sysMessage.length > 0 && !win.sysMessageOk
                                    ? "#F05A5A"
                                    : (win.sysMessage.length ? "#4CC38A" : win.cMetalDim)
+                            font.family: "DejaVu Sans"
+                            font.pixelSize: 11
+                        }
+                    }
+                }
+
+                // Regional controls for the System pane: time zone and
+                // language (LANG). A chip click changes the live system
+                // through timedatectl / localectl.
+                Rectangle {
+                    visible: win.pane === "system"
+                    width: rowsCol.width
+                    height: regionCardCol.implicitHeight + 28
+                    radius: 10
+                    color: "#151920"
+                    border.width: 1
+                    border.color: "#232A33"
+
+                    Column {
+                        id: regionCardCol
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        anchors.top: parent.top
+                        anchors.leftMargin: 16
+                        anchors.rightMargin: 16
+                        anchors.topMargin: 14
+                        spacing: 8
+
+                        Row {
+                            spacing: 10
+                            Text {
+                                text: "REGIONAL"
+                                color: win.cMetal
+                                font.family: "DejaVu Sans"
+                                font.pixelSize: 11
+                                font.weight: Font.DemiBold
+                                font.letterSpacing: 1.2
+                                anchors.verticalCenter: parent.verticalCenter
+                            }
+                            Text {
+                                objectName: "regionSummary"
+                                text: ((win.sysInfo && win.sysInfo.timezone) ? win.sysInfo.timezone : "—")
+                                      + "  ·  " + ((win.sysInfo && win.sysInfo.locale) ? win.sysInfo.locale : "—")
+                                color: win.cWhite
+                                font.family: "DejaVu Sans"
+                                font.pixelSize: 12
+                                anchors.verticalCenter: parent.verticalCenter
+                            }
+                        }
+                        Text {
+                            text: "TIME ZONE"
+                            color: win.cMetal
+                            font.family: "DejaVu Sans"
+                            font.pixelSize: 11
+                            font.weight: Font.DemiBold
+                            font.letterSpacing: 1.2
+                        }
+                        Flow {
+                            id: zoneFlow
+                            width: parent.width
+                            spacing: 6
+                            Repeater {
+                                model: (win.sysInfo && win.sysInfo.zones) ? win.sysInfo.zones : []
+                                delegate: Rectangle {
+                                    property bool current: win.sysInfo && win.sysInfo.timezone === modelData.id
+                                    height: 24
+                                    width: zoneChipLabel.implicitWidth + 16
+                                    radius: 7
+                                    color: current
+                                           ? "#3A1416"
+                                           : (zoneChipMouse.containsMouse ? "#2E3540" : "#232830")
+                                    border.width: 1
+                                    border.color: current
+                                                 ? "#F05A5A"
+                                                 : (zoneChipMouse.containsMouse ? "#3E4754" : "#343B46")
+                                    Text {
+                                        id: zoneChipLabel
+                                        anchors.centerIn: parent
+                                        text: modelData.label
+                                        color: current ? "#FFFFFF" : win.cWhite
+                                        font.family: "DejaVu Sans"
+                                        font.pixelSize: 11
+                                        font.weight: Font.DemiBold
+                                    }
+                                    MouseArea {
+                                        id: zoneChipMouse
+                                        anchors.fill: parent
+                                        hoverEnabled: true
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: win.regionAction("set-timezone", modelData.id)
+                                    }
+                                }
+                            }
+                        }
+                        Text {
+                            text: "LANGUAGE"
+                            color: win.cMetal
+                            font.family: "DejaVu Sans"
+                            font.pixelSize: 11
+                            font.weight: Font.DemiBold
+                            font.letterSpacing: 1.2
+                        }
+                        Flow {
+                            id: localeFlow
+                            width: parent.width
+                            spacing: 6
+                            Repeater {
+                                model: (win.sysInfo && win.sysInfo.locales) ? win.sysInfo.locales : []
+                                delegate: Rectangle {
+                                    property bool current: win.sysInfo && win.sysInfo.locale === modelData.id
+                                    height: 24
+                                    width: localeChipLabel.implicitWidth + 16
+                                    radius: 7
+                                    color: current
+                                           ? "#3A1416"
+                                           : (localeChipMouse.containsMouse ? "#2E3540" : "#232830")
+                                    border.width: 1
+                                    border.color: current
+                                                 ? "#F05A5A"
+                                                 : (localeChipMouse.containsMouse ? "#3E4754" : "#343B46")
+                                    Text {
+                                        id: localeChipLabel
+                                        anchors.centerIn: parent
+                                        text: modelData.label
+                                        color: current ? "#FFFFFF" : win.cWhite
+                                        font.family: "DejaVu Sans"
+                                        font.pixelSize: 11
+                                        font.weight: Font.DemiBold
+                                    }
+                                    MouseArea {
+                                        id: localeChipMouse
+                                        anchors.fill: parent
+                                        hoverEnabled: true
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: win.regionAction("set-locale", modelData.id)
+                                    }
+                                }
+                            }
+                        }
+                        Text {
+                            width: parent.width
+                            wrapMode: Text.Wrap
+                            text: win.regionMessage.length
+                                  ? win.regionMessage
+                                  : "Changes the live system (timedatectl / localectl)  ·  the language applies to new sessions"
+                            color: win.regionMessage.length > 0 && !win.regionMessageOk
+                                   ? "#F05A5A"
+                                   : (win.regionMessage.length ? "#4CC38A" : win.cMetalDim)
                             font.family: "DejaVu Sans"
                             font.pixelSize: 11
                         }

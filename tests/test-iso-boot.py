@@ -13,8 +13,9 @@ and F5), YeeYee Files (rename with F2, copy, move, delete, multi-select,
 the Replace prompt, Trash, Undo, and drag and drop with mouse and
 keyboard), the labwc titlebar buttons, window move/resize with the mouse,
 mouse wheel scrolling, a Wi-Fi scan and join against a simulated access
-point (yee-wifi-sim), the Super+L lock screen, and Restart and Power off
-from the Power panel.
+point (yee-wifi-sim), the hardware test kit command `yee-hw-report` (with
+`--tone`) and the getty on tty2, the Super+L lock screen, and Restart and
+Power off from the Power panel.
 """
 from __future__ import annotations
 
@@ -360,6 +361,7 @@ def run_test(args: argparse.Namespace) -> int:
         "Top bar clock buttons in the Display pane change the shell clock live",
         "Mouse click on the Settings Refresh button re-reads the output volume (wpctl) and updates the timestamp",
         "F5 in the Settings window re-reads the output volume (wpctl) and shows the same pane as the Refresh button",
+        "yee-hw-report collects yee-hwd, network, audio, and rendering facts into a report bundle (tty2 console enabled)",
         "Mouse click on the Restart button in the Power panel reboots the VM back to the desktop",
         "Mouse click on the Power off button in the Power panel shuts the VM down cleanly",
     ]
@@ -637,7 +639,7 @@ def run_test(args: argparse.Namespace) -> int:
             check(names[3], kern_ok, "uname Linux x86_64 + /proc/version" if kern_ok else "kernel evidence missing")
 
             tools_list = ("yee-welcome", "yee-release", "yee-login", "yee-session", "yee-shell",
-                          "yee-hwd", "yee-settings", "yee-files", "yee-lockscreen")
+                          "yee-hwd", "yee-hw-report", "yee-settings", "yee-files", "yee-lockscreen")
             ident = run_cmd(
                 "hostname; cat /proc/cmdline; for t in " + " ".join(tools_list) + "; do command -v $t; done; echo YEE_END",
                 "YEE_END")
@@ -3283,6 +3285,106 @@ def run_test(args: argparse.Namespace) -> int:
                 run_cmd("/usr/local/bin/yee-wifi-sim stop", "yee-wifi-sim: stopped", timeout=10.0)
                 time.sleep(0.5)
 
+            # Hardware test kit: getty@tty2 gives a real-hardware tester a text
+            # console next to the tty1 desktop, and yee-hw-report collects
+            # yee-hwd, network, audio, and rendering facts into a report
+            # bundle. Run it now, while the desktop session (and its PipeWire
+            # socket) is up, and read the bundle back over the serial console.
+            hwkit_ok = False
+            # Use explicit markers and substring checks: the serial console
+            # prefixes output lines with OSC 3008 shell-integration escapes.
+            tty2_raw = run_cmd("echo; echo TTY2_STATE=$(systemctl is-active getty@tty2.service); echo YEE_END",
+                               "YEE_END", timeout=6.0)
+            tty2_active = "TTY2_STATE=active" in strip_ansi(tty2_raw)
+            tty2_note = "active" if tty2_active else f"inactive ({strip_ansi(tty2_raw)[-60:]!r})"
+            run_cmd("rm -rf /tmp/yee-hw-kit; echo YEE_END", "YEE_END", timeout=6.0)
+            kit_out = run_cmd(
+                "echo; /usr/local/bin/yee-hw-report --tone /tmp/yee-hw-kit; echo HWKIT_RC=$?; echo YEE_END",
+                "YEE_END", timeout=45.0)
+            kit_plain = strip_ansi(kit_out)
+            kit_match = re.search(r"report bundle written to (\S+)", kit_plain)
+            bundle = kit_match.group(1) if kit_match else ""
+            if "HWKIT_RC=0" in kit_plain and bundle.startswith("/tmp/yee-hw-kit/yee-hw-report-"):
+                json_region = run_cmd(f"cat {bundle}/hardware.json; echo; echo YEE_END", "YEE_END", timeout=10.0)
+                kit_json = extract_json(strip_ansi(json_region))
+                rep_region = strip_ansi(run_cmd(
+                    f"cat {bundle}/report.md; echo; echo YEE_REPORT_END", "YEE_REPORT_END", timeout=15.0))
+                rep_start = rep_region.find("# YeeYeeOS hardware test report")
+                tail_marker = "`logs/dmesg.txt`"
+                rep_end = rep_region.rfind(tail_marker)
+                report_md = (rep_region[rep_start:rep_end + len(tail_marker)]
+                             if (rep_start >= 0 and rep_end > rep_start) else "")
+                if report_md:
+                    (artifacts / "hardware-kit-report.md").write_text(
+                        report_md.replace("\r\n", "\n").replace("\r", "\n") + "\n", encoding="utf-8")
+                files_out = strip_ansi(run_cmd(
+                    f"cd {bundle} && for f in logs/*; do echo FILE_$(basename $f); done; "
+                    "test -s hardware.json && echo STATE_JSON_OK; "
+                    "test -s report.md && echo STATE_REPORT_OK; echo YEE_END", "YEE_END", timeout=8.0))
+                want_logs = ("yee-hwd-summary.txt", "lspci.txt", "lsusb.txt", "dmesg.txt", "system.txt", "firmware.txt",
+                             "kernel-errors.txt", "network-devices.txt", "network-ip.txt",
+                             "network-nmcli-show.txt", "network-wifi.txt", "network-probe.txt",
+                             "network-dmesg.txt", "audio-alsa.txt", "audio-dmesg.txt",
+                             "audio-wpctl-status.txt", "audio-wpctl-volume.txt", "audio-tone.txt",
+                             "render-gpu.txt", "render-drm.txt", "render-session.txt",
+                             "render-journal.txt", "render-dmesg.txt")
+                logs_found = [n for n in want_logs if ("FILE_" + n) in files_out]
+                files_ok = "STATE_JSON_OK" in files_out and "STATE_REPORT_OK" in files_out
+                want_sections = (
+                    "## Tester notes", "## Hardware: yee-hwd --summary", "## System: identity",
+                    "## PCI devices (lspci -nnk)", "## USB devices (lsusb)",
+                    "## Network: devices (nmcli device status)", "## Network: addresses and routes (ip)",
+                    "## Network: Wi-Fi radio and scan (nmcli)", "## Network: DNS and connectivity probe",
+                    "## Audio: ALSA cards and devices", "## Audio: PipeWire status (wpctl status)",
+                    "## Audio: default output and input (wpctl)", "## Audio: test tone (--tone)",
+                    "## Rendering: GPU devices (lspci)", "## Rendering: DRM devices and connectors",
+                    "## Rendering: compositor and session processes",
+                    "## Rendering: DRM kernel messages (dmesg)",
+                    "## Bundle files",
+                )
+                j = kit_json if isinstance(kit_json, dict) else {}
+                product = str(j.get("system", {}).get("product", ""))
+                json_ok = (
+                    j.get("tool") == "yee-hwd" and j.get("schema") == 1
+                    and bool(j.get("system", {}).get("vendor")) and bool(product)
+                    and bool(j.get("cpu", {}).get("cores"))
+                    and len(j.get("gpus", [])) >= 1 and len(j.get("audio", {}).get("cards", [])) >= 1
+                    and product in report_md
+                )
+                hwkit_ok = (
+                    tty2_active
+                    and json_ok
+                    and bool(report_md)
+                    and files_ok
+                    and len(logs_found) == len(want_logs)
+                    and all(s in report_md for s in want_sections)
+                    and "YeeYeeOS hardware report" in report_md
+                    and "  Machine: " in report_md
+                    and "enp0s2" in report_md and "10.0.2.15" in report_md
+                    and "Built-in Audio Analog Stereo" in report_md
+                    and "pw-play rc=0" in report_md and "440 Hz" in report_md
+                    and "WLR_RENDERER=pixman" in report_md and "/dev/dri" in report_md
+                    and "status=connected" in report_md and "1280x800" in report_md
+                )
+                hwkit_detail = (
+                    f"getty@tty2={tty2_note}; bundle {bundle}; "
+                    f"report {len(report_md)} chars, {sum(1 for s in want_sections if s in report_md)}"
+                    f"/{len(want_sections)} sections; hardware.json tool={j.get('tool')}, "
+                    f"vendor={j.get('system', {}).get('vendor')!r}, product={product!r}, "
+                    f"cpu={j.get('cpu', {}).get('cores')}, gpus={len(j.get('gpus', []))}, "
+                    f"audio_cards={len(j.get('audio', {}).get('cards', []))}; "
+                    f"logs {len(logs_found)}/{len(want_logs)}; files_ok={files_ok}; "
+                    f"tone={'pw-play rc=0' if 'pw-play rc=0' in report_md else 'missing'}; "
+                    f"render={'pixman' if 'WLR_RENDERER=pixman' in report_md else 'missing'}/"
+                    f"{'connected 1280x800' if ('status=connected' in report_md and '1280x800' in report_md) else 'no connected mode'}"
+                )
+            else:
+                hwkit_detail = (
+                    f"getty@tty2={tty2_note}; "
+                    f"bundle={bundle or 'none'}; HWKIT_RC={'0' if 'HWKIT_RC=0' in kit_plain else 'nonzero or missing'}"
+                )
+            check(names[54], hwkit_ok, hwkit_detail if hwkit_ok else f"hardware test kit failed ({hwkit_detail})")
+
             # Restart via mouse: dock Power -> Restart -> systemctl reboot.
             # QEMU runs without -no-reboot, so the guest resets and boots the
             # live ISO again. The check requires the systemd reboot target and
@@ -3292,11 +3394,12 @@ def run_test(args: argparse.Namespace) -> int:
             # Coordinates on the 1280x800 screen: dock Power (814, 749),
             # Restart button in the Power panel (814, 627).
             restart_ok = False
-            restart_detail = "Files, search, Wi-Fi, audio, mixer, pane, clock, refresh, and F5 checks not passed"
+            restart_detail = "Files, search, Wi-Fi, audio, mixer, pane, clock, refresh, F5, and hardware-kit checks not passed"
             if (rename_ok and copy_ok and move_ok and delete_ok and trash_undo_ok and replace_ok
                     and drag_ok and search_ok and scan_ok and join_ok and volume_ok and mute_ok
                     and picker_ok and input_ok and apps_ok and system_ok and hostname_ok
-                    and hardware_ok and display_ok and display_clock_ok and refresh_ok and f5_ok):
+                    and hardware_ok and display_ok and display_clock_ok and refresh_ok and f5_ok
+                    and hwkit_ok):
                 rs_panel_ppm = artifacts / "yee-power-panel-restart.ppm"
                 rs_panel_png = artifacts / "yee-power-panel-restart.png"
                 boot2_ppm = artifacts / "yee-desktop-restarted.ppm"
@@ -3388,7 +3491,7 @@ def run_test(args: argparse.Namespace) -> int:
                         f"second boot={boot2}, serial shell={shell2}, login screen={greeter2}, "
                         f"second sign-in={login2}, desktop restored (diff {desktop2_diff:.1%})"
                     )
-            check(names[54], restart_ok,
+            check(names[55], restart_ok,
                   restart_detail if restart_ok else f"Power panel Restart failed ({restart_detail})")
 
             # Final check: dock Power -> Power off button -> clean VM shutdown.
@@ -3433,7 +3536,7 @@ def run_test(args: argparse.Namespace) -> int:
                             f"Power off click -> QEMU exited in {shutdown_secs:.1f} s with code {rc}; "
                             f"serial shutdown markers: {', '.join(markers) or 'none'}"
                         )
-            check(names[55], poweroff_ok,
+            check(names[56], poweroff_ok,
                   poweroff_detail if poweroff_ok else f"Power off failed ({poweroff_detail})")
         else:
             for name in names[2:]:

@@ -137,6 +137,8 @@ for unit in \
     "$AIROOT/usr/local/bin/yee-lockscreen" \
     "$AIROOT/usr/local/bin/yee-shell" \
     "$AIROOT/usr/local/bin/yee-hwd" \
+    "$AIROOT/usr/local/bin/yee-hw-report" \
+    "$AIROOT/usr/share/yeeyee/sounds/test-tone.wav" \
     "$AIROOT/usr/local/bin/yee-settings" \
     "$AIROOT/usr/local/bin/yee-files" \
     "$AIROOT/usr/share/yeeyee/shell/main.qml" \

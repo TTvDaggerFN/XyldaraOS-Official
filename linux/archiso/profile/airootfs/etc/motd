@@ -13,3 +13,8 @@ Or use YeeYee Settings > Network in the desktop.
 
 Try: yee-welcome   yee-hwd --summary   yee-files --list /usr/share/yeeyee
      yee-settings --network-json   cat /etc/os-release   uname -r
+
+Hardware test kit: Ctrl+Alt+F2 opens a text console next to the desktop
+(login root / yeeyee). Mount a USB stick at /mnt and run
+  yee-hw-report --tone /mnt
+to save a hardware report bundle (report.md, hardware.json, logs/).

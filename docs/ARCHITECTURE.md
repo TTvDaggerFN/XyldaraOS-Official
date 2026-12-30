@@ -25,7 +25,7 @@ builds the experience, services, runtime, and ecosystem.
 | Applications | Qt 6 / QML | `yee-settings`, `yee-files`, `yee-hwd` (Qt 6 Core) installed in `/usr/local/bin` |
 | Graphics | virtio-gpu/DRM with wlroots pixman renderer and Mesa included; hardware GL/Vulkan not exercised | Software rendering only in tests |
 | CPU microcode / firmware | `intel-ucode`, `amd-ucode`, `linux-firmware` default set without `linux-firmware-amd` (1.5 GiB non-GPU AMD) | Installed in the live root (402 MiB of firmware) |
-| Hardware detection | `yee-hwd` + enabled oneshot `yee-hwd.service` | Writes `/run/yeeyee/hardware.json` at boot; `--json` and `--summary` for tools and consoles |
+| Hardware detection | `yee-hwd` + enabled oneshot `yee-hwd.service`; `/usr/local/bin/yee-hw-report` | Writes `/run/yeeyee/hardware.json` at boot; `--json` and `--summary` for tools and consoles. `yee-hw-report` writes a hardware test bundle (`report.md`, `hardware.json`, `logs/`) for physical-machine runs; `getty@tty2.service` gives a text console next to the tty1 desktop |
 | Wi-Fi / network stack | `NetworkManager` 1.58 + `wpa_supplicant` + `systemd-resolved` (`dns=systemd-resolved`) | `NetworkManager` and `systemd-resolved` enabled; `iwd`, `systemd-networkd` (masked against the Arch preset), and `dhcpcd` removed. Wired DHCP, Wi-Fi radio control, and Wi-Fi scan/join verified in QEMU (scan and join against a simulated AP from `yee-wifi-sim`: `mac80211_hwsim` + `hostapd` + `dnsmasq`); real Wi-Fi hardware untested |
 | Audio | PipeWire 1.6 + WirePlumber 0.5 (`pipewire`, `pipewire-pulse`, `pipewire-alsa`, `wireplumber`) | Started by `yee-session`, which waits for the PipeWire socket before starting WirePlumber; XF86 volume/mute keys call `wpctl`; the YeeYee Settings Audio pane lists the output sinks, the default input source, and the playback streams (`pw-dump`, with `wpctl status` as fallback) and changes the default output (WirePlumber `wpctl set-default`), volume (5% steps), and mute (`wpctl`) for the output, the input, and each stream, with a 1.5 s hot-plug watch; `--audio-json` includes `outputs`, `input`, and `streams`, and `--audio-action` accepts `set-default <id>`, `input-volume-up`, `input-volume-down`, `toggle-input-mute`, `stream-volume-up <id>`, `stream-volume-down <id>`, `toggle-stream-mute <id>` |
 | Login manager / lock screen | YeeYee own: `yee-login` + `yee-lockscreen` | `yee-login` (tty1) runs labwc with `/etc/yee-login/labwc/rc.xml` and `yee-lockscreen --login`; PAM service `yee-login` (`pam_unix`). Lock screen uses `ext-session-lock-v1` (Super+L / Power panel Lock). Qt offscreen + wl_shm drawing, xkbcommon keyboard, wl_pointer focus for the password field |
@@ -172,6 +172,15 @@ builds the experience, services, runtime, and ecosystem.
   `/sys/class/net`, `/sys/bus/pci`, `/proc/asound/cards`, and firmware
   directories, and prints JSON (schema 1). `yee-hwd.service` runs it once at
   boot into `/run/yeeyee/hardware.json`.
+- Hardware test kit: `yee-hw-report [--tone] [BASE_DIR]` (shell script,
+  `/usr/local/bin/yee-hw-report`) runs `yee-hwd --summary`/`--json` plus
+  `nmcli`, `ip`, `lspci`, `lsusb`, `wpctl`, `pw-play`, DRM sysfs, and journal
+  probes, finds the PipeWire socket of the running desktop session from tty2
+  or ttyS0, and writes `report.md`, `hardware.json`, and `logs/` into a
+  `yee-hw-report-<timestamp>/` bundle (docs/HARDWARE_TEST_KIT.md). `--tone`
+  plays the bundled `/usr/share/yeeyee/sounds/test-tone.wav` (2 s, 440 Hz
+  mono, 48 kHz) with `pw-play`. `getty@tty2.service` is enabled in the image;
+  tty2 (`Ctrl+Alt+F2`) is a text login and tty1 stays the desktop.
 - Ready markers: `yee-session` prints `YEEYEEOS_SESSION_START version=0.7.0
   compositor=labwc shell=yee-shell` to `/dev/console` and the kernel log;
   `yee-shell` prints `YEEYEEOS_SHELL_READY version=0.7.0 compositor=labwc
@@ -234,7 +243,8 @@ builds the experience, services, runtime, and ecosystem.
 4. systemd starts the base system; `yee-release.service` prints
    `YEEYEEOS_LINUX_BOOT_OK ...` on the console and kernel log;
    `yee-hwd.service` writes `/run/yeeyee/hardware.json`.
-5. agetty auto-logs in `root` on tty1 and ttyS0; `/etc/profile.d` runs
+5. agetty auto-logs in `root` on tty1 and ttyS0, and `getty@tty2.service`
+   shows a text login on tty2 (`Ctrl+Alt+F2`); `/etc/profile.d` runs
    `yee-welcome` to show the YeeYeeOS Linux banner.
 6. On tty1, `/root/.bash_profile` runs `yee-login`, which starts labwc with
    `/etc/yee-login/labwc/rc.xml` and `yee-lockscreen --login`. The login

@@ -1,11 +1,11 @@
 {
   "iso": "/workspace/chats/8207515a5ea64b463d6ad46a/build/iso-out/yeeyeeos-0.7.0-dev-x86_64.iso",
-  "iso_sha256": "ca4c89c1248b5a3c3359f8b34cf3264afe1f06175ed0e25b3607958fbbc7764c",
+  "iso_sha256": "2f9fc33a3cfc97d00569cd7115213479d97cebfddeb539a099a0b6d61b6332a6",
   "emulator": "qemu-system-x86_64",
   "firmware": "/workspace/homes/8207515a5ea64b463d6ad46a/toolchain/root/usr/share/OVMF",
   "acceleration": "kvm",
   "suite": "linux-iso-boot",
-  "duration_seconds": 686.44,
+  "duration_seconds": 683.06,
   "failures": [],
   "checks": [
     {
@@ -31,7 +31,7 @@
     {
       "name": "Hostname, live-ISO kernel command line, and YeeYeeOS tools are installed",
       "ok": true,
-      "detail": "hostname=yee-live, archisobasedir=yee, 9 YeeYee tools present"
+      "detail": "hostname=yee-live, archisobasedir=yee, 10 YeeYee tools present"
     },
     {
       "name": "Firmware, microcode, NetworkManager, resolved, labwc, layer-shell-qt, PipeWire and login tools are in the image",
@@ -56,7 +56,7 @@
     {
       "name": "The login screen ignores typing until the password field is clicked, then rejects a wrong password",
       "ok": true,
-      "detail": "click outside unfocused the field (diff 0.17%), typing ignored=True, click on field focused it (diff 0.27%); wrong password rejected by PAM, login screen stayed up, error shown (diff 2.05%)"
+      "detail": "click outside unfocused the field (diff 0.17%), typing ignored=True, click on field focused it (diff 0.17%); wrong password rejected by PAM, login screen stayed up, error shown (diff 1.95%)"
     },
     {
       "name": "Typing the correct password after clicking the password field signs in and starts the desktop session",
@@ -111,7 +111,7 @@
     {
       "name": "The mouse Wi-Fi button in YeeYee Settings turns the Wi-Fi radio off and on",
       "ok": true,
-      "detail": "Wi-Fi click -> radio off=True (UI diff 0.8%), click again -> radio on=True (UI diff 0.05%)"
+      "detail": "Wi-Fi click -> radio off=True (UI diff 0.8%), click again -> radio on=True (UI diff 0.06%)"
     },
     {
       "name": "Alt+F4 closes the Settings window and returns to the desktop",
@@ -136,7 +136,7 @@
     {
       "name": "The lock screen ignores typing until the password field is clicked; wrong stays locked, right unlocks",
       "ok": true,
-      "detail": "click outside unfocused (diff 0.17%), typing ignored=True; click on field + wrong password rejected by PAM (error diff 1.95%), still locked=True; click on field + correct password unlocked, desktop restored (diff 0.0%)"
+      "detail": "click outside unfocused (diff 0.17%), typing ignored=True; click on field + wrong password rejected by PAM (error diff 2.12%), still locked=True; click on field + correct password unlocked, desktop restored (diff 0.0%)"
     },
     {
       "name": "The Power panel opens by mouse click and its Lock button locks the session",
@@ -151,12 +151,12 @@
     {
       "name": "Mouse click on the dock Settings button opens YeeYee Settings",
       "ok": true,
-      "detail": "dock Settings click opened YeeYee Settings (diff 28.7% vs desktop)"
+      "detail": "dock Settings click opened YeeYee Settings (diff 28.8% vs desktop)"
     },
     {
       "name": "Mouse clicks on the titlebar buttons maximize, restore, and minimize the Settings window",
       "ok": true,
-      "detail": "maximize -> screen diff 35.5% vs the window, titlebar button glyph pixels [14, 42, 13]; maximize click again -> frame (139, 82, 1140, 667) (diff 0.41% vs the window); minimize -> hidden (diff 0.03% vs desktop), running=True; Alt+Tab -> frame (139, 82, 1140, 667) (diff 0.48%)"
+      "detail": "maximize -> screen diff 35.5% vs the window, titlebar button glyph pixels [14, 42, 13]; maximize click again -> frame (139, 82, 1140, 667) (diff 0.41% vs the window); minimize -> hidden (diff 0.03% vs desktop), running=True; Alt+Tab -> frame (139, 82, 1140, 667) (diff 0.49%)"
     },
     {
       "name": "Mouse drag on the Settings titlebar moves the window, and a drag on its right edge resizes it",
@@ -186,7 +186,7 @@
     {
       "name": "Move button in YeeYee Files moves a file with a typed path and Enter",
       "ok": true,
-      "detail": "draft.txt row click + Move\u2026 click + typed '/root/lab/docs' (red button pixels 3532) + Enter -> /root/lab/docs/draft.txt has 'move me' and /root/lab/draft.txt is gone; green status pixels 405, UI diff 2.25% vs before the move"
+      "detail": "draft.txt row click + Move\u2026 click + typed '/root/lab/docs' (red button pixels 3532) + Enter -> /root/lab/docs/draft.txt has 'move me' and /root/lab/draft.txt is gone; green status pixels 405, UI diff 2.22% vs before the move"
     },
     {
       "name": "Delete key in YeeYee Files deletes a file after a mouse click on Delete",
@@ -201,7 +201,7 @@
     {
       "name": "Multi-select copy in YeeYee Files replaces an existing file after the Replace prompt, and Undo restores it",
       "ok": true,
-      "detail": "renamed.txt click + Ctrl+click undo.txt + Copy\u2026 '/root/lab/docs' + Copy -> Replace prompt (UI diff 54.2%, red button pixels 3468); Replace click -> docs/undo.txt copied and docs/renamed.txt replaced (old copy in Trash), green status pixels 424; Ctrl+Z -> docs/undo.txt removed and the old docs/renamed.txt restored from Trash, green status pixels 298, UI diff 0.12%"
+      "detail": "renamed.txt click + Ctrl+click undo.txt + Copy\u2026 '/root/lab/docs' + Copy -> Replace prompt (UI diff 54.2%, red button pixels 3468); Replace click -> docs/undo.txt copied and docs/renamed.txt replaced (old copy in Trash), green status pixels 424; Ctrl+Z -> docs/undo.txt removed and the old docs/renamed.txt restored from Trash, green status pixels 298, UI diff 0.11%"
     },
     {
       "name": "Drag and drop in YeeYee Files moves a file row onto a folder row",
@@ -211,7 +211,7 @@
     {
       "name": "Mouse click on the Scan button in YeeYee Settings lists the simulated Wi-Fi network (yee-wifi-sim)",
       "ok": true,
-      "detail": "Scan click -> 'YeeYee-Lab' listed (signal 100%, security WPA2), green result-message pixels 254, UI diff 17.3% vs before the scan"
+      "detail": "Scan click -> 'YeeYee-Lab' listed (signal 100%, security WPA2), green result-message pixels 254, UI diff 16.0% vs before the scan"
     },
     {
       "name": "Mouse clicks and typing in the Wi-Fi join form reject a wrong password and join the simulated network",
@@ -221,7 +221,7 @@
     {
       "name": "Mouse clicks on the Audio pane Volume down and Volume up buttons lower and raise the output volume (wpctl)",
       "ok": true,
-      "detail": "Audio pane opened; wpctl volume 0.40 -> click Volume down -> 0.35 (expected 0.35), click Volume up -> 0.4 (expected 0.40); meter green pixels 2332 -> 2044 -> 2332, UI diff 0.48% then 0.67%"
+      "detail": "Audio pane opened; wpctl volume 0.40 -> click Volume down -> 0.35 (expected 0.35), click Volume up -> 0.4 (expected 0.40); meter green pixels 2332 -> 2044 -> 2332, UI diff 0.49% then 0.67%"
     },
     {
       "name": "Mouse click on the Audio pane Mute button mutes and unmutes the output (wpctl)",
@@ -231,17 +231,17 @@
     {
       "name": "Mouse click on an output device row in the Audio pane changes the default output sink (WirePlumber, hot-plug list)",
       "ok": true,
-      "detail": "null sink yee_lab_output (node 58) listed automatically (hot-plug, no click) with the Default badge on the Built-in row (green pixels 120 / 0); mouse click on the YeeYee Lab Output row -> default sink 'yee_lab_output', volume 100%, Default badge moved (green pixels 0 / 120, UI diff 3.87%); mouse click on the Built-in Audio row -> default sink 'alsa_output.pci-0000_00_03.0.analog-stereo' (green pixels 120 / 0, UI diff 5.96%); pw-cli destroy 58 -> outputs=[('alsa_output.pci-0000_00_03.0.analog-stereo', 'Built-in Audio Analog Stereo', True, 49)], lab row bright pixels 485 -> 0 (UI diff 9.15%)"
+      "detail": "null sink yee_lab_output (node 58) listed automatically (hot-plug, no click) with the Default badge on the Built-in row (green pixels 120 / 0); mouse click on the YeeYee Lab Output row -> default sink 'yee_lab_output', volume 100%, Default badge moved (green pixels 0 / 120, UI diff 3.86%); mouse click on the Built-in Audio row -> default sink 'alsa_output.pci-0000_00_03.0.analog-stereo' (green pixels 120 / 0, UI diff 5.96%); pw-cli destroy 58 -> outputs=[('alsa_output.pci-0000_00_03.0.analog-stereo', 'Built-in Audio Analog Stereo', True, 49)], lab row bright pixels 485 -> 0 (UI diff 9.15%)"
     },
     {
       "name": "Mouse clicks on the Audio pane input Volume down, Volume up, and Mute buttons change the default input (wpctl)",
       "ok": true,
-      "detail": "input source 'alsa_input.pci-0000_00_03.0.analog-stereo'; wpctl volume 1.00 -> click Input down -> 0.95 (expected 0.95), click up -> 1.0; meter green pixels 5844 -> 5556 -> 5844 (UI diff 0.37% / 0.58%); Mute click -> muted=True (green pixels 0), Unmute click -> muted=False (green pixels 5844; UI diff 1.13% / 0.83%)"
+      "detail": "input source 'alsa_input.pci-0000_00_03.0.analog-stereo'; wpctl volume 1.00 -> click Input down -> 0.95 (expected 0.95), click up -> 1.0; meter green pixels 5844 -> 5556 -> 5844 (UI diff 0.37% / 0.58%); Mute click -> muted=True (green pixels 0), Unmute click -> muted=False (green pixels 5844; UI diff 1.13% / 0.84%)"
     },
     {
       "name": "A playback stream appears in the Audio pane Applications list and its mouse buttons change stream volume and mute (wpctl)",
       "ok": true,
-      "detail": "pw-cat stream (node 61, app 'pw-cat') listed under APPLICATIONS without a click (bright pixels 701, UI diff 2.25%); Vol down click -> 0.95 (expected 0.95), back -> 1.0; Mute click -> muted=True, Unmute click -> muted=False; after pkill the list is empty again and the UI diff vs the listed row is 2.42%"
+      "detail": "pw-cat stream (node 58, app 'pw-cat') listed under APPLICATIONS without a click (bright pixels 701, UI diff 2.25%); Vol down click -> 0.95 (expected 0.95), back -> 1.0; Mute click -> muted=True, Unmute click -> muted=False; after pkill the list is empty again and the UI diff vs the listed row is 2.42%"
     },
     {
       "name": "Mouse click on the Settings sidebar System row opens the System pane",
@@ -266,27 +266,32 @@
     {
       "name": "Top bar clock buttons in the Display pane change the shell clock live",
       "ok": true,
-      "detail": "Display TOP BAR CLOCK: Seconds click -> clock_seconds=True, clock bright pixels 245 -> 345, pill left x 978 -> 952 (pane diff 0.74%); second click -> 245 pixels, pill x 978; 24-hour click -> clock24=False (334 pixels, pill x 956); click again -> clock24=True (239 pixels, pill x 978)"
+      "detail": "Display TOP BAR CLOCK: Seconds click -> clock_seconds=True, clock bright pixels 252 -> 344, pill left x 978 -> 952 (pane diff 0.76%); second click -> 232 pixels, pill x 978; 24-hour click -> clock24=False (321 pixels, pill x 956); click again -> clock24=True (232 pixels, pill x 978)"
     },
     {
       "name": "Mouse click on the Settings Refresh button re-reads the output volume (wpctl) and updates the timestamp",
       "ok": true,
-      "detail": "wpctl volume 0.40 -> set 0.25 out-of-band, click Refresh -> pane shows 0.25; meter green pixels 2332 -> 1452 -> 2332 (restored 0.40); timestamp pixels changed 99 / 85; screen diff 0.34%"
+      "detail": "wpctl volume 0.40 -> set 0.25 out-of-band, click Refresh -> pane shows 0.25; meter green pixels 2332 -> 1452 -> 2332 (restored 0.40); timestamp pixels changed 134 / 31; screen diff 0.35%"
     },
     {
       "name": "F5 in the Settings window re-reads the output volume (wpctl) and shows the same pane as the Refresh button",
       "ok": true,
-      "detail": "wpctl volume 0.40 -> set 0.25 out-of-band, press F5 -> pane shows 0.25; meter green pixels 2332 -> 1452 -> 2332 (restored 0.40); timestamp pixels changed 43 / 60; screen diff 0.10%; vs Refresh-button result: 42 timestamp pixels differ, 0 other pixels differ"
+      "detail": "wpctl volume 0.40 -> set 0.25 out-of-band, press F5 -> pane shows 0.25; meter green pixels 2332 -> 1452 -> 2332 (restored 0.40); timestamp pixels changed 62 / 38; screen diff 0.10%; vs Refresh-button result: 76 timestamp pixels differ, 0 other pixels differ"
+    },
+    {
+      "name": "yee-hw-report collects yee-hwd, network, audio, and rendering facts into a report bundle (tty2 console enabled)",
+      "ok": true,
+      "detail": "getty@tty2=active; bundle /tmp/yee-hw-kit/yee-hw-report-20261230-044206; report 25394 chars, 18/18 sections; hardware.json tool=yee-hwd, vendor='QEMU', product='Standard PC (Q35 + ICH9, 2009)', cpu=2, gpus=1, audio_cards=1; logs 23/23; files_ok=True; tone=pw-play rc=0; render=pixman/connected 1280x800"
     },
     {
       "name": "Mouse click on the Restart button in the Power panel reboots the VM back to the desktop",
       "ok": true,
-      "detail": "Restart click -> systemd [Reached target System Reboot, Finished System Reboot], kernel 'reboot: Restarting system'=True, QEMU still running=True (reboot in 3.3 s); second boot=True, serial shell=True, login screen=True, second sign-in=True, desktop restored (diff 0.0%)"
+      "detail": "Restart click -> systemd [Reached target System Reboot, Finished System Reboot], kernel 'reboot: Restarting system'=True, QEMU still running=True (reboot in 4.5 s); second boot=True, serial shell=True, login screen=True, second sign-in=True, desktop restored (diff 0.0%)"
     },
     {
       "name": "Mouse click on the Power off button in the Power panel shuts the VM down cleanly",
       "ok": true,
-      "detail": "Power off click -> QEMU exited in 4.7 s with code 0; serial shutdown markers: reboot: Power down, Reached target System Power Off, Finished System Power Off"
+      "detail": "Power off click -> QEMU exited in 4.1 s with code 0; serial shutdown markers: reboot: Power down, Reached target System Power Off, Finished System Power Off"
     }
   ]
 }

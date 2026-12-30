@@ -83,7 +83,7 @@ ecosystem on top.
     clicks Power in the dock and, with the mouse, **Lock**, **Restart**, and
     **Power off** in the panel. After **Restart** the guest reboots, boots
     the live ISO again, and a second sign-in through the login screen returns
-    to the desktop. After **Power off** the VM shuts down cleanly in 4.7 s
+    to the desktop. After **Power off** the VM shuts down cleanly in 4.1 s
     (QEMU exit code 0, serial shows the systemd power-off sequence and
     `reboot: Power down`).
 - **labwc shortcuts** (`/etc/xdg/labwc/rc.xml`): F10 / Super+Space toggle the
@@ -191,7 +191,11 @@ ecosystem on top.
   service (`yee-hwd.service`) that writes `/run/yeeyee/hardware.json`. It
   reports system identity, CPU, memory, GPUs, storage, network PCI devices and
   interfaces, audio PCI devices and ALSA cards, and firmware/microcode state.
-  It does not install or load drivers.
+  It does not install or load drivers. A real-hardware test kit is included:
+  on tty2 (`Ctrl+Alt+F2`) or the serial console, `yee-hw-report --tone
+  /mnt/usb` collects `yee-hwd`, network, audio, and rendering facts into a
+  report bundle (`report.md`, `hardware.json`, `logs/`) and plays a 2 s test
+  tone. See [docs/HARDWARE_TEST_KIT.md](docs/HARDWARE_TEST_KIT.md).
 - **Audio (PipeWire)**: `pipewire` 1.6, `pipewire-pulse`, `pipewire-alsa`, and
   `wireplumber` 0.5 are in the image. `yee-session` starts `pipewire` directly
   and waits for its socket before starting `wireplumber` (the Arch user units
@@ -217,9 +221,10 @@ ecosystem on top.
 - **Linux foundation**: Linux 7.3.11, UEFI systemd-boot, squashfs live root
   (zstd), `/etc/os-release` 0.7.0, hostname `yee-live`,
   `yee-release.service`, `yee-welcome` banner, `yee-session`; tty1 runs
-  `yee-login` (login screen → desktop session), and ttyS0 auto-logs in root.
-- **QEMU/OVMF boot and desktop test**: `tests/test-iso-boot.py` passes **56/56**
-  checks in 686 s with KVM: boot + serial shell, os-release/kernel/tools,
+  `yee-login` (login screen → desktop session), ttyS0 auto-logs in root, and
+  tty2 (`Ctrl+Alt+F2`) has a text login for the hardware test kit command.
+- **QEMU/OVMF boot and desktop test**: `tests/test-iso-boot.py` passes **57/57**
+  checks in 683 s with KVM: boot + serial shell, os-release/kernel/tools,
   firmware/microcode/NetworkManager/resolved/login tools, `yee-hwd --json`,
   `yee-files --list`, login screen (labwc + ext-session-lock, PAM), typing
   ignored while the field is unfocused, wrong password rejected, clicking the
@@ -265,7 +270,9 @@ ecosystem on top.
   on **Refresh** (an out-of-band `wpctl` volume change appears in the Audio pane after the
   click and the "Updated" time changes), the **F5** key doing the same
   refresh in Settings (the pane matches the Refresh-button result except the
-  time text), a mouse click on the Power
+  time text), the hardware test kit (`getty@tty2.service` active;
+  `yee-hw-report --tone` writes `report.md`, `hardware.json`, and `logs/`,
+  read back and checked from the serial shell), a mouse click on the Power
   panel's **Restart** button (the VM reboots, boots the ISO again, and a
   second mouse sign-in returns to the desktop), and finally a mouse click on
   the Power panel's
@@ -333,18 +340,25 @@ The same commands work on a normal Linux host with `qemu-system-x86_64`, OVMF,
 1. Write `yeeyeeos-0.7.0-dev-x86_64.iso` to a USB stick or CD/DVD, or attach
    it as a CD-ROM. Boot in UEFI mode with Secure Boot off (the ISO is
    unsigned).
-2. The login screen appears on tty1 with software rendering. Sign in as `root`
-   with password `yeeyee`; the serial console (or tty1 shell after the session
-   exits) also gives a root shell.
-3. Wired Ethernet gets DHCP automatically from NetworkManager. For Wi-Fi, use
-   YeeYee Settings → Network (Scan, pick a network, enter the password, Connect)
-   or run `nmcli device wifi connect "<SSID>" password "<password>"` in a
-   console; then check `nmcli device status` / `ip addr`.
-4. The image has no installer, so it runs from RAM only.
+2. Sign in on the tty1 login screen as `root` with password `yeeyee`. The
+   desktop runs with software rendering, so a GPU that is not accelerated
+   still draws the shell. The image has no installer, so it runs from RAM
+   only.
+3. Run the desktop checks in
+   [docs/HARDWARE_TEST_KIT.md](docs/HARDWARE_TEST_KIT.md): login and lock
+   screen, desktop, Settings panes, Files, wired DHCP, Wi-Fi scan and join,
+   and sound.
+4. Plug in a FAT32 or ext4 USB stick, press `Ctrl+Alt+F2` for the text
+   console on tty2, sign in as `root` / `yeeyee`, mount the stick at
+   `/mnt/usb`, and run `yee-hw-report --tone /mnt/usb`. The bundle
+   (`report.md`, `hardware.json`, `logs/`) is written to the stick. The
+   serial console on ttyS0 (or a USB-serial adapter) works the same way.
+5. Copy the bundle into `docs/test-evidence/hardware/<date>-lenovo-b50/` and
+   update [docs/HARDWARE_COMPATIBILITY.md](docs/HARDWARE_COMPATIBILITY.md)
+   with what you saw.
 
 The Lenovo B50 test is still **unverified**: no physical-machine report exists
-for this ISO yet. See [docs/HARDWARE_COMPATIBILITY.md](docs/HARDWARE_COMPATIBILITY.md)
-for what to record.
+for this ISO yet. The kit and the evidence template are ready.
 
 ## Not built yet
 
@@ -370,8 +384,9 @@ for what to record.
 - Windows compatibility (no Wine/Proton backend yet; no compatibility claims).
 - `linux-firmware-amd` (non-GPU AMD firmware, 1.5 GiB) is omitted to fit the
   build disk; add `linux-firmware` instead of the vendor list on a larger disk.
-- Real hardware is untested; only QEMU/OVMF with KVM has run this ISO.
-  Boot is UEFI-only. The ISO is not yet verified to build byte-for-byte
+- Real hardware is untested; only QEMU/OVMF with KVM has run this ISO. The
+  hardware test kit ([docs/HARDWARE_TEST_KIT.md](docs/HARDWARE_TEST_KIT.md))
+  is ready for the Lenovo B50 run. Boot is UEFI-only. The ISO is not yet verified to build byte-for-byte
   identically across runs.
 
 ## Roadmap

@@ -13,7 +13,7 @@ Status date: 2026-12-30. Only tested configurations are listed as verified.
 | Memory | 1447 MiB visible to the live system | Verified | `yee-hwd --json` |
 | Display | QEMU virtio-gpu, 1280x800 DRM output, labwc with wlroots pixman renderer, Qt Quick software rendering | Verified | QMP screendumps of the login screen (focused, unfocused, focused again, error), lock screen (via Super+L, unfocused, error, via the Power panel Lock button), desktop, Start launcher (F10 and dock click, the search box with `fil` typed and the single Files row), Power panel (before Lock, Restart, and Power off), Settings (System pane opened from the sidebar with the COMPUTER NAME card, the field with `yee-lab` and `Computer name changed.`, Hardware, Display with the TOP BAR CLOCK card, top bar with seconds `03:04:44` and the green message, top bar with 12-hour `3:04 AM` and the message, Network, disconnected, reconnected, Wi-Fi off/on, Wi-Fi list and scan, join form, wrong-password error, joined network, Audio pane, volume down, volume up, muted, unmuted, the INPUT VOLUME card, input down, input up, input muted with a grey meter and red Unmute, input unmuted, Audio pane before and after Refresh and restored, Audio pane before and after F5 and restored, output-device list with the built-in sink and the YeeYee Lab Output null sink, after a click on the lab output, after a click back on the built-in sink, after the null sink is destroyed and the row is gone, the APPLICATIONS list with the `pw-cat` stream row and after `pkill` when it is empty again, maximized, minimized, moved, resized, closed from the titlebar), Files (empty home from the dock click, the folder opened from the launcher search; the lab folder with a selected file and text preview; the rename dialog; the renamed file with status; the copy dialog; the copied file; the copied folder; the move dialog; the moved file; the delete dialog; the deleted file; the green status after Trash and after Undo; the Replace existing item? dialog; after Replace; after Ctrl+Z Undo; after the drag and drop with the green status), restored desktop, the login screen after Restart, and the desktop after the second sign-in |
 | Input | QEMU virtio keyboard (QMP `send-key`) and virtio tablet pointer (QMP `input-send-event` absolute motion, press, release): typing passwords, Enter, F10, Alt+F4, Super+E, Super+L, F5 in Settings after the Wi-Fi form, the new file name and destination folder paths in the YeeYee Files dialogs, and F2 and the Delete key in YeeYee Files; typing the Wi-Fi password in the Settings join form; mouse clicks on the login and lock password fields (focus/unfocus), dock Power, Start, Settings, and Files buttons, the Start launcher Settings row, the Power panel Lock, Restart, and Power off buttons, Settings sidebar System, Hardware, Display, and Audio rows, Refresh button in the Settings header, Disconnect/Connect buttons, Wi-Fi radio button, Scan button, listed network row, join form password field and Connect button, Volume down, Volume up, and Mute buttons, output-device rows (YeeYee Lab Output and Built-in Audio Analog Stereo), the OK button on the COMPUTER NAME card, the Seconds and 24-hour clock buttons in the Display pane, the input Volume down, Volume up, and Mute buttons, the application row Vol -, Vol +, Mute, and Unmute buttons, the Settings titlebar maximize/restore/minimize/close buttons, and in YeeYee Files the Home button, the file and folder rows, the Copy…, Move…, Rename…, Trash, and Undo toolbar buttons, the dialog Copy, Delete, and Replace buttons, and Ctrl+click on a file row; typing `fil` in the Start launcher search, the computer name in the Settings field, F2, Enter, and Delete in YeeYee Files; mouse drags on the Settings titlebar (move) and right edge (resize) and a file row dragged onto a folder row in YeeYee Files; mouse wheel scrolling of the Settings Network pane | Keyboard (including the launcher search, F5 in Settings, Ctrl+A and typing the computer name, and F2, Enter, Delete, and Ctrl+Z in YeeYee Files) and those mouse clicks, drags, and wheel scrolls verified | Login and lock screen focus/password tests, Start launcher and search, Settings, Files, lock, mouse, close, titlebar, move/resize, Wi-Fi scan/join, audio volume/mute/output picker/input/mixer/hot-plug, computer name, top-bar clock, Settings panes, Refresh, F5, Restart/reboot, and Power off shutdown tests; YeeYee Files rename, copy, move, delete, trash, undo, replace, and drag tests checked on disk |
-| Power management | QEMU without `-no-reboot`; dock Power → panel Lock / Restart / Power off (`systemctl reboot` / `systemctl poweroff`) | Restart verified: systemd reboot target ("Reached target System Reboot", "Finished System Reboot") and `reboot: Restarting system` on serial, QEMU stayed alive, the ISO booted again and a second mouse sign-in returned to the desktop. Power off verified: clean systemd shutdown ("Reached target System Power Off"), QEMU exit code 0 in 4.7 s, `reboot: Power down` on serial | Boot test, serial log |
+| Power management | QEMU without `-no-reboot`; dock Power → panel Lock / Restart / Power off (`systemctl reboot` / `systemctl poweroff`) | Restart verified: systemd reboot target ("Reached target System Reboot", "Finished System Reboot") and `reboot: Restarting system` on serial, QEMU stayed alive, the ISO booted again and a second mouse sign-in returned to the desktop. Power off verified: clean systemd shutdown ("Reached target System Power Off"), QEMU exit code 0 in 4.1 s, `reboot: Power down` on serial | Boot test, serial log |
 | Audio device | QEMU Intel HDA (`intel-hda` + `hda-duplex`, `-audiodev none`); built-in sink and source `Built-in Audio Analog Stereo` (`alsa_output.pci-0000_00_03.0.analog-stereo`, `alsa_input.pci-0000_00_03.0.analog-stereo`); a PipeWire null sink `yee_lab_output` (description `YeeYee Lab Output`) added by the test with `pw-cli`; a `pw-cat` playback stream of a generated silent WAV file | Verified that PipeWire + WirePlumber run and list the sink, the source, and the stream; YeeYee Settings Audio pane clicks verified with `wpctl`: output volume 0.40 → 0.35 → 0.40 (5% steps) and mute on/off; the null sink appears in the output list without a click (hot-plug watch) and disappears again 3.5 s after `pw-cli destroy`; a click on `YeeYee Lab Output` makes it the default sink (`wpctl inspect @DEFAULT_AUDIO_SINK@` → `yee_lab_output`, 100%), a click on `Built-in Audio Analog Stereo` makes the HDA sink the default again (40%); input volume 1.00 → 0.95 → 1.00 and mute on/off; the `pw-cat` stream is listed under APPLICATIONS and its Vol -/Vol +/Mute/Unmute buttons change that stream's `wpctl get-volume <node>`; real sound hardware, audible sound output, and recording were not tested | Boot test (`wpctl` + `yee-settings --audio-json` + Settings Audio pane), manual `wpctl status` |
 | Network device | QEMU virtio-net (`enp0s2`), NetworkManager 1.58, DHCP `10.0.2.15/24`, MAC `52:54:00:12:34:56`; simulated Wi-Fi for tests (`yee-wifi-sim`: `mac80211_hwsim` radios `wlan0`/`wlan1`, `hostapd` WPA2-PSK access point `YeeYee-Lab`, `dnsmasq` DHCP `192.168.60.0/24`) | Verified: DHCP, disconnect, reconnect, Wi-Fi radio off/on; Wi-Fi Scan, join form (wrong password rejected, right password joins `YeeYee-Lab` with DHCP IPv4 `192.168.60.18/24`) against the simulated access point; no real Wi-Fi radio present in QEMU | Boot test via `yee-settings --network-json`, `--network-action`, and the Settings UI |
 
@@ -81,6 +81,18 @@ Status date: 2026-12-30. Only tested configurations are listed as verified.
   storage, network, audio, firmware/microcode). It only reads system files; it
   never installs or loads drivers. YeeYee Settings shows this report in its
   Hardware, Network, and Audio panes.
+- **Real-hardware test kit:** the image ships `/usr/local/bin/yee-hw-report`.
+  Run on tty2 (`Ctrl+Alt+F2`, text login `root` / `yeeyee`) or on the serial
+  console, `yee-hw-report --tone BASE_DIR` collects `yee-hwd --summary` and
+  `--json`, system and DMI identity, firmware and kernel messages, `lspci`,
+  `lsusb`, NetworkManager state, `ip` addresses and routes, a Wi-Fi scan, DNS
+  and ping probes, ALSA cards, `wpctl status`, default sink/source volume, a
+  2 s 440 Hz test tone (`--tone`), GPU and DRM connector facts, session
+  processes, the `yee-shell` rendering environment, and journal and DRM
+  messages. It writes `report.md`, `hardware.json`, and `logs/` into
+  `BASE_DIR/yee-hw-report-<timestamp>/`. The checklist is
+  [HARDWARE_TEST_KIT.md](HARDWARE_TEST_KIT.md); the evidence template is
+  [test-evidence/hardware/README.md](test-evidence/hardware/README.md).
 - **Graphics:** the session uses software rendering (wlroots pixman + Qt Quick
   software backend), so it does not depend on a GPU driver. Mesa is installed
   but hardware acceleration is not tested.
@@ -92,22 +104,25 @@ graphics, and Intel, Realtek, Broadcom, or Atheros Wi-Fi depending on the
 model. The 0.7.0 live image includes firmware and microcode for those
 components, plus the audio stack and the hardware report, so a test on the B50
 is meaningful. It is **not verified** yet: no B50 boot report exists for the
-Linux ISO. When trying it:
+Linux ISO. The test kit is ready; follow [HARDWARE_TEST_KIT.md](HARDWARE_TEST_KIT.md)
+for the run:
 
 1. Boot in UEFI mode with Secure Boot disabled (the ISO is unsigned).
 2. Sign in on the tty1 login screen as `root` with password `yeeyee` (shown
    on the login screen's live-image hint). The desktop runs with software
-   rendering, so a GPU that is not accelerated still draws the shell. The
-   serial console (ttyS0) is a root shell throughout.
-3. Wired Ethernet should get DHCP automatically from NetworkManager. For
-   Wi-Fi, open YeeYee Settings → Network (Scan, select the network, enter the
-   password, Connect) or run `nmcli device wifi connect "<SSID>" password
-   "<password>"` in a console; then check `nmcli device status` or `ip addr`.
-4. Please record the B50 model, the output of `yee-hwd --summary` (or
-   `/run/yeeyee/hardware.json`), `uname -r`, `lsusb`, `lspci -nnk`, whether
-   `/usr/lib/firmware` loads firmware (`dmesg | grep -i firmware`), whether
-   `wpctl status` shows an audio sink, whether the login screen, desktop,
-   lock screen, and Network pane render, and a screenshot or serial log.
+   rendering, so a GPU that is not accelerated still draws the shell. Run
+   the desktop checks: login and lock screen, desktop, Settings panes,
+   Files, wired DHCP, Wi-Fi scan and join, and sound.
+3. Plug in a FAT32 or ext4 USB stick and press `Ctrl+Alt+F2` for the text
+   console on tty2 (login `root` / `yeeyee`). Mount the stick at `/mnt/usb`
+   and run `yee-hw-report --tone /mnt/usb`. The bundle
+   (`report.md`, `hardware.json`, `logs/`) is written to the stick. Without a
+   serial adapter this console is the way to collect the facts; ttyS0 is a
+   root shell throughout if an adapter is attached.
+4. Copy the bundle into `docs/test-evidence/hardware/<YYYY-MM-DD>-lenovo-b50/`,
+   fill in the Tester notes, and update this section with only what you
+   observed. Remove private data (Wi-Fi passwords, MAC addresses, DMI
+   identifiers) before you commit.
 
 ## Target hardware classes (not yet verified with the Linux ISO)
 
@@ -132,6 +147,8 @@ verification.
 
 ## Planned compatibility work
 
+- Run the Lenovo B50 test kit ([HARDWARE_TEST_KIT.md](HARDWARE_TEST_KIT.md))
+  and file the first physical-machine report in `docs/test-evidence/hardware/`.
 - Wi-Fi scan/join verification on real wireless hardware, audio controls on
   real sound hardware, and resolution/scale controls in YeeYee Settings.
 - Compatibility database built from `yee-hwd` reports (0.8.0+).

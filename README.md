@@ -176,20 +176,24 @@ ecosystem on top.
   folder: a click selects an item (a folder opens with a double-click or
   Enter), **F2** renames, the **Delete** key opens a delete confirmation, and
   the dialogs take a typed new name or destination folder path (Enter
-  confirms, Esc cancels). The toolbar also has **Trash** (moves the selection
-  to `~/.local/share/Trash` with a `.trashinfo` file) and **Undo** (Ctrl+Z;
-  steps back through copy, move, rename, trash, delete, and replace
-  operations). **Delete** keeps the item in a session undo area
-  (`~/.local/share/yee-files/undo`) so Undo can restore it; closing Files
-  removes that area. Ctrl+click selects several items, Ctrl+A selects all, a
-  drag on the empty list area draws a rubber band that selects every row it
-  touches, and **Copy…** or **Move…** with several items asks **Replace
-  existing item?** before replacing a name that already exists (the old copy
-  goes to the Trash). Dragging a row onto a folder row moves it there, and a
-  name conflict on that drop opens the same Replace prompt. Copy and Move
-  work recursively for folders and refuse to copy or move a folder into
-  itself; a green status line reports the result. Changes last for the live
-  session.
+  confirms, Esc cancels). The toolbar also has **New folder** (a dialog takes
+  the folder name; **Undo** removes the new folder again while it is empty),
+  **Trash** (moves the selection to `~/.local/share/Trash` with a
+  `.trashinfo` file), and **Undo** (Ctrl+Z; steps back through copy, move,
+  rename, trash, delete, new folder, and replace operations). **Delete**
+  keeps the item in a session undo area (`~/.local/share/yee-files/undo`) so
+  Undo can restore it; closing Files removes that area. Ctrl+click selects
+  several items, Ctrl+A selects all, a drag on the empty list area draws a
+  rubber band that selects every row it touches, and **Copy…** or **Move…**
+  with several items asks **Replace existing item?** before replacing a name
+  that already exists (the old copy goes to the Trash). Dragging a row onto a
+  folder row moves it there, and a name conflict on that drop opens the same
+  Replace prompt. The **search box** in the header searches below the open
+  folder by name when you press Enter: each result row shows the folder that
+  holds the match, a click previews it, and Enter opens its folder with the
+  file selected (Esc clears the search). Copy and Move work recursively for
+  folders and refuse to copy or move a folder into itself; a green status
+  line reports the result. Changes last for the live session.
   `yee-files --list PATH` prints the folder listing as JSON for scripts and
   tests.
 - **Hardware detection (`yee-hwd`)**: a Qt 6 Core tool and enabled oneshot
@@ -228,8 +232,8 @@ ecosystem on top.
   `yee-release.service`, `yee-welcome` banner, `yee-session`; tty1 runs
   `yee-login` (login screen → desktop session), ttyS0 auto-logs in root, and
   tty2 (`Ctrl+Alt+F2`) has a text login for the hardware test kit command.
-- **QEMU/OVMF boot and desktop test**: `tests/test-iso-boot.py` passes **60/60**
-  checks in 757 s with KVM: boot + serial shell, os-release/kernel/tools,
+- **QEMU/OVMF boot and desktop test**: `tests/test-iso-boot.py` passes **62/62**
+  checks in 784 s with KVM: boot + serial shell, os-release/kernel/tools,
   firmware/microcode/NetworkManager/resolved/login tools, `yee-hwd --json`,
   `yee-files --list`, login screen (labwc + ext-session-lock, PAM), typing
   ignored while the field is unfocused, wrong password rejected, clicking the
@@ -256,8 +260,10 @@ ecosystem on top.
   Undo, a drag of a file row onto a folder row, a rubber-band drag that
   selects two rows with **Trash** and **Ctrl+Z**, a drag onto a folder row
   with a name conflict opening the Replace prompt with **Replace** and
-  **Ctrl+Z**, and a Delete that waits in the session undo area until
-  **Undo**, each result checked on disk from the serial shell; closing Files
+  **Ctrl+Z**, a Delete that waits in the session undo area until
+  **Undo**, a **New folder** button with a typed name and **Ctrl+Z**, and a
+  search for a subfolder file with preview and reveal, each result checked on
+  disk from the serial shell; closing Files
   removes the session undo area), a mouse click on **Scan** and on the listed
   network in the Wi-Fi card, a wrong password in the join form being rejected
   and the right password joining the simulated WPA2 access point with DHCP
@@ -378,9 +384,9 @@ for this ISO yet. The kit and the evidence template are ready.
   (resolution, scale) and the Hardware pane are read-only, and the computer
   name and clock format reset at reboot.
 - YeeYee Files limits: a drag moves rows onto a folder row in the same
-  folder only (no drag between windows or drag copy); there is no New folder
-  button or file search in the Files window, and changes last for the live
-  session.
+  folder only (no drag between windows or drag copy); the search box looks
+  below the open folder by name only (no content search or filters), and
+  changes last for the live session.
 - Wi-Fi on real wireless hardware: Scan, the join form, and joining a WPA2
   network are tested against a simulated access point (`yee-wifi-sim`) in
   QEMU, but no real Wi-Fi adapter or access point has been tested.

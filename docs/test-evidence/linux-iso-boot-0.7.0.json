@@ -1,11 +1,11 @@
 {
   "iso": "/workspace/chats/8207515a5ea64b463d6ad46a/build/iso-out/yeeyeeos-0.7.0-dev-x86_64.iso",
-  "iso_sha256": "8dc650e90c3a46f4f918b6bd856b2cae3ff4265eaa7c8a909587c01bd87e0c14",
+  "iso_sha256": "6b8197b1d2e16b5bf7c415ee85dc98ae4e8a02e8fae7d7830c5f3e6b573ee10d",
   "emulator": "qemu-system-x86_64",
   "firmware": "/workspace/homes/8207515a5ea64b463d6ad46a/toolchain/root/usr/share/OVMF",
   "acceleration": "kvm",
   "suite": "linux-iso-boot",
-  "duration_seconds": 757.45,
+  "duration_seconds": 784.09,
   "failures": [],
   "checks": [
     {
@@ -121,12 +121,12 @@
     {
       "name": "The Start launcher search box filters the app rows and Enter opens the matching app",
       "ok": true,
-      "detail": "F10 + typed 'fil' -> launcher row 1 bright pixels 1189 -> 997 (Files row in the first slot), row 2 745 -> 0 (filtered launcher diff 4.3% vs the full launcher); Enter opened YeeYee Files (diff 10.9% vs desktop) and Alt+F4 returned to the desktop (diff 0.0%)"
+      "detail": "F10 + typed 'fil' -> launcher row 1 bright pixels 1189 -> 997 (Files row in the first slot), row 2 745 -> 0 (filtered launcher diff 4.3% vs the full launcher); Enter opened YeeYee Files (diff 11.6% vs desktop) and Alt+F4 returned to the desktop (diff 0.0%)"
     },
     {
       "name": "Super+E launches YeeYee Files and its window renders",
       "ok": true,
-      "detail": "window rendered, screen diff 10.9% vs desktop"
+      "detail": "window rendered, screen diff 11.6% vs desktop"
     },
     {
       "name": "Super+L locks the session with the YeeYeeOS lock screen (ext-session-lock)",
@@ -151,12 +151,12 @@
     {
       "name": "Mouse click on the dock Settings button opens YeeYee Settings",
       "ok": true,
-      "detail": "dock Settings click opened YeeYee Settings (diff 28.8% vs desktop)"
+      "detail": "dock Settings click opened YeeYee Settings (diff 28.7% vs desktop)"
     },
     {
       "name": "Mouse clicks on the titlebar buttons maximize, restore, and minimize the Settings window",
       "ok": true,
-      "detail": "maximize -> screen diff 35.5% vs the window, titlebar button glyph pixels [14, 42, 13]; maximize click again -> frame (139, 82, 1140, 667) (diff 0.41% vs the window); minimize -> hidden (diff 0.04% vs desktop), running=True; Alt+Tab -> frame (139, 82, 1140, 667) (diff 0.48%)"
+      "detail": "maximize -> screen diff 35.5% vs the window, titlebar button glyph pixels [14, 42, 13]; maximize click again -> frame (139, 82, 1140, 667) (diff 0.41% vs the window); minimize -> hidden (diff 0.03% vs desktop), running=True; Alt+Tab -> frame (139, 82, 1140, 667) (diff 0.48%)"
     },
     {
       "name": "Mouse drag on the Settings titlebar moves the window, and a drag on its right edge resizes it",
@@ -171,7 +171,7 @@
     {
       "name": "Mouse click on the dock Files button opens YeeYee Files",
       "ok": true,
-      "detail": "dock Files click opened YeeYee Files (diff 11.2% vs desktop)"
+      "detail": "dock Files click opened YeeYee Files (diff 11.9% vs desktop)"
     },
     {
       "name": "F2 in YeeYee Files renames a file with the keyboard",
@@ -181,17 +181,17 @@
     {
       "name": "Copy button in YeeYee Files copies a file and a folder with the mouse",
       "ok": true,
-      "detail": "renamed.txt selected; Copy\u2026 click + typed '/root/lab/docs' -> dialog (UI diff 53.6%, red button pixels 3541); Copy button click -> /root/lab/docs/renamed.txt has the content, green status pixels 453; docs folder row click + Copy\u2026 + '/root' + Copy click -> /root/docs has inner.txt and renamed.txt (recursive copy), green status pixels 231, UI diff 0.12% vs after the file copy"
+      "detail": "renamed.txt selected; Copy\u2026 click + typed '/root/lab/docs' -> dialog (UI diff 53.6%, red button pixels 3541); Copy button click -> /root/lab/docs/renamed.txt has the content, green status pixels 453; docs folder row click + Copy\u2026 + '/root' + Copy click -> /root/docs has inner.txt and renamed.txt (recursive copy), green status pixels 231, UI diff 0.13% vs after the file copy"
     },
     {
       "name": "Move button in YeeYee Files moves a file with a typed path and Enter",
       "ok": true,
-      "detail": "draft.txt row click + Move\u2026 click + typed '/root/lab/docs' (red button pixels 3532) + Enter -> /root/lab/docs/draft.txt has 'move me' and /root/lab/draft.txt is gone; green status pixels 405, UI diff 2.22% vs before the move"
+      "detail": "draft.txt row click + Move\u2026 click + typed '/root/lab/docs' (red button pixels 3532) + Enter -> /root/lab/docs/draft.txt has 'move me' and /root/lab/draft.txt is gone; green status pixels 405, UI diff 2.23% vs before the move"
     },
     {
       "name": "Delete key in YeeYee Files deletes a file after a mouse click on Delete",
       "ok": true,
-      "detail": "temp.txt row click + Delete key -> confirmation dialog (red button pixels 3508), mouse click on Delete -> /root/lab/temp.txt is gone and the other entries remain; green status pixels 236, UI diff 0.34% vs before the delete"
+      "detail": "temp.txt row click + Delete key -> confirmation dialog (red button pixels 3508), mouse click on Delete -> /root/lab/temp.txt is gone and the other entries remain; green status pixels 236, UI diff 0.32% vs before the delete"
     },
     {
       "name": "Trash in YeeYee Files moves a file to the Trash and Undo restores it",
@@ -206,12 +206,12 @@
     {
       "name": "Drag and drop in YeeYee Files moves a file row onto a folder row",
       "ok": true,
-      "detail": "drag undo.txt row 3 onto the docs folder row -> /root/lab/docs/undo.txt has 'undo me' and /root/lab/undo.txt is gone; green status pixels 390, UI diff 2.10%"
+      "detail": "drag undo.txt row 3 onto the docs folder row -> /root/lab/docs/undo.txt has 'undo me' and /root/lab/undo.txt is gone; green status pixels 390, UI diff 2.09%"
     },
     {
       "name": "Rubber-band selection in YeeYee Files selects the rows under the band, and Trash + Ctrl+Z work on both",
       "ok": true,
-      "detail": "rubber band from the empty list area over rows 1-2 (mid-drag UI diff 5.54%, 37400 changed pixels in the band); Trash click -> both files in the Trash with Path= info and docs/renamed.txt still present, green status pixels 279, UI diff 4.07%; Ctrl+Z -> both files restored and Trash entries removed, green status pixels 261, UI diff 3.42%"
+      "detail": "rubber band from the empty list area over rows 1-2 (mid-drag UI diff 5.53%, 37400 changed pixels in the band); Trash click -> both files in the Trash with Path= info and docs/renamed.txt still present, green status pixels 279, UI diff 4.05%; Ctrl+Z -> both files restored and Trash entries removed, green status pixels 261, UI diff 3.41%"
     },
     {
       "name": "Drag and drop onto a folder row with a name conflict in YeeYee Files opens the Replace prompt, and Ctrl+Z restores both files",
@@ -222,6 +222,16 @@
       "name": "Delete in YeeYee Files moves the file to the session undo area; Undo restores it and closing Files removes the area",
       "ok": true,
       "detail": "trashme.txt row 2 + Delete key -> confirmation dialog (red button pixels 3508, UI diff 54.4%); Delete click -> file gone from /root/lab, not in the Trash, held in ~/.local/share/yee-files/undo, green status pixels 268; Undo click -> file restored with its content and the held copy removed, green status pixels 343, UI diff 3.43%; closing Files removed the session undo folder"
+    },
+    {
+      "name": "New folder button in YeeYee Files creates a folder with a typed name, and Undo removes it",
+      "ok": true,
+      "detail": "New folder click -> dialog (red button pixels 3523, UI diff 53.5%); typed 'projects' + Enter -> /root/lab/projects exists and the other entries remain, green status pixels 295, UI diff 53.0%; Ctrl+Z -> the empty folder is removed again, green status pixels 342, UI diff 3.49%"
+    },
+    {
+      "name": "Search box in YeeYee Files finds a file in a subfolder and opens its folder with the file selected",
+      "ok": true,
+      "detail": "search box click + typed 'inner' + Enter -> one result row listed with its folder (green status pixels 467, UI diff 0.85%); result click -> preview bright pixels 387; Enter -> /root/lab/docs opened with inner.txt selected (preview bright pixels 387, UI diff 5.6%)"
     },
     {
       "name": "Mouse click on the Scan button in YeeYee Settings lists the simulated Wi-Fi network (yee-wifi-sim)",
@@ -246,7 +256,7 @@
     {
       "name": "Mouse click on an output device row in the Audio pane changes the default output sink (WirePlumber, hot-plug list)",
       "ok": true,
-      "detail": "null sink yee_lab_output (node 59) listed automatically (hot-plug, no click) with the Default badge on the Built-in row (green pixels 120 / 0); mouse click on the YeeYee Lab Output row -> default sink 'yee_lab_output', volume 100%, Default badge moved (green pixels 0 / 120, UI diff 3.86%); mouse click on the Built-in Audio row -> default sink 'alsa_output.pci-0000_00_03.0.analog-stereo' (green pixels 120 / 0, UI diff 5.97%); pw-cli destroy 59 -> outputs=[('alsa_output.pci-0000_00_03.0.analog-stereo', 'Built-in Audio Analog Stereo', True, 49)], lab row bright pixels 485 -> 0 (UI diff 9.15%)"
+      "detail": "null sink yee_lab_output (node 58) listed automatically (hot-plug, no click) with the Default badge on the Built-in row (green pixels 120 / 0); mouse click on the YeeYee Lab Output row -> default sink 'yee_lab_output', volume 100%, Default badge moved (green pixels 0 / 120, UI diff 3.86%); mouse click on the Built-in Audio row -> default sink 'alsa_output.pci-0000_00_03.0.analog-stereo' (green pixels 120 / 0, UI diff 5.98%); pw-cli destroy 58 -> outputs=[('alsa_output.pci-0000_00_03.0.analog-stereo', 'Built-in Audio Analog Stereo', True, 49)], lab row bright pixels 485 -> 0 (UI diff 9.15%)"
     },
     {
       "name": "Mouse clicks on the Audio pane input Volume down, Volume up, and Mute buttons change the default input (wpctl)",
@@ -256,7 +266,7 @@
     {
       "name": "A playback stream appears in the Audio pane Applications list and its mouse buttons change stream volume and mute (wpctl)",
       "ok": true,
-      "detail": "pw-cat stream (node 57, app 'pw-cat') listed under APPLICATIONS without a click (bright pixels 701, UI diff 2.25%); Vol down click -> 0.95 (expected 0.95), back -> 1.0; Mute click -> muted=True, Unmute click -> muted=False; after pkill the list is empty again and the UI diff vs the listed row is 2.42%"
+      "detail": "pw-cat stream (node 58, app 'pw-cat') listed under APPLICATIONS without a click (bright pixels 701, UI diff 2.25%); Vol down click -> 0.95 (expected 0.95), back -> 1.0; Mute click -> muted=True, Unmute click -> muted=False; after pkill the list is empty again and the UI diff vs the listed row is 2.42%"
     },
     {
       "name": "Mouse click on the Settings sidebar System row opens the System pane",
@@ -266,7 +276,7 @@
     {
       "name": "Computer name field and Apply button in the System pane change the hostname",
       "ok": true,
-      "detail": "click field + Ctrl+A + typed 'yee-lab' + Apply click -> kernel hostname yee-lab, yee-settings --system-json hostname 'yee-lab', green message pixels 289, UI diff 0.24%; CLI restore to yee-live: ok"
+      "detail": "click field + Ctrl+A + typed 'yee-lab' + Apply click -> kernel hostname yee-lab, yee-settings --system-json hostname 'yee-lab', green message pixels 289, UI diff 0.25%; CLI restore to yee-live: ok"
     },
     {
       "name": "Mouse click on the Settings sidebar Hardware row opens the Hardware pane",
@@ -281,22 +291,22 @@
     {
       "name": "Top bar clock buttons in the Display pane change the shell clock live",
       "ok": true,
-      "detail": "Display TOP BAR CLOCK: Seconds click -> clock_seconds=True, clock bright pixels 244 -> 349, pill left x 978 -> 952 (pane diff 0.75%); second click -> 244 pixels, pill x 978; 24-hour click -> clock24=False (333 pixels, pill x 956); click again -> clock24=True (244 pixels, pill x 978)"
+      "detail": "Display TOP BAR CLOCK: Seconds click -> clock_seconds=True, clock bright pixels 252 -> 338, pill left x 978 -> 952 (pane diff 0.75%); second click -> 252 pixels, pill x 978; 24-hour click -> clock24=False (341 pixels, pill x 956); click again -> clock24=True (252 pixels, pill x 978)"
     },
     {
       "name": "Mouse click on the Settings Refresh button re-reads the output volume (wpctl) and updates the timestamp",
       "ok": true,
-      "detail": "wpctl volume 0.40 -> set 0.25 out-of-band, click Refresh -> pane shows 0.25; meter green pixels 2332 -> 1452 -> 2332 (restored 0.40); timestamp pixels changed 119 / 24; screen diff 0.35%"
+      "detail": "wpctl volume 0.40 -> set 0.25 out-of-band, click Refresh -> pane shows 0.25; meter green pixels 2332 -> 1452 -> 2332 (restored 0.40); timestamp pixels changed 156 / 86; screen diff 0.34%"
     },
     {
       "name": "F5 in the Settings window re-reads the output volume (wpctl) and shows the same pane as the Refresh button",
       "ok": true,
-      "detail": "wpctl volume 0.40 -> set 0.25 out-of-band, press F5 -> pane shows 0.25; meter green pixels 2332 -> 1452 -> 2332 (restored 0.40); timestamp pixels changed 69 / 28; screen diff 0.11%; vs Refresh-button result: 70 timestamp pixels differ, 0 other pixels differ"
+      "detail": "wpctl volume 0.40 -> set 0.25 out-of-band, press F5 -> pane shows 0.25; meter green pixels 2332 -> 1452 -> 2332 (restored 0.40); timestamp pixels changed 27 / 66; screen diff 0.10%; vs Refresh-button result: 59 timestamp pixels differ, 0 other pixels differ"
     },
     {
       "name": "yee-hw-report collects yee-hwd, network, audio, and rendering facts into a report bundle (tty2 console enabled)",
       "ok": true,
-      "detail": "getty@tty2=active; bundle /tmp/yee-hw-kit/yee-hw-report-20261230-052937; report 25394 chars, 18/18 sections; hardware.json tool=yee-hwd, vendor='QEMU', product='Standard PC (Q35 + ICH9, 2009)', cpu=2, gpus=1, audio_cards=1; logs 23/23; files_ok=True; tone=pw-play rc=0; render=pixman/connected 1280x800"
+      "detail": "getty@tty2=active; bundle /tmp/yee-hw-kit/yee-hw-report-20261230-080232; report 24727 chars, 18/18 sections; hardware.json tool=yee-hwd, vendor='QEMU', product='Standard PC (Q35 + ICH9, 2009)', cpu=2, gpus=1, audio_cards=1; logs 23/23; files_ok=True; tone=pw-play rc=0; render=pixman/connected 1280x800"
     },
     {
       "name": "Mouse click on the Restart button in the Power panel reboots the VM back to the desktop",

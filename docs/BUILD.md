@@ -111,7 +111,7 @@ python3 tests/test-iso-boot.py --iso build/iso-out/yeeyeeos-0.7.0-dev-x86_64.iso
 
 The test boots the ISO with OVMF (UEFI, KVM when available, `-m 1536`,
 `-smp 2`, virtio-gpu, virtio-net, virtio keyboard/tablet, and an emulated
-Intel HDA audio device with `-audiodev none`) and checks 60 items. Mouse
+Intel HDA audio device with `-audiodev none`) and checks 62 items. Mouse
 clicks go through QMP `input-send-event` to the virtio tablet as separate
 calls (absolute motion, button press, button release); a drag sends motion
 in six steps between the press and the release, and mouse wheel notches
@@ -128,9 +128,12 @@ Clicks on the sidebar rows switch panes, and a click on **Refresh** and the
 **F5** key re-read the volume. In YeeYee Files the test uses mouse clicks,
 Ctrl+click, a rubber-band drag on the empty list area, F2, Enter, Ctrl+Z, the
 Delete key, drag and drop (including a drop that hits an existing name), the
-Trash, Undo, and dialog buttons, and typed names and destination folder paths
-to rename, copy, move, delete, trash, restore, and replace files in a folder
-under `/root`, and checks each result on disk from the serial shell. Closing
+Trash, Undo, New folder, and dialog buttons, the header search box (typed
+`inner` + Enter, a click on the result row, Enter to reveal it), and typed
+names, folder names, search text, and destination folder paths to rename,
+copy, move, delete, trash, restore, create a folder, search, and replace
+files in a folder under `/root`, and checks each result on disk from the
+serial shell. Closing
 Files removes the session undo folder that holds deleted files. The
 hardware test kit check runs `yee-hw-report --tone` from the serial shell,
 reads the bundle it writes (`report.md`, `hardware.json`, `logs/`) back over
@@ -397,7 +400,32 @@ not used:
     3.43%, saved as `yee-files-undo-delete.png`). **Alt+F4** then closes the
     Files window, and the check requires that the session undo area
     `~/.local/share/yee-files/undo` is gone afterwards;
-44. the test starts the simulated Wi-Fi access point from the serial shell
+44. the **New folder** button and **Undo** in YeeYee Files: a mouse click on
+    **New folder** in the toolbar (676, 188) opens the New folder dialog
+    (`Folder name in "/root/lab"`, an empty name field, **Cancel** and a red
+    **Create** button; UI diff 53.5%, 3523 red button pixels, saved as
+    `yee-files-new-folder-dialog.png`). The test types `projects` and presses
+    **Enter**: `/root/lab/projects` exists on disk and the other entries
+    remain, the list shows 4 items with `projects` selected and its folder
+    preview, and the green status reads `Created folder projects` (295 green
+    pixels, UI diff 53.0%, saved as `yee-files-new-folder.png`). **Ctrl+Z**
+    removes the empty folder again (`/root/lab/projects` is gone, 3 items),
+    and the green status reads `Undid new folder of projects.` (342 green
+    pixels, UI diff 3.49%, saved as `yee-files-new-folder-undo.png`);
+45. the **search box** in YeeYee Files: a mouse click on the search box in the
+    header (625, 137) plus the typed text `inner` and **Enter** searches
+    below `/root/lab`. Only `/root/lab/docs/inner.txt` matches, so the list
+    header reads **SEARCH RESULTS** with `1 match · Esc clears` and the one
+    row shows `inner.txt` with its folder `/root/lab/docs`; the green status
+    reads `Found 1 item matching "inner" in /root/lab` (467 green pixels, UI
+    diff 0.85% vs the folder after the new-folder Undo, saved as
+    `yee-files-search.png`). A mouse click on the result row selects it and
+    previews it (`inside docs`; 387 bright pixels in the preview pane, saved
+    as `yee-files-search-preview.png`). **Enter** opens the containing folder
+    `/root/lab/docs` with `inner.txt` selected and clears the search box
+    again (387 bright pixels in the preview pane, UI diff 5.6% vs the search
+    result, saved as `yee-files-search-revealed.png`);
+46. the test starts the simulated Wi-Fi access point from the serial shell
     (`/usr/local/bin/yee-wifi-sim start`: `mac80211_hwsim` radios `wlan0`
     and `wlan1`, `hostapd` WPA2-PSK access point `YeeYee-Lab` on `wlan1`,
     `dnsmasq` DHCP on `192.168.60.0/24`), opens YeeYee Settings from the
@@ -409,7 +437,7 @@ not used:
     (254 accent pixels), and a screen diff of 16.0% vs the pane before the
     scan (saved as `yee-settings-wifi-list.png` and
     `yee-settings-wifi-scan.png`);
-45. the network row sits below the fold under the result bar, so the test
+47. the network row sits below the fold under the result bar, so the test
     scrolls the pane with four mouse wheel notches (saved as
     `yee-settings-wifi-scrolled.png`) and clicks the **YeeYee-Lab** row: the
     join form opens, scrolls into view, and shows the red **Connect** button
@@ -424,7 +452,7 @@ not used:
     snapshot shows the Wi-Fi entry `in_use`, and the green message reads
     `Joined Wi-Fi network "YeeYee-Lab".` (431 green pixels, screen diff
     13.5%, saved as `yee-settings-wifi-joined.png`);
-46. a mouse click on the **Audio** row in the Settings sidebar (236, 340)
+48. a mouse click on the **Audio** row in the Settings sidebar (236, 340)
     opens the Audio pane: the volume card shows the default sink `Built-in
     Audio Analog Stereo`, the volume `40%`, a green level meter, the
     buttons **Volume down**, **Volume up**, and **Mute**, and the **OUTPUT
@@ -438,7 +466,7 @@ not used:
     `yee-settings-audio-volume-up.png`). The green level-meter fill drops
     from 2332 to 2044 pixels and returns to 2332; the screen diffs are 0.49%
     and 0.67%;
-47. a mouse click on **Mute** (627, 314) toggles the output: `wpctl`
+49. a mouse click on **Mute** (627, 314) toggles the output: `wpctl`
     reports `[MUTED]`, the meter turns grey (0 green pixels), the state text
     turns into a red "Muted" (208 red pixels), and the button becomes a red
     **Unmute** (diff 0.50%, saved as `yee-settings-audio-muted.png`). A
@@ -446,7 +474,7 @@ not used:
     returns (2332 pixels), the red text and red button are gone, and the
     volume stays 0.40 (diff 0.50%, saved as
     `yee-settings-audio-unmuted.png`);
-48. the output-device picker and hot-plug watch: the test adds a second real
+50. the output-device picker and hot-plug watch: the test adds a second real
     PipeWire sink (`yee_lab_output`, description `YeeYee Lab Output`; a null
     sink created with `pw-cli create-node` from the serial shell, node id 58
     in this run) and waits 3.6 s without clicking anything: the hot-plug
@@ -471,7 +499,7 @@ not used:
     the pane (its title band bright pixels drop 485 → 0, UI diff 9.15%,
     saved as `yee-settings-audio-output-gone.png`) and
     `yee-settings --audio-json` lists only the built-in sink again;
-49. the input (default source) controls: the emulated HDA duplex codec has
+51. the input (default source) controls: the emulated HDA duplex codec has
     the default source `alsa_input.pci-0000_00_03.0.analog-stereo`
     (`Built-in Audio Analog Stereo`, `wpctl` volume 1.00). The **INPUT
     VOLUME** card sits below the output cards (buttons at (426, 497),
@@ -486,7 +514,7 @@ not used:
     as `yee-settings-audio-input-muted.png`); a second click clears the flag
     (5844 green pixels, diff 0.84%, saved as
     `yee-settings-audio-input-unmuted.png`);
-50. the application mixer: the test writes an 8 MiB, 48 kHz, 16-bit mono
+52. the application mixer: the test writes an 8 MiB, 48 kHz, 16-bit mono
     silent WAV file (`/tmp/yee-tone.wav`) and starts `pw-cat -p` on it for
     up to 80 s from the serial shell. Without a click, the hot-plug watch
     lists the playback stream in **APPLICATIONS**: the row shows the app
@@ -500,14 +528,14 @@ not used:
     pw-cat` and 3.6 s the JSON stream list is empty again and the pane drops
     the row (UI diff 2.42% vs the listed row, saved as
     `yee-settings-audio-app-gone.png`);
-51. a mouse click on the **System** row (236, 202) in the Settings sidebar
+53. a mouse click on the **System** row (236, 202) in the Settings sidebar
     redraws the pane (screen diff 14.4% vs the Audio pane) and moves the red
     selection accent bar to the System row (54 accent pixels on the clicked
     row, 0 on the previous row; saved as `yee-settings-system.png`). The pane
     shows the **COMPUTER NAME** card (field and red **Apply** button) above
     the OS, kernel 7.3.11-arch1-2, hostname `yee-live`, x86_64, and the
     QEMU machine;
-52. the **COMPUTER NAME** field and **Apply** button: a mouse click on the
+54. the **COMPUTER NAME** field and **Apply** button: a mouse click on the
     field (500, 300), **Ctrl+A**, the typed name `yee-lab`, and a mouse
     click on **Apply** (672, 294) set the hostname through `hostnamectl`:
     `/proc/sys/kernel/hostname` and `yee-settings --system-json` both report
@@ -518,16 +546,16 @@ not used:
     serial shell (`Computer name changed.`, rc=0) and checks that the
     kernel hostname is `yee-live` again (the change lasts for the live
     session only);
-53. a mouse click on the **Hardware** row (236, 248) redraws the pane
+55. a mouse click on the **Hardware** row (236, 248) redraws the pane
     (screen diff 18.0% vs System; 54 accent pixels on the Hardware row, 0 on
     the System row; saved as `yee-settings-hardware.png`). The pane shows the
     CPU, memory, graphics, storage, and firmware rows;
-54. a mouse click on the **Display** row (236, 386) redraws the pane (screen
+56. a mouse click on the **Display** row (236, 386) redraws the pane (screen
     diff 9.9% vs Hardware; 54 accent pixels on the Display row, 0 on the
     Hardware row; saved as `yee-settings-display.png`). The pane shows
     1280 × 800, `wayland`, the `software` Qt Quick backend, and the **TOP
     BAR CLOCK** card;
-55. the **TOP BAR CLOCK** buttons: the test clicks the Display row again
+57. the **TOP BAR CLOCK** buttons: the test clicks the Display row again
     (the hostname check switched the window to System), then clicks
     **Seconds** (580, 533) and waits 2.3 s. `/etc/yeeyee/display.conf` now
     has `clock_seconds=1` (`yee-settings --display-json`), the clock in the
@@ -542,7 +570,7 @@ not used:
     `yee-settings-display-clock-12h.png`), and a second click switches back
     (`clock24=true`, 232 pixels, pill x 978; saved as
     `yee-settings-display-clock-24h.png`);
-56. a mouse click on the **Audio** row again opens the Audio pane at 40%.
+58. a mouse click on the **Audio** row again opens the Audio pane at 40%.
     `wpctl set-volume @DEFAULT_AUDIO_SINK@ 0.25` from the serial shell leaves
     the pane unchanged; a mouse click on **Refresh** (1072, 136) in the
     Settings header re-reads the sink: the pane shows 25%, the meter green
@@ -553,7 +581,7 @@ not used:
     shell and clicking **Refresh** again restores 40% and 2332 green pixels
     (31 timestamp pixels changed, saved as
     `yee-settings-audio-refresh-restored.png`);
-57. the **F5** key in the Settings window (no mouse click): with the Audio
+59. the **F5** key in the Settings window (no mouse click): with the Audio
     pane at 40%, `wpctl set-volume @DEFAULT_AUDIO_SINK@ 0.25` from the serial
     shell leaves the pane at 40% (saved as
     `yee-settings-audio-f5-before.png`); pressing **F5** re-reads the sink:
@@ -570,7 +598,7 @@ not used:
     timestamp pixels changed, saved as `yee-settings-audio-f5-restored.png`).
     Alt+F4 closes Settings and `yee-wifi-sim stop` removes the simulated
     radios;
-58. the hardware test kit: `systemctl is-active getty@tty2.service` reports
+60. the hardware test kit: `systemctl is-active getty@tty2.service` reports
     `active` (the text console on tty2 for physical-machine runs). From the
     serial shell the test runs `/usr/local/bin/yee-hw-report --tone
     /tmp/yee-hw-kit` while the desktop session is up. The command exits 0 and
@@ -591,7 +619,7 @@ not used:
     `status=connected` and mode `1280x800` (QEMU names it `card1-Virtual-1`);
     and all 23 log files exist in `logs/` (see Recorded result for the
     measured values);
-59. a mouse click on **Restart** in the Power panel (opened by clicking
+61. a mouse click on **Restart** in the Power panel (opened by clicking
     **Power** in the dock, saved as `yee-power-panel-restart.png`) calls
     `systemctl reboot`. The check requires the systemd reboot target
     ("Reached target System Reboot", "Finished System Reboot") and the
@@ -603,7 +631,7 @@ not used:
     password field plus `root`/`yeeyee` (`YEEYEEOS_LOGIN_SUCCESS`),
     `yee-shell` back, the greeter gone, and the desktop restored (diff 0.0%
     vs the first desktop, saved as `yee-desktop-restarted.png`);
-60. as the final check, a mouse click on **Power** in the dock opens the Power
+62. as the final check, a mouse click on **Power** in the dock opens the Power
     panel (saved as `yee-power-panel-poweroff.png`), a mouse click on
     **Power off** calls `systemctl poweroff`, and the VM shuts down cleanly:
     QEMU exits with code 0 in 4.1 s, and the serial console (after terminal
@@ -616,7 +644,7 @@ screenshots).
 
 ### Recorded result (2026-12-30, 0.7.0)
 
-- `tests/test-iso-boot.py`: **60/60 checks passed in 757.45 s** with KVM and
+- `tests/test-iso-boot.py`: **62/62 checks passed in 784.09 s** with KVM and
   OVMF, Linux 7.3.11-arch1-2 x86_64, hostname `yee-live`, ISO label/UUID
   `2026-01-01-00-00-00-00`, desktop 1280x800, `compositor=labwc`,
   `shell=yee-shell`, `platform=wayland`, Qt Quick software backend.
@@ -700,7 +728,24 @@ screenshots).
   pixels); **Delete** removed the file from the folder while it waited in
   `~/.local/share/yee-files/undo/trashme.txt` (not in the Trash; 268 green
   pixels), and **Undo** restored it with its content and removed the held
-  copy (343 green pixels, diff 3.43%). Closing Files with Alt+F4 removed
+  copy (343 green pixels, diff 3.43%). A mouse click on **New folder**
+  opened the dialog (`Folder name in "/root/lab"`, 3523 red button pixels,
+  diff 53.5%, saved as `yee-files-new-folder-dialog.png`); the typed name
+  `projects` plus Enter created `/root/lab/projects` (4 items, `projects`
+  selected with the folder preview, green `Created folder projects`, 295
+  green pixels, diff 53.0%, saved as `yee-files-new-folder.png`), and
+  **Ctrl+Z** removed the empty folder again (3 items, green `Undid new
+  folder of projects.`, 342 green pixels, diff 3.49%, saved as
+  `yee-files-new-folder-undo.png`). A mouse click on the header search box
+  plus `inner` and Enter searched below `/root/lab`: the header read
+  **SEARCH RESULTS** (`1 match · Esc clears`), the one row showed
+  `inner.txt` with `/root/lab/docs`, and the green status read `Found 1
+  item matching "inner" in /root/lab` (467 green pixels, diff 0.85%, saved
+  as `yee-files-search.png`). A click on the result previewed `inside docs`
+  (387 bright pixels, saved as `yee-files-search-preview.png`), and Enter
+  opened `/root/lab/docs` with `inner.txt` selected and the search box
+  cleared (387 bright pixels, diff 5.6%, saved as
+  `yee-files-search-revealed.png`). Closing Files with Alt+F4 removed
   the session undo folder. All results were checked on disk from the serial
   shell.
 - Titlebar buttons and mouse window management: the focused window frame is
@@ -895,8 +940,8 @@ screenshots).
   Start launcher lit 26.30% → 42.01%; Enter opens Settings (diff 28.3% vs
   desktop); Down, Down switches to the Network pane (diff 17.3% vs System);
   Alt+F4 restores the desktop (diff 0.0%); Super+E opens Files (diff 10.7%).
-- ISO: `yeeyeeos-0.7.0-dev-x86_64.iso`, 1,146,249,216 bytes (1.07 GiB),
-  SHA-256 `8dc650e90c3a46f4f918b6bd856b2cae3ff4265eaa7c8a909587c01bd87e0c14`.
+- ISO: `yeeyeeos-0.7.0-dev-x86_64.iso`, 1,146,253,312 bytes (1.07 GiB),
+  SHA-256 `6b8197b1d2e16b5bf7c415ee85dc98ae4e8a02e8fae7d7830c5f3e6b573ee10d`.
 - Viewed screenshots: `docs/screenshots/yee-login-0.7.0.png`,
   `yee-login-unfocused-0.7.0.png` (grey field ring), `yee-login-focused-0.7.0.png`
   (red focus ring), `yee-login-error-0.7.0.png`, `yee-desktop-0.7.0.png`,
@@ -929,6 +974,17 @@ screenshots).
   `yee-files-delete-undo-done-0.7.0.png` (green `Deleted trashme.txt`,
   2 items), `yee-files-undo-delete-0.7.0.png` (green `Undid delete of
   trashme.txt.`, 3 items with `trashme.txt` selected and its preview),
+  `yee-files-new-folder-dialog-0.7.0.png` (New folder dialog with `Folder
+  name in "/root/lab"`, empty name field, Cancel and red Create),
+  `yee-files-new-folder-0.7.0.png` (4 items with `projects` selected, folder
+  preview, green `Created folder projects`),
+  `yee-files-new-folder-undo-0.7.0.png` (green `Undid new folder of
+  projects.`, 3 items), `yee-files-search-0.7.0.png` (header search box with
+  `inner`, SEARCH RESULTS, one row `inner.txt` with `/root/lab/docs`, green
+  `Found 1 item matching "inner" in /root/lab`),
+  `yee-files-search-preview-0.7.0.png` (`inner.txt` selected with the `inside
+  docs` preview), `yee-files-search-revealed-0.7.0.png` (`/root/lab/docs`
+  opened with `inner.txt` selected and the search box cleared),
   `yee-lockscreen-0.7.0.png`,
   `yee-lockscreen-error-0.7.0.png`, `yee-lockscreen-power-0.7.0.png`,
   `yee-lockscreen-unfocused-0.7.0.png`,
@@ -1019,8 +1075,10 @@ screenshots).
   window wheel scrolling; in YeeYee Files: moving, renaming, or deleting
   folders through the GUI (folder copy was tested; the backend handles
   folder move and delete), a drag between windows or out of the open folder,
-  undo history across app restarts (closing Files discards earlier deletes),
-  and file operations on real storage; the Audio pane on real sound hardware
+  search by content or with filters (search matches names below the open
+  folder and stops after 200 results or 4000 folders), Undo of a new folder
+  that is no longer empty, undo history across app restarts (closing Files
+  discards earlier deletes), and file operations on real storage; the Audio pane on real sound hardware
   (the second output device in the test was a PipeWire null sink, and the
   playback stream was `pw-cat` playing silence), audible sound output or
   recording, the XF86 volume keys, and the mixer with more than one stream;
@@ -1049,6 +1107,7 @@ screenshots).
   read-only. YeeYee Files can copy, move, rename, delete, trash, restore
   (Undo), replace after the Replace prompt, multi-select with Ctrl+click or a
   rubber band, drag files onto folder rows (a name conflict opens the Replace
-  prompt), and undo a Delete until Files closes; changes last for the live
-  session. The clock defaults are
+  prompt), create folders with New folder (Undo removes an empty new folder),
+  search below the open folder by name, and undo a Delete until Files closes;
+  changes last for the live session. The clock defaults are
   24-hour time without seconds.

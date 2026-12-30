@@ -7,7 +7,9 @@
 // dragging a row onto a folder row moves it there. An existing target name
 // opens a Replace confirmation (from the dialogs or from a drag); replaced
 // items go to the Trash first so Undo can restore them. Delete keeps the item
-// in a session undo area until Undo or until the app exits.
+// in a session undo area until Undo or until the app exits. The New folder
+// button creates a folder (Undo removes it while empty), and the search box
+// in the header finds entries below the current folder.
 import QtQuick
 import QtQuick.Window
 
@@ -15,7 +17,7 @@ Window {
     id: win
     width: 1000
     height: 560
-    minimumWidth: 820
+    minimumWidth: 940
     minimumHeight: 460
     visible: true
     title: "YeeYee Files"
@@ -40,6 +42,7 @@ Window {
     property var pendingPaths: []
     property string pendingReplaceKind: ""
     property string pendingReplaceText: ""
+    property bool searchActive: false
     property bool undoAvailable: false
     property bool dragActive: false
     property bool dragJustFinished: false
@@ -72,6 +75,9 @@ Window {
             return;
         }
         errorText = "";
+        searchActive = false;
+        if (searchInput.text.length > 0)
+            searchInput.text = "";
         currentPath = data.path;
         entries = data.entries || [];
         selectedPath = "";
@@ -144,6 +150,21 @@ Window {
     }
 
     function openEntry(entry) {
+        if (searchActive) {
+            // A search result: a folder opens; a file reveals its containing
+            // folder with the file selected.
+            var folder = entry.isDir ? entry.path : (entry.folder || parentOf(entry.path));
+            var select = entry.isDir ? "" : entry.path;
+            statusText = "";
+            searchActive = false;
+            if (searchInput.text.length > 0)
+                searchInput.text = "";
+            navigate(folder);
+            if (select.length > 0)
+                reload(select);
+            listRoot.forceActiveFocus();
+            return;
+        }
         if (entry.isDir) {
             statusText = "";
             navigate(entry.path);
@@ -151,6 +172,53 @@ Window {
         } else {
             selectEntry(entry);
         }
+    }
+
+    // Search below the current folder and show the matches in the list.
+    function runSearch() {
+        var query = searchInput.text.trim();
+        if (query.length === 0) {
+            statusOk = false;
+            statusText = "Type a search text.";
+            return;
+        }
+        var data = {};
+        try {
+            data = JSON.parse(files.search(currentPath, query));
+        } catch (e) {
+            data = { error: "Search failed." };
+        }
+        if (data.error) {
+            statusOk = false;
+            statusText = data.error;
+            return;
+        }
+        searchActive = true;
+        entries = data.entries || [];
+        selectedPath = "";
+        selectedPaths = [];
+        previewData = ({});
+        statusOk = true;
+        var count = entries.length;
+        var phrase = count === 0 ? "No items match \"" + query + "\" in "
+                   : count === 1 ? "Found 1 item matching \"" + query + "\" in "
+                   : "Found " + count + " items matching \"" + query + "\" in ";
+        statusText = phrase + currentPath;
+        if (data.truncated)
+            statusText += " (more results not shown)";
+        fileList.positionViewAtBeginning();
+        listRoot.forceActiveFocus();
+    }
+
+    // Leave search results and show the current folder again.
+    function clearSearch() {
+        if (!searchActive && searchInput.text.length === 0)
+            return;
+        searchActive = false;
+        searchInput.text = "";
+        statusText = "";
+        navigate(currentPath);
+        listRoot.forceActiveFocus();
     }
 
     function selectedEntry() {
@@ -197,6 +265,17 @@ Window {
     }
 
     function openDialog(kind) {
+        if (kind === "newfolder") {
+            dialogError = "";
+            pendingReplaceKind = "";
+            pendingReplaceText = "";
+            pendingPaths = [];
+            dialogKind = "newfolder";
+            dialogInput.text = "";
+            dialogScope.forceActiveFocus();
+            dialogInput.forceActiveFocus();
+            return;
+        }
         var entry = selectedEntry();
         if (!entry || selectedPaths.length === 0)
             return;
@@ -408,7 +487,7 @@ Window {
         var kind = replace ? pendingReplaceKind : dialogKind;
         var paths = pendingPaths.length ? pendingPaths.slice()
                                         : (selectedPath ? [selectedPath] : []);
-        if (paths.length === 0) {
+        if (kind !== "newfolder" && paths.length === 0) {
             closeDialog();
             return;
         }
@@ -423,6 +502,8 @@ Window {
                 data = JSON.parse(files.renameEntry(entry ? entry.path : paths[0], dialogInput.text));
             else if (kind === "delete")
                 data = JSON.parse(files.removePaths(JSON.stringify(paths)));
+            else if (kind === "newfolder")
+                data = JSON.parse(files.makeFolder(currentPath, dialogInput.text));
             else
                 return;
         } catch (e) {
@@ -465,6 +546,8 @@ Window {
         } else if (kind === "rename") {
             statusText = "Renamed " + (entry ? entry.name : name) + " to "
                          + data.target.substring(data.target.lastIndexOf("/") + 1);
+        } else if (kind === "newfolder") {
+            statusText = "Created folder " + (data.name || name);
         } else {
             statusText = count > 1 ? "Deleted " + count + " items" : "Deleted " + name;
         }
@@ -608,6 +691,58 @@ Window {
             }
         }
 
+        // Search box: Enter searches below the current folder; Esc clears the
+        // search and shows the folder again.
+        Rectangle {
+            id: searchBox
+            anchors.left: parent.left
+            anchors.leftMargin: 380
+            anchors.verticalCenter: parent.verticalCenter
+            width: 200
+            height: 30
+            radius: 8
+            color: "#1C2129"
+            border.width: 1
+            border.color: searchInput.activeFocus ? win.cRed : "#343B46"
+            TextInput {
+                id: searchInput
+                anchors.fill: parent
+                anchors.leftMargin: 10
+                anchors.rightMargin: 10
+                verticalAlignment: TextInput.AlignVCenter
+                color: win.cWhite
+                selectionColor: win.cRed
+                selectedTextColor: "#FFFFFF"
+                font.family: "DejaVu Sans"
+                font.pixelSize: 12
+                clip: true
+                onTextChanged: {
+                    if (text.length === 0 && win.searchActive)
+                        win.clearSearch();
+                }
+                onAccepted: win.runSearch()
+                Keys.onPressed: function (event) {
+                    if (event.key === Qt.Key_Escape) {
+                        if (win.searchActive || text.length > 0)
+                            win.clearSearch();
+                        else
+                            listRoot.forceActiveFocus();
+                        event.accepted = true;
+                    }
+                }
+            }
+            Text {
+                anchors.left: parent.left
+                anchors.leftMargin: 10
+                anchors.verticalCenter: parent.verticalCenter
+                visible: searchInput.text.length === 0 && !searchInput.activeFocus
+                text: "Search this folder…"
+                color: win.cMetalDim
+                font.family: "DejaVu Sans"
+                font.pixelSize: 12
+            }
+        }
+
         Text {
             anchors.right: parent.right
             anchors.rightMargin: 20
@@ -648,17 +783,19 @@ Window {
 
             Repeater {
                 // Fixed widths keep the toolbar button centers stable.
-                // Centers: Copy 53, Move 131, Rename 216, Delete 299, Trash 374, Undo 450.
+                // Centers: Copy 53, Move 131, Rename 216, Delete 299, Trash 374, Undo 450, New folder 536.
                 model: [
                     { label: "Copy…", action: "copy", need: "any", w: 66 },
                     { label: "Move…", action: "move", need: "any", w: 70 },
                     { label: "Rename…", action: "rename", need: "one", w: 80 },
                     { label: "Delete", action: "delete", need: "any", w: 66 },
                     { label: "Trash", action: "trash", need: "any", w: 65 },
-                    { label: "Undo", action: "undo", need: "undo", w: 66 }
+                    { label: "Undo", action: "undo", need: "undo", w: 66 },
+                    { label: "New folder", action: "newfolder", need: "always", w: 86 }
                 ]
                 Rectangle {
-                    readonly property bool actOn: modelData.need === "undo" ? win.undoAvailable
+                    readonly property bool actOn: modelData.need === "always" ? true
+                                                     : modelData.need === "undo" ? win.undoAvailable
                                                      : modelData.need === "one" ? win.selectedPaths.length === 1
                                                      : win.hasSelection
                     width: modelData.w
@@ -692,7 +829,7 @@ Window {
 
         Text {
             anchors.left: parent.left
-            anchors.leftMargin: 520
+            anchors.leftMargin: 590
             anchors.right: parent.right
             anchors.rightMargin: 20
             anchors.verticalCenter: parent.verticalCenter
@@ -829,9 +966,13 @@ Window {
                     win.undoLast();
                     event.accepted = true;
                 } else if (event.key === Qt.Key_Escape) {
-                    win.selectedPaths = [];
-                    win.selectedPath = "";
-                    win.previewData = ({});
+                    if (win.searchActive) {
+                        win.clearSearch();
+                    } else {
+                        win.selectedPaths = [];
+                        win.selectedPath = "";
+                        win.previewData = ({});
+                    }
                     event.accepted = true;
                 }
             }
@@ -876,7 +1017,7 @@ Window {
                     anchors.left: parent.left
                     anchors.leftMargin: 18
                     anchors.verticalCenter: parent.verticalCenter
-                    text: "NAME"
+                    text: win.searchActive ? "SEARCH RESULTS" : "NAME"
                     color: win.cMetalDim
                     font.family: "DejaVu Sans"
                     font.pixelSize: 10
@@ -887,8 +1028,10 @@ Window {
                     anchors.right: parent.right
                     anchors.rightMargin: 18
                     anchors.verticalCenter: parent.verticalCenter
-                    text: win.entries.length + " items"
-                          + (win.selectionCount > 0 ? "  ·  " + win.selectionCount + " selected" : "")
+                    text: win.searchActive
+                          ? (win.entries.length + (win.entries.length === 1 ? " match" : " matches") + "  ·  Esc clears")
+                          : (win.entries.length + " items"
+                             + (win.selectionCount > 0 ? "  ·  " + win.selectionCount + " selected" : ""))
                     color: win.cMetalDim
                     font.family: "DejaVu Sans"
                     font.pixelSize: 11
@@ -1008,10 +1151,11 @@ Window {
                     }
                     Text {
                         id: sizeText
+                        visible: !win.searchActive
                         anchors.right: modifiedText.left
-                        anchors.rightMargin: 16
+                        anchors.rightMargin: win.searchActive ? 0 : 16
                         anchors.verticalCenter: parent.verticalCenter
-                        width: 70
+                        width: win.searchActive ? 0 : 70
                         horizontalAlignment: Text.AlignRight
                         text: modelData.isDir ? "" : win.sizeText(modelData.size)
                         color: win.cMetalDim
@@ -1023,9 +1167,10 @@ Window {
                         anchors.right: parent.right
                         anchors.rightMargin: 16
                         anchors.verticalCenter: parent.verticalCenter
-                        width: 108
+                        width: win.searchActive ? 210 : 108
                         horizontalAlignment: Text.AlignRight
-                        text: modelData.modified
+                        elide: Text.ElideMiddle
+                        text: win.searchActive ? (modelData.folder || "") : modelData.modified
                         color: win.cMetalDim
                         font.family: "DejaVu Sans"
                         font.pixelSize: 11
@@ -1254,6 +1399,7 @@ Window {
                 text: win.dialogKind === "copy" ? "Copy to folder"
                       : win.dialogKind === "move" ? "Move to folder"
                       : win.dialogKind === "rename" ? "Rename"
+                      : win.dialogKind === "newfolder" ? "New folder"
                       : win.dialogKind === "replace" ? "Replace existing item?" : "Delete"
                 color: win.cWhite
                 font.family: "DejaVu Sans"
@@ -1275,6 +1421,8 @@ Window {
                     var entry = win.selectedEntry();
                     var name = entry ? entry.name : "";
                     var count = win.pendingPaths.length;
+                    if (win.dialogKind === "newfolder")
+                        return "Folder name in \"" + win.currentPath + "\"";
                     if (win.dialogKind === "delete") {
                         if (count > 1)
                             return "Delete " + count + " items? You can restore them with Undo.";
@@ -1382,6 +1530,7 @@ Window {
                         text: win.dialogKind === "copy" ? "Copy"
                               : win.dialogKind === "move" ? "Move"
                               : win.dialogKind === "rename" ? "Rename"
+                              : win.dialogKind === "newfolder" ? "Create"
                               : win.dialogKind === "replace" ? "Replace" : "Delete"
                         color: "#FFFFFF"
                         font.family: "DejaVu Sans"

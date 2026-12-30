@@ -350,6 +350,8 @@ def run_test(args: argparse.Namespace) -> int:
         "Rubber-band selection in YeeYee Files selects the rows under the band, and Trash + Ctrl+Z work on both",
         "Drag and drop onto a folder row with a name conflict in YeeYee Files opens the Replace prompt, and Ctrl+Z restores both files",
         "Delete in YeeYee Files moves the file to the session undo area; Undo restores it and closing Files removes the area",
+        "New folder button in YeeYee Files creates a folder with a typed name, and Undo removes it",
+        "Search box in YeeYee Files finds a file in a subfolder and opens its folder with the file selected",
         "Mouse click on the Scan button in YeeYee Settings lists the simulated Wi-Fi network (yee-wifi-sim)",
         "Mouse clicks and typing in the Wi-Fi join form reject a wrong password and join the simulated network",
         "Mouse clicks on the Audio pane Volume down and Volume up buttons lower and raise the output volume (wpctl)",
@@ -2327,6 +2329,125 @@ def run_test(args: argparse.Namespace) -> int:
                     f"{du_green}; Undo click -> file restored with its content and the held copy "
                     f"removed, green status pixels {dur_green}, UI diff {dur_diff:.2%}")
 
+            # Remaining Files features: the New folder button and the file
+            # search box in the header. Toolbar New folder button center
+            # (676,188); search box center (625,137). After Delete + Undo the
+            # folder holds docs (0), renamed.txt (1), trashme.txt (2).
+            FILES_NEW_FOLDER_BTN = (676, 188)
+            FILES_SEARCH_BOX = (625, 137)
+            nf_dialog_ppm = artifacts / "yee-files-new-folder-dialog.ppm"
+            nf_dialog_png = artifacts / "yee-files-new-folder-dialog.png"
+            nf_done_ppm = artifacts / "yee-files-new-folder.ppm"
+            nf_done_png = artifacts / "yee-files-new-folder.png"
+            nf_undo_ppm = artifacts / "yee-files-new-folder-undo.ppm"
+            nf_undo_png = artifacts / "yee-files-new-folder-undo.png"
+            fs_ppm = artifacts / "yee-files-search.ppm"
+            fs_png = artifacts / "yee-files-search.png"
+            fs_preview_ppm = artifacts / "yee-files-search-preview.ppm"
+            fs_preview_png = artifacts / "yee-files-search-preview.png"
+            fs_revealed_ppm = artifacts / "yee-files-search-revealed.ppm"
+            fs_revealed_png = artifacts / "yee-files-search-revealed.png"
+            newfolder_ok = file_search_ok = False
+            newfolder_detail = "Delete undo check not passed"
+            file_search_detail = "New folder check not passed"
+            if delete_undo_ok:
+                # New folder: click New folder, type "projects", Enter. The
+                # folder appears in /root/lab and in the list; Ctrl+Z removes
+                # the empty folder again.
+                qmp_mouse(*FILES_NEW_FOLDER_BTN)
+                time.sleep(0.8)
+                nfd_shot = qmp_screendump(str(nf_dialog_ppm)) and nf_dialog_ppm.is_file()
+                nfd_red = 0
+                nfd_diff = 0.0
+                if nfd_shot:
+                    ppm_to_png(nf_dialog_ppm, nf_dialog_png)
+                    nfd_red = color_pixels(nf_dialog_ppm, *FILES_DIALOG_BTN_BOX, "red")
+                    nfd_diff = (ppm_diff_ratio(delete_undo_restored_ppm, nf_dialog_ppm)
+                                if delete_undo_restored_ppm.is_file() else 0.0)
+                qmp_type("projects")
+                time.sleep(0.4)
+                qmp_key("ret")
+                time.sleep(1.3)
+                probe_nf = files_probe(
+                    "test -d /root/lab/projects && test -f /root/lab/renamed.txt "
+                    "&& test -f /root/lab/trashme.txt && test -d /root/lab/docs "
+                    "&& test -f /root/lab/docs/inner.txt")
+                nf_shot = qmp_screendump(str(nf_done_ppm)) and nf_done_ppm.is_file()
+                nf_green = color_pixels(nf_done_ppm, *FILES_STATUS_BOX, "green") if nf_shot else -1
+                nf_diff = (ppm_diff_ratio(nf_dialog_ppm, nf_done_ppm)
+                           if (nfd_shot and nf_shot) else 0.0)
+                if nf_shot:
+                    ppm_to_png(nf_done_ppm, nf_done_png)
+                qmp_key("ctrl", "z")
+                time.sleep(1.3)
+                probe_nf_undo = files_probe(
+                    "test ! -e /root/lab/projects && test -f /root/lab/renamed.txt "
+                    "&& test -f /root/lab/trashme.txt && test -d /root/lab/docs")
+                nfu_shot = qmp_screendump(str(nf_undo_ppm)) and nf_undo_ppm.is_file()
+                nfu_green = color_pixels(nf_undo_ppm, *FILES_STATUS_BOX, "green") if nfu_shot else -1
+                nfu_diff = (ppm_diff_ratio(nf_done_ppm, nf_undo_ppm)
+                            if (nf_shot and nfu_shot) else 0.0)
+                if nfu_shot:
+                    ppm_to_png(nf_undo_ppm, nf_undo_png)
+                newfolder_ok = (
+                    nfd_shot and nfd_red >= 250 and nfd_diff >= 0.05
+                    and probe_nf and nf_shot and nf_green >= 20 and nf_diff >= 0.05
+                    and probe_nf_undo and nfu_shot and nfu_green >= 20 and nfu_diff >= 0.002
+                    and nf_dialog_png.stat().st_size > 8000
+                    and nf_done_png.stat().st_size > 8000
+                    and nf_undo_png.stat().st_size > 8000
+                )
+                newfolder_detail = (
+                    f"New folder click -> dialog (red button pixels {nfd_red}, UI diff "
+                    f"{nfd_diff:.1%}); typed 'projects' + Enter -> /root/lab/projects exists and the "
+                    f"other entries remain, green status pixels {nf_green}, UI diff {nf_diff:.1%}; "
+                    f"Ctrl+Z -> the empty folder is removed again, green status pixels {nfu_green}, "
+                    f"UI diff {nfu_diff:.2%}")
+            if newfolder_ok:
+                # Search: click the search box, type "inner", Enter. Only
+                # /root/lab/docs/inner.txt matches, so the list shows one
+                # result with its folder; a click previews it and Enter opens
+                # the containing folder with the file selected.
+                qmp_mouse(*FILES_SEARCH_BOX)
+                time.sleep(0.4)
+                qmp_type("inner")
+                time.sleep(0.4)
+                qmp_key("ret")
+                time.sleep(1.3)
+                fs_shot = qmp_screendump(str(fs_ppm)) and fs_ppm.is_file()
+                fs_green = color_pixels(fs_ppm, *FILES_STATUS_BOX, "green") if fs_shot else -1
+                fs_diff = (ppm_diff_ratio(nf_undo_ppm, fs_ppm)
+                           if (fs_shot and nf_undo_ppm.is_file()) else 0.0)
+                if fs_shot:
+                    ppm_to_png(fs_ppm, fs_png)
+                qmp_mouse(*files_row(0))
+                time.sleep(0.8)
+                fsp_shot = qmp_screendump(str(fs_preview_ppm)) and fs_preview_ppm.is_file()
+                fsp_bright = bright_pixels(fs_preview_ppm, *FILES_PREVIEW_BOX) if fsp_shot else -1
+                if fsp_shot:
+                    ppm_to_png(fs_preview_ppm, fs_preview_png)
+                qmp_key("ret")
+                time.sleep(1.3)
+                fsr_shot = qmp_screendump(str(fs_revealed_ppm)) and fs_revealed_ppm.is_file()
+                fsr_bright = bright_pixels(fs_revealed_ppm, *FILES_PREVIEW_BOX) if fsr_shot else -1
+                fsr_diff = (ppm_diff_ratio(fs_ppm, fs_revealed_ppm)
+                            if (fs_shot and fsr_shot) else 0.0)
+                if fsr_shot:
+                    ppm_to_png(fs_revealed_ppm, fs_revealed_png)
+                file_search_ok = (
+                    fs_shot and fs_green >= 20 and fs_diff >= 0.002
+                    and fsp_shot and fsp_bright >= 100
+                    and fsr_shot and fsr_bright >= 100 and fsr_diff >= 0.05
+                    and fs_png.stat().st_size > 8000
+                    and fs_preview_png.stat().st_size > 8000
+                    and fs_revealed_png.stat().st_size > 8000
+                )
+                file_search_detail = (
+                    f"search box click + typed 'inner' + Enter -> one result row listed with its "
+                    f"folder (green status pixels {fs_green}, UI diff {fs_diff:.2%}); result click -> "
+                    f"preview bright pixels {fsp_bright}; Enter -> /root/lab/docs opened with "
+                    f"inner.txt selected (preview bright pixels {fsr_bright}, UI diff {fsr_diff:.1%})")
+
             # Close the Files window before the Settings checks. Closing Files
             # removes the session undo folder, so earlier deleted items can no
             # longer be restored.
@@ -2347,6 +2468,10 @@ def run_test(args: argparse.Namespace) -> int:
             check(names[42], delete_undo_ok,
                   (delete_undo_detail + "; closing Files removed the session undo folder")
                   if delete_undo_ok else f"Delete undo in YeeYee Files failed ({delete_undo_detail})")
+            check(names[43], newfolder_ok,
+                  newfolder_detail if newfolder_ok else f"New folder in YeeYee Files failed ({newfolder_detail})")
+            check(names[44], file_search_ok,
+                  file_search_detail if file_search_ok else f"File search in YeeYee Files failed ({file_search_detail})")
 
             # Simulated Wi-Fi access point: mac80211_hwsim radios + hostapd +
             # dnsmasq (yee-wifi-sim) give the Network pane a real WPA2 network
@@ -2456,7 +2581,7 @@ def run_test(args: argparse.Namespace) -> int:
                                 scan_detail = "screendump failed after the Scan click"
                         else:
                             scan_detail = "screendump failed in the Network pane"
-            check(names[43], scan_ok,
+            check(names[45], scan_ok,
                   scan_detail if scan_ok else f"Wi-Fi Scan button failed ({scan_detail})")
 
             # Wi-Fi join form: scroll the list into view with the mouse wheel,
@@ -2557,7 +2682,7 @@ def run_test(args: argparse.Namespace) -> int:
                             f"{join_dev.get('ip4') if join_dev else []}, wifi in_use="
                             f"{join_net.get('in_use') if join_net else None}, green message pixels "
                             f"{joined_green}, UI diff {joined_diff:.1%}")
-            check(names[44], join_ok,
+            check(names[46], join_ok,
                   join_detail if join_ok else f"Wi-Fi join form failed ({join_detail})")
 
             # Audio pane: mouse clicks on Volume down, Volume up, and Mute
@@ -2687,7 +2812,7 @@ def run_test(args: argparse.Namespace) -> int:
                             f"{green0} -> {green1} -> {green2}, UI diff {diff1:.2%} then {diff2:.2%}")
                 else:
                     volume_detail = "Audio pane screenshot missing or blank"
-            check(names[45], volume_ok,
+            check(names[47], volume_ok,
                   volume_detail if volume_ok else f"Audio pane volume buttons failed ({volume_detail})")
 
             if volume_ok:
@@ -2739,7 +2864,7 @@ def run_test(args: argparse.Namespace) -> int:
                         f"volume {mv0:.2f} kept ({sm1[0] if sm1 else 'n/a'} / {sm2[0] if sm2 else 'n/a'}); "
                         f"card green pixels {green_m1} / {green_m2}, state-text red pixels {red_m1} / "
                         f"{red_m2}, UI diff {diff_m:.2%}")
-            check(names[46], mute_ok,
+            check(names[48], mute_ok,
                   mute_detail if mute_ok else f"Audio pane Mute button failed ({mute_detail})")
 
             # Output-device picker: the emulated machine has one HDA output,
@@ -2926,7 +3051,7 @@ def run_test(args: argparse.Namespace) -> int:
                                 picker_detail = f"click back on the Built-in Audio row failed ({picker_detail})"
                             elif not stop_ok:
                                 picker_detail = f"null sink destroy failed ({picker_detail})"
-            check(names[47], picker_ok,
+            check(names[49], picker_ok,
                   picker_detail if picker_ok else f"Audio pane output picker failed ({picker_detail})")
 
             # Input (default source) controls: the emulated HDA duplex codec
@@ -3148,9 +3273,9 @@ def run_test(args: argparse.Namespace) -> int:
                             f"{sv2[0] if sv2 else 'n/a'}; Mute click -> muted={sv3[1] if sv3 else 'n/a'}, "
                             f"Unmute click -> muted={sv4[1] if sv4 else 'n/a'}; after pkill the list is "
                             f"empty again and the UI diff vs the listed row is {gone_diff:.2%}")
-            check(names[48], input_ok,
+            check(names[50], input_ok,
                   input_detail if input_ok else f"Audio pane input controls failed ({input_detail})")
-            check(names[49], apps_ok,
+            check(names[51], apps_ok,
                   apps_detail if apps_ok else f"Audio pane application mixer failed ({apps_detail})")
 
             # Remaining Settings panes: mouse clicks on the sidebar System,
@@ -3195,7 +3320,7 @@ def run_test(args: argparse.Namespace) -> int:
                 if hardware_ok:
                     display_ok, display_detail = check_pane(
                         "Display", 386, 248, hardware_ppm, display_ppm, display_png)
-            check(names[50], system_ok,
+            check(names[52], system_ok,
                   system_detail if system_ok else f"Settings System pane click failed ({system_detail})")
 
             # System pane control: COMPUTER NAME field (500,300), Apply button
@@ -3249,11 +3374,11 @@ def run_test(args: argparse.Namespace) -> int:
                     f"{'yee-lab' if probe_ok else 'not changed'}, yee-settings --system-json hostname "
                     f"{hs_host!r}, green message pixels {hs_green}, UI diff {hs_diff:.2%}; CLI restore "
                     f"to yee-live: {'ok' if restored else 'failed'}")
-            check(names[51], hostname_ok,
+            check(names[53], hostname_ok,
                   hostname_detail if hostname_ok else f"System pane computer name control failed ({hostname_detail})")
-            check(names[52], hardware_ok,
+            check(names[54], hardware_ok,
                   hardware_detail if hardware_ok else f"Settings Hardware pane click failed ({hardware_detail})")
-            check(names[53], display_ok,
+            check(names[55], display_ok,
                   display_detail if display_ok else f"Settings Display pane click failed ({display_detail})")
 
             # Display pane controls: TOP BAR CLOCK buttons. Seconds button
@@ -3340,7 +3465,7 @@ def run_test(args: argparse.Namespace) -> int:
                     f"(pane diff {pane_diff_s:.2%}); second click -> {clock_o} pixels, pill x {pill_o}; "
                     f"24-hour click -> clock24={d3.get('clock24')} ({clock_12} pixels, pill x {pill_12}); "
                     f"click again -> clock24={d4.get('clock24')} ({clock_24} pixels, pill x {pill_24})")
-            check(names[54], display_clock_ok,
+            check(names[56], display_clock_ok,
                   display_clock_detail if display_clock_ok
                   else f"Display pane top-bar clock controls failed ({display_clock_detail})")
 
@@ -3409,7 +3534,7 @@ def run_test(args: argparse.Namespace) -> int:
                         f"{s1[0] if s1 else 'n/a'}; meter green pixels {green0} -> {green1} -> {green2} "
                         f"(restored {v0:.2f}); timestamp pixels changed {stamp1} / {stamp2}; "
                         f"screen diff {pane_diff1:.2%}")
-            check(names[55], refresh_ok,
+            check(names[57], refresh_ok,
                   refresh_detail if refresh_ok else f"Settings Refresh click failed ({refresh_detail})")
 
             # F5 in the Settings window: the key calls the same refresh() as
@@ -3493,7 +3618,7 @@ def run_test(args: argparse.Namespace) -> int:
                         f"(restored {v0:.2f}); timestamp pixels changed {stamp1} / {stamp2}; "
                         f"screen diff {pane_diff1:.2%}; vs Refresh-button result: {same_stamp} timestamp "
                         f"pixels differ, {same_other} other pixels differ")
-            check(names[56], f5_ok,
+            check(names[58], f5_ok,
                   f5_detail if f5_ok else f"Settings F5 key failed ({f5_detail})")
 
             # Close Settings and stop the simulated radios before Restart.
@@ -3603,7 +3728,7 @@ def run_test(args: argparse.Namespace) -> int:
                     f"getty@tty2={tty2_note}; "
                     f"bundle={bundle or 'none'}; HWKIT_RC={'0' if 'HWKIT_RC=0' in kit_plain else 'nonzero or missing'}"
                 )
-            check(names[57], hwkit_ok, hwkit_detail if hwkit_ok else f"hardware test kit failed ({hwkit_detail})")
+            check(names[59], hwkit_ok, hwkit_detail if hwkit_ok else f"hardware test kit failed ({hwkit_detail})")
 
             # Restart via mouse: dock Power -> Restart -> systemctl reboot.
             # QEMU runs without -no-reboot, so the guest resets and boots the
@@ -3617,6 +3742,7 @@ def run_test(args: argparse.Namespace) -> int:
             restart_detail = "Files, search, Wi-Fi, audio, mixer, pane, clock, refresh, F5, and hardware-kit checks not passed"
             if (rename_ok and copy_ok and move_ok and delete_ok and trash_undo_ok and replace_ok
                     and drag_ok and rubber_ok and drag_replace_ok and delete_undo_ok
+                    and newfolder_ok and file_search_ok
                     and search_ok and scan_ok and join_ok and volume_ok and mute_ok
                     and picker_ok and input_ok and apps_ok and system_ok and hostname_ok
                     and hardware_ok and display_ok and display_clock_ok and refresh_ok and f5_ok
@@ -3712,7 +3838,7 @@ def run_test(args: argparse.Namespace) -> int:
                         f"second boot={boot2}, serial shell={shell2}, login screen={greeter2}, "
                         f"second sign-in={login2}, desktop restored (diff {desktop2_diff:.1%})"
                     )
-            check(names[58], restart_ok,
+            check(names[60], restart_ok,
                   restart_detail if restart_ok else f"Power panel Restart failed ({restart_detail})")
 
             # Final check: dock Power -> Power off button -> clean VM shutdown.
@@ -3757,7 +3883,7 @@ def run_test(args: argparse.Namespace) -> int:
                             f"Power off click -> QEMU exited in {shutdown_secs:.1f} s with code {rc}; "
                             f"serial shutdown markers: {', '.join(markers) or 'none'}"
                         )
-            check(names[59], poweroff_ok,
+            check(names[61], poweroff_ok,
                   poweroff_detail if poweroff_ok else f"Power off failed ({poweroff_detail})")
         else:
             for name in names[2:]:

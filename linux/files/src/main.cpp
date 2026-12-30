@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: LicenseRef-YeeYeeOS-Proprietary
 // YeeYee Files 0.7.0: file manager for the YeeYeeOS Linux live desktop.
 // Lists folders, navigates the file system, previews text and images, copies,
-// moves, renames, trashes, deletes, and undoes operations on files and
-// folders (single or multi-select). Trashed items go to the freedesktop Trash
+// moves, renames, trashes, deletes, creates folders, searches below the open
+// folder, and undoes operations on files and folders (single or multi-select).
+// Trashed items go to the freedesktop Trash
 // under ~/.local/share/Trash with a .trashinfo file. Delete moves the item to
 // a session undo area (~/.local/share/yee-files/undo) so Undo can restore
 // it; the area is removed when the app exits. The live ISO runs from RAM, so
@@ -399,6 +400,66 @@ public:
         return okJson(QStringLiteral("rename"), source, target);
     }
 
+    // Create a new folder inside dir. Undo removes the folder again while it
+    // is empty.
+    Q_INVOKABLE QString makeFolder(const QString &dir, const QString &newName)
+    {
+        const QFileInfo root(dir);
+        if (!root.exists() || !root.isDir())
+            return errorJson(QStringLiteral("Folder not found"));
+        const QString folder = QDir(root.absoluteFilePath()).absolutePath();
+        const QString name = newName.trimmed();
+        if (name.isEmpty())
+            return errorJson(QStringLiteral("Type a name."));
+        if (name == QLatin1String(".") || name == QLatin1String("..") || name.contains(QLatin1Char('/')))
+            return errorJson(QStringLiteral("A name cannot be . or .. and cannot contain /."));
+        if (name.toUtf8().size() > 255)
+            return errorJson(QStringLiteral("The name is too long."));
+        if (!QFileInfo(folder).isWritable())
+            return errorJson(QStringLiteral("Permission denied: the folder is read-only."));
+        const QString target = QDir(folder).filePath(name);
+        if (pathExists(QFileInfo(target)))
+            return errorJson(QStringLiteral("A file named %1 already exists in this folder.").arg(name));
+        if (!QDir(folder).mkdir(name))
+            return errorJson(QStringLiteral("Cannot create the folder (permission denied)."));
+        pushUndo(QStringLiteral("new folder of ") + name,
+                 {UndoStep{QStringLiteral("mkdir"), folder, target}});
+        QJsonObject obj;
+        obj.insert(QStringLiteral("ok"), true);
+        obj.insert(QStringLiteral("action"), QStringLiteral("newfolder"));
+        obj.insert(QStringLiteral("source"), folder);
+        obj.insert(QStringLiteral("target"), target);
+        obj.insert(QStringLiteral("name"), name);
+        obj.insert(QStringLiteral("error"), QString());
+        return compact(obj);
+    }
+
+    // Search below dir for entries whose name contains query (case-insensitive).
+    // Symlinked folders, /proc, /sys, /dev, the Trash, and the session undo
+    // area are skipped; the walk stops after 200 results or 4000 folders.
+    Q_INVOKABLE QString search(const QString &dir, const QString &queryIn)
+    {
+        const QFileInfo root(dir);
+        if (!root.exists() || !root.isDir())
+            return errorJson(QStringLiteral("Folder not found"));
+        const QString query = queryIn.trimmed();
+        if (query.isEmpty())
+            return errorJson(QStringLiteral("Type a search text."));
+        QJsonArray array;
+        int visited = 0;
+        bool truncated = false;
+        const QString startDir = QDir(root.absoluteFilePath()).absolutePath();
+        searchWalk(startDir, query, 0, &array, &visited, &truncated);
+        QJsonObject obj;
+        obj.insert(QStringLiteral("ok"), true);
+        obj.insert(QStringLiteral("query"), query);
+        obj.insert(QStringLiteral("root"), startDir);
+        obj.insert(QStringLiteral("count"), array.size());
+        obj.insert(QStringLiteral("truncated"), truncated);
+        obj.insert(QStringLiteral("entries"), array);
+        return compact(obj);
+    }
+
     Q_INVOKABLE bool canUndo() const { return !m_undo.isEmpty(); }
 
     // Reverse the last undoable operation (copy, move, rename, trash, delete,
@@ -425,6 +486,12 @@ public:
                     if (err.isEmpty())
                         restored = s.a;
                 }
+            } else if (s.kind == QLatin1String("mkdir")) {
+                // Remove a new folder again, but only while it is empty.
+                if (pathExists(QFileInfo(s.b)) && !QDir().rmdir(s.b))
+                    err = QStringLiteral("Cannot undo: the new folder is not empty.");
+                else
+                    restored = s.a;
             } else if (s.kind == QLatin1String("trash") || s.kind == QLatin1String("restore")) {
                 // Restore from the Trash and remove the .trashinfo file.
                 QString uerr;
@@ -468,7 +535,7 @@ public:
 
 private:
     struct UndoStep {
-        QString kind;   // copy, move, rename, trash, delete, restore
+        QString kind;   // copy, move, rename, trash, delete, mkdir, restore
         QString a;      // source / original path (the place undo restores)
         QString b;      // target / Trash file path / undo-area path (where the item is now)
     };
@@ -737,6 +804,48 @@ private:
         }
         QFile::remove(trashInfoPath(trashFile));
         return QString();
+    }
+
+    // Recursive folder walk for search(); appends matching entries with the
+    // folder that holds them so the UI can show and open the location.
+    static void searchWalk(const QString &folder, const QString &query, int depth,
+                           QJsonArray *out, int *visited, bool *truncated)
+    {
+        if (*visited >= 4000 || depth > 12 || out->size() >= 200) {
+            *truncated = true;
+            return;
+        }
+        ++(*visited);
+        const QDir dir(folder);
+        const QFileInfoList entries = dir.entryInfoList(
+            QDir::AllEntries | QDir::NoDotAndDotDot | QDir::System,
+            QDir::DirsFirst | QDir::Name | QDir::IgnoreCase);
+        for (const QFileInfo &entry : entries) {
+            if (out->size() >= 200) {
+                *truncated = true;
+                return;
+            }
+            const QString abs = entry.absoluteFilePath();
+            if (entry.fileName().contains(query, Qt::CaseInsensitive)) {
+                QJsonObject obj;
+                obj.insert(QStringLiteral("name"), entry.fileName());
+                obj.insert(QStringLiteral("path"), abs);
+                obj.insert(QStringLiteral("folder"), folder);
+                obj.insert(QStringLiteral("isDir"), entry.isDir());
+                obj.insert(QStringLiteral("isSymlink"), entry.isSymLink());
+                obj.insert(QStringLiteral("size"), entry.isDir() ? 0.0 : double(entry.size()));
+                obj.insert(QStringLiteral("modified"), entry.lastModified().toString(QStringLiteral("yyyy-MM-dd HH:mm")));
+                obj.insert(QStringLiteral("kind"), kindOf(entry));
+                out->append(obj);
+            }
+            if (!entry.isDir() || entry.isSymLink() || !entry.isReadable())
+                continue;
+            if (abs == QLatin1String("/proc") || abs == QLatin1String("/sys") || abs == QLatin1String("/dev"))
+                continue;
+            if (isInside(trashRoot(), abs) || isInside(undoRoot(), abs))
+                continue;
+            searchWalk(abs, query, depth + 1, out, visited, truncated);
+        }
     }
 
     // True for existing paths, including symlinks that point nowhere.

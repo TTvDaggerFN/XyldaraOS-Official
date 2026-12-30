@@ -140,8 +140,8 @@ builds the experience, services, runtime, and ecosystem.
   card, the input card, the APPLICATIONS list, and the fact rows.
 - YeeYee Files: `list()`, `preview()`, `places()`, `copyInto()`, `moveInto()`,
   `renameEntry()`, `removeEntry()`, `copyPaths()`, `movePaths()`,
-  `trashPaths()`, `removePaths()`, `canUndo()`, and `undoLast()` return JSON
-  strings to QML. `copyPaths()` and `movePaths()` work on files and folders
+  `trashPaths()`, `removePaths()`, `makeFolder()`, `search()`, `canUndo()`, and
+  `undoLast()` return JSON strings to QML. `copyPaths()` and `movePaths()` work on files and folders
   (`copyTree()` copies folders recursively and copies symlinks as links; a
   move falls back to copy and delete when `QFile::rename` fails across file
   systems) and take an `overwrite` flag; without it an existing target name
@@ -155,12 +155,18 @@ builds the experience, services, runtime, and ecosystem.
   step, so Undo moves it back; the undo stack keeps at most 50 records and
   drops the held copies of delete records that leave the stack, and the GUI
   backend removes the holding area when the app exits (`--list` CLI
-  instances never touch it). `canUndo()`/`undoLast()` keep a stack of copy,
-  move, rename, trash, delete, and replace operations. The backend
+  instances never touch it). `makeFolder(dir, name)` creates a folder inside
+  `dir` and pushes a `mkdir` undo step (Undo removes the new folder while it
+  is empty); `search(dir, query)` walks below `dir` for names that contain
+  `query` (skipping symlinked folders, `/proc`, `/sys`, `/dev`, the Trash,
+  and the session undo area; at most 200 results and 4000 folders) and
+  returns each match with its containing folder. `canUndo()`/`undoLast()` keep
+  a stack of copy, move, rename, trash, delete, new-folder (`mkdir`), and
+  replace operations. The backend
   refuses `/`, a folder copied or moved into itself, an empty name, `.`/`..`,
   names with `/`, and names longer than 255 bytes. In QML a toolbar holds
-  Copy…, Move…, Rename…, Delete, Trash, and Undo plus a green/red status
-  line. A single click selects a file or folder, Ctrl+click toggles items,
+  Copy…, Move…, Rename…, Delete, Trash, Undo, and New folder plus a green/red
+  status line. A single click selects a file or folder, Ctrl+click toggles items,
   Ctrl+A selects all, dragging on the empty list area draws a rubber band
   that selects every row it touches (Ctrl adds to the selection, a plain
   click on the empty area clears it), a folder opens with a double-click or
@@ -173,9 +179,14 @@ builds the experience, services, runtime, and ecosystem.
   more than 10 px onto a folder row moves the item into that folder; a name
   conflict opens the same **Replace existing item?** prompt, and Replace
   moves the old target to the Trash first. After an operation the folder
-  reloads and selects the result in the same folder. `yee-files --list PATH` runs the
-  same backend under `QCoreApplication` and prints the listing without a
-  display.
+  reloads and selects the result in the same folder. The toolbar's **New
+  folder** button opens a dialog with a typed name and a **Create** button.
+  The header's search box runs `search()` on Enter: the list shows the
+  matches with their folder in place of size and date, a click previews a
+  result, Enter (or a double-click) opens a folder result or the containing
+  folder with the file selected, and Esc clears the search. `yee-files
+  --list PATH` runs the same backend under `QCoreApplication` and prints
+  the listing without a display.
 - Hardware report: `yee-hwd` reads `/etc/os-release`, `uname`, DMI files,
   `/proc/cpuinfo`, `/proc/meminfo`, `/sys/class/drm`, `/sys/block`,
   `/sys/class/net`, `/sys/bus/pci`, `/proc/asound/cards`, and firmware
@@ -205,7 +216,7 @@ builds the experience, services, runtime, and ecosystem.
 
 | Layer | Choice | State |
 | --- | --- | --- |
-| More Settings change controls | Resolution/scale and other system settings | Not started (network, audio output/input/stream controls with the output-device picker and hot-plug watch, multi-select drag/drop/trash/undo/replace in `yee-files`, the computer name field, and the top-bar clock format buttons were done in 0.7.0) |
+| More Settings change controls | Resolution/scale and other system settings | Not started (network, audio output/input/stream controls with the output-device picker and hot-plug watch, multi-select drag/drop/trash/undo/replace, new folder, and search in `yee-files`, the computer name field, and the top-bar clock format buttons were done in 0.7.0) |
 | Multi-user login | PAM accounts beyond `root`, session picker | Not started (login screen signs in as `root` with PAM) |
 
 ## YeeYee layers (planned)

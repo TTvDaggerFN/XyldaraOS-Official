@@ -365,6 +365,8 @@ def run_test(args: argparse.Namespace) -> int:
         "Mouse click on the Settings sidebar System row opens the System pane",
         "Computer name field and Apply button in the System pane change the hostname",
         "Time zone and language buttons in the System pane change the system time zone and locale",
+        "Keyboard layout buttons in the System pane change the console keymap and the next-session desktop layout",
+        "Network proxy field and Apply/Clear buttons in the System pane set and clear the system proxy",
         "Mouse click on the Settings sidebar Hardware row opens the Hardware pane",
         "Mouse click on the Settings sidebar Display row opens the Display pane",
         "Top bar clock buttons in the Display pane change the shell clock live",
@@ -543,7 +545,8 @@ def run_test(args: argparse.Namespace) -> int:
             ok = diff >= min_diff and shot_png.stat().st_size > 8000
         return ok, diff
 
-    qmp_char_keys = {".": "dot", "-": "minus", " ": "spc", "_": "shift-minus", "/": "slash"}
+    qmp_char_keys = {".": "dot", "-": "minus", " ": "spc", "_": "shift-minus",
+                     "/": "slash", ":": ("shift", "semicolon")}
 
     def qmp_type(value: str) -> None:
         for ch in value:
@@ -552,7 +555,11 @@ def run_test(args: argparse.Namespace) -> int:
             elif ch.isdigit():
                 qmp_key(ch)
             elif ch in qmp_char_keys:
-                qmp_key(qmp_char_keys[ch])
+                keys = qmp_char_keys[ch]
+                if isinstance(keys, tuple):
+                    qmp_key(*keys)
+                else:
+                    qmp_key(keys)
             time.sleep(0.12)
 
     def has_output_line(region: str, line: str) -> bool:
@@ -3731,9 +3738,190 @@ def run_test(args: argparse.Namespace) -> int:
                     f"{'ok' if restored else 'failed'}")
             check(names[55], region_ok,
                   region_detail if region_ok else f"System pane time zone and language controls failed ({region_detail})")
-            check(names[56], hardware_ok,
+
+            # System pane keyboard layout: the KEYBOARD card sits below the
+            # REGIONAL card with chips for English (US) and Deutsch. A click
+            # runs localectl set-keymap and writes XKB_DEFAULT_LAYOUT into
+            # /etc/xdg/labwc/environment (the labwc desktop layout applies to
+            # new sessions). The CLI rejects unknown layouts and restores us.
+            KB_CHIP_DE = (499, 591)
+            KB_MSG_BOX = (360, 604, 900, 626)
+            kb_ppm = artifacts / "yee-settings-system-keyboard.ppm"
+            kb_png = artifacts / "yee-settings-system-keyboard.png"
+            keyboard_ok = False
+            keyboard_detail = "System pane regional check not passed"
+            if region_ok and proc_running("yee-settings"):
+                qmp_mouse(*KB_CHIP_DE)
+                time.sleep(1.8)
+                kb_out = run_cmd(
+                    "echo; echo keymap=$(grep '^KEYMAP=' /etc/vconsole.conf 2>/dev/null); "
+                    "echo xkbvar=$(grep -c '^XKB_DEFAULT_LAYOUT=de$' /etc/xdg/labwc/environment 2>/dev/null); "
+                    "echo kbdloc=$(localectl status 2>/dev/null | grep -i 'VC Keymap' | tr -s ' '); "
+                    "yee-settings --system-json; echo YEE_END", "YEE_END", timeout=8.0)
+                kb_plain = strip_ansi(kb_out)
+                kb_json = extract_json(kb_plain)
+                kb_json = kb_json if isinstance(kb_json, dict) else {}
+                kb_shot = audio_shot(kb_ppm, kb_png)
+                kb_green = color_pixels(kb_ppm, *KB_MSG_BOX, "green") if kb_shot else -1
+                kb_diff = (ppm_diff_ratio(locale_ppm, kb_ppm)
+                           if (kb_shot and locale_ppm.is_file()) else 0.0)
+                kb_state_ok = (
+                    has_output_line(kb_plain, "keymap=KEYMAP=de")
+                    and has_output_line(kb_plain, "xkbvar=1")
+                    and kb_json.get("keyboard") == "de"
+                )
+                # The CLI rejects a layout outside the list and keeps de.
+                kb_neg_out = run_cmd(
+                    "echo; yee-settings --system-action set-keymap xx; echo kbkrc=$?; "
+                    "yee-settings --system-json; echo YEE_END", "YEE_END", timeout=10.0)
+                kb_neg_plain = strip_ansi(kb_neg_out)
+                kb_neg_json = extract_json(kb_neg_plain)
+                kb_neg_json = kb_neg_json if isinstance(kb_neg_json, dict) else {}
+                kb_neg_ok = (has_output_line(kb_neg_plain, "kbkrc=1")
+                             and kb_neg_json.get("keyboard") == "de")
+                # Restore the live default with the CLI.
+                kb_rs_out = run_cmd(
+                    "echo; yee-settings --system-action set-keymap us; echo kbok=$?; "
+                    "echo keymap=$(grep '^KEYMAP=' /etc/vconsole.conf 2>/dev/null); "
+                    "echo xkbvar=$(grep -c '^XKB_DEFAULT_LAYOUT=us$' /etc/xdg/labwc/environment 2>/dev/null); "
+                    "yee-settings --system-json; echo YEE_END", "YEE_END", timeout=10.0)
+                kb_rs_plain = strip_ansi(kb_rs_out)
+                kb_rs_json = extract_json(kb_rs_plain)
+                kb_rs_json = kb_rs_json if isinstance(kb_rs_json, dict) else {}
+                kb_restored = (
+                    has_output_line(kb_rs_plain, "kbok=0")
+                    and has_output_line(kb_rs_plain, "keymap=KEYMAP=us")
+                    and has_output_line(kb_rs_plain, "xkbvar=1")
+                    and kb_rs_json.get("keyboard") == "us"
+                )
+                keyboard_ok = (
+                    kb_shot and kb_green >= 10 and kb_diff >= 0.0005
+                    and kb_png.stat().st_size > 8000
+                    and kb_state_ok and kb_neg_ok and kb_restored
+                )
+                keyboard_detail = (
+                    f"Deutsch keyboard chip click -> /etc/vconsole.conf KEYMAP=de, "
+                    f"XKB_DEFAULT_LAYOUT=de in the labwc env, JSON keyboard "
+                    f"{kb_json.get('keyboard', 'n/a')!r}, green message pixels {kb_green}, "
+                    f"UI diff {kb_diff:.2%}; CLI rejects unknown layout: "
+                    f"{'ok' if kb_neg_ok else 'failed'}; CLI restore to us: "
+                    f"{'ok' if kb_restored else 'failed'}")
+            check(names[56], keyboard_ok,
+                  keyboard_detail if keyboard_ok else f"System pane keyboard layout control failed ({keyboard_detail})")
+
+            # System pane network proxy: the NETWORK PROXY card sits below the
+            # KEYBOARD card, below the fold; the mouse wheel scrolls the System
+            # pane to it. Apply writes /etc/yeeyee/proxy.conf and
+            # /etc/profile.d/yee-proxy.sh (new login shells get http_proxy,
+            # https_proxy, HTTP_PROXY, HTTPS_PROXY and no_proxy). Clear removes
+            # both files.
+            PROXY_SCROLL_TO = (700, 450)
+            PROXY_FIELD = (495, 408)
+            PROXY_APPLY = (670, 408)
+            PROXY_CLEAR = (742, 408)
+            PROXY_MSG_BOX = (360, 432, 900, 452)
+            proxy_before_ppm = artifacts / "yee-settings-system-proxy-before.ppm"
+            proxy_before_png = artifacts / "yee-settings-system-proxy-before.png"
+            proxy_ppm = artifacts / "yee-settings-system-proxy.ppm"
+            proxy_png = artifacts / "yee-settings-system-proxy.png"
+            proxy_cleared_ppm = artifacts / "yee-settings-system-proxy-cleared.ppm"
+            proxy_cleared_png = artifacts / "yee-settings-system-proxy-cleared.png"
+            proxy_ok = False
+            proxy_detail = "System pane keyboard check not passed"
+            if keyboard_ok and proc_running("yee-settings"):
+                qmp_pointer(*PROXY_SCROLL_TO)
+                qmp_wheel(4)
+                time.sleep(0.9)
+                pb_shot = audio_shot(proxy_before_ppm, proxy_before_png)
+                qmp_mouse(*PROXY_FIELD)
+                time.sleep(0.5)
+                qmp_key("ctrl", "a")
+                time.sleep(0.25)
+                qmp_type("proxy.lab:8080")
+                time.sleep(0.5)
+                qmp_mouse(*PROXY_APPLY)
+                time.sleep(1.6)
+                px_out = run_cmd(
+                    "echo; echo pconf=$(grep -c '^http_proxy=http://proxy.lab:8080$' /etc/yeeyee/proxy.conf 2>/dev/null); "
+                    "echo sconf=$(grep -c '^https_proxy=http://proxy.lab:8080$' /etc/yeeyee/proxy.conf 2>/dev/null); "
+                    "echo script=$(test -f /etc/profile.d/yee-proxy.sh && echo yes || echo no); "
+                    "bash -lc 'echo envp=$http_proxy; echo envq=$https_proxy; echo envP=$HTTPS_PROXY; echo envn=$no_proxy' 2>/dev/null; "
+                    "yee-settings --system-json; echo YEE_END", "YEE_END", timeout=8.0)
+                px_plain = strip_ansi(px_out)
+                px_json = extract_json(px_plain)
+                px_json = px_json if isinstance(px_json, dict) else {}
+                px_shot = audio_shot(proxy_ppm, proxy_png)
+                px_green = color_pixels(proxy_ppm, *PROXY_MSG_BOX, "green") if px_shot else -1
+                px_diff = (ppm_diff_ratio(proxy_before_ppm, proxy_ppm)
+                           if (px_shot and pb_shot) else 0.0)
+                px_state_ok = (
+                    has_output_line(px_plain, "pconf=1")
+                    and has_output_line(px_plain, "sconf=1")
+                    and has_output_line(px_plain, "script=yes")
+                    and has_output_line(px_plain, "envp=http://proxy.lab:8080")
+                    and has_output_line(px_plain, "envq=http://proxy.lab:8080")
+                    and has_output_line(px_plain, "envP=http://proxy.lab:8080")
+                    and has_output_line(px_plain, "envn=localhost,127.0.0.1,::1")
+                    and px_json.get("proxy") == "http://proxy.lab:8080"
+                )
+                # The CLI rejects non-http(s) values and keeps the saved proxy.
+                px_neg_out = run_cmd(
+                    "echo; yee-settings --system-action set-proxy ftp://proxy.lab:8080; echo pxrc1=$?; "
+                    "yee-settings --system-action set-proxy; echo pxrc2=$?; "
+                    "yee-settings --system-action set-proxy 'not a url'; echo pxrc3=$?; "
+                    "yee-settings --system-json; echo YEE_END", "YEE_END", timeout=12.0)
+                px_neg_plain = strip_ansi(px_neg_out)
+                px_neg_json = extract_json(px_neg_plain)
+                px_neg_json = px_neg_json if isinstance(px_neg_json, dict) else {}
+                px_neg_ok = (
+                    has_output_line(px_neg_plain, "pxrc1=1")
+                    and has_output_line(px_neg_plain, "pxrc2=1")
+                    and has_output_line(px_neg_plain, "pxrc3=1")
+                    and px_neg_json.get("proxy") == "http://proxy.lab:8080"
+                )
+                # Clear button: both files go away and new login shells have no proxy.
+                qmp_mouse(*PROXY_CLEAR)
+                time.sleep(1.6)
+                pc_out = run_cmd(
+                    "echo; echo conf=$(test -f /etc/yeeyee/proxy.conf && echo yes || echo no); "
+                    "echo script=$(test -f /etc/profile.d/yee-proxy.sh && echo yes || echo no); "
+                    "bash -lc 'echo envp=[$http_proxy]; echo envn=[$no_proxy]' 2>/dev/null; "
+                    "yee-settings --system-json; echo YEE_END", "YEE_END", timeout=8.0)
+                pc_plain = strip_ansi(pc_out)
+                pc_json = extract_json(pc_plain)
+                pc_json = pc_json if isinstance(pc_json, dict) else {}
+                pc_shot = audio_shot(proxy_cleared_ppm, proxy_cleared_png)
+                pc_green = (color_pixels(proxy_cleared_ppm, *PROXY_MSG_BOX, "green")
+                            if pc_shot else -1)
+                pc_diff = (ppm_diff_ratio(proxy_ppm, proxy_cleared_ppm)
+                           if (pc_shot and px_shot) else 0.0)
+                pc_state_ok = (
+                    has_output_line(pc_plain, "conf=no")
+                    and has_output_line(pc_plain, "script=no")
+                    and has_output_line(pc_plain, "envp=[]")
+                    and has_output_line(pc_plain, "envn=[]")
+                    and pc_json.get("proxy") == ""
+                )
+                proxy_ok = (
+                    pb_shot and px_shot and pc_shot and px_green >= 10 and pc_green >= 10
+                    and px_diff >= 0.0005 and pc_diff >= 0.0005
+                    and proxy_png.stat().st_size > 8000
+                    and proxy_cleared_png.stat().st_size > 8000
+                    and px_state_ok and px_neg_ok and pc_state_ok
+                )
+                proxy_detail = (
+                    f"scroll + proxy field (typed 'proxy.lab:8080') + Apply click -> "
+                    f"/etc/yeeyee/proxy.conf http_proxy/https_proxy set, /etc/profile.d/yee-proxy.sh "
+                    f"present, new login shell env http_proxy={px_json.get('proxy', 'n/a')!r}, "
+                    f"green message pixels {px_green}, UI diff {px_diff:.2%}; CLI rejects ftp/empty/bad: "
+                    f"{'ok' if px_neg_ok else 'failed'}; Clear click -> files removed, new login shell "
+                    f"proxy empty, JSON proxy {pc_json.get('proxy', 'n/a')!r}, green message pixels "
+                    f"{pc_green}, UI diff {pc_diff:.2%}")
+            check(names[57], proxy_ok,
+                  proxy_detail if proxy_ok else f"System pane network proxy control failed ({proxy_detail})")
+            check(names[58], hardware_ok,
                   hardware_detail if hardware_ok else f"Settings Hardware pane click failed ({hardware_detail})")
-            check(names[57], display_ok,
+            check(names[59], display_ok,
                   display_detail if display_ok else f"Settings Display pane click failed ({display_detail})")
 
             # Display pane controls: TOP BAR CLOCK buttons (they sit below
@@ -3823,7 +4011,7 @@ def run_test(args: argparse.Namespace) -> int:
                     f"(pane diff {pane_diff_s:.2%}); second click -> {clock_o} pixels, pill x {pill_o}; "
                     f"24-hour click -> clock24={d3.get('clock24')} ({clock_12} pixels, pill x {pill_12}); "
                     f"click again -> clock24={d4.get('clock24')} ({clock_24} pixels, pill x {pill_24})")
-            check(names[58], display_clock_ok,
+            check(names[60], display_clock_ok,
                   display_clock_detail if display_clock_ok
                   else f"Display pane top-bar clock controls failed ({display_clock_detail})")
 
@@ -3956,7 +4144,7 @@ def run_test(args: argparse.Namespace) -> int:
                             "wlr-randr --output Virtual-1 --mode 1280x800 --scale 1; echo YEE_END",
                             "YEE_END", timeout=8.0)
                     time.sleep(1.5)
-            check(names[59], display_screen_ok,
+            check(names[61], display_screen_ok,
                   display_screen_detail if display_screen_ok
                   else f"Display pane resolution/scale controls failed ({display_screen_detail})")
 
@@ -4025,7 +4213,7 @@ def run_test(args: argparse.Namespace) -> int:
                         f"{s1[0] if s1 else 'n/a'}; meter green pixels {green0} -> {green1} -> {green2} "
                         f"(restored {v0:.2f}); timestamp pixels changed {stamp1} / {stamp2}; "
                         f"screen diff {pane_diff1:.2%}")
-            check(names[60], refresh_ok,
+            check(names[62], refresh_ok,
                   refresh_detail if refresh_ok else f"Settings Refresh click failed ({refresh_detail})")
 
             # F5 in the Settings window: the key calls the same refresh() as
@@ -4109,7 +4297,7 @@ def run_test(args: argparse.Namespace) -> int:
                         f"(restored {v0:.2f}); timestamp pixels changed {stamp1} / {stamp2}; "
                         f"screen diff {pane_diff1:.2%}; vs Refresh-button result: {same_stamp} timestamp "
                         f"pixels differ, {same_other} other pixels differ")
-            check(names[61], f5_ok,
+            check(names[63], f5_ok,
                   f5_detail if f5_ok else f"Settings F5 key failed ({f5_detail})")
 
             # Close Settings and stop the simulated radios before Restart.
@@ -4219,7 +4407,7 @@ def run_test(args: argparse.Namespace) -> int:
                     f"getty@tty2={tty2_note}; "
                     f"bundle={bundle or 'none'}; HWKIT_RC={'0' if 'HWKIT_RC=0' in kit_plain else 'nonzero or missing'}"
                 )
-            check(names[62], hwkit_ok, hwkit_detail if hwkit_ok else f"hardware test kit failed ({hwkit_detail})")
+            check(names[64], hwkit_ok, hwkit_detail if hwkit_ok else f"hardware test kit failed ({hwkit_detail})")
 
             # Restart via mouse: dock Power -> Restart -> systemctl reboot.
             # QEMU runs without -no-reboot, so the guest resets and boots the
@@ -4230,13 +4418,14 @@ def run_test(args: argparse.Namespace) -> int:
             # Coordinates on the 1280x800 screen: dock Power (814, 749),
             # Restart button in the Power panel (814, 627).
             restart_ok = False
-            restart_detail = "Files, search, Wi-Fi, audio, mixer, pane, clock, screen, refresh, F5, hardware-kit, regional settings, and window snapping checks not passed"
+            restart_detail = "Files, search, Wi-Fi, audio, mixer, pane, clock, screen, refresh, F5, hardware-kit, regional, keyboard, proxy, and window snapping checks not passed"
             if (rename_ok and copy_ok and move_ok and delete_ok and trash_undo_ok and replace_ok
                     and drag_ok and rubber_ok and drag_replace_ok and delete_undo_ok
                     and newfolder_ok and file_search_ok
                     and search_ok and scan_ok and join_ok and volume_ok and mute_ok
                     and picker_ok and input_ok and apps_ok and system_ok and hostname_ok
-                    and region_ok and hardware_ok and display_ok and display_clock_ok and display_screen_ok
+                    and region_ok and keyboard_ok and proxy_ok and hardware_ok and display_ok
+                    and display_clock_ok and display_screen_ok
                     and refresh_ok and f5_ok and hwkit_ok and snap_resize_ok):
                 rs_panel_ppm = artifacts / "yee-power-panel-restart.ppm"
                 rs_panel_png = artifacts / "yee-power-panel-restart.png"
@@ -4329,7 +4518,7 @@ def run_test(args: argparse.Namespace) -> int:
                         f"second boot={boot2}, serial shell={shell2}, login screen={greeter2}, "
                         f"second sign-in={login2}, desktop restored (diff {desktop2_diff:.1%})"
                     )
-            check(names[63], restart_ok,
+            check(names[65], restart_ok,
                   restart_detail if restart_ok else f"Power panel Restart failed ({restart_detail})")
 
             # Final check: dock Power -> Power off button -> clean VM shutdown.
@@ -4374,7 +4563,7 @@ def run_test(args: argparse.Namespace) -> int:
                             f"Power off click -> QEMU exited in {shutdown_secs:.1f} s with code {rc}; "
                             f"serial shutdown markers: {', '.join(markers) or 'none'}"
                         )
-            check(names[64], poweroff_ok,
+            check(names[66], poweroff_ok,
                   poweroff_detail if poweroff_ok else f"Power off failed ({poweroff_detail})")
         else:
             for name in names[2:]:

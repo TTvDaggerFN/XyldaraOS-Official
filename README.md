@@ -13,8 +13,9 @@ ecosystem on top.
   (PAM sign-in over labwc + ext-session-lock), then a labwc Wayland desktop
   with the layer-shell YeeYeeOS Qt 6/QML shell, window management, a Super+L
   lock screen, a Start launcher that opens YeeYee Settings and YeeYee Files,
-  NetworkManager with network controls, time zone and language controls in
-  YeeYee Settings, the `yee-hwd` hardware report, and PipeWire audio. No
+  NetworkManager with network controls, time zone, language, keyboard
+  layout, and network proxy controls in YeeYee Settings, the `yee-hwd`
+  hardware report, and PipeWire audio. No
   installer yet.
 
 ![YeeYeeOS Linux 0.7.0 login screen](docs/screenshots/yee-login-0.7.0.png)
@@ -89,7 +90,7 @@ ecosystem on top.
     clicks Power in the dock and, with the mouse, **Lock**, **Restart**, and
     **Power off** in the panel. After **Restart** the guest reboots, boots
     the live ISO again, and a second sign-in through the login screen returns
-    to the desktop. After **Power off** the VM shuts down cleanly in 3.9 s
+    to the desktop. After **Power off** the VM shuts down cleanly in 3.7 s
     (QEMU exit code 0, serial shows the systemd power-off sequence and
     `reboot: Power down`).
 - **labwc shortcuts** (`/etc/xdg/labwc/rc.xml`): F10 / Super+Space toggle the
@@ -107,8 +108,14 @@ ecosystem on top.
   `America/Chicago` is US Central time: CST in winter, CDT in summer) and
   **LANGUAGE** chips (C.UTF-8, English (US), Deutsch) that change the live
   system through `timedatectl` and `localectl` (the language applies to new
-  sessions); the
-  other System and Hardware values are read-only facts. The **Network** pane has real
+  sessions), a **KEYBOARD** card with English (US) and Deutsch chips
+  (`localectl set-keymap` for the console keymap and `XKB_DEFAULT_LAYOUT`
+  in `/etc/xdg/labwc/environment`; the desktop layout applies to new
+  sessions), and a **NETWORK PROXY** card with a proxy field and
+  **Apply**/**Clear** buttons (saves `/etc/yeeyee/proxy.conf` and exports
+  `http_proxy`/`https_proxy` for new login shells through
+  `/etc/profile.d/yee-proxy.sh`); the other System and Hardware values are
+  read-only facts. The **Network** pane has real
   NetworkManager controls: connectivity summary, device cards (type, state,
   connection, IPv4, MAC) with **Disconnect**/**Connect**, a **Wi-Fi** section
   with radio **Turn Wi-Fi off/on**, **Scan**, a network list, and a join form
@@ -170,9 +177,17 @@ ecosystem on top.
   `/etc/localtime`, `date +%Z` CET and CST), the locale (`/etc/locale.conf`,
   `locale -a`), and the green messages, checks that the CLI rejects unknown
   zone and language ids, and restores UTC and C.UTF-8 through the CLI; clicks
+  **Deutsch** in the **KEYBOARD** card and checks `/etc/vconsole.conf`
+  (`KEYMAP=de`) and `XKB_DEFAULT_LAYOUT=de` for labwc, checks that the CLI
+  rejects unknown layouts, and restores `us`; scrolls the System pane down,
+  types `proxy.lab:8080` in the **NETWORK PROXY** field, clicks **Apply**
+  and checks `/etc/yeeyee/proxy.conf`, `/etc/profile.d/yee-proxy.sh`, and
+  `http_proxy` in a new login shell, checks that the CLI rejects bad proxy
+  values, then clicks **Clear** and checks that the files are gone and a new
+  login shell has no proxy; clicks
   **Seconds** and **24-hour clock** in the Display pane,
   checking `/etc/yeeyee/display.conf` and the clock pixels in the top bar
-  (`HH:MM:SS`, 12-hour `7:47 PM`), and clicks the **1024 × 768** chip, the
+  (`HH:MM:SS`, 12-hour `11:05 PM`), and clicks the **1024 × 768** chip, the
   **1280 × 800** chip, and the **75%** and **100%** buttons in the SCREEN
   card: `wlr-randr` confirms the mode and scale each time, the screendump
   becomes 1024x768 and returns to 1280x800, and the 75% desktop is compared
@@ -258,8 +273,8 @@ ecosystem on top.
   `yee-release.service`, `yee-welcome` banner, `yee-session`; tty1 runs
   `yee-login` (login screen → desktop session), ttyS0 auto-logs in root, and
   tty2 (`Ctrl+Alt+F2`) has a text login for the hardware test kit command.
-- **QEMU/OVMF boot and desktop test**: `tests/test-iso-boot.py` passes **65/65**
-  checks in 897 s with KVM: boot + serial shell, os-release/kernel/tools,
+- **QEMU/OVMF boot and desktop test**: `tests/test-iso-boot.py` passes **67/67**
+  checks in 940 s with KVM: boot + serial shell, os-release/kernel/tools,
   firmware/microcode/NetworkManager/resolved/login tools, `yee-hwd --json`,
   `yee-files --list`, login screen (labwc + ext-session-lock, PAM), typing
   ignored while the field is unfocused, wrong password rejected, clicking the
@@ -414,14 +429,19 @@ for this ISO yet. The kit and the evidence template are ready.
   (default output, default input, per-application playback streams,
   output-device picker) with a hot-plug watch, the computer name (live
   session only), the time zone and language (`timedatectl`/`localectl`, live
-  session only; the language applies to new sessions), the top-bar clock
-  format, and the display mode and scale (mode chips and 100%/75% scale
-  through `wlr-randr`, live session only). The Hardware pane and the other
-  Display facts stay read-only; output changes reset at logout or reboot, and
-  scales above 100% are not offered because the 1000-px Settings window does
-  not fit a smaller logical screen. The computer name, time zone, language,
-  and clock format reset at reboot. Other regional settings (network proxy,
-  keyboard layout, per-user locale) are not implemented.
+  session only; the language applies to new sessions), the keyboard layout
+  (`localectl set-keymap` for the console keymap and `XKB_DEFAULT_LAYOUT`
+  for labwc; the desktop layout applies to new sessions, the live session
+  keeps its layout), the network proxy (saved in `/etc/yeeyee/proxy.conf`
+  and exported by `/etc/profile.d/yee-proxy.sh` to new login shells only;
+  running programs and the live desktop session keep their environment),
+  the top-bar clock format, and the display mode and scale (mode chips and
+  100%/75% scale through `wlr-randr`, live session only). The Hardware pane
+  and the other Display facts stay read-only; output changes reset at logout
+  or reboot, and scales above 100% are not offered because the 1000-px
+  Settings window does not fit a smaller logical screen. The computer name,
+  time zone, language, and clock format reset at reboot. Per-user settings
+  are not implemented (the live image signs in as `root` only).
 - YeeYee Files limits: a drag moves rows onto a folder row in the same
   folder only (no drag between windows or drag copy); the search box looks
   below the open folder by name only (no content search or filters), and

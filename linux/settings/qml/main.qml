@@ -62,6 +62,11 @@ Window {
     property string sysLastAction: ""
     property string regionMessage: ""
     property bool regionMessageOk: true
+    property string kbMessage: ""
+    property bool kbMessageOk: true
+    property string proxyInput: ""
+    property string proxyMessage: ""
+    property bool proxyMessageOk: true
 
     // Display pane control state: top-bar clock in /etc/yeeyee/display.conf
     // and the labwc output mode/scale from wlr-randr.
@@ -154,6 +159,7 @@ Window {
             sysInfo = ({});
         }
         hostnameInput = sysInfo.hostname || "";
+        proxyInput = sysInfo.proxy || "";
     }
 
     function refreshDisplay() {
@@ -178,6 +184,22 @@ Window {
             return;
         sysLastAction = action;
         regionMessage = "";
+        backend.systemAction(action, value);
+    }
+
+    function keyboardAction(value) {
+        if (sysBusy)
+            return;
+        sysLastAction = "set-keymap";
+        kbMessage = "";
+        backend.systemAction("set-keymap", value);
+    }
+
+    function proxyAction(action, value) {
+        if (sysBusy)
+            return;
+        sysLastAction = action;
+        proxyMessage = "";
         backend.systemAction(action, value);
     }
 
@@ -256,8 +278,14 @@ Window {
             audioFlick.contentY = 0;
         } else if (id === "system") {
             refreshSystem();
+            rowsFlick.contentY = 0;
         } else if (id === "display") {
             refreshDisplay();
+            rowsFlick.contentY = 0;
+        } else {
+            // Hardware and the other fact panes share rowsFlick with System;
+            // switching panes starts at the top again.
+            rowsFlick.contentY = 0;
         }
         // A hidden Wi-Fi password field drops keyboard focus; take it back
         // so arrow keys and F5 keep working.
@@ -459,6 +487,12 @@ Window {
             if (win.sysLastAction === "set-timezone" || win.sysLastAction === "set-locale") {
                 win.regionMessageOk = ok;
                 win.regionMessage = message;
+            } else if (win.sysLastAction === "set-keymap") {
+                win.kbMessageOk = ok;
+                win.kbMessage = message;
+            } else if (win.sysLastAction === "set-proxy" || win.sysLastAction === "clear-proxy") {
+                win.proxyMessageOk = ok;
+                win.proxyMessage = message;
             } else {
                 win.sysMessageOk = ok;
                 win.sysMessage = message;
@@ -1549,6 +1583,204 @@ Window {
                             color: win.regionMessage.length > 0 && !win.regionMessageOk
                                    ? "#F05A5A"
                                    : (win.regionMessage.length ? "#4CC38A" : win.cMetalDim)
+                            font.family: "DejaVu Sans"
+                            font.pixelSize: 11
+                        }
+                    }
+                }
+
+                // Keyboard layout control for the System pane: console
+                // keymap (localectl) and the labwc desktop layout for new
+                // sessions (/etc/xdg/labwc/environment).
+                Rectangle {
+                    visible: win.pane === "system"
+                    width: rowsCol.width
+                    height: kbCardCol.implicitHeight + 28
+                    radius: 10
+                    color: "#151920"
+                    border.width: 1
+                    border.color: "#232A33"
+
+                    Column {
+                        id: kbCardCol
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        anchors.top: parent.top
+                        anchors.leftMargin: 16
+                        anchors.rightMargin: 16
+                        anchors.topMargin: 14
+                        spacing: 8
+
+                        Row {
+                            spacing: 10
+                            Text {
+                                text: "KEYBOARD"
+                                color: win.cMetal
+                                font.family: "DejaVu Sans"
+                                font.pixelSize: 11
+                                font.weight: Font.DemiBold
+                                font.letterSpacing: 1.2
+                                anchors.verticalCenter: parent.verticalCenter
+                            }
+                            Text {
+                                objectName: "kbSummary"
+                                text: ((win.sysInfo && win.sysInfo.keyboard) ? win.sysInfo.keyboard : "—")
+                                color: win.cWhite
+                                font.family: "DejaVu Sans"
+                                font.pixelSize: 12
+                                anchors.verticalCenter: parent.verticalCenter
+                            }
+                        }
+                        Flow {
+                            id: kbFlow
+                            width: parent.width
+                            spacing: 6
+                            Repeater {
+                                model: (win.sysInfo && win.sysInfo.keyboards) ? win.sysInfo.keyboards : []
+                                delegate: Rectangle {
+                                    property bool current: win.sysInfo && win.sysInfo.keyboard === modelData.id
+                                    height: 24
+                                    width: kbChipLabel.implicitWidth + 16
+                                    radius: 7
+                                    color: current
+                                           ? "#3A1416"
+                                           : (kbChipMouse.containsMouse ? "#2E3540" : "#232830")
+                                    border.width: 1
+                                    border.color: current
+                                                 ? "#F05A5A"
+                                                 : (kbChipMouse.containsMouse ? "#3E4754" : "#343B46")
+                                    Text {
+                                        id: kbChipLabel
+                                        anchors.centerIn: parent
+                                        text: modelData.label
+                                        color: current ? "#FFFFFF" : win.cWhite
+                                        font.family: "DejaVu Sans"
+                                        font.pixelSize: 11
+                                        font.weight: Font.DemiBold
+                                    }
+                                    MouseArea {
+                                        id: kbChipMouse
+                                        anchors.fill: parent
+                                        hoverEnabled: true
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: win.keyboardAction(modelData.id)
+                                    }
+                                }
+                            }
+                        }
+                        Text {
+                            width: parent.width
+                            wrapMode: Text.Wrap
+                            text: win.kbMessage.length
+                                  ? win.kbMessage
+                                  : "Console keymap (localectl) and desktop layout for new sessions"
+                            color: win.kbMessage.length > 0 && !win.kbMessageOk
+                                   ? "#F05A5A"
+                                   : (win.kbMessage.length ? "#4CC38A" : win.cMetalDim)
+                            font.family: "DejaVu Sans"
+                            font.pixelSize: 11
+                        }
+                    }
+                }
+
+                // Network proxy control for the System pane: writes
+                // /etc/yeeyee/proxy.conf and /etc/profile.d/yee-proxy.sh.
+                Rectangle {
+                    visible: win.pane === "system"
+                    width: rowsCol.width
+                    height: proxyCardCol.implicitHeight + 28
+                    radius: 10
+                    color: "#151920"
+                    border.width: 1
+                    border.color: "#232A33"
+
+                    Column {
+                        id: proxyCardCol
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        anchors.top: parent.top
+                        anchors.leftMargin: 16
+                        anchors.rightMargin: 16
+                        anchors.topMargin: 14
+                        spacing: 10
+
+                        Row {
+                            spacing: 10
+                            Text {
+                                text: "NETWORK PROXY"
+                                color: win.cMetal
+                                font.family: "DejaVu Sans"
+                                font.pixelSize: 11
+                                font.weight: Font.DemiBold
+                                font.letterSpacing: 1.2
+                                anchors.verticalCenter: parent.verticalCenter
+                            }
+                            Text {
+                                objectName: "proxySummary"
+                                text: (win.sysInfo && win.sysInfo.proxy && win.sysInfo.proxy.length)
+                                      ? win.sysInfo.proxy : "Not set"
+                                color: (win.sysInfo && win.sysInfo.proxy && win.sysInfo.proxy.length)
+                                       ? win.cWhite : win.cMetalDim
+                                font.family: "DejaVu Sans"
+                                font.pixelSize: 12
+                                anchors.verticalCenter: parent.verticalCenter
+                            }
+                        }
+                        Row {
+                            spacing: 10
+                            Rectangle {
+                                width: 260
+                                height: 34
+                                radius: 8
+                                color: "#0F1216"
+                                border.width: 1
+                                border.color: proxyBox.activeFocus ? win.cRed : "#343B46"
+                                TextInput {
+                                    id: proxyBox
+                                    anchors.fill: parent
+                                    anchors.leftMargin: 10
+                                    anchors.rightMargin: 10
+                                    verticalAlignment: TextInput.AlignVCenter
+                                    color: win.cWhite
+                                    selectionColor: win.cRed
+                                    selectedTextColor: "#FFFFFF"
+                                    font.family: "DejaVu Sans"
+                                    font.pixelSize: 12
+                                    clip: true
+                                    text: win.proxyInput
+                                    onTextEdited: win.proxyInput = text
+                                    onAccepted: win.proxyAction("set-proxy", win.proxyInput)
+                                    Keys.onPressed: function (event) {
+                                        if (event.key === Qt.Key_Escape) {
+                                            keyCatcher.forceActiveFocus();
+                                            event.accepted = true;
+                                        }
+                                    }
+                                }
+                            }
+                            NetButton {
+                                id: proxyApplyButton
+                                label: "Apply"
+                                primary: true
+                                enabled: !win.sysBusy
+                                onClicked: win.proxyAction("set-proxy", win.proxyInput)
+                            }
+                            NetButton {
+                                id: proxyClearButton
+                                label: "Clear"
+                                enabled: !win.sysBusy
+                                onClicked: win.proxyAction("clear-proxy", "")
+                            }
+                        }
+                        Text {
+                            width: parent.width
+                            wrapMode: Text.Wrap
+                            text: win.proxyMessage.length
+                                  ? win.proxyMessage
+                                  : "Sets http_proxy / https_proxy for new login shells  ·  saved in /etc/yeeyee/proxy.conf"
+                            color: win.proxyMessage.length > 0 && !win.proxyMessageOk
+                                   ? "#F05A5A"
+                                   : (win.proxyMessage.length ? "#4CC38A" : win.cMetalDim)
                             font.family: "DejaVu Sans"
                             font.pixelSize: 11
                         }

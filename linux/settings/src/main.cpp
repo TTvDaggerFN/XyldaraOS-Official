@@ -646,6 +646,231 @@ bool setLocale(const QString &raw, QString *message)
     return true;
 }
 
+// Keyboard layout for the System pane: console keymap through localectl
+// (/etc/vconsole.conf) and the labwc desktop layout for new sessions
+// (/etc/xdg/labwc/environment, XKB_DEFAULT_LAYOUT).
+const QStringList &keyboardIds()
+{
+    static const QStringList ids = {QStringLiteral("us"), QStringLiteral("de")};
+    return ids;
+}
+
+QString keyboardLabel(const QString &id)
+{
+    if (id == QLatin1String("de"))
+        return QStringLiteral("Deutsch");
+    return QStringLiteral("English (US)");
+}
+
+QString readKeyboard()
+{
+    QFile file(QStringLiteral("/etc/vconsole.conf"));
+    if (file.open(QIODevice::ReadOnly)) {
+        const QStringList lines = QString::fromUtf8(file.readAll()).split(QLatin1Char('\n'));
+        for (const QString &raw : lines) {
+            const QString line = raw.trimmed();
+            if (line.startsWith(QLatin1String("KEYMAP="))) {
+                QString value = line.mid(7).trimmed();
+                if (value.size() >= 2 && value.startsWith(QLatin1Char('"'))
+                    && value.endsWith(QLatin1Char('"')))
+                    value = value.mid(1, value.size() - 2);
+                if (!value.isEmpty())
+                    return value;
+            }
+        }
+    }
+    return QStringLiteral("us");
+}
+
+// Fallback writer for /etc/vconsole.conf: keeps every line except KEYMAP.
+bool writeVconsoleConf(const QString &layout)
+{
+    QStringList kept;
+    QFile file(QStringLiteral("/etc/vconsole.conf"));
+    if (file.open(QIODevice::ReadOnly)) {
+        const QStringList lines = QString::fromUtf8(file.readAll()).split(QLatin1Char('\n'));
+        for (const QString &raw : lines) {
+            const QString line = raw.trimmed();
+            if (line.isEmpty() || line.startsWith(QLatin1String("KEYMAP=")))
+                continue;
+            kept.append(line);
+        }
+        file.close();
+    }
+    kept.prepend(QStringLiteral("KEYMAP=%1").arg(layout));
+    if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate | QIODevice::Text))
+        return false;
+    const QByteArray data = (kept.join(QLatin1Char('\n')) + QLatin1Char('\n')).toUtf8();
+    const bool ok = file.write(data) == data.size();
+    file.close();
+    return ok;
+}
+
+// Writes XKB_DEFAULT_LAYOUT into the labwc environment file (labwc reads
+// this file at start, so the desktop layout changes on the next sign-in).
+bool writeKeyboardEnv(const QString &layout)
+{
+    const QString path = QStringLiteral("/etc/xdg/labwc/environment");
+    if (!QDir().mkpath(QFileInfo(path).absolutePath()))
+        return false;
+    QStringList kept;
+    QFile file(path);
+    if (file.open(QIODevice::ReadOnly)) {
+        const QStringList lines = QString::fromUtf8(file.readAll()).split(QLatin1Char('\n'));
+        for (const QString &raw : lines) {
+            const QString line = raw.trimmed();
+            if (line.isEmpty() || line.startsWith(QLatin1String("XKB_DEFAULT_LAYOUT=")))
+                continue;
+            kept.append(line);
+        }
+        file.close();
+    }
+    kept.append(QStringLiteral("XKB_DEFAULT_LAYOUT=%1").arg(layout));
+    if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate | QIODevice::Text))
+        return false;
+    const QByteArray data = (kept.join(QLatin1Char('\n')) + QLatin1Char('\n')).toUtf8();
+    const bool ok = file.write(data) == data.size();
+    file.close();
+    return ok;
+}
+
+bool setKeyboard(const QString &raw, QString *message)
+{
+    const QString layout = raw.trimmed();
+    if (!keyboardIds().contains(layout)) {
+        *message = QStringLiteral("Unknown keyboard layout. Pick one of the listed layouts.");
+        return false;
+    }
+    const ToolOutput result = runTool(
+        QStringLiteral("localectl"), {QStringLiteral("set-keymap"), layout}, 8000,
+        QStringLiteral("localectl is not installed or cannot start."),
+        QStringLiteral("localed did not answer in time."));
+    bool ok = result.ok;
+    if (!ok)
+        ok = writeVconsoleConf(layout);
+    if (ok)
+        ok = writeKeyboardEnv(layout);
+    if (!ok) {
+        *message = result.err.isEmpty() ? QStringLiteral("Could not change the keyboard layout.")
+                                        : result.err;
+        return false;
+    }
+    *message = QStringLiteral("Keyboard layout set to %1. It applies to new sessions.")
+                   .arg(keyboardLabel(layout));
+    return true;
+}
+
+// Network proxy for the System pane: saved in /etc/yeeyee/proxy.conf and
+// exported to new login shells through /etc/profile.d/yee-proxy.sh.
+QString proxyConfPath()
+{
+    return QStringLiteral("/etc/yeeyee/proxy.conf");
+}
+
+QString proxyProfilePath()
+{
+    return QStringLiteral("/etc/profile.d/yee-proxy.sh");
+}
+
+bool normalizeProxy(const QString &raw, QString *url, QString *error)
+{
+    QString s = raw.trimmed();
+    if (s.isEmpty()) {
+        *error = QStringLiteral("Type a proxy like http://host:port.");
+        return false;
+    }
+    if (!s.contains(QLatin1String("://")))
+        s.prepend(QStringLiteral("http://"));
+    static const QRegularExpression proxyRe(QStringLiteral(
+        "^(https?)://([A-Za-z0-9]([A-Za-z0-9.\\-]*[A-Za-z0-9])?)(?::([0-9]{1,5}))?/?$"));
+    const QRegularExpressionMatch m = proxyRe.match(s);
+    if (!m.hasMatch()) {
+        *error = QStringLiteral("Type a proxy like http://host:port.");
+        return false;
+    }
+    const QString scheme = m.captured(1);
+    const QString host = m.captured(2);
+    const QString port = m.captured(4);
+    if (!port.isEmpty()) {
+        const int number = port.toInt();
+        if (number < 1 || number > 65535) {
+            *error = QStringLiteral("The proxy port must be between 1 and 65535.");
+            return false;
+        }
+    }
+    *url = scheme + QStringLiteral("://") + host
+        + (port.isEmpty() ? QString() : QStringLiteral(":") + port);
+    return true;
+}
+
+QString readProxy()
+{
+    QFile file(proxyConfPath());
+    if (file.open(QIODevice::ReadOnly)) {
+        const QStringList lines = QString::fromUtf8(file.readAll()).split(QLatin1Char('\n'));
+        for (const QString &raw : lines) {
+            const QString line = raw.trimmed();
+            if (line.startsWith(QLatin1String("http_proxy=")))
+                return line.mid(11).trimmed();
+        }
+    }
+    return QString();
+}
+
+bool setProxy(const QString &raw, QString *message)
+{
+    QString url;
+    QString error;
+    if (!normalizeProxy(raw, &url, &error)) {
+        *message = error;
+        return false;
+    }
+    const QString conf = proxyConfPath();
+    if (!QDir().mkpath(QFileInfo(conf).absolutePath())) {
+        *message = QStringLiteral("Could not save the proxy.");
+        return false;
+    }
+    QFile file(conf);
+    if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate | QIODevice::Text)) {
+        *message = QStringLiteral("Could not save the proxy.");
+        return false;
+    }
+    const QByteArray data = QStringLiteral("http_proxy=%1\nhttps_proxy=%1\n").arg(url).toUtf8();
+    const bool confOk = file.write(data) == data.size();
+    file.close();
+    QFile script(proxyProfilePath());
+    bool scriptOk = script.open(QIODevice::WriteOnly | QIODevice::Truncate | QIODevice::Text);
+    if (scriptOk) {
+        const QByteArray body = QStringLiteral(
+            "#!/bin/sh\n"
+            "# YeeYeeOS system network proxy (Settings > System).\n"
+            "export http_proxy='%1'\n"
+            "export https_proxy='%1'\n"
+            "export HTTP_PROXY='%1'\n"
+            "export HTTPS_PROXY='%1'\n"
+            "export no_proxy='localhost,127.0.0.1,::1'\n"
+            "export NO_PROXY='localhost,127.0.0.1,::1'\n").arg(url).toUtf8();
+        scriptOk = script.write(body) == body.size();
+        script.close();
+        script.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner
+                              | QFileDevice::ReadGroup | QFileDevice::ReadOther);
+    }
+    if (!confOk || !scriptOk) {
+        *message = QStringLiteral("Could not save the proxy.");
+        return false;
+    }
+    *message = QStringLiteral("Proxy set to %1. It applies to new login shells.").arg(url);
+    return true;
+}
+
+bool clearProxy(QString *message)
+{
+    QFile::remove(proxyProfilePath());
+    QFile::remove(proxyConfPath());
+    *message = QStringLiteral("Proxy cleared. New login shells go direct.");
+    return true;
+}
+
 // Shared top-bar clock options: the YeeYee shell reads the same file.
 QString displayConfPath()
 {
@@ -1251,6 +1476,8 @@ public:
         obj.insert(QStringLiteral("hostname"), hostname);
         obj.insert(QStringLiteral("timezone"), readTimezone());
         obj.insert(QStringLiteral("locale"), readLocale());
+        obj.insert(QStringLiteral("keyboard"), readKeyboard());
+        obj.insert(QStringLiteral("proxy"), readProxy());
         QJsonArray zones;
         for (const QString &zone : timezoneIds()) {
             QJsonObject entry;
@@ -1267,6 +1494,14 @@ public:
             locales.append(entry);
         }
         obj.insert(QStringLiteral("locales"), locales);
+        QJsonArray keyboards;
+        for (const QString &id : keyboardIds()) {
+            QJsonObject entry;
+            entry.insert(QStringLiteral("id"), id);
+            entry.insert(QStringLiteral("label"), keyboardLabel(id));
+            keyboards.append(entry);
+        }
+        obj.insert(QStringLiteral("keyboards"), keyboards);
         return QString::fromUtf8(QJsonDocument(obj).toJson(QJsonDocument::Compact));
     }
 
@@ -1279,10 +1514,21 @@ public:
             emit systemFinished(false, QStringLiteral("A system task is already running."));
             return;
         }
-        if (action == QLatin1String("set-timezone") || action == QLatin1String("set-locale")) {
+        if (action == QLatin1String("set-timezone") || action == QLatin1String("set-locale")
+            || action == QLatin1String("set-keymap") || action == QLatin1String("set-proxy")
+            || action == QLatin1String("clear-proxy")) {
             QString message;
-            const bool ok = action == QLatin1String("set-timezone")
-                ? setTimezone(arg, &message) : setLocale(arg, &message);
+            bool ok = false;
+            if (action == QLatin1String("set-timezone"))
+                ok = setTimezone(arg, &message);
+            else if (action == QLatin1String("set-locale"))
+                ok = setLocale(arg, &message);
+            else if (action == QLatin1String("set-keymap"))
+                ok = setKeyboard(arg, &message);
+            else if (action == QLatin1String("set-proxy"))
+                ok = setProxy(arg, &message);
+            else
+                ok = clearProxy(&message);
             emit systemFinished(ok, message);
             return;
         }
@@ -1330,6 +1576,12 @@ public:
             return setTimezone(arg, message);
         if (action == QLatin1String("set-locale"))
             return setLocale(arg, message);
+        if (action == QLatin1String("set-keymap"))
+            return setKeyboard(arg, message);
+        if (action == QLatin1String("set-proxy"))
+            return setProxy(arg, message);
+        if (action == QLatin1String("clear-proxy"))
+            return clearProxy(message);
         if (action != QLatin1String("set-hostname")) {
             *message = QStringLiteral("Unknown system action.");
             return false;
@@ -1511,7 +1763,7 @@ private:
 //                               input-volume-up|input-volume-down|toggle-input-mute|
 //                               stream-volume-up|stream-volume-down|toggle-stream-mute> [arg]
 //   yee-settings --system-json
-//   yee-settings --system-action <set-hostname|set-timezone|set-locale> [arg]
+//   yee-settings --system-action <set-hostname|set-timezone|set-locale|set-keymap|set-proxy|clear-proxy> [arg]
 //   yee-settings --display-json
 //   yee-settings --display-action <set-clock24|set-seconds|set-mode|set-scale> [arg]
 static int runCli(int argc, char **argv)
@@ -1564,7 +1816,7 @@ static int runCli(int argc, char **argv)
     }
     if (mode == QLatin1String("--system-action")) {
         if (argc < 3) {
-            fprintf(stderr, "usage: yee-settings --system-action <set-hostname|set-timezone|set-locale> [arg]\n");
+            fprintf(stderr, "usage: yee-settings --system-action <set-hostname|set-timezone|set-locale|set-keymap|set-proxy|clear-proxy> [arg]\n");
             return 64;
         }
         const QString action = QString::fromLocal8Bit(argv[2]);

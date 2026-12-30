@@ -1,11 +1,11 @@
 {
   "iso": "/workspace/chats/8207515a5ea64b463d6ad46a/build/iso-out/yeeyeeos-0.7.0-dev-x86_64.iso",
-  "iso_sha256": "4110223baed4c6474eb8d684c1ad07a571243f70e1cef6bf1d953c5c8ac878f0",
+  "iso_sha256": "4a6825ee64c3adc4435d1e9e3a39684aeae3e819e9107ecdf2d46bf5bf1ffb5b",
   "emulator": "qemu-system-x86_64",
   "firmware": "/workspace/homes/8207515a5ea64b463d6ad46a/toolchain/root/usr/share/OVMF",
   "acceleration": "kvm",
   "suite": "linux-iso-boot",
-  "duration_seconds": 897.72,
+  "duration_seconds": 940.66,
   "failures": [],
   "checks": [
     {
@@ -96,12 +96,12 @@
     {
       "name": "Enter in the Start launcher opens YeeYee Settings as a labwc window",
       "ok": true,
-      "detail": "window rendered, screen diff 30.3% vs desktop"
+      "detail": "window rendered, screen diff 30.9% vs desktop"
     },
     {
       "name": "YeeYee Settings switches to the Network pane (NetworkManager devices list)",
       "ok": true,
-      "detail": "Network pane rendered (screen diff 17.5% vs System pane)"
+      "detail": "Network pane rendered (screen diff 17.8% vs System pane)"
     },
     {
       "name": "Mouse clicks on the Disconnect and Connect buttons in YeeYee Settings work",
@@ -111,7 +111,7 @@
     {
       "name": "The mouse Wi-Fi button in YeeYee Settings turns the Wi-Fi radio off and on",
       "ok": true,
-      "detail": "Wi-Fi click -> radio off=True (UI diff 0.8%), click again -> radio on=True (UI diff 0.05%)"
+      "detail": "Wi-Fi click -> radio off=True (UI diff 0.8%), click again -> radio on=True (UI diff 0.06%)"
     },
     {
       "name": "Alt+F4 closes the Settings window and returns to the desktop",
@@ -136,7 +136,7 @@
     {
       "name": "The lock screen ignores typing until the password field is clicked; wrong stays locked, right unlocks",
       "ok": true,
-      "detail": "click outside unfocused (diff 0.17%), typing ignored=True; click on field + wrong password rejected by PAM (error diff 2.17%), still locked=True; click on field + correct password unlocked, desktop restored (diff 0.0%)"
+      "detail": "click outside unfocused (diff 0.17%), typing ignored=True; click on field + wrong password rejected by PAM (error diff 1.95%), still locked=True; click on field + correct password unlocked, desktop restored (diff 0.0%)"
     },
     {
       "name": "The Power panel opens by mouse click and its Lock button locks the session",
@@ -146,22 +146,22 @@
     {
       "name": "Mouse click on the dock Start button opens the Start launcher and its Settings row opens YeeYee Settings",
       "ok": true,
-      "detail": "Start click opened the launcher (diff 16.6% vs desktop); Settings row click opened YeeYee Settings (diff 30.3% vs desktop)"
+      "detail": "Start click opened the launcher (diff 16.6% vs desktop); Settings row click opened YeeYee Settings (diff 30.9% vs desktop)"
     },
     {
       "name": "Mouse click on the dock Settings button opens YeeYee Settings",
       "ok": true,
-      "detail": "dock Settings click opened YeeYee Settings (diff 30.8% vs desktop)"
+      "detail": "dock Settings click opened YeeYee Settings (diff 31.3% vs desktop)"
     },
     {
       "name": "Mouse clicks on the titlebar buttons maximize, restore, and minimize the Settings window",
       "ok": true,
-      "detail": "maximize -> screen diff 35.3% vs the window, titlebar button glyph pixels [14, 42, 13]; maximize click again -> frame (139, 82, 1140, 667) (diff 0.41% vs the window); minimize -> hidden (diff 0.03% vs desktop), running=True; Alt+Tab -> frame (139, 82, 1140, 667) (diff 0.49%)"
+      "detail": "maximize -> screen diff 33.0% vs the window, titlebar button glyph pixels [14, 42, 13]; maximize click again -> frame (139, 82, 1140, 667) (diff 0.41% vs the window); minimize -> hidden (diff 0.03% vs desktop), running=True; Alt+Tab -> frame (139, 82, 1140, 667) (diff 0.48%)"
     },
     {
       "name": "Mouse drag on the Settings titlebar moves the window, and a drag on its right edge resizes it",
       "ok": true,
-      "detail": "titlebar drag (+60,+15) -> frame (199, 96, 1200, 681) (diff 22.3% vs before); right-edge drag (-120,0) -> frame (199, 96, 1080, 681) (diff 4.9%; vacated strip 36021 px changed vs the moved window, 0 px vs the desktop)"
+      "detail": "titlebar drag (+60,+15) -> frame (199, 96, 1200, 681) (diff 20.1% vs before); right-edge drag (-120,0) -> frame (199, 96, 1080, 681) (diff 4.9%; vacated strip 36703 px changed vs the moved window, 0 px vs the desktop)"
     },
     {
       "name": "Mouse click on the Settings titlebar close button closes the window and returns to the desktop",
@@ -171,7 +171,7 @@
     {
       "name": "Mouse drags snap the Settings window to the left/right edges and corners, and corner drags resize it",
       "ok": true,
-      "detail": "right edge -> frame (640, 52, 1279, 697) (diff 19.5% vs desktop); unsnap -> frame (138, 82, 1139, 667) (diff 2.53%); left edge -> frame (0, 52, 639, 697) (diff 20.5% vs desktop); unsnap left -> frame (138, 82, 1139, 667); top-left corner -> frame (0, 52, 639, 374) (diff 9.8% vs desktop); unsnap quarter -> frame (138, 81, 1139, 666); top edge -> no red border=True, diff 45.0% vs desktop, glyph px [14, 42, 13]; maximize button -> frame (138, 81, 1139, 666) (diff 29.5% vs desktop); bottom-right corner (-80,-40) -> frame (138, 81, 1059, 626) (strips changed 20128/10822 px, vs desktop 0/0 px); top-left corner (+40,+20) -> frame (178, 101, 1059, 626) (strips changed 966/5318 px, vs desktop 0/0 px); closed=True"
+      "detail": "right edge -> frame (640, 52, 1279, 697) (diff 19.9% vs desktop); unsnap -> frame (138, 82, 1139, 667) (diff 2.46%); left edge -> frame (0, 52, 639, 697) (diff 20.9% vs desktop); unsnap left -> frame (138, 82, 1139, 667); top-left corner -> frame (0, 52, 639, 374) (diff 9.8% vs desktop); unsnap quarter -> frame (138, 81, 1139, 666); top edge -> no red border=True, diff 46.0% vs desktop, glyph px [14, 42, 13]; maximize button -> frame (138, 81, 1139, 666) (diff 30.3% vs desktop); bottom-right corner (-80,-40) -> frame (138, 81, 1059, 626) (strips changed 20812/6717 px, vs desktop 0/0 px); top-left corner (+40,+20) -> frame (178, 101, 1059, 626) (strips changed 966/5318 px, vs desktop 0/0 px); closed=True"
     },
     {
       "name": "Mouse click on the dock Files button opens YeeYee Files",
@@ -196,7 +196,7 @@
     {
       "name": "Delete key in YeeYee Files deletes a file after a mouse click on Delete",
       "ok": true,
-      "detail": "temp.txt row click + Delete key -> confirmation dialog (red button pixels 3508), mouse click on Delete -> /root/lab/temp.txt is gone and the other entries remain; green status pixels 236, UI diff 0.34% vs before the delete"
+      "detail": "temp.txt row click + Delete key -> confirmation dialog (red button pixels 3508), mouse click on Delete -> /root/lab/temp.txt is gone and the other entries remain; green status pixels 236, UI diff 0.33% vs before the delete"
     },
     {
       "name": "Trash in YeeYee Files moves a file to the Trash and Undo restores it",
@@ -216,12 +216,12 @@
     {
       "name": "Rubber-band selection in YeeYee Files selects the rows under the band, and Trash + Ctrl+Z work on both",
       "ok": true,
-      "detail": "rubber band from the empty list area over rows 1-2 (mid-drag UI diff 5.54%, 37400 changed pixels in the band); Trash click -> both files in the Trash with Path= info and docs/renamed.txt still present, green status pixels 279, UI diff 4.06%; Ctrl+Z -> both files restored and Trash entries removed, green status pixels 261, UI diff 3.42%"
+      "detail": "rubber band from the empty list area over rows 1-2 (mid-drag UI diff 5.53%, 37400 changed pixels in the band); Trash click -> both files in the Trash with Path= info and docs/renamed.txt still present, green status pixels 279, UI diff 4.07%; Ctrl+Z -> both files restored and Trash entries removed, green status pixels 261, UI diff 3.42%"
     },
     {
       "name": "Drag and drop onto a folder row with a name conflict in YeeYee Files opens the Replace prompt, and Ctrl+Z restores both files",
       "ok": true,
-      "detail": "drag renamed.txt row 1 onto the docs folder row while docs/renamed.txt exists -> Replace prompt (UI diff 53.2%, red button pixels 3464); Replace click -> docs/renamed.txt has the dragged file ('root copy'), the old copy is in the Trash with Path=/root/lab/docs/renamed.txt, green status pixels 488, UI diff 52.9%; Ctrl+Z -> both files restored and the Trash entry removed, green status pixels 362, UI diff 0.31%"
+      "detail": "drag renamed.txt row 1 onto the docs folder row while docs/renamed.txt exists -> Replace prompt (UI diff 53.3%, red button pixels 3464); Replace click -> docs/renamed.txt has the dragged file ('root copy'), the old copy is in the Trash with Path=/root/lab/docs/renamed.txt, green status pixels 488, UI diff 52.9%; Ctrl+Z -> both files restored and the Trash entry removed, green status pixels 362, UI diff 0.32%"
     },
     {
       "name": "Delete in YeeYee Files moves the file to the session undo area; Undo restores it and closing Files removes the area",
@@ -231,7 +231,7 @@
     {
       "name": "New folder button in YeeYee Files creates a folder with a typed name, and Undo removes it",
       "ok": true,
-      "detail": "New folder click -> dialog (red button pixels 3523, UI diff 53.5%); typed 'projects' + Enter -> /root/lab/projects exists and the other entries remain, green status pixels 295, UI diff 53.0%; Ctrl+Z -> the empty folder is removed again, green status pixels 342, UI diff 3.49%"
+      "detail": "New folder click -> dialog (red button pixels 3523, UI diff 53.5%); typed 'projects' + Enter -> /root/lab/projects exists and the other entries remain, green status pixels 295, UI diff 53.0%; Ctrl+Z -> the empty folder is removed again, green status pixels 342, UI diff 3.50%"
     },
     {
       "name": "Search box in YeeYee Files finds a file in a subfolder and opens its folder with the file selected",
@@ -251,7 +251,7 @@
     {
       "name": "Mouse clicks on the Audio pane Volume down and Volume up buttons lower and raise the output volume (wpctl)",
       "ok": true,
-      "detail": "Audio pane opened; wpctl volume 0.40 -> click Volume down -> 0.35 (expected 0.35), click Volume up -> 0.4 (expected 0.40); meter green pixels 2332 -> 2044 -> 2332, UI diff 0.49% then 0.67%"
+      "detail": "Audio pane opened; wpctl volume 0.40 -> click Volume down -> 0.35 (expected 0.35), click Volume up -> 0.4 (expected 0.40); meter green pixels 2332 -> 2044 -> 2332, UI diff 0.48% then 0.67%"
     },
     {
       "name": "Mouse click on the Audio pane Mute button mutes and unmutes the output (wpctl)",
@@ -266,7 +266,7 @@
     {
       "name": "Mouse clicks on the Audio pane input Volume down, Volume up, and Mute buttons change the default input (wpctl)",
       "ok": true,
-      "detail": "input source 'alsa_input.pci-0000_00_03.0.analog-stereo'; wpctl volume 1.00 -> click Input down -> 0.95 (expected 0.95), click up -> 1.0; meter green pixels 5844 -> 5556 -> 5844 (UI diff 0.37% / 0.58%); Mute click -> muted=True (green pixels 0), Unmute click -> muted=False (green pixels 5844; UI diff 1.13% / 0.84%)"
+      "detail": "input source 'alsa_input.pci-0000_00_03.0.analog-stereo'; wpctl volume 1.00 -> click Input down -> 0.95 (expected 0.95), click up -> 1.0; meter green pixels 5844 -> 5556 -> 5844 (UI diff 0.37% / 0.58%); Mute click -> muted=True (green pixels 0), Unmute click -> muted=False (green pixels 5844; UI diff 1.13% / 0.83%)"
     },
     {
       "name": "A playback stream appears in the Audio pane Applications list and its mouse buttons change stream volume and mute (wpctl)",
@@ -276,7 +276,7 @@
     {
       "name": "Mouse click on the Settings sidebar System row opens the System pane",
       "ok": true,
-      "detail": "System row click -> pane redrawn (screen diff 14.4% vs previous pane), selection accent pixels 54 on the System row, 0 on the previous row"
+      "detail": "System row click -> pane redrawn (screen diff 13.5% vs previous pane), selection accent pixels 54 on the System row, 0 on the previous row"
     },
     {
       "name": "Computer name field and Apply button in the System pane change the hostname",
@@ -286,12 +286,22 @@
     {
       "name": "Time zone and language buttons in the System pane change the system time zone and locale",
       "ok": true,
-      "detail": "Europe/Berlin chip click -> timedatectl tz='Europe/Berlin', date %Z=CET/CEST, /etc/localtime links to Europe/Berlin, green message pixels 414, UI diff 0.74%; America/Chicago chip click -> tz='America/Chicago', date %Z=CST/CDT, /etc/localtime links to America/Chicago, green message pixels 445, UI diff 0.67%; Deutsch chip click -> /etc/locale.conf LANG=de_DE.UTF-8, locale -a lists de_DE, JSON locale 'de_DE.UTF-8', green message pixels 579, UI diff 0.60%; CLI rejects unknown zone/locale: ok; CLI restore to UTC / C.UTF-8: ok"
+      "detail": "Europe/Berlin chip click -> timedatectl tz='Europe/Berlin', date %Z=CET/CEST, /etc/localtime links to Europe/Berlin, green message pixels 414, UI diff 0.88%; America/Chicago chip click -> tz='America/Chicago', date %Z=CST/CDT, /etc/localtime links to America/Chicago, green message pixels 445, UI diff 0.82%; Deutsch chip click -> /etc/locale.conf LANG=de_DE.UTF-8, locale -a lists de_DE, JSON locale 'de_DE.UTF-8', green message pixels 579, UI diff 0.60%; CLI rejects unknown zone/locale: ok; CLI restore to UTC / C.UTF-8: ok"
+    },
+    {
+      "name": "Keyboard layout buttons in the System pane change the console keymap and the next-session desktop layout",
+      "ok": true,
+      "detail": "Deutsch keyboard chip click -> /etc/vconsole.conf KEYMAP=de, XKB_DEFAULT_LAYOUT=de in the labwc env, JSON keyboard 'de', green message pixels 647, UI diff 1.42%; CLI rejects unknown layout: ok; CLI restore to us: ok"
+    },
+    {
+      "name": "Network proxy field and Apply/Clear buttons in the System pane set and clear the system proxy",
+      "ok": true,
+      "detail": "scroll + proxy field (typed 'proxy.lab:8080') + Apply click -> /etc/yeeyee/proxy.conf http_proxy/https_proxy set, /etc/profile.d/yee-proxy.sh present, new login shell env http_proxy='http://proxy.lab:8080', green message pixels 697, UI diff 0.80%; CLI rejects ftp/empty/bad: ok; Clear click -> files removed, new login shell proxy empty, JSON proxy '', green message pixels 448, UI diff 0.53%"
     },
     {
       "name": "Mouse click on the Settings sidebar Hardware row opens the Hardware pane",
       "ok": true,
-      "detail": "Hardware row click -> pane redrawn (screen diff 17.8% vs previous pane), selection accent pixels 54 on the Hardware row, 0 on the previous row"
+      "detail": "Hardware row click -> pane redrawn (screen diff 18.1% vs previous pane), selection accent pixels 54 on the Hardware row, 0 on the previous row"
     },
     {
       "name": "Mouse click on the Settings sidebar Display row opens the Display pane",
@@ -301,27 +311,27 @@
     {
       "name": "Top bar clock buttons in the Display pane change the shell clock live",
       "ok": true,
-      "detail": "Display TOP BAR CLOCK: Seconds click -> clock_seconds=True, clock bright pixels 233 -> 304, pill left x 978 -> 952 (pane diff 0.64%); second click -> 216 pixels, pill x 978; 24-hour click -> clock24=False (301 pixels, pill x 957); click again -> clock24=True (216 pixels, pill x 978)"
+      "detail": "Display TOP BAR CLOCK: Seconds click -> clock_seconds=True, clock bright pixels 231 -> 323, pill left x 978 -> 952 (pane diff 0.65%); second click -> 225 pixels, pill x 978; 24-hour click -> clock24=False (357 pixels, pill x 947); click again -> clock24=True (225 pixels, pill x 978)"
     },
     {
       "name": "Display pane resolution and scale buttons change the labwc output (wlr-randr) and restore it",
       "ok": true,
-      "detail": "Display SCREEN: Virtual-1 1280x800 scale 1.0 with 22 modes; 1024 \u00d7 768 click -> 1024x768, screendump (1024, 768), green message px 419; 1280 \u00d7 800 click -> 1280x800, screendump (1280, 800), green message px 430; 75% click -> scale 0.75, UI diff 36.3%, green message px 140; 100% click -> scale 1.0, screendump (1280, 800), diff vs restored mode 0.21%, diff vs pane screenshot 0.27%"
+      "detail": "Display SCREEN: Virtual-1 1280x800 scale 1.0 with 22 modes; 1024 \u00d7 768 click -> 1024x768, screendump (1024, 768), green message px 419; 1280 \u00d7 800 click -> 1280x800, screendump (1280, 800), green message px 430; 75% click -> scale 0.75, UI diff 36.3%, green message px 140; 100% click -> scale 1.0, screendump (1280, 800), diff vs restored mode 0.20%, diff vs pane screenshot 0.26%"
     },
     {
       "name": "Mouse click on the Settings Refresh button re-reads the output volume (wpctl) and updates the timestamp",
       "ok": true,
-      "detail": "wpctl volume 0.40 -> set 0.25 out-of-band, click Refresh -> pane shows 0.25; meter green pixels 2332 -> 1452 -> 2332 (restored 0.40); timestamp pixels changed 100 / 85; screen diff 0.34%"
+      "detail": "wpctl volume 0.40 -> set 0.25 out-of-band, click Refresh -> pane shows 0.25; meter green pixels 2332 -> 1452 -> 2332 (restored 0.40); timestamp pixels changed 99 / 66; screen diff 0.34%"
     },
     {
       "name": "F5 in the Settings window re-reads the output volume (wpctl) and shows the same pane as the Refresh button",
       "ok": true,
-      "detail": "wpctl volume 0.40 -> set 0.25 out-of-band, press F5 -> pane shows 0.25; meter green pixels 2332 -> 1452 -> 2332 (restored 0.40); timestamp pixels changed 43 / 59; screen diff 0.10%; vs Refresh-button result: 42 timestamp pixels differ, 0 other pixels differ"
+      "detail": "wpctl volume 0.40 -> set 0.25 out-of-band, press F5 -> pane shows 0.25; meter green pixels 2332 -> 1452 -> 2332 (restored 0.40); timestamp pixels changed 27 / 74; screen diff 0.10%; vs Refresh-button result: 67 timestamp pixels differ, 0 other pixels differ"
     },
     {
       "name": "yee-hw-report collects yee-hwd, network, audio, and rendering facts into a report bundle (tty2 console enabled)",
       "ok": true,
-      "detail": "getty@tty2=active; bundle /tmp/yee-hw-kit/yee-hw-report-20261230-194844; report 25524 chars, 18/18 sections; hardware.json tool=yee-hwd, vendor='QEMU', product='Standard PC (Q35 + ICH9, 2009)', cpu=2, gpus=1, audio_cards=1; logs 23/23; files_ok=True; tone=pw-play rc=0; render=pixman/connected 1280x800"
+      "detail": "getty@tty2=active; bundle /tmp/yee-hw-kit/yee-hw-report-20261230-230702; report 25762 chars, 18/18 sections; hardware.json tool=yee-hwd, vendor='QEMU', product='Standard PC (Q35 + ICH9, 2009)', cpu=2, gpus=1, audio_cards=1; logs 23/23; files_ok=True; tone=pw-play rc=0; render=pixman/connected 1280x800"
     },
     {
       "name": "Mouse click on the Restart button in the Power panel reboots the VM back to the desktop",
@@ -331,7 +341,7 @@
     {
       "name": "Mouse click on the Power off button in the Power panel shuts the VM down cleanly",
       "ok": true,
-      "detail": "Power off click -> QEMU exited in 3.9 s with code 0; serial shutdown markers: reboot: Power down, Reached target System Power Off, Finished System Power Off"
+      "detail": "Power off click -> QEMU exited in 3.7 s with code 0; serial shutdown markers: reboot: Power down, Reached target System Power Off, Finished System Power Off"
     }
   ]
 }

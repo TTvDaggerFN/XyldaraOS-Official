@@ -197,7 +197,7 @@ not used:
 17. F10 opens the Start launcher (lit pixels 26.43% → 42.14%), saved as
     `yee-start-panel.png`;
 18. Enter in the launcher starts `yee-settings`; the window renders over
-    labwc with the Wayland env and a screen diff of 30.2% vs the desktop,
+    labwc with the Wayland env and a screen diff of 30.3% vs the desktop,
     saved as `yee-settings.png`;
 19. Down, Down switches Settings to the Network pane (screen diff 17.5% vs
     the System pane, NetworkManager data and Wi-Fi controls shown), saved as
@@ -258,17 +258,17 @@ not used:
     `x1-45` (maximize), and `x1-15` (close) at `y0+13`, which matches the
     measured button glyphs. A click on **maximize** fills the usable area
     between the top bar and the dock; a maximized window has no red border,
-    so the check uses the screen diff (34.8% vs the window) and light glyph
+    so the check uses the screen diff (35.3% vs the window) and light glyph
     pixels in three 16x16 boxes at the top right (14, 42, 13; saved as
     `yee-settings-maximized.png`). A second click on **maximize** (now at
     the top right) restores the frame `(139, 82, 1140, 667)` (diff 0.41%
     vs the window). A click on **iconify** hides the window (diff 0.03% vs
     the desktop, `yee-settings` still running; saved as
     `yee-settings-minimized.png`), and **Alt+Tab** (labwc window switcher)
-    brings it back to the same frame (diff 0.48%);
+    brings it back to the same frame (diff 0.49%);
 31. mouse drags on the Settings window: a drag on the titlebar from its
     center (press, six motion steps, release) moves it by (+60, +15) to the
-    frame `(199, 96, 1200, 681)` (diff 22.0% vs before, saved as
+    frame `(199, 96, 1200, 681)` (diff 22.3% vs before, saved as
     `yee-settings-moved.png`); a drag on the right edge (2 px outside the
     frame, inside labwc's 8 px invisible resize zone) by (-120, 0) resizes
     it to `(199, 96, 1080, 681)` with the left, top, and bottom edges
@@ -283,9 +283,9 @@ not used:
     test reopens Settings with **Super+Return** (frame `(139, 82, 1140,
     667)`) and drags its titlebar: to the right edge of the usable area
     (between the 52 px top bar and the 102 px dock) the window snaps to the
-    right half `(640, 52, 1279, 697)` (diff 19.4% vs desktop, saved as
+    right half `(640, 52, 1279, 697)` (diff 19.5% vs desktop, saved as
     `yee-settings-snap-right.png`). Dragging the snapped titlebar center
-    back to (458, 95) unsnaps it to `(138, 82, 1139, 667)` (diff 2.50% vs
+    back to (458, 95) unsnaps it to `(138, 82, 1139, 667)` (diff 2.53% vs
     the reopened window from a 1 px shift; saved as
     `yee-settings-snap-unsnapped.png`). A drag to the left edge snaps it to
     the left half `(0, 52, 639, 697)` (diff 20.5%, saved as
@@ -298,7 +298,7 @@ not used:
     (`topMaximize`): no red border, screen diff 45.0% vs desktop, titlebar
     glyph pixels 14, 42, 13 (saved as `yee-settings-snap-top.png`). A click
     on the maximize button at (1235, 64) restores the frame `(138, 81,
-    1139, 666)` (diff 29.4% vs desktop, saved as
+    1139, 666)` (diff 29.5% vs desktop, saved as
     `yee-settings-snap-restored.png`). A drag on the bottom-right corner
     (2 px outside the frame, inside labwc's 8 px invisible resize border)
     by (-80, -40) resizes width and height together to `(138, 81, 1059,
@@ -344,7 +344,7 @@ not used:
     `docs` folder row, Copy…, the typed path `/root`, and a click on **Copy**
     copy the folder recursively: `/root/docs` contains `inner.txt` and
     `renamed.txt`, `/root/lab/docs` is unchanged, and the status reads
-    `Copied docs to /root` (231 green pixels, UI diff 0.13% vs after the file
+    `Copied docs to /root` (231 green pixels, UI diff 0.12% vs after the file
     copy, saved as `yee-files-copied-folder.png`);
 37. **Move…** in YeeYee Files: a mouse click selects `draft.txt` and a click
     on Move… opens the Move dialog; the test types `/root/lab/docs` (3532 red
@@ -352,14 +352,14 @@ not used:
     **Enter**: `/root/lab/docs/draft.txt` has `move me`,
     `/root/lab/draft.txt` is gone, the green status reads
     `Moved draft.txt to /root/lab/docs` (405 green pixels), and the list shows
-    3 items (UI diff 2.23%, saved as `yee-files-moved.png`);
+    3 items (UI diff 2.22%, saved as `yee-files-moved.png`);
 38. **Delete** in YeeYee Files: a mouse click selects `temp.txt` (row 2 after
     the move) and the **Delete** key opens the confirmation dialog
     (`Delete "temp.txt"? You can restore it with Undo.`, 3508 red button
     pixels, saved as `yee-files-delete-dialog.png`). A mouse click on the
     dialog **Delete** button removes the file: the green status reads
     `Deleted temp.txt` (236 green pixels), the list shows 2 items, the other
-    entries remain on disk, and the UI diff is 0.33% (saved as
+    entries remain on disk, and the UI diff is 0.34% (saved as
     `yee-files-deleted.png`). The deleted file waits in the Files session undo
     area (`~/.local/share/yee-files/undo`) so Undo can restore it until Files
     closes (checked in check 44); the Files window stays open for the next
@@ -401,14 +401,14 @@ not used:
     test presses the pointer on the empty list area below the rows at (380,
     470), drags to (600, 300) so the band covers `renamed.txt` (row 1) and
     `trashme.txt` (row 2), and takes a screenshot while the band is visible
-    (the translucent red band with a red border; UI diff 5.53%, 37,400
+    (the translucent red band with a red border; UI diff 5.54%, 37,400
     changed pixels in the band area, saved as `yee-files-rubber-band.png`).
     On release both rows are selected, and a mouse click on **Trash** moves
     both to the Trash at once: `/root/lab/renamed.txt` and
     `/root/lab/trashme.txt` are gone, `/root/.local/share/Trash/files/` holds
     both files with `Path=/root/lab/...` `.trashinfo` files, `docs/` stays,
     and the green status reads `Moved 2 items to Trash` (279 green pixels, UI
-    diff 4.07%, saved as `yee-files-rubber-trash.png`). **Ctrl+Z** restores
+    diff 4.06%, saved as `yee-files-rubber-trash.png`). **Ctrl+Z** restores
     both files and removes both Trash entries (green status 261 pixels, UI
     diff 3.42%, saved as `yee-files-rubber-undo.png`);
 43. **drag onto a folder with a name conflict** in YeeYee Files: the test
@@ -552,7 +552,7 @@ not used:
     `[MUTED]`, the meter turns grey (0 green pixels), the state text turns
     red "Muted", and the button becomes a red **Unmute** (diff 1.13%, saved
     as `yee-settings-audio-input-muted.png`); a second click clears the flag
-    (5844 green pixels, diff 0.83%, saved as
+    (5844 green pixels, diff 0.84%, saved as
     `yee-settings-audio-input-unmuted.png`);
 53. the application mixer: the test writes an 8 MiB, 48 kHz, 16-bit mono
     silent WAV file (`/tmp/yee-tone.wav`) and starts `pw-cat -p` on it for
@@ -569,11 +569,12 @@ not used:
     the row (UI diff 2.42% vs the listed row, saved as
     `yee-settings-audio-app-gone.png`);
 54. a mouse click on the **System** row (236, 202) in the Settings sidebar
-    redraws the pane (screen diff 14.2% vs the Audio pane) and moves the red
+    redraws the pane (screen diff 14.4% vs the Audio pane) and moves the red
     selection accent bar to the System row (54 accent pixels on the clicked
     row, 0 on the previous row; saved as `yee-settings-system.png`). The pane
     shows the **COMPUTER NAME** card (field and red **Apply** button) and the
-    **REGIONAL** card (`UTC · C.UTF-8`, TIME ZONE and LANGUAGE chips) above
+    **REGIONAL** card (`UTC · C.UTF-8`, five TIME ZONE chips with
+    America/Chicago, LANGUAGE chips) above
     the OS, kernel 7.3.11-arch1-2, hostname `yee-live`, x86_64, and the
     QEMU machine;
 55. the **COMPUTER NAME** field and **Apply** button: a mouse click on the
@@ -582,31 +583,39 @@ not used:
     `/proc/sys/kernel/hostname` and `yee-settings --system-json` both report
     `yee-lab`, the hostname fact row updates, and the green message
     `Computer name changed.` shows below the field (289 green pixels, UI
-    diff 0.24%, saved as `yee-settings-system-hostname.png`). The test then
+    diff 0.23%, saved as `yee-settings-system-hostname.png`). The test then
     runs `yee-settings --system-action set-hostname yee-live` from the
     serial shell (`Computer name changed.`, rc=0) and checks that the
     kernel hostname is `yee-live` again (the change lasts for the live
     session only);
-56. the **REGIONAL** card: a mouse click on the **Europe/Berlin** chip
-    (458, 429) in the **TIME ZONE** row changes the live system through
-    `timedatectl`: `timedatectl show -p Timezone --value` and
+56. the **REGIONAL** card: the TIME ZONE row has five chips (UTC,
+    Europe/Berlin, America/New_York, America/Chicago, Asia/Tokyo). A mouse
+    click on the **Europe/Berlin** chip (458, 429) changes the live system
+    through `timedatectl`: `timedatectl show -p Timezone --value` and
     `yee-settings --system-json` report `Europe/Berlin`, `date +%Z` reports
     `CET` (or `CEST` in summer), `/etc/localtime` links to
     `../usr/share/zoneinfo/Europe/Berlin`, the card summary reads
     `Europe/Berlin · C.UTF-8` with the Europe/Berlin chip highlighted in
     red, and the green message `Time zone changed to Europe/Berlin.` shows
-    (414 green pixels, UI diff 0.73%, saved as
-    `yee-settings-system-timezone.png`); the top-bar clock shows the Berlin
-    time. A mouse click on the **Deutsch** chip (614, 482) in the
-    **LANGUAGE** row runs `localectl set-locale LANG=de_DE.UTF-8`:
-    `/etc/locale.conf` has `LANG=de_DE.UTF-8`, `locale -a` lists
-    `de_DE.utf8`, `--system-json` reports `de_DE.UTF-8` (time zone still
-    `Europe/Berlin`), the card summary reads `Europe/Berlin · de_DE.UTF-8`
-    with the Deutsch chip highlighted, and the green message `Language set
-    to Deutsch. It applies to new sessions.` shows (579 green pixels, UI
-    diff 0.59%, saved as `yee-settings-system-locale.png`). The test then
-    runs `yee-settings --system-action set-timezone Mars/Olympus` and
-    `set-locale xx_XX.UTF-8` from the serial shell: both exit 1 (rc=1),
+    (414 green pixels, UI diff 0.74%, saved as
+    `yee-settings-system-timezone.png`). A mouse click on the
+    **America/Chicago** chip (718, 429) sets US Central time: the JSON and
+    `timedatectl` report `America/Chicago`, `date +%Z` reports `CST` in
+    winter (the run date is December; `CDT` in summer), `/etc/localtime`
+    links to `../usr/share/zoneinfo/America/Chicago`, the summary reads
+    `America/Chicago · C.UTF-8` with that chip highlighted, the green
+    message `Time zone changed to America/Chicago.` shows (445 green pixels,
+    UI diff 0.67%, saved as `yee-settings-system-cst.png`), and the top-bar
+    clock shows the Central time. A mouse click on the **Deutsch** chip
+    (614, 482) in the **LANGUAGE** row runs `localectl set-locale
+    LANG=de_DE.UTF-8`: `/etc/locale.conf` has `LANG=de_DE.UTF-8`, `locale -a`
+    lists `de_DE.utf8`, `--system-json` reports `de_DE.UTF-8` (time zone
+    still `America/Chicago`), the card summary reads `America/Chicago ·
+    de_DE.UTF-8` with the Deutsch chip highlighted, and the green message
+    `Language set to Deutsch. It applies to new sessions.` shows (579 green
+    pixels, UI diff 0.60%, saved as `yee-settings-system-locale.png`). The
+    test then runs `yee-settings --system-action set-timezone Mars/Olympus`
+    and `set-locale xx_XX.UTF-8` from the serial shell: both exit 1 (rc=1),
     print `Unknown time zone. Pick one of the listed zones.` / `Unknown
     language. Pick one of the listed languages.`, and leave the time zone
     and locale unchanged; `set-locale C.UTF-8` and `set-timezone UTC` exit 0
@@ -614,7 +623,7 @@ not used:
     link to `../usr/share/zoneinfo/UTC` (`date +%Z` UTC, `--system-json`
     `UTC` / `C.UTF-8`);
 57. a mouse click on the **Hardware** row (236, 248) redraws the pane
-    (screen diff 17.5% vs System; 54 accent pixels on the Hardware row, 0 on
+    (screen diff 17.8% vs System; 54 accent pixels on the Hardware row, 0 on
     the System row; saved as `yee-settings-hardware.png`). The pane shows the
     CPU, memory, graphics, storage, and firmware rows;
 58. a mouse click on the **Display** row (236, 386) redraws the pane (screen
@@ -629,15 +638,15 @@ not used:
     **Seconds** (580, 572) and waits 2.3 s. `/etc/yeeyee/display.conf` now
     has `clock_seconds=1` (`yee-settings --display-json`), the clock in the
     top bar reads `HH:MM:SS`, and the green message `Display settings
-    changed.` appears (clock bright pixels in (1090, 6)-(1172, 46) 210 →
-    303; the right-aligned group pushes the status pill left from x 978 to
-    952; pane diff 0.62%, saved as `yee-settings-display-clock-seconds.png`).
-    A second click returns to 210 pixels and pill x 978 (saved as
+    changed.` appears (clock bright pixels in (1090, 6)-(1172, 46) 233 →
+    304; the right-aligned group pushes the status pill left from x 978 to
+    952; pane diff 0.64%, saved as `yee-settings-display-clock-seconds.png`).
+    A second click returns to 216 pixels and pill x 978 (saved as
     `yee-settings-display-clock-off.png`). A click on **24-hour clock**
     (442, 572) switches to 12-hour time (`clock24=false`; the clock reads
-    `7:13 PM`, 295 bright pixels, pill x 957; saved as
+    `7:47 PM`, 301 bright pixels, pill x 957; saved as
     `yee-settings-display-clock-12h.png`), and a second click switches back
-    (`clock24=true`, 210 pixels, pill x 978; saved as
+    (`clock24=true`, 216 pixels, pill x 978; saved as
     `yee-settings-display-clock-24h.png`);
 60. the **SCREEN** controls: `yee-settings --display-json` (with the session
     environment for `wlr-randr`) reports `Virtual-1`, 1280x800, scale 1.0,
@@ -657,8 +666,8 @@ not used:
     green pixels in the 0.75-scaled message box for `Display scale changed
     to 75%.`; saved as `yee-settings-display-scale-75.png`). A click on
     **100%** at the scaled position (300, 347 = 0.75 × (400, 462)) restores
-    scale 1.0: the screendump matches the restored-mode screenshot (0.20%
-    diff) and the first Display pane screenshot (0.26% diff; saved as
+    scale 1.0: the screendump matches the restored-mode screenshot (0.21%
+    diff) and the first Display pane screenshot (0.27% diff; saved as
     `yee-settings-display-scale-back.png`). The check requires every state
     from `--display-json`, the screendump sizes, and the green message
     pixels; if a click left another mode or scale, the test sets 1280x800 at
@@ -668,12 +677,12 @@ not used:
     `wpctl set-volume @DEFAULT_AUDIO_SINK@ 0.25` from the serial shell leaves
     the pane unchanged; a mouse click on **Refresh** (1072, 136) in the
     Settings header re-reads the sink: the pane shows 25%, the meter green
-    fill drops from 2332 to 1452 pixels, 98 pixels of the "Updated" time
+    fill drops from 2332 to 1452 pixels, 100 pixels of the "Updated" time
     change, and the screen diff is 0.34% (saved as
     `yee-settings-audio-refresh-before.png` and
     `yee-settings-audio-refresh.png`). Setting the sink back to 0.40 from the
     shell and clicking **Refresh** again restores 40% and 2332 green pixels
-    (31 timestamp pixels changed, saved as
+    (85 timestamp pixels changed, saved as
     `yee-settings-audio-refresh-restored.png`);
 62. the **F5** key in the Settings window (no mouse click): with the Audio
     pane at 40%, `wpctl set-volume @DEFAULT_AUDIO_SINK@ 0.25` from the serial
@@ -681,14 +690,14 @@ not used:
     `yee-settings-audio-f5-before.png`); pressing **F5** re-reads the sink:
     the pane shows 25%, the meter green fill drops from 2332 to 1452 pixels,
     the red Audio selection accent stays on the Audio row (at least 30 accent
-    pixels in both F5 screenshots), 65 pixels of the
-    "Updated" time change, and the screen diff is 0.11% (saved as
+    pixels in both F5 screenshots), 43 pixels of the
+    "Updated" time change, and the screen diff is 0.10% (saved as
     `yee-settings-audio-f5.png`). Compared with the Refresh-button screenshot
-    at the same 25% volume, 34 pixels inside the "Updated" time box differ
+    at the same 25% volume, 42 pixels inside the "Updated" time box differ
     (the new time) and 0 pixels outside it differ inside the Settings window
     frame `(139, 82, 1140, 667)` (the desktop clock in the top bar is outside
     the frame and can tick between the two screenshots). Setting the sink back to
-    0.40 and pressing **F5** again restores 40% and 2332 green pixels (29
+    0.40 and pressing **F5** again restores 40% and 2332 green pixels (59
     timestamp pixels changed, saved as `yee-settings-audio-f5-restored.png`).
     Alt+F4 closes Settings and `yee-wifi-sim stop` removes the simulated
     radios;
@@ -728,7 +737,7 @@ not used:
 65. as the final check, a mouse click on **Power** in the dock opens the Power
     panel (saved as `yee-power-panel-poweroff.png`), a mouse click on
     **Power off** calls `systemctl poweroff`, and the VM shuts down cleanly:
-    QEMU exits with code 0 in 4.1 s, and the serial console (after terminal
+    QEMU exits with code 0 in 3.9 s, and the serial console (after terminal
     color codes are removed) shows the systemd power-off target ("Reached
     target System Power Off", "Finished System Power Off") and ends in
     `reboot: Power down`.
@@ -738,7 +747,7 @@ screenshots).
 
 ### Recorded result (2026-12-30, 0.7.0)
 
-- `tests/test-iso-boot.py`: **65/65 checks passed in 907.21 s** with KVM and
+- `tests/test-iso-boot.py`: **65/65 checks passed in 897.72 s** with KVM and
   OVMF, Linux 7.3.11-arch1-2 x86_64, hostname `yee-live`, ISO label/UUID
   `2026-01-01-00-00-00-00`, desktop 1280x800, `compositor=labwc`,
   `shell=yee-shell`, `platform=wayland`, Qt Quick software backend.
@@ -749,7 +758,7 @@ screenshots).
   `yee-login.png`). A mouse click outside unfocuses the field (diff 0.17%)
   and typing "wrong" plus Enter is ignored; a mouse click on the field
   focuses it (diff 0.17%), and the wrong password then produces
-  `YEEYEEOS_LOGIN_FAILED` and an error (diff 2.06% vs the login screen). A
+  `YEEYEEOS_LOGIN_FAILED` and an error (diff 1.95% vs the login screen). A
   mouse click on the field plus `root`/`yeeyee` gives
   `YEEYEEOS_LOGIN_SUCCESS`; the greeter exits and `yee-session` starts.
 - Lock screen: Super+L starts `yee-lockscreen`; `YEEYEEOS_LOCK_ACTIVE` is
@@ -786,11 +795,11 @@ screenshots).
   `/root/lab/docs` and a click on the dialog Copy button copied
   `renamed.txt` into `docs` (453 green pixels); a second Copy… on the `docs`
   folder with `/root` copied the folder recursively (`/root/docs` got
-  `inner.txt` and `renamed.txt`; 231 green pixels, diff 0.13%). Move… on
+  `inner.txt` and `renamed.txt`; 231 green pixels, diff 0.12%). Move… on
   `draft.txt` with `/root/lab/docs` and Enter moved it (`move me` in
-  `docs/draft.txt`, source gone; 405 green pixels, diff 2.23%). The Delete
+  `docs/draft.txt`, source gone; 405 green pixels, diff 2.22%). The Delete
   key on `temp.txt` opened the confirmation dialog, and a click on its
-  Delete button removed the file (236 green pixels, diff 0.33%). A click on
+  Delete button removed the file (236 green pixels, diff 0.34%). A click on
   `trashme.txt` plus the toolbar **Trash** button moved it to
   `/root/.local/share/Trash/files/trashme.txt` with a `.trashinfo`
   (`Path=/root/lab/trashme.txt`, `DeletionDate=`; 336 green pixels, saved as
@@ -807,10 +816,10 @@ screenshots).
   `yee-files-undo-replace.png`). A drag of `undo.txt` (row 3) onto the
   `docs` folder row (row 0) moved it into `docs` (390 green pixels, diff
   2.10%, saved as `yee-files-dragged.png`). A rubber band dragged from the
-  empty list area across `renamed.txt` and `trashme.txt` (5.53% mid-drag
+  empty list area across `renamed.txt` and `trashme.txt` (5.54% mid-drag
   diff, 37,400 changed pixels) selected both rows; **Trash** moved both to
   the Trash in one step (`Moved 2 items to Trash`, 279 green pixels, diff
-  4.07%) and **Ctrl+Z** restored both and removed both Trash entries (261
+  4.06%) and **Ctrl+Z** restored both and removed both Trash entries (261
   green pixels, diff 3.42%). Dragging `renamed.txt` onto the `docs` folder
   row while `docs/renamed.txt` existed opened the **Replace existing item?**
   prompt (diff 53.2%, 3464 red button pixels) instead of a red status;
@@ -846,13 +855,13 @@ screenshots).
   measured from the red 1 px border of the YeeYee theme, and the titlebar
   button centers are `x1-75` (iconify), `x1-45` (maximize), and `x1-15`
   (close) at `y0+13`. A click on **maximize** fills the usable area between
-  top bar and dock (screen diff 34.8% vs the window, light glyph pixels 14,
+  top bar and dock (screen diff 35.3% vs the window, light glyph pixels 14,
   42, 13 in the button boxes, saved as `yee-settings-maximized.png`); a
   second click restores the frame `(139, 82, 1140, 667)` (diff 0.41%). A
   click on **iconify** hides the window (diff 0.03% vs desktop, process still
   running, saved as `yee-settings-minimized.png`); **Alt+Tab** brings it back
-  to the same frame (diff 0.48%). A titlebar drag (+60, +15) moves the frame
-  to `(199, 96, 1200, 681)` (diff 22.0%, saved as
+  to the same frame (diff 0.49%). A titlebar drag (+60, +15) moves the frame
+  to `(199, 96, 1200, 681)` (diff 22.3%, saved as
   `yee-settings-moved.png`); a drag on the right edge 2 px outside the frame
   by (-120, 0) resizes it to `(199, 96, 1080, 681)`. In the 120 px strip the
   window gave up (x 1082..1198, y 99..678) 36021 pixels change vs the moved
@@ -864,10 +873,10 @@ screenshots).
   test reopens Settings with Super+Return (frame `(139, 82, 1140, 667)`,
   1002x586 px). A titlebar drag to x 1276 (within 10 px of the right edge,
   far from a corner) snaps the window to the right half of the usable area,
-  `(640, 52, 1279, 697)` (diff 19.4% vs desktop, saved as
+  `(640, 52, 1279, 697)` (diff 19.5% vs desktop, saved as
   `yee-settings-snap-right.png`). Dragging the snapped titlebar center to
   (458, 95) restores the centered window `(138, 82, 1139, 667)` (diff
-  2.50% vs the reopened window from a 1 px shift, saved as
+  2.53% vs the reopened window from a 1 px shift, saved as
   `yee-settings-snap-unsnapped.png`); the unsnap drags keep the pointer
   grab offset from the old window origin. The same drag to the left edge
   snaps it to the left half `(0, 52, 639, 697)` (diff 20.5%, saved as
@@ -880,7 +889,7 @@ screenshots).
   gone, the glyph pixels at the three titlebar buttons are 14, 42, 13, and
   the screen differs 45.0% from the desktop (saved as
   `yee-settings-snap-top.png`); a click on the maximize button at (1235,
-  64) restores the centered frame `(138, 81, 1139, 666)` (diff 29.4% vs
+  64) restores the centered frame `(138, 81, 1139, 666)` (diff 29.5% vs
   desktop, saved as `yee-settings-snap-restored.png`). A drag on the
   bottom-right corner (2 px outside the frame) by (-80, -40) resizes both
   width and height to `(138, 81, 1059, 626)`; the vacated right strip
@@ -958,7 +967,7 @@ screenshots).
   it to 1.00 (input meter green pixels 5844 → 5556 → 5844, UI diffs 0.37%
   and 0.58%). A click on input **Mute** sets the source mute flag (meter
   grey, 0 green pixels, red "Muted" text, red **Unmute** button, diff
-  1.13%) and a second click clears it (5844 green pixels, diff 0.83%). The
+  1.13%) and a second click clears it (5844 green pixels, diff 0.84%). The
   test then starts `pw-cat -p` on a generated silent WAV file from the
   serial shell: the hot-plug watch lists the stream under **APPLICATIONS**
   as `pw-cat` with 100%, **Vol -**, **Vol +**, and **Mute** (701 bright
@@ -968,7 +977,7 @@ screenshots).
   is empty again and the row is gone (UI diff 2.42%).
 - Settings panes and Refresh: clicks on the **System**, **Hardware**, and
   **Display** rows in the Settings sidebar redraw the pane and move the red
-  selection accent to the clicked row (screen diffs 14.2%, 17.5%, and 19.1%
+  selection accent to the clicked row (screen diffs 14.4%, 17.8%, and 19.1%
   vs the previous pane; 54 accent pixels on the clicked row and 0 on the
   previous row; saved as `yee-settings-system.png`,
   `yee-settings-hardware.png`, `yee-settings-display.png`).
@@ -976,29 +985,34 @@ screenshots).
   typed name `yee-lab`, and a click on **Apply** change the hostname through
   `hostnamectl`: `/proc/sys/kernel/hostname` and `yee-settings --system-json`
   both report `yee-lab`, the green message `Computer name changed.` shows
-  (289 green pixels, UI diff 0.24%, saved as
+  (289 green pixels, UI diff 0.23%, saved as
   `yee-settings-system-hostname.png`), and the CLI action restores
   `yee-live` (rc=0).
 - Regional settings: a click on the Europe/Berlin chip in the System pane's
   REGIONAL card sets the time zone through `timedatectl` (`--system-json`
-  `Europe/Berlin`, `date +%Z` CET, `/etc/localtime` →
+  `Europe/Berlin`, `date +%Z` CET/CEST, `/etc/localtime` →
   `../usr/share/zoneinfo/Europe/Berlin`, green `Time zone changed to
-  Europe/Berlin.` with 414 green pixels, UI diff 0.73%, saved as
-  `yee-settings-system-timezone.png`); a click on the Deutsch chip sets
+  Europe/Berlin.` with 414 green pixels, UI diff 0.74%, saved as
+  `yee-settings-system-timezone.png`); a click on the America/Chicago chip
+  sets US Central time (`--system-json` `America/Chicago`, `date +%Z` CST
+  in winter or CDT in summer, `/etc/localtime` →
+  `../usr/share/zoneinfo/America/Chicago`, green `Time zone changed to
+  America/Chicago.` with 445 green pixels, UI diff 0.67%, saved as
+  `yee-settings-system-cst.png`); a click on the Deutsch chip sets
   `LANG=de_DE.UTF-8` through `localectl` (`/etc/locale.conf`, `locale -a`
-  lists `de_DE.utf8`, green `Language set to Deutsch. It applies to new
-  sessions.` with 579 green pixels, UI diff 0.59%, saved as
-  `yee-settings-system-locale.png`). The CLI rejects `Mars/Olympus` and
-  `xx_XX.UTF-8` (exit 1) and restores `UTC` / `C.UTF-8` (exit 0,
-  `/etc/localtime` → `../usr/share/zoneinfo/UTC`, `date +%Z` UTC).
+  lists `de_DE.utf8`, time zone still `America/Chicago`, green `Language set
+  to Deutsch. It applies to new sessions.` with 579 green pixels, UI diff
+  0.60%, saved as `yee-settings-system-locale.png`). The CLI rejects
+  `Mars/Olympus` and `xx_XX.UTF-8` (exit 1) and restores `UTC` / `C.UTF-8`
+  (exit 0, `/etc/localtime` → `../usr/share/zoneinfo/UTC`, `date +%Z` UTC).
 - Top-bar clock: clicks on the Display pane's **Seconds** and **24-hour
   clock** buttons write `/etc/yeeyee/display.conf` and the shell clock
   follows within a second: Seconds on shows `HH:MM:SS` (clock bright pixels
-  210 → 303, the right-aligned status pill moves left from x 978 to 952,
-  pane diff 0.62%, saved as `yee-settings-display-clock-seconds.png`), off
-  returns to 210 pixels and pill x 978, 24-hour off shows `7:13 PM` (295
+  233 → 304, the right-aligned status pill moves left from x 978 to 952,
+  pane diff 0.64%, saved as `yee-settings-display-clock-seconds.png`), off
+  returns to 216 pixels and pill x 978, 24-hour off shows `7:47 PM` (301
   pixels, pill x 957, saved as `yee-settings-display-clock-12h.png`), and on
-  again returns to 210 pixels and pill x 978.
+  again returns to 216 pixels and pill x 978.
 - Display mode and scale: the Display pane's **SCREEN** card showed
   `Virtual-1 · 1280 × 800 · scale 100%` with 22 mode chips. A click on the
   1024 × 768 chip changed the labwc output to 1024x768 (screendump
@@ -1008,31 +1022,31 @@ screenshots).
   `yee-settings-display-mode-back.png`). A click on 75% set scale 0.75
   (desktop diff 36.3%, green message 140 pixels, saved as
   `yee-settings-display-scale-75.png`), and a click on 100% at the scaled
-  position restored scale 1.0 (0.20% diff vs the restored-mode screenshot,
-  0.26% vs the pane screenshot, saved as
+  position restored scale 1.0 (0.21% diff vs the restored-mode screenshot,
+  0.27% vs the pane screenshot, saved as
   `yee-settings-display-scale-back.png`).
 - Refresh and F5: from the Audio pane at 40%, `wpctl set-volume
   @DEFAULT_AUDIO_SINK@ 0.25` from the serial shell leaves the pane unchanged;
   a click on **Refresh** in the header shows 25% (meter green fill 2332 →
-  1452 pixels, 98 pixels of the "Updated" time changed, screen diff 0.34%,
+  1452 pixels, 100 pixels of the "Updated" time changed, screen diff 0.34%,
   saved as `yee-settings-audio-refresh-before.png` and
   `yee-settings-audio-refresh.png`). Setting the sink back to 0.40 and
-  clicking **Refresh** again restores 40% (2332 green pixels, 31 timestamp
+  clicking **Refresh** again restores 40% (2332 green pixels, 85 timestamp
   pixels changed, saved as `yee-settings-audio-refresh-restored.png`).
 - F5 refresh: with the Audio pane still at 40%, `wpctl
   set-volume @DEFAULT_AUDIO_SINK@ 0.25` from the serial shell leaves the
   pane at 40% (`yee-settings-audio-f5-before.png`). Pressing **F5** (QMP
   `send-key` `f5`, no mouse click) re-reads the sink: the pane shows 25%
-  (meter green fill 2332 → 1452 pixels, 65 timestamp pixels changed, screen
-  diff 0.11%, saved as `yee-settings-audio-f5.png`), the red Audio selection
+  (meter green fill 2332 → 1452 pixels, 43 timestamp pixels changed, screen
+  diff 0.10%, saved as `yee-settings-audio-f5.png`), the red Audio selection
   accent stays on the Audio row (at least 30 accent pixels in both F5
   screenshots), and compared with the Refresh-button screenshot at the same
-  25% volume 34 pixels inside the "Updated" time box differ and 0 pixels
+  25% volume 42 pixels inside the "Updated" time box differ and 0 pixels
   outside it differ (the comparison covers the Settings window frame
   `(139, 82, 1140, 667)`; an earlier run in which the desktop clock in the
   top bar ticked to the next minute showed 92 changed pixels in the top-bar
   clock and 0 inside the window outside the time box). Setting the sink back to 0.40 and pressing
-  **F5** again restores 40% (2332 green pixels, 29 timestamp pixels changed,
+  **F5** again restores 40% (2332 green pixels, 59 timestamp pixels changed,
   saved as `yee-settings-audio-f5-restored.png`). The first run of this check
   failed: after the Wi-Fi join form typed in the password field and closed,
   the hidden field kept keyboard focus, so F5 was not delivered. The QML fix
@@ -1042,7 +1056,7 @@ screenshots).
 - Hardware test kit: `getty@tty2.service` is active. Running
   `/usr/local/bin/yee-hw-report --tone /tmp/yee-hw-kit` from the serial shell
   with the desktop session up exits 0 and writes
-  `/tmp/yee-hw-kit/yee-hw-report-20261230-191505/`: `report.md` (26,071
+  `/tmp/yee-hw-kit/yee-hw-report-20261230-194844/`: `report.md` (25,524
   characters, all 18 sections; saved in the artifacts as
   `hardware-kit-report.md`), `hardware.json`, and 23 files in `logs/`.
   `hardware.json` parses as `yee-hwd` JSON (schema 1, vendor `QEMU`, product
@@ -1068,7 +1082,7 @@ screenshots).
   desktop (diff 0.0%, saved as `yee-desktop-restarted.png`).
 - Power off: the final check clicks **Power** in the dock (Power panel open,
   saved as `yee-power-panel-poweroff.png`) and then
-  **Power off** in the panel. QEMU exits with code 0 after 4.1 s. The serial
+  **Power off** in the panel. QEMU exits with code 0 after 3.9 s. The serial
   log shows the systemd shutdown sequence (services stopped, `/tmp`
   unmounted, "Finished System Power Off", "Reached target System Power
   Off") and ends with `reboot: Power down`. systemd colors its console
@@ -1092,11 +1106,11 @@ screenshots).
   microcode `intel` + `amd`, `linux_firmware: true`.
 - `yee-files --list /usr/share/yeeyee`: `shell`, `settings`, `files`.
 - Desktop: `yee-desktop.png` lit=26.43%, accent=0.35%, bright=2.16%; F10
-  Start launcher lit 26.43% → 42.14%; Enter opens Settings (diff 30.2% vs
+  Start launcher lit 26.43% → 42.14%; Enter opens Settings (diff 30.3% vs
   desktop); Down, Down switches to the Network pane (diff 17.5% vs System);
   Alt+F4 restores the desktop (diff 0.0%); Super+E opens Files (diff 11.6%).
 - ISO: `yeeyeeos-0.7.0-dev-x86_64.iso`, 1,147,109,376 bytes (1.07 GiB),
-  SHA-256 `4ba434f285bdbc15db3e62a1c33ed6ddb1ad2e40344b560c4af051051c409345`.
+  SHA-256 `4110223baed4c6474eb8d684c1ad07a571243f70e1cef6bf1d953c5c8ac878f0`.
 - Viewed screenshots: `docs/screenshots/yee-login-0.7.0.png`,
   `yee-login-unfocused-0.7.0.png` (grey field ring), `yee-login-focused-0.7.0.png`
   (red focus ring), `yee-login-error-0.7.0.png`, `yee-desktop-0.7.0.png`,
@@ -1179,8 +1193,9 @@ screenshots).
   **Unmute** button), `yee-settings-audio-unmuted-0.7.0.png` (40%, green
   meter, **Mute** button again), `yee-settings-system-0.7.0.png` (System
   pane opened with the sidebar click: red selection bar, **COMPUTER NAME**
-  and **REGIONAL** cards (`UTC · C.UTF-8`, TIME ZONE and LANGUAGE chips), OS,
-  kernel 7.3.11, hostname `yee-live`, x86_64, QEMU machine),
+  and **REGIONAL** cards (`UTC · C.UTF-8`, five TIME ZONE chips with
+  America/Chicago, LANGUAGE chips), OS, kernel 7.3.11, hostname `yee-live`,
+  x86_64, QEMU machine),
   `yee-settings-hardware-0.7.0.png`
   (Hardware pane: Intel Xeon E-2386G with 2 logical cores, 1.41 GiB memory,
   virtio GPU, `/dev/sr0`, firmware and microcode), and
@@ -1223,14 +1238,17 @@ screenshots).
   `Computer name changed.`, Hostname row `yee-lab`),
   `yee-settings-system-timezone-0.7.0.png` (REGIONAL summary
   `Europe/Berlin · C.UTF-8`, Europe/Berlin chip highlighted in red, green
-  `Time zone changed to Europe/Berlin.`, top-bar clock at Berlin time), and
-  `yee-settings-system-locale-0.7.0.png` (summary `Europe/Berlin ·
+  `Time zone changed to Europe/Berlin.`, top-bar clock at Berlin time),
+  `yee-settings-system-cst-0.7.0.png` (summary `America/Chicago · C.UTF-8`,
+  America/Chicago chip highlighted in red, green `Time zone changed to
+  America/Chicago.`, top-bar clock at Central time), and
+  `yee-settings-system-locale-0.7.0.png` (summary `America/Chicago ·
   de_DE.UTF-8`, Deutsch chip highlighted in red, green `Language set to
   Deutsch. It applies to new sessions.`),
-  `yee-settings-display-clock-seconds-0.7.0.png` (top bar `19:13:43`,
+  `yee-settings-display-clock-seconds-0.7.0.png` (top bar `19:47:22`,
   Seconds: On, green `Display settings changed.` in the TOP BAR CLOCK
   card),
-  `yee-settings-display-clock-12h-0.7.0.png` (top bar `7:13 PM`, 24-hour
+  `yee-settings-display-clock-12h-0.7.0.png` (top bar `7:47 PM`, 24-hour
   clock: Off),
   `yee-settings-display-mode-1024-0.7.0.png` (1024x768 screen after the
   **1024 × 768** chip click: `Virtual-1 · 1024 × 768 · scale 100%`, the
@@ -1276,8 +1294,8 @@ screenshots).
   mode/scale controls last for the live session only (the test restores the
   hostname, time zone UTC, locale C.UTF-8, and the output and leaves the
   clock at 24-hour time without seconds); other time zones and locales
-  (only Europe/Berlin and Deutsch are exercised; the four zones and three
-  locales in the lists are offered), network proxy, keyboard layout, and
+  (only Europe/Berlin, America/Chicago, and Deutsch are exercised; the five
+  zones and three locales in the lists are offered), network proxy, keyboard layout, and
   per-user settings are not implemented; the tty2 text
   console was checked only through `getty@tty2.service` being active
   (pressing `Ctrl+Alt+F2` and typing the login is not exercised in QEMU);

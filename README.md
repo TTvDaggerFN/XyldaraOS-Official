@@ -89,7 +89,7 @@ ecosystem on top.
     clicks Power in the dock and, with the mouse, **Lock**, **Restart**, and
     **Power off** in the panel. After **Restart** the guest reboots, boots
     the live ISO again, and a second sign-in through the login screen returns
-    to the desktop. After **Power off** the VM shuts down cleanly in 4.1 s
+    to the desktop. After **Power off** the VM shuts down cleanly in 3.9 s
     (QEMU exit code 0, serial shows the systemd power-off sequence and
     `reboot: Power down`).
 - **labwc shortcuts** (`/etc/xdg/labwc/rc.xml`): F10 / Super+Space toggle the
@@ -103,9 +103,11 @@ ecosystem on top.
   platform, the session environment, NetworkManager, and WirePlumber. The
   **System** pane has a **COMPUTER NAME** field with **Apply** that sets the
   hostname through `hostnamectl`, and a **REGIONAL** card with **TIME ZONE**
-  chips (UTC, Europe/Berlin, America/New_York, Asia/Tokyo) and **LANGUAGE**
-  chips (C.UTF-8, English (US), Deutsch) that change the live system through
-  `timedatectl` and `localectl` (the language applies to new sessions); the
+  chips (UTC, Europe/Berlin, America/New_York, America/Chicago, Asia/Tokyo;
+  `America/Chicago` is US Central time: CST in winter, CDT in summer) and
+  **LANGUAGE** chips (C.UTF-8, English (US), Deutsch) that change the live
+  system through `timedatectl` and `localectl` (the language applies to new
+  sessions); the
   other System and Hardware values are read-only facts. The **Network** pane has real
   NetworkManager controls: connectivity summary, device cards (type, state,
   connection, IPv4, MAC) with **Disconnect**/**Connect**, a **Wi-Fi** section
@@ -163,14 +165,14 @@ ecosystem on top.
   redraws and the red selection bar moves to the clicked row), types
   `yee-lab` in the **COMPUTER NAME** field, clicks **Apply** and checks the
   kernel hostname and `--system-json` (then restores `yee-live` through the
-  CLI), clicks the **Europe/Berlin** and **Deutsch** chips in the
-  **REGIONAL** card and checks the time zone (`timedatectl`,
-  `/etc/localtime`, `date +%Z`), the locale (`/etc/locale.conf`, `locale
-  -a`), and the green messages, checks that the CLI rejects unknown zone and
-  language ids, and restores UTC and C.UTF-8 through the CLI; clicks
+  CLI), clicks the **Europe/Berlin**, **America/Chicago**, and **Deutsch**
+  chips in the **REGIONAL** card and checks the time zones (`timedatectl`,
+  `/etc/localtime`, `date +%Z` CET and CST), the locale (`/etc/locale.conf`,
+  `locale -a`), and the green messages, checks that the CLI rejects unknown
+  zone and language ids, and restores UTC and C.UTF-8 through the CLI; clicks
   **Seconds** and **24-hour clock** in the Display pane,
   checking `/etc/yeeyee/display.conf` and the clock pixels in the top bar
-  (`HH:MM:SS`, 12-hour `7:13 PM`), and clicks the **1024 × 768** chip, the
+  (`HH:MM:SS`, 12-hour `7:47 PM`), and clicks the **1024 × 768** chip, the
   **1280 × 800** chip, and the **75%** and **100%** buttons in the SCREEN
   card: `wlr-randr` confirms the mode and scale each time, the screendump
   becomes 1024x768 and returns to 1280x800, and the 75% desktop is compared
@@ -257,7 +259,7 @@ ecosystem on top.
   `yee-login` (login screen → desktop session), ttyS0 auto-logs in root, and
   tty2 (`Ctrl+Alt+F2`) has a text login for the hardware test kit command.
 - **QEMU/OVMF boot and desktop test**: `tests/test-iso-boot.py` passes **65/65**
-  checks in 907 s with KVM: boot + serial shell, os-release/kernel/tools,
+  checks in 897 s with KVM: boot + serial shell, os-release/kernel/tools,
   firmware/microcode/NetworkManager/resolved/login tools, `yee-hwd --json`,
   `yee-files --list`, login screen (labwc + ext-session-lock, PAM), typing
   ignored while the field is unfocused, wrong password rejected, clicking the

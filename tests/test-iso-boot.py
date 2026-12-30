@@ -3595,15 +3595,19 @@ def run_test(args: argparse.Namespace) -> int:
 
             # System pane regional controls: the REGIONAL card sits below the
             # COMPUTER NAME card and holds TIME ZONE chips (UTC,
-            # Europe/Berlin, America/New_York, Asia/Tokyo) and LANGUAGE chips
-            # (C.UTF-8, English (US), Deutsch). A click runs timedatectl or
-            # localectl and shows a green message in the card. The CLI
-            # rejects unknown ids and restores UTC / C.UTF-8 at the end.
+            # Europe/Berlin, America/New_York, America/Chicago, Asia/Tokyo)
+            # and LANGUAGE chips (C.UTF-8, English (US), Deutsch). A click
+            # runs timedatectl or localectl and shows a green message in the
+            # card. The CLI rejects unknown ids and restores UTC / C.UTF-8 at
+            # the end.
             REGION_ZONE_BERLIN = (458, 429)
+            REGION_ZONE_CHICAGO = (718, 429)
             REGION_LOCALE_DE = (614, 482)
             REGION_MSG_BOX = (360, 498, 900, 522)
             zone_ppm = artifacts / "yee-settings-system-timezone.ppm"
             zone_png = artifacts / "yee-settings-system-timezone.png"
+            cst_ppm = artifacts / "yee-settings-system-cst.ppm"
+            cst_png = artifacts / "yee-settings-system-cst.png"
             locale_ppm = artifacts / "yee-settings-system-locale.ppm"
             locale_png = artifacts / "yee-settings-system-locale.png"
             if hostname_ok and proc_running("yee-settings"):
@@ -3632,6 +3636,31 @@ def run_test(args: argparse.Namespace) -> int:
                     and tz_json.get("timezone") == "Europe/Berlin"
                     and tz_json.get("locale") == "C.UTF-8"
                 )
+                # Click the America/Chicago chip (US Central time: CST in
+                # winter, CDT in summer) in the TIME ZONE row.
+                qmp_mouse(*REGION_ZONE_CHICAGO)
+                time.sleep(1.8)
+                cst_out = run_cmd(
+                    "echo; echo tz=$(timedatectl show -p Timezone --value 2>&1 | tr -d '\\n'); "
+                    "echo tzname=$(date +%Z); echo tzlink=$(readlink /etc/localtime); "
+                    "yee-settings --system-json; echo YEE_END", "YEE_END", timeout=8.0)
+                cst_plain = strip_ansi(cst_out)
+                cst_json = extract_json(cst_plain)
+                cst_json = cst_json if isinstance(cst_json, dict) else {}
+                cst_shot = audio_shot(cst_ppm, cst_png)
+                cst_green = color_pixels(cst_ppm, *REGION_MSG_BOX, "green") if cst_shot else -1
+                cst_diff = (ppm_diff_ratio(zone_ppm, cst_ppm)
+                            if (cst_shot and zone_shot) else 0.0)
+                cst_ok = (
+                    cst_shot and cst_green >= 10 and cst_diff >= 0.0005
+                    and cst_png.stat().st_size > 8000
+                    and has_output_line(cst_plain, "tz=America/Chicago")
+                    and (has_output_line(cst_plain, "tzname=CST")
+                         or has_output_line(cst_plain, "tzname=CDT"))
+                    and bool(re.search(r"^tzlink=.*zoneinfo/America/Chicago\r?$", cst_plain, re.M))
+                    and cst_json.get("timezone") == "America/Chicago"
+                    and cst_json.get("locale") == "C.UTF-8"
+                )
                 # Click the Deutsch chip in the LANGUAGE row.
                 qmp_mouse(*REGION_LOCALE_DE)
                 time.sleep(1.8)
@@ -3645,15 +3674,15 @@ def run_test(args: argparse.Namespace) -> int:
                 locale_shot = audio_shot(locale_ppm, locale_png)
                 locale_green = (color_pixels(locale_ppm, *REGION_MSG_BOX, "green")
                                 if locale_shot else -1)
-                locale_diff = (ppm_diff_ratio(zone_ppm, locale_ppm)
-                               if (locale_shot and zone_shot) else 0.0)
+                locale_diff = (ppm_diff_ratio(cst_ppm, locale_ppm)
+                               if (locale_shot and cst_shot) else 0.0)
                 locale_ok = (
                     locale_shot and locale_green >= 10 and locale_diff >= 0.0005
                     and locale_png.stat().st_size > 8000
                     and has_output_line(loc_plain, "lang=LANG=de_DE.UTF-8")
                     and has_output_line(loc_plain, "locavail=1")
                     and loc_json.get("locale") == "de_DE.UTF-8"
-                    and loc_json.get("timezone") == "Europe/Berlin"
+                    and loc_json.get("timezone") == "America/Chicago"
                 )
                 # The CLI rejects ids outside the list and keeps the state.
                 neg_out = run_cmd(
@@ -3666,7 +3695,7 @@ def run_test(args: argparse.Namespace) -> int:
                 neg_ok = (
                     has_output_line(neg_plain, "tzrc=1")
                     and has_output_line(neg_plain, "locrc=1")
-                    and neg_json.get("timezone") == "Europe/Berlin"
+                    and neg_json.get("timezone") == "America/Chicago"
                     and neg_json.get("locale") == "de_DE.UTF-8"
                 )
                 # Restore the live defaults with the CLI.
@@ -3688,15 +3717,18 @@ def run_test(args: argparse.Namespace) -> int:
                     and rs_json.get("timezone") == "UTC"
                     and rs_json.get("locale") == "C.UTF-8"
                 )
-                region_ok = (zone_ok and locale_ok and neg_ok and restored)
+                region_ok = (zone_ok and cst_ok and locale_ok and neg_ok and restored)
                 region_detail = (
                     f"Europe/Berlin chip click -> timedatectl tz='{tz_json.get('timezone', 'n/a')}', "
                     f"date %Z=CET/CEST, /etc/localtime links to Europe/Berlin, green message pixels "
-                    f"{zone_green}, UI diff {zone_diff:.2%}; Deutsch chip click -> "
-                    f"/etc/locale.conf LANG=de_DE.UTF-8, locale -a lists de_DE, JSON locale "
-                    f"{loc_json.get('locale', 'n/a')!r}, green message pixels {locale_green}, UI diff "
-                    f"{locale_diff:.2%}; CLI rejects unknown zone/locale: {'ok' if neg_ok else 'failed'}; "
-                    f"CLI restore to UTC / C.UTF-8: {'ok' if restored else 'failed'}")
+                    f"{zone_green}, UI diff {zone_diff:.2%}; America/Chicago chip click -> "
+                    f"tz='{cst_json.get('timezone', 'n/a')}', date %Z=CST/CDT, /etc/localtime links "
+                    f"to America/Chicago, green message pixels {cst_green}, UI diff {cst_diff:.2%}; "
+                    f"Deutsch chip click -> /etc/locale.conf LANG=de_DE.UTF-8, locale -a lists de_DE, "
+                    f"JSON locale {loc_json.get('locale', 'n/a')!r}, green message pixels "
+                    f"{locale_green}, UI diff {locale_diff:.2%}; CLI rejects unknown zone/locale: "
+                    f"{'ok' if neg_ok else 'failed'}; CLI restore to UTC / C.UTF-8: "
+                    f"{'ok' if restored else 'failed'}")
             check(names[55], region_ok,
                   region_detail if region_ok else f"System pane time zone and language controls failed ({region_detail})")
             check(names[56], hardware_ok,

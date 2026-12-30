@@ -483,7 +483,8 @@ const QStringList &timezoneIds()
 {
     static const QStringList ids = {
         QStringLiteral("UTC"), QStringLiteral("Europe/Berlin"),
-        QStringLiteral("America/New_York"), QStringLiteral("Asia/Tokyo")};
+        QStringLiteral("America/New_York"), QStringLiteral("America/Chicago"),
+        QStringLiteral("Asia/Tokyo")};
     return ids;
 }
 

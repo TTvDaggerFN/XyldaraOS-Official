@@ -43,6 +43,7 @@ window theme (`/usr/share/themes/YeeYee/openbox-3/`). See
 `yee-settings-audio-input-0.7.0.png`, `yee-settings-audio-app-0.7.0.png`,
 `yee-settings-system-hostname-0.7.0.png`,
 `yee-settings-system-timezone-0.7.0.png`,
+`yee-settings-system-cst-0.7.0.png`,
 `yee-settings-system-locale-0.7.0.png`,
 `yee-settings-display-clock-seconds-0.7.0.png`,
 `yee-settings-display-clock-12h-0.7.0.png`,

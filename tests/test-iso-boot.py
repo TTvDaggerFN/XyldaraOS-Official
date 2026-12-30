@@ -7,7 +7,8 @@ login manager (PAM login screen on tty1 via ext-session-lock), the labwc
 Wayland desktop + Qt 6/QML shell, the Start launcher and its search box,
 NetworkManager and the YeeYee Settings network pane, YeeYee Settings
 (System with the computer-name field, Hardware, Display with the top-bar
-clock buttons, Audio with output/input volume, mute, the output-device
+clock buttons and the output resolution and scale controls, Audio with
+output/input volume, mute, the output-device
 picker, the application mixer, and the hot-plug device watch, plus Refresh
 and F5), YeeYee Files (rename with F2, copy, move, delete, multi-select,
 the Replace prompt, Trash, Undo, and drag and drop with mouse and
@@ -364,6 +365,7 @@ def run_test(args: argparse.Namespace) -> int:
         "Mouse click on the Settings sidebar Hardware row opens the Hardware pane",
         "Mouse click on the Settings sidebar Display row opens the Display pane",
         "Top bar clock buttons in the Display pane change the shell clock live",
+        "Display pane resolution and scale buttons change the labwc output (wlr-randr) and restore it",
         "Mouse click on the Settings Refresh button re-reads the output volume (wpctl) and updates the timestamp",
         "F5 in the Settings window re-reads the output volume (wpctl) and shows the same pane as the Refresh button",
         "yee-hw-report collects yee-hwd, network, audio, and rendering facts into a report bundle (tty2 console enabled)",
@@ -484,10 +486,14 @@ def run_test(args: argparse.Namespace) -> int:
 
     # The virtio tablet reports 0..32767 on both axes for the 1280x800
     # screen. Motion, press, and release must be separate QMP calls; in one
-    # batch a click or drag is not delivered to the Wayland client.
+    # batch a click or drag is not delivered to the Wayland client. The
+    # absolute axis spans the current screen size, which changes while the
+    # Display resolution check runs (1024x768) and is restored afterwards.
+    screen_dims = [1280, 800]
+
     def qmp_pointer(x: int, y: int, settle: float = 0.25) -> None:
-        ax = int(round(x * 32767 / 1280))
-        ay = int(round(y * 32767 / 800))
+        ax = int(round(x * 32767 / screen_dims[0]))
+        ay = int(round(y * 32767 / screen_dims[1]))
         qmp_command({"execute": "input-send-event", "arguments": {"events": [
             {"type": "abs", "data": {"axis": "x", "value": ax}},
             {"type": "abs", "data": {"axis": "y", "value": ay}}]}})
@@ -3381,17 +3387,18 @@ def run_test(args: argparse.Namespace) -> int:
             check(names[55], display_ok,
                   display_detail if display_ok else f"Settings Display pane click failed ({display_detail})")
 
-            # Display pane controls: TOP BAR CLOCK buttons. Seconds button
-            # center (580,533), 24-hour clock button center (442,533). The
-            # shell re-reads /etc/yeeyee/display.conf every 1 s, so wait ~2.3 s
+            # Display pane controls: TOP BAR CLOCK buttons (they sit below
+            # the SCREEN card: button row y 558-587). Seconds button center
+            # (580,572), 24-hour clock button center (442,572). The shell
+            # re-reads /etc/yeeyee/display.conf every 1 s, so wait ~2.3 s
             # after each click. The top bar is right-aligned: the clock text
             # sits in (1090,6)-(1172,46) just left of the date, and the
             # "Wayland · labwc" pill at its left moves when the clock text gets
             # wider (seconds add 3 characters; 12-hour adds " AM"/" PM").
             CLOCK_BOX = (1090, 6, 1172, 46)
             PILL_BOX = (900, 8, 1110, 44)
-            DISPLAY_SECONDS = (580, 533)
-            DISPLAY_24H = (442, 533)
+            DISPLAY_SECONDS = (580, 572)
+            DISPLAY_24H = (442, 572)
             clock_on_ppm = artifacts / "yee-settings-display-clock-seconds.ppm"
             clock_on_png = artifacts / "yee-settings-display-clock-seconds.png"
             clock_off_ppm = artifacts / "yee-settings-display-clock-off.ppm"
@@ -3404,7 +3411,9 @@ def run_test(args: argparse.Namespace) -> int:
             display_clock_detail = "Display pane check not passed"
 
             def display_state() -> dict:
-                out = run_cmd("echo; yee-settings --display-json; echo YEE_END", "YEE_END", timeout=8.0)
+                # wlr-randr needs the session socket, which the serial shell lacks.
+                out = run_cmd("echo; XDG_RUNTIME_DIR=/run/user/0 WAYLAND_DISPLAY=wayland-0 "
+                              "yee-settings --display-json; echo YEE_END", "YEE_END", timeout=8.0)
                 data = extract_json(strip_ansi(out))
                 return data if isinstance(data, dict) else {}
 
@@ -3468,6 +3477,139 @@ def run_test(args: argparse.Namespace) -> int:
             check(names[56], display_clock_ok,
                   display_clock_detail if display_clock_ok
                   else f"Display pane top-bar clock controls failed ({display_clock_detail})")
+
+            # Display output controls: resolution chips and scale buttons in
+            # the SCREEN card above the TOP BAR CLOCK card. A click on the
+            # 1024 × 768 chip changes the labwc output mode through wlr-randr:
+            # the screendump becomes 1024x768, the message line turns green,
+            # and the window keeps its screen position, so the 1280 × 800 chip
+            # is clicked again at the same position with the pointer mapped
+            # over the 1024x768 screen. A click on 75% redraws the desktop at
+            # 0.75 size (window coordinates scale by 0.75); 100% at the scaled
+            # position restores 1280x800 at scale 1.
+            DISPLAY_MODE_1024 = (588, 316)   # 1024 × 768 chip, first chip row
+            DISPLAY_MODE_1280 = (778, 316)   # 1280 × 800 chip, first chip row
+            DISPLAY_SCALE_75 = (468, 462)    # 75% button
+            DISPLAY_SCALE_100 = (400, 462)   # 100% button
+            SCREEN_MSG_BOX = (360, 480, 900, 504)
+            screen_mode_ppm = artifacts / "yee-settings-display-mode-1024.ppm"
+            screen_mode_png = artifacts / "yee-settings-display-mode-1024.png"
+            screen_back_ppm = artifacts / "yee-settings-display-mode-back.ppm"
+            screen_back_png = artifacts / "yee-settings-display-mode-back.png"
+            screen_scaled_ppm = artifacts / "yee-settings-display-scale-75.ppm"
+            screen_scaled_png = artifacts / "yee-settings-display-scale-75.png"
+            screen_rest_ppm = artifacts / "yee-settings-display-scale-back.ppm"
+            screen_rest_png = artifacts / "yee-settings-display-scale-back.png"
+            display_screen_ok = False
+            display_screen_detail = "Display pane check not passed"
+
+            def screen_output(state: dict) -> dict:
+                out = state.get("output") if isinstance(state, dict) else None
+                return out if isinstance(out, dict) else {}
+
+            def ppm_size(path: Path) -> tuple[int, int] | None:
+                if not path.is_file():
+                    return None
+                try:
+                    width, height, _ = read_ppm(path)
+                    return width, height
+                except ValueError:
+                    return None
+
+            def output_scale(out: dict) -> float:
+                try:
+                    return float(out.get("scale", 0) or 0)
+                except (TypeError, ValueError):
+                    return 0.0
+
+            if display_ok and proc_running("yee-settings"):
+                # The clock check left the Display pane open.
+                s0 = display_state()
+                o0 = screen_output(s0)
+                qmp_mouse(*DISPLAY_MODE_1024)
+                time.sleep(2.4)
+                s1 = display_state()
+                o1 = screen_output(s1)
+                shot_m = audio_shot(screen_mode_ppm, screen_mode_png)
+                size_m = ppm_size(screen_mode_ppm) if shot_m else None
+                msg_m = (color_pixels(screen_mode_ppm, *SCREEN_MSG_BOX, "green")
+                         if shot_m and screen_mode_ppm.is_file() else -1)
+                screen_dims[0], screen_dims[1] = 1024, 768
+                qmp_mouse(*DISPLAY_MODE_1280)
+                time.sleep(2.4)
+                screen_dims[0], screen_dims[1] = 1280, 800
+                s2 = display_state()
+                o2 = screen_output(s2)
+                shot_b = audio_shot(screen_back_ppm, screen_back_png)
+                size_b = ppm_size(screen_back_ppm) if shot_b else None
+                msg_b = (color_pixels(screen_back_ppm, *SCREEN_MSG_BOX, "green")
+                         if shot_b and screen_back_ppm.is_file() else -1)
+                qmp_mouse(*DISPLAY_SCALE_75)
+                time.sleep(2.4)
+                s3 = display_state()
+                o3 = screen_output(s3)
+                shot_s = audio_shot(screen_scaled_ppm, screen_scaled_png)
+                size_s = ppm_size(screen_scaled_ppm) if shot_s else None
+                box_s = tuple(int(round(v * 0.75)) for v in SCREEN_MSG_BOX)
+                msg_s = (color_pixels(screen_scaled_ppm, *box_s, "green")
+                         if shot_s and screen_scaled_ppm.is_file() else -1)
+                scale_diff = (ppm_diff_ratio(screen_back_ppm, screen_scaled_ppm)
+                              if (shot_b and shot_s and screen_back_ppm.is_file()
+                                  and screen_scaled_ppm.is_file()) else 0.0)
+                qmp_mouse(int(round(DISPLAY_SCALE_100[0] * 0.75)),
+                          int(round(DISPLAY_SCALE_100[1] * 0.75)))
+                time.sleep(2.4)
+                s4 = display_state()
+                o4 = screen_output(s4)
+                shot_r = audio_shot(screen_rest_ppm, screen_rest_png)
+                size_r = ppm_size(screen_rest_ppm) if shot_r else None
+                rest_diff = (ppm_diff_ratio(screen_back_ppm, screen_rest_ppm)
+                             if (shot_b and shot_r and screen_back_ppm.is_file()
+                                 and screen_rest_ppm.is_file()) else 1.0)
+                test_diff = (ppm_diff_ratio(display_ppm, screen_back_ppm)
+                             if (display_ppm.is_file() and screen_back_ppm.is_file()) else 1.0)
+                modes0 = o0.get("modes") if isinstance(o0.get("modes"), list) else []
+                scale0 = output_scale(o0)
+                scale3 = output_scale(o3)
+                scale4 = output_scale(o4)
+                display_screen_ok = (
+                    o0.get("available") is True and o0.get("name") == "Virtual-1"
+                    and o0.get("width") == 1280 and o0.get("height") == 800
+                    and abs(scale0 - 1.0) < 0.001 and [1024, 768] in modes0
+                    and o1.get("width") == 1024 and o1.get("height") == 768
+                    and size_m == (1024, 768) and msg_m >= 10
+                    and screen_mode_png.stat().st_size > 8000
+                    and o2.get("width") == 1280 and o2.get("height") == 800
+                    and size_b == (1280, 800) and msg_b >= 10
+                    and abs(scale3 - 0.75) < 0.001 and size_s == (1280, 800)
+                    and scale_diff >= 0.2 and msg_s >= 10
+                    and screen_scaled_png.stat().st_size > 8000
+                    and abs(scale4 - 1.0) < 0.001 and size_r == (1280, 800)
+                    and rest_diff <= 0.02 and test_diff <= 0.05
+                    and screen_rest_png.stat().st_size > 8000
+                )
+                display_screen_detail = (
+                    f"Display SCREEN: {o0.get('name')} {o0.get('width')}x{o0.get('height')} "
+                    f"scale {scale0} with {len(modes0)} modes; 1024 × 768 click -> "
+                    f"{o1.get('width')}x{o1.get('height')}, screendump {size_m}, "
+                    f"green message px {msg_m}; 1280 × 800 click -> "
+                    f"{o2.get('width')}x{o2.get('height')}, screendump {size_b}, "
+                    f"green message px {msg_b}; 75% click -> scale {scale3}, "
+                    f"UI diff {scale_diff:.1%}, green message px {msg_s}; "
+                    f"100% click -> scale {scale4}, screendump {size_r}, "
+                    f"diff vs restored mode {rest_diff:.2%}, "
+                    f"diff vs pane screenshot {test_diff:.2%}")
+                # Safety: if the UI clicks left another mode or scale, set the
+                # output back so the later checks run on 1280x800 at scale 1.
+                if not (o2.get("width") == 1280 and o2.get("height") == 800
+                        and abs(scale4 - 1.0) < 0.001):
+                    run_cmd("echo; XDG_RUNTIME_DIR=/run/user/0 WAYLAND_DISPLAY=wayland-0 "
+                            "wlr-randr --output Virtual-1 --mode 1280x800 --scale 1; echo YEE_END",
+                            "YEE_END", timeout=8.0)
+                    time.sleep(1.5)
+            check(names[57], display_screen_ok,
+                  display_screen_detail if display_screen_ok
+                  else f"Display pane resolution/scale controls failed ({display_screen_detail})")
 
             # Refresh button in the Settings header: selecting the Audio pane
             # reads the volume; then change the sink out-of-band with wpctl
@@ -3534,7 +3676,7 @@ def run_test(args: argparse.Namespace) -> int:
                         f"{s1[0] if s1 else 'n/a'}; meter green pixels {green0} -> {green1} -> {green2} "
                         f"(restored {v0:.2f}); timestamp pixels changed {stamp1} / {stamp2}; "
                         f"screen diff {pane_diff1:.2%}")
-            check(names[57], refresh_ok,
+            check(names[58], refresh_ok,
                   refresh_detail if refresh_ok else f"Settings Refresh click failed ({refresh_detail})")
 
             # F5 in the Settings window: the key calls the same refresh() as
@@ -3618,7 +3760,7 @@ def run_test(args: argparse.Namespace) -> int:
                         f"(restored {v0:.2f}); timestamp pixels changed {stamp1} / {stamp2}; "
                         f"screen diff {pane_diff1:.2%}; vs Refresh-button result: {same_stamp} timestamp "
                         f"pixels differ, {same_other} other pixels differ")
-            check(names[58], f5_ok,
+            check(names[59], f5_ok,
                   f5_detail if f5_ok else f"Settings F5 key failed ({f5_detail})")
 
             # Close Settings and stop the simulated radios before Restart.
@@ -3728,7 +3870,7 @@ def run_test(args: argparse.Namespace) -> int:
                     f"getty@tty2={tty2_note}; "
                     f"bundle={bundle or 'none'}; HWKIT_RC={'0' if 'HWKIT_RC=0' in kit_plain else 'nonzero or missing'}"
                 )
-            check(names[59], hwkit_ok, hwkit_detail if hwkit_ok else f"hardware test kit failed ({hwkit_detail})")
+            check(names[60], hwkit_ok, hwkit_detail if hwkit_ok else f"hardware test kit failed ({hwkit_detail})")
 
             # Restart via mouse: dock Power -> Restart -> systemctl reboot.
             # QEMU runs without -no-reboot, so the guest resets and boots the
@@ -3739,14 +3881,14 @@ def run_test(args: argparse.Namespace) -> int:
             # Coordinates on the 1280x800 screen: dock Power (814, 749),
             # Restart button in the Power panel (814, 627).
             restart_ok = False
-            restart_detail = "Files, search, Wi-Fi, audio, mixer, pane, clock, refresh, F5, and hardware-kit checks not passed"
+            restart_detail = "Files, search, Wi-Fi, audio, mixer, pane, clock, screen, refresh, F5, and hardware-kit checks not passed"
             if (rename_ok and copy_ok and move_ok and delete_ok and trash_undo_ok and replace_ok
                     and drag_ok and rubber_ok and drag_replace_ok and delete_undo_ok
                     and newfolder_ok and file_search_ok
                     and search_ok and scan_ok and join_ok and volume_ok and mute_ok
                     and picker_ok and input_ok and apps_ok and system_ok and hostname_ok
-                    and hardware_ok and display_ok and display_clock_ok and refresh_ok and f5_ok
-                    and hwkit_ok):
+                    and hardware_ok and display_ok and display_clock_ok and display_screen_ok
+                    and refresh_ok and f5_ok and hwkit_ok):
                 rs_panel_ppm = artifacts / "yee-power-panel-restart.ppm"
                 rs_panel_png = artifacts / "yee-power-panel-restart.png"
                 boot2_ppm = artifacts / "yee-desktop-restarted.ppm"
@@ -3838,7 +3980,7 @@ def run_test(args: argparse.Namespace) -> int:
                         f"second boot={boot2}, serial shell={shell2}, login screen={greeter2}, "
                         f"second sign-in={login2}, desktop restored (diff {desktop2_diff:.1%})"
                     )
-            check(names[60], restart_ok,
+            check(names[61], restart_ok,
                   restart_detail if restart_ok else f"Power panel Restart failed ({restart_detail})")
 
             # Final check: dock Power -> Power off button -> clean VM shutdown.
@@ -3883,7 +4025,7 @@ def run_test(args: argparse.Namespace) -> int:
                             f"Power off click -> QEMU exited in {shutdown_secs:.1f} s with code {rc}; "
                             f"serial shutdown markers: {', '.join(markers) or 'none'}"
                         )
-            check(names[61], poweroff_ok,
+            check(names[62], poweroff_ok,
                   poweroff_detail if poweroff_ok else f"Power off failed ({poweroff_detail})")
         else:
             for name in names[2:]:

@@ -7,7 +7,8 @@
 // application volume and mute through wpctl (a timer watches for hot-plugged
 // devices while the pane is open). The System pane sets the computer name
 // (hostnamectl); the Display pane writes top-bar clock options to
-// /etc/yeeyee/display.conf for the YeeYee shell. Up/Down or Left/Right switch
+// /etc/yeeyee/display.conf for the YeeYee shell and lists and changes the
+// labwc output mode and scale with wlr-randr. Up/Down or Left/Right switch
 // panes; F5 refreshes. All values come from the live system.
 import QtQuick
 import QtQuick.Window
@@ -57,10 +58,14 @@ Window {
     property string sysMessage: ""
     property bool sysMessageOk: true
 
-    // Display pane control state (top-bar clock in /etc/yeeyee/display.conf).
+    // Display pane control state: top-bar clock in /etc/yeeyee/display.conf
+    // and the labwc output mode/scale from wlr-randr.
     property var dispInfo: ({})
     property string dispMessage: ""
     property bool dispMessageOk: true
+    property string screenMessage: ""
+    property bool screenMessageOk: true
+    property string dispLastAction: ""
 
     readonly property var paneIds: ["system", "hardware", "network", "audio", "display"]
     readonly property var panes: [
@@ -162,8 +167,45 @@ Window {
         backend.systemAction("set-hostname", hostnameInput);
     }
 
+    function screenOutputInfo() {
+        return (dispInfo && dispInfo.output) ? dispInfo.output : ({});
+    }
+
+    function scalePercent() {
+        var o = screenOutputInfo();
+        return Math.round((o.scale || 1) * 100);
+    }
+
+    function screenSummary() {
+        var o = screenOutputInfo();
+        if (o.available !== true) {
+            return (o.error && String(o.error).length)
+                ? String(o.error)
+                : "No Wayland output found.";
+        }
+        return (o.name || "Output") + "  ·  " + (o.width || 0) + " × " + (o.height || 0)
+            + "  ·  scale " + scalePercent() + "%";
+    }
+
+    function screenModes() {
+        var o = screenOutputInfo();
+        var list = o.modes || [];
+        var out = [];
+        for (var i = 0; i < list.length; ++i) {
+            var w = list[i][0];
+            var h = list[i][1];
+            out.push({ label: w + " × " + h, arg: w + "x" + h,
+                       current: o.available === true && w === o.width && h === o.height });
+        }
+        return out;
+    }
+
     function displayToggle(action, value) {
-        dispMessage = "";
+        dispLastAction = action;
+        if (action === "set-clock24" || action === "set-seconds")
+            dispMessage = "";
+        else
+            screenMessage = "";
         backend.displayAction(action, value);
     }
 
@@ -333,7 +375,10 @@ Window {
             add("Audio hardware", pciLines(aud.pci) || "None detected");
             add("Volume keys", "XF86 volume and mute keys control the default sink through WirePlumber (wpctl).");
         } else if (pane === "display") {
-            add("Resolution", (disp.width || 0) + " × " + (disp.height || 0));
+            var live = (win.dispInfo && win.dispInfo.output && win.dispInfo.output.available === true)
+                ? win.dispInfo.output : null;
+            add("Resolution", live ? (live.width + " × " + live.height)
+                : ((disp.width || 0) + " × " + (disp.height || 0)));
             add("Wayland platform", disp.platform);
             add("Qt Quick backend", disp.quick_backend);
             add("Graphics", gpus.length
@@ -405,8 +450,13 @@ Window {
         }
 
         function onDisplayFinished(ok, message) {
-            win.dispMessageOk = ok;
-            win.dispMessage = message;
+            if (win.dispLastAction === "set-clock24" || win.dispLastAction === "set-seconds") {
+                win.dispMessageOk = ok;
+                win.dispMessage = message;
+            } else {
+                win.screenMessageOk = ok;
+                win.screenMessage = message;
+            }
             win.refreshDisplay();
         }
     }
@@ -1338,9 +1388,129 @@ Window {
                     }
                 }
 
-                Repeater {
-                    model: win.paneRows
-                    delegate: factRowDelegate
+                // Screen controls for the Display pane: the active labwc
+                // output, its modes (wlr-randr), and the scale presets.
+                Rectangle {
+                    visible: win.pane === "display"
+                    width: rowsCol.width
+                    height: screenCardCol.implicitHeight + 28
+                    radius: 10
+                    color: "#151920"
+                    border.width: 1
+                    border.color: "#232A33"
+
+                    Column {
+                        id: screenCardCol
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        anchors.top: parent.top
+                        anchors.leftMargin: 16
+                        anchors.rightMargin: 16
+                        anchors.topMargin: 14
+                        spacing: 8
+
+                        Row {
+                            spacing: 10
+                            Text {
+                                text: "SCREEN"
+                                color: win.cMetal
+                                font.family: "DejaVu Sans"
+                                font.pixelSize: 11
+                                font.weight: Font.DemiBold
+                                font.letterSpacing: 1.2
+                                anchors.verticalCenter: parent.verticalCenter
+                            }
+                            Text {
+                                objectName: "screenSummary"
+                                text: win.screenSummary()
+                                color: win.cWhite
+                                font.family: "DejaVu Sans"
+                                font.pixelSize: 12
+                                anchors.verticalCenter: parent.verticalCenter
+                            }
+                        }
+                        Text {
+                            text: "RESOLUTION"
+                            color: win.cMetal
+                            font.family: "DejaVu Sans"
+                            font.pixelSize: 11
+                            font.weight: Font.DemiBold
+                            font.letterSpacing: 1.2
+                        }
+                        Flow {
+                            id: modeFlow
+                            width: parent.width
+                            spacing: 6
+                            Repeater {
+                                model: win.screenModes()
+                                delegate: Rectangle {
+                                    height: 24
+                                    width: chipLabel.implicitWidth + 16
+                                    radius: 7
+                                    color: modelData.current
+                                           ? "#3A1416"
+                                           : (chipMouse.containsMouse ? "#2E3540" : "#232830")
+                                    border.width: 1
+                                    border.color: modelData.current
+                                                 ? "#F05A5A"
+                                                 : (chipMouse.containsMouse ? "#3E4754" : "#343B46")
+                                    Text {
+                                        id: chipLabel
+                                        anchors.centerIn: parent
+                                        text: modelData.label
+                                        color: modelData.current ? "#FFFFFF" : win.cWhite
+                                        font.family: "DejaVu Sans"
+                                        font.pixelSize: 11
+                                        font.weight: Font.DemiBold
+                                    }
+                                    MouseArea {
+                                        id: chipMouse
+                                        anchors.fill: parent
+                                        hoverEnabled: true
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: win.displayToggle("set-mode", modelData.arg)
+                                    }
+                                }
+                            }
+                        }
+                        Text {
+                            text: "SCALE"
+                            color: win.cMetal
+                            font.family: "DejaVu Sans"
+                            font.pixelSize: 11
+                            font.weight: Font.DemiBold
+                            font.letterSpacing: 1.2
+                        }
+                        Row {
+                            spacing: 10
+                            NetButton {
+                                id: scale100Button
+                                label: "100%"
+                                primary: win.scalePercent() === 100
+                                enabled: win.screenOutputInfo().available === true
+                                onClicked: win.displayToggle("set-scale", "1")
+                            }
+                            NetButton {
+                                id: scale75Button
+                                label: "75%"
+                                primary: win.scalePercent() === 75
+                                enabled: win.screenOutputInfo().available === true
+                                onClicked: win.displayToggle("set-scale", "0.75")
+                            }
+                        }
+                        Text {
+                            width: parent.width
+                            wrapMode: Text.Wrap
+                            text: win.screenMessage.length
+                                  ? win.screenMessage
+                                  : "Changes the labwc output now (wlr-randr)  ·  live session only"
+                            color: win.screenMessage.length > 0 && !win.screenMessageOk
+                                   ? "#F05A5A"
+                                   : (win.screenMessage.length ? "#4CC38A" : win.cMetalDim)
+                            font.family: "DejaVu Sans"
+                            font.pixelSize: 11
+                        }
+                    }
                 }
 
                 // Top-bar clock controls for the Display pane. The YeeYee
@@ -1399,6 +1569,11 @@ Window {
                             font.pixelSize: 11
                         }
                     }
+                }
+
+                Repeater {
+                    model: win.paneRows
+                    delegate: factRowDelegate
                 }
             }
         }

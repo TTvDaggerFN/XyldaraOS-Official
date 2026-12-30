@@ -48,6 +48,7 @@ linux-firmware-ti
 # 0.7.0 desktop: labwc (wlroots stacking compositor with window management),
 # layer-shell for the YeeYeeOS shell, Qt 6 / QML runtime, and PipeWire audio.
 labwc
+wlr-randr
 layer-shell-qt
 wayland
 mesa

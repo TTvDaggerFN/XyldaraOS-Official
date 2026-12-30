@@ -38,6 +38,10 @@ window theme (`/usr/share/themes/YeeYee/openbox-3/`). See
 `yee-settings-system-hostname-0.7.0.png`,
 `yee-settings-display-clock-seconds-0.7.0.png`,
 `yee-settings-display-clock-12h-0.7.0.png`,
+`yee-settings-display-mode-1024-0.7.0.png`,
+`yee-settings-display-mode-back-0.7.0.png`,
+`yee-settings-display-scale-75-0.7.0.png`,
+`yee-settings-display-scale-back-0.7.0.png`,
 `yee-files-new-folder-dialog-0.7.0.png`, `yee-files-new-folder-0.7.0.png`,
 `yee-files-new-folder-undo-0.7.0.png`, `yee-files-search-0.7.0.png`,
 `yee-files-search-preview-0.7.0.png`, and

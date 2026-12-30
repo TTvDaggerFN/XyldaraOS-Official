@@ -8,8 +8,9 @@
 // streams, and changes the default output, output/input volume and mute, and
 // per-application volume and mute through wpctl / pw-dump. The System pane
 // sets the computer name with hostnamectl; the Display pane writes top-bar
-// clock options to /etc/yeeyee/display.conf for the YeeYee shell. Results are
-// reported back to QML.
+// clock options to /etc/yeeyee/display.conf for the YeeYee shell and reads and
+// changes the labwc output mode and scale with wlr-randr. Results are reported
+// back to QML.
 #include <QCoreApplication>
 #include <QDebug>
 #include <QDir>
@@ -512,6 +513,107 @@ bool writeDisplayConf(bool clock24, bool seconds)
     const bool ok = file.write(data) == data.size();
     file.close();
     return ok;
+}
+
+// Active Wayland output from `wlr-randr` (labwc): current mode, scale, and the
+// modes the output reports. Needs the session environment (WAYLAND_DISPLAY and
+// XDG_RUNTIME_DIR); without it wlr-randr fails and error says why.
+struct ScreenOutput {
+    bool ok = false;
+    QString name;
+    int width = 0;
+    int height = 0;
+    double scale = 1.0;
+    QString preferred;
+    QList<QPair<int, int>> modes;
+    QString error;
+};
+
+ScreenOutput readScreenOutput()
+{
+    ScreenOutput info;
+    const ToolOutput result = runTool(
+        QStringLiteral("wlr-randr"), {}, 5000,
+        QStringLiteral("wlr-randr is not installed or cannot start."),
+        QStringLiteral("The Wayland compositor did not answer in time."));
+    if (!result.ok) {
+        info.error = result.err.isEmpty() ? QStringLiteral("Cannot read the display output.")
+                                          : result.err;
+        return info;
+    }
+    struct ParsedOutput {
+        QString name;
+        bool enabled = false;
+        int width = 0;
+        int height = 0;
+        double scale = 1.0;
+        QString preferred;
+        QList<QPair<int, int>> modes;
+    };
+    QList<ParsedOutput> outputs;
+    bool inModes = false;
+    const QRegularExpression modeRe(QStringLiteral("^(\\d+)x(\\d+)\\s+px\\b(.*)$"));
+    const QStringList lines = result.out.split(QLatin1Char('\n'));
+    for (const QString &raw : lines) {
+        if (raw.trimmed().isEmpty())
+            continue;
+        const bool indented = raw.startsWith(QLatin1Char(' ')) || raw.startsWith(QLatin1Char('\t'));
+        const QString line = raw.trimmed();
+        if (!indented) {
+            ParsedOutput parsed;
+            parsed.name = line.section(QLatin1Char(' '), 0, 0);
+            outputs.append(parsed);
+            inModes = false;
+            continue;
+        }
+        if (outputs.isEmpty())
+            continue;
+        ParsedOutput &cur = outputs.last();
+        if (inModes) {
+            const QRegularExpressionMatch m = modeRe.match(line);
+            if (m.hasMatch()) {
+                const int w = m.captured(1).toInt();
+                const int h = m.captured(2).toInt();
+                const QString flags = m.captured(3);
+                const QPair<int, int> size(w, h);
+                if (!cur.modes.contains(size))
+                    cur.modes.append(size);
+                if (flags.contains(QLatin1String("current"))) {
+                    cur.width = w;
+                    cur.height = h;
+                }
+                if (flags.contains(QLatin1String("preferred")))
+                    cur.preferred = QStringLiteral("%1x%2").arg(w).arg(h);
+                continue;
+            }
+            inModes = false;
+        }
+        if (line == QLatin1String("Modes:")) {
+            inModes = true;
+        } else if (line.startsWith(QLatin1String("Enabled:"))) {
+            cur.enabled = line.mid(8).trimmed() == QLatin1String("yes");
+        } else if (line.startsWith(QLatin1String("Scale:"))) {
+            bool ok = false;
+            const double value = line.mid(6).trimmed().toDouble(&ok);
+            if (ok && value > 0.0)
+                cur.scale = value;
+        }
+    }
+    for (const ParsedOutput &parsed : outputs) {
+        if (parsed.enabled && parsed.width > 0) {
+            info.ok = true;
+            info.name = parsed.name;
+            info.width = parsed.width;
+            info.height = parsed.height;
+            info.scale = parsed.scale;
+            info.preferred = parsed.preferred;
+            info.modes = parsed.modes;
+            std::sort(info.modes.begin(), info.modes.end());
+            return info;
+        }
+    }
+    info.error = QStringLiteral("No enabled Wayland output found.");
+    return info;
 }
 
 bool parseSwitch(const QString &arg, bool *value)
@@ -1049,8 +1151,9 @@ public:
         return false;
     }
 
-    // Top-bar clock options for the Display pane. The YeeYee shell reads the
-    // same file; defaults are a 24-hour clock without seconds.
+    // Top-bar clock options and the active Wayland output (wlr-randr) for the
+    // Display pane. The YeeYee shell reads the clock file; defaults are a
+    // 24-hour clock without seconds.
     Q_INVOKABLE QString displayJson()
     {
         bool clock24 = true;
@@ -1060,10 +1163,30 @@ public:
         obj.insert(QStringLiteral("clock24"), clock24);
         obj.insert(QStringLiteral("clock_seconds"), seconds);
         obj.insert(QStringLiteral("path"), displayConfPath());
+        const ScreenOutput screen = readScreenOutput();
+        QJsonObject output;
+        output.insert(QStringLiteral("available"), screen.ok);
+        output.insert(QStringLiteral("name"), screen.name);
+        output.insert(QStringLiteral("width"), screen.width);
+        output.insert(QStringLiteral("height"), screen.height);
+        output.insert(QStringLiteral("scale"), screen.scale);
+        output.insert(QStringLiteral("preferred"), screen.preferred);
+        QJsonArray modes;
+        for (const QPair<int, int> &mode : screen.modes) {
+            QJsonArray entry;
+            entry.append(mode.first);
+            entry.append(mode.second);
+            modes.append(entry);
+        }
+        output.insert(QStringLiteral("modes"), modes);
+        if (!screen.ok)
+            output.insert(QStringLiteral("error"), screen.error);
+        obj.insert(QStringLiteral("output"), output);
         return QString::fromUtf8(QJsonDocument(obj).toJson(QJsonDocument::Compact));
     }
 
-    // Writes one top-bar clock option and emits displayFinished.
+    // Writes one top-bar clock option, or changes the output mode/scale, and
+    // emits displayFinished.
     Q_INVOKABLE void displayAction(const QString &action, const QString &arg)
     {
         QString message;
@@ -1074,6 +1197,65 @@ public:
     // Synchronous variant used by `yee-settings --display-action ...`.
     bool displayActionSync(const QString &action, const QString &arg, QString *message)
     {
+        // Output mode and scale (wlr-randr, labwc). These apply to the live
+        // session now; display.conf keeps the clock options only.
+        if (action == QLatin1String("set-mode") || action == QLatin1String("set-scale")) {
+            const ScreenOutput screen = readScreenOutput();
+            if (!screen.ok) {
+                *message = QStringLiteral("Cannot read the display output: %1").arg(screen.error);
+                return false;
+            }
+            if (action == QLatin1String("set-mode")) {
+                const QRegularExpression re(QStringLiteral("^(\\d{3,5})x(\\d{3,5})$"));
+                const QRegularExpressionMatch m = re.match(arg.trimmed());
+                if (!m.hasMatch()) {
+                    *message = QStringLiteral("Type a display mode as WIDTHxHEIGHT, for example 1024x768.");
+                    return false;
+                }
+                const QString mode = m.captured(1) + QLatin1Char('x') + m.captured(2);
+                const ToolOutput result = runTool(
+                    QStringLiteral("wlr-randr"),
+                    {QStringLiteral("--output"), screen.name, QStringLiteral("--mode"), mode}, 5000,
+                    QStringLiteral("wlr-randr is not installed or cannot start."),
+                    QStringLiteral("The Wayland compositor did not answer in time."));
+                if (result.ok) {
+                    *message = QStringLiteral("Display mode changed to %1 × %2.")
+                                   .arg(m.captured(1), m.captured(2));
+                    return true;
+                }
+                *message = result.err.isEmpty()
+                               ? QStringLiteral("Could not change the display mode.")
+                               : QStringLiteral("Could not change the display mode: %1")
+                                     .arg(result.err);
+                return false;
+            }
+            QString scale;
+            const QString value = arg.trimmed();
+            if (value == QLatin1String("1") || value == QLatin1String("1.0")
+                || value == QLatin1String("100%"))
+                scale = QStringLiteral("1");
+            else if (value == QLatin1String("0.75") || value == QLatin1String("75%"))
+                scale = QStringLiteral("0.75");
+            else {
+                *message = QStringLiteral("Unknown display scale. Use 100% or 75%.");
+                return false;
+            }
+            const ToolOutput result = runTool(
+                QStringLiteral("wlr-randr"),
+                {QStringLiteral("--output"), screen.name, QStringLiteral("--scale"), scale},
+                5000, QStringLiteral("wlr-randr is not installed or cannot start."),
+                QStringLiteral("The Wayland compositor did not answer in time."));
+            if (result.ok) {
+                *message = scale == QLatin1String("1")
+                               ? QStringLiteral("Display scale changed to 100%.")
+                               : QStringLiteral("Display scale changed to 75%.");
+                return true;
+            }
+            *message = result.err.isEmpty()
+                           ? QStringLiteral("Could not change the display scale.")
+                           : QStringLiteral("Could not change the display scale: %1").arg(result.err);
+            return false;
+        }
         bool clock24 = true;
         bool seconds = false;
         readDisplayConf(&clock24, &seconds);
@@ -1129,7 +1311,7 @@ private:
 //   yee-settings --system-json
 //   yee-settings --system-action <set-hostname> [name]
 //   yee-settings --display-json
-//   yee-settings --display-action <set-clock24|set-seconds> <0|1>
+//   yee-settings --display-action <set-clock24|set-seconds|set-mode|set-scale> [arg]
 static int runCli(int argc, char **argv)
 {
     const QString mode = QString::fromLocal8Bit(argv[1]);
@@ -1192,7 +1374,7 @@ static int runCli(int argc, char **argv)
     }
     if (mode == QLatin1String("--display-action")) {
         if (argc < 3) {
-            fprintf(stderr, "usage: yee-settings --display-action <set-clock24|set-seconds> <0|1>\n");
+            fprintf(stderr, "usage: yee-settings --display-action <set-clock24|set-seconds|set-mode|set-scale> [arg]\n");
             return 64;
         }
         const QString action = QString::fromLocal8Bit(argv[2]);

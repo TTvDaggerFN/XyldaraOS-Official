@@ -111,7 +111,7 @@ python3 tests/test-iso-boot.py --iso build/iso-out/yeeyeeos-0.7.0-dev-x86_64.iso
 
 The test boots the ISO with OVMF (UEFI, KVM when available, `-m 1536`,
 `-smp 2`, virtio-gpu, virtio-net, virtio keyboard/tablet, and an emulated
-Intel HDA audio device with `-audiodev none`) and checks 62 items. Mouse
+Intel HDA audio device with `-audiodev none`) and checks 63 items. Mouse
 clicks go through QMP `input-send-event` to the virtio tablet as separate
 calls (absolute motion, button press, button release); a drag sends motion
 in six steps between the press and the release, and mouse wheel notches
@@ -122,8 +122,10 @@ playback streams, and their mute flags, and a click on an output-device row
 makes that device the default output through WirePlumber (`wpctl
 set-default`). A PipeWire null sink and a `pw-cat` playback stream appear in
 the pane without a click (hot-plug watch); the System pane's computer name
-field sets the hostname through `hostnamectl`; the Display pane's **TOP BAR
-CLOCK** buttons write `/etc/yeeyee/display.conf` and the shell clock follows.
+field sets the hostname through `hostnamectl`; the Display pane's **SCREEN**
+card lists the labwc output modes and changes the mode or scale with
+`wlr-randr`, and its **TOP BAR CLOCK** buttons write
+`/etc/yeeyee/display.conf` and the shell clock follows.
 Clicks on the sidebar rows switch panes, and a click on **Refresh** and the
 **F5** key re-read the volume. In YeeYee Files the test uses mouse clicks,
 Ctrl+click, a rubber-band drag on the empty list area, F2, Enter, Ctrl+Z, the
@@ -551,54 +553,81 @@ not used:
     the System row; saved as `yee-settings-hardware.png`). The pane shows the
     CPU, memory, graphics, storage, and firmware rows;
 56. a mouse click on the **Display** row (236, 386) redraws the pane (screen
-    diff 9.9% vs Hardware; 54 accent pixels on the Display row, 0 on the
-    Hardware row; saved as `yee-settings-display.png`). The pane shows
-    1280 × 800, `wayland`, the `software` Qt Quick backend, and the **TOP
-    BAR CLOCK** card;
+    diff 19.1% vs Hardware; 54 accent pixels on the Display row, 0 on the
+    Hardware row; saved as `yee-settings-display.png`). The pane shows the
+    **SCREEN** card (`Virtual-1 · 1280 × 800 · scale 100%`, 22 mode chips
+    with 1280 × 800 highlighted, and the **100%** / **75%** scale buttons),
+    the **TOP BAR CLOCK** card, and the fact rows below them (1280 × 800,
+    `wayland`, `software`, GPU, rendering);
 57. the **TOP BAR CLOCK** buttons: the test clicks the Display row again
     (the hostname check switched the window to System), then clicks
-    **Seconds** (580, 533) and waits 2.3 s. `/etc/yeeyee/display.conf` now
+    **Seconds** (580, 572) and waits 2.3 s. `/etc/yeeyee/display.conf` now
     has `clock_seconds=1` (`yee-settings --display-json`), the clock in the
     top bar reads `HH:MM:SS`, and the green message `Display settings
-    changed.` appears (clock bright pixels in (1090, 6)-(1172, 46) 252 →
-    344; the right-aligned group pushes the status pill left from x 978 to
-    952; pane diff 0.76%, saved as `yee-settings-display-clock-seconds.png`).
-    A second click returns to 232 pixels and pill x 978 (saved as
+    changed.` appears (clock bright pixels in (1090, 6)-(1172, 46) 262 →
+    356; the right-aligned group pushes the status pill left from x 978 to
+    952; pane diff 0.63%, saved as `yee-settings-display-clock-seconds.png`).
+    A second click returns to 262 pixels and pill x 978 (saved as
     `yee-settings-display-clock-off.png`). A click on **24-hour clock**
-    (442, 533) switches to 12-hour time (`clock24=false`; the clock reads
-    `3:04 AM`, 321 bright pixels, pill x 956; saved as
+    (442, 572) switches to 12-hour time (`clock24=false`; the clock reads
+    `8:58 AM`, 351 bright pixels, pill x 956; saved as
     `yee-settings-display-clock-12h.png`), and a second click switches back
-    (`clock24=true`, 232 pixels, pill x 978; saved as
+    (`clock24=true`, 255 pixels, pill x 978; saved as
     `yee-settings-display-clock-24h.png`);
-58. a mouse click on the **Audio** row again opens the Audio pane at 40%.
+58. the **SCREEN** controls: `yee-settings --display-json` (with the session
+    environment for `wlr-randr`) reports `Virtual-1`, 1280x800, scale 1.0,
+    and 22 modes including 1024x768. A mouse click on the **1024 × 768**
+    chip (588, 316) changes the labwc output mode: `--display-json` reports
+    1024x768, the screendump is 1024x768, the green message `Display mode
+    changed to 1024 × 768.` shows (419 green pixels; saved as
+    `yee-settings-display-mode-1024.png`), and the Settings window keeps its
+    screen position (its right edge is cut by the 1024-px screen). With the
+    pointer mapped over the 1024x768 screen, a click on the **1280 × 800**
+    chip (778, 316, the same screen position) restores the mode:
+    `--display-json` reports 1280x800, the screendump is 1280x800, and the
+    green message `Display mode changed to 1280 × 800.` shows (430 green
+    pixels; saved as `yee-settings-display-mode-back.png`). A mouse click on
+    **75%** (468, 462) sets the output scale to 0.75: the desktop and the
+    Settings window redraw at 0.75 size (screen diff 36.3% vs 100%, 140
+    green pixels in the 0.75-scaled message box for `Display scale changed
+    to 75%.`; saved as `yee-settings-display-scale-75.png`). A click on
+    **100%** at the scaled position (300, 347 = 0.75 × (400, 462)) restores
+    scale 1.0: the screendump matches the restored-mode screenshot (0.20%
+    diff) and the first Display pane screenshot (0.26% diff; saved as
+    `yee-settings-display-scale-back.png`). The check requires every state
+    from `--display-json`, the screendump sizes, and the green message
+    pixels; if a click left another mode or scale, the test sets 1280x800 at
+    scale 1 back through `wlr-randr` so the later checks run on the expected
+    screen;
+59. a mouse click on the **Audio** row again opens the Audio pane at 40%.
     `wpctl set-volume @DEFAULT_AUDIO_SINK@ 0.25` from the serial shell leaves
     the pane unchanged; a mouse click on **Refresh** (1072, 136) in the
     Settings header re-reads the sink: the pane shows 25%, the meter green
-    fill drops from 2332 to 1452 pixels, 134 pixels of the "Updated" time
-    change, and the screen diff is 0.35% (saved as
+    fill drops from 2332 to 1452 pixels, 40 pixels of the "Updated" time
+    change, and the screen diff is 0.33% (saved as
     `yee-settings-audio-refresh-before.png` and
     `yee-settings-audio-refresh.png`). Setting the sink back to 0.40 from the
     shell and clicking **Refresh** again restores 40% and 2332 green pixels
-    (31 timestamp pixels changed, saved as
+    (39 timestamp pixels changed, saved as
     `yee-settings-audio-refresh-restored.png`);
-59. the **F5** key in the Settings window (no mouse click): with the Audio
+60. the **F5** key in the Settings window (no mouse click): with the Audio
     pane at 40%, `wpctl set-volume @DEFAULT_AUDIO_SINK@ 0.25` from the serial
     shell leaves the pane at 40% (saved as
     `yee-settings-audio-f5-before.png`); pressing **F5** re-reads the sink:
     the pane shows 25%, the meter green fill drops from 2332 to 1452 pixels,
     the red Audio selection accent stays on the Audio row (at least 30 accent
-    pixels in both F5 screenshots), 62 pixels of the
-    "Updated" time change, and the screen diff is 0.10% (saved as
+    pixels in both F5 screenshots), 73 pixels of the
+    "Updated" time change, and the screen diff is 0.11% (saved as
     `yee-settings-audio-f5.png`). Compared with the Refresh-button screenshot
-    at the same 25% volume, 76 pixels inside the "Updated" time box differ
+    at the same 25% volume, 34 pixels inside the "Updated" time box differ
     (the new time) and 0 pixels outside it differ inside the Settings window
     frame `(139, 82, 1140, 667)` (the desktop clock in the top bar is outside
     the frame and can tick between the two screenshots). Setting the sink back to
-    0.40 and pressing **F5** again restores 40% and 2332 green pixels (60
+    0.40 and pressing **F5** again restores 40% and 2332 green pixels (28
     timestamp pixels changed, saved as `yee-settings-audio-f5-restored.png`).
     Alt+F4 closes Settings and `yee-wifi-sim stop` removes the simulated
     radios;
-60. the hardware test kit: `systemctl is-active getty@tty2.service` reports
+61. the hardware test kit: `systemctl is-active getty@tty2.service` reports
     `active` (the text console on tty2 for physical-machine runs). From the
     serial shell the test runs `/usr/local/bin/yee-hw-report --tone
     /tmp/yee-hw-kit` while the desktop session is up. The command exits 0 and
@@ -619,7 +648,7 @@ not used:
     `status=connected` and mode `1280x800` (QEMU names it `card1-Virtual-1`);
     and all 23 log files exist in `logs/` (see Recorded result for the
     measured values);
-61. a mouse click on **Restart** in the Power panel (opened by clicking
+62. a mouse click on **Restart** in the Power panel (opened by clicking
     **Power** in the dock, saved as `yee-power-panel-restart.png`) calls
     `systemctl reboot`. The check requires the systemd reboot target
     ("Reached target System Reboot", "Finished System Reboot") and the
@@ -631,10 +660,10 @@ not used:
     password field plus `root`/`yeeyee` (`YEEYEEOS_LOGIN_SUCCESS`),
     `yee-shell` back, the greeter gone, and the desktop restored (diff 0.0%
     vs the first desktop, saved as `yee-desktop-restarted.png`);
-62. as the final check, a mouse click on **Power** in the dock opens the Power
+63. as the final check, a mouse click on **Power** in the dock opens the Power
     panel (saved as `yee-power-panel-poweroff.png`), a mouse click on
     **Power off** calls `systemctl poweroff`, and the VM shuts down cleanly:
-    QEMU exits with code 0 in 4.1 s, and the serial console (after terminal
+    QEMU exits with code 0 in 3.7 s, and the serial console (after terminal
     color codes are removed) shows the systemd power-off target ("Reached
     target System Power Off", "Finished System Power Off") and ends in
     `reboot: Power down`.
@@ -644,7 +673,7 @@ screenshots).
 
 ### Recorded result (2026-12-30, 0.7.0)
 
-- `tests/test-iso-boot.py`: **62/62 checks passed in 784.09 s** with KVM and
+- `tests/test-iso-boot.py`: **63/63 checks passed in 800.31 s** with KVM and
   OVMF, Linux 7.3.11-arch1-2 x86_64, hostname `yee-live`, ISO label/UUID
   `2026-01-01-00-00-00-00`, desktop 1280x800, `compositor=labwc`,
   `shell=yee-shell`, `platform=wayland`, Qt Quick software backend.
@@ -837,7 +866,7 @@ screenshots).
   is empty again and the row is gone (UI diff 2.42%).
 - Settings panes and Refresh: clicks on the **System**, **Hardware**, and
   **Display** rows in the Settings sidebar redraw the pane and move the red
-  selection accent to the clicked row (screen diffs 14.4%, 18.0%, and 9.9%
+  selection accent to the clicked row (screen diffs 14.4%, 18.0%, and 19.1%
   vs the previous pane; 54 accent pixels on the clicked row and 0 on the
   previous row; saved as `yee-settings-system.png`,
   `yee-settings-hardware.png`, `yee-settings-display.png`).
@@ -851,33 +880,45 @@ screenshots).
 - Top-bar clock: clicks on the Display pane's **Seconds** and **24-hour
   clock** buttons write `/etc/yeeyee/display.conf` and the shell clock
   follows within a second: Seconds on shows `HH:MM:SS` (clock bright pixels
-  252 → 344, the right-aligned status pill moves left from x 978 to 952,
-  pane diff 0.76%, saved as `yee-settings-display-clock-seconds.png`), off
-  returns to 232 pixels and pill x 978, 24-hour off shows `3:04 AM` (321
+  262 → 356, the right-aligned status pill moves left from x 978 to 952,
+  pane diff 0.63%, saved as `yee-settings-display-clock-seconds.png`), off
+  returns to 262 pixels and pill x 978, 24-hour off shows `8:58 AM` (351
   pixels, pill x 956, saved as `yee-settings-display-clock-12h.png`), and on
-  again returns to 232 pixels and pill x 978.
+  again returns to 255 pixels and pill x 978.
+- Display mode and scale: the Display pane's **SCREEN** card showed
+  `Virtual-1 · 1280 × 800 · scale 100%` with 22 mode chips. A click on the
+  1024 × 768 chip changed the labwc output to 1024x768 (screendump
+  1024x768, green message 419 pixels, saved as
+  `yee-settings-display-mode-1024.png`); a click on the 1280 × 800 chip
+  restored 1280x800 (green message 430 pixels, saved as
+  `yee-settings-display-mode-back.png`). A click on 75% set scale 0.75
+  (desktop diff 36.3%, green message 140 pixels, saved as
+  `yee-settings-display-scale-75.png`), and a click on 100% at the scaled
+  position restored scale 1.0 (0.20% diff vs the restored-mode screenshot,
+  0.26% vs the pane screenshot, saved as
+  `yee-settings-display-scale-back.png`).
 - Refresh and F5: from the Audio pane at 40%, `wpctl set-volume
   @DEFAULT_AUDIO_SINK@ 0.25` from the serial shell leaves the pane unchanged;
   a click on **Refresh** in the header shows 25% (meter green fill 2332 →
-  1452 pixels, 134 pixels of the "Updated" time changed, screen diff 0.35%,
+  1452 pixels, 40 pixels of the "Updated" time changed, screen diff 0.33%,
   saved as `yee-settings-audio-refresh-before.png` and
   `yee-settings-audio-refresh.png`). Setting the sink back to 0.40 and
-  clicking **Refresh** again restores 40% (2332 green pixels, 31 timestamp
+  clicking **Refresh** again restores 40% (2332 green pixels, 39 timestamp
   pixels changed, saved as `yee-settings-audio-refresh-restored.png`).
 - F5 refresh: with the Audio pane still at 40%, `wpctl
   set-volume @DEFAULT_AUDIO_SINK@ 0.25` from the serial shell leaves the
   pane at 40% (`yee-settings-audio-f5-before.png`). Pressing **F5** (QMP
   `send-key` `f5`, no mouse click) re-reads the sink: the pane shows 25%
-  (meter green fill 2332 → 1452 pixels, 62 timestamp pixels changed, screen
-  diff 0.10%, saved as `yee-settings-audio-f5.png`), the red Audio selection
+  (meter green fill 2332 → 1452 pixels, 73 timestamp pixels changed, screen
+  diff 0.11%, saved as `yee-settings-audio-f5.png`), the red Audio selection
   accent stays on the Audio row (at least 30 accent pixels in both F5
   screenshots), and compared with the Refresh-button screenshot at the same
-  25% volume 76 pixels inside the "Updated" time box differ and 0 pixels
+  25% volume 34 pixels inside the "Updated" time box differ and 0 pixels
   outside it differ (the comparison covers the Settings window frame
   `(139, 82, 1140, 667)`; an earlier run in which the desktop clock in the
   top bar ticked to the next minute showed 92 changed pixels in the top-bar
   clock and 0 inside the window outside the time box). Setting the sink back to 0.40 and pressing
-  **F5** again restores 40% (2332 green pixels, 38 timestamp pixels changed,
+  **F5** again restores 40% (2332 green pixels, 28 timestamp pixels changed,
   saved as `yee-settings-audio-f5-restored.png`). The first run of this check
   failed: after the Wi-Fi join form typed in the password field and closed,
   the hidden field kept keyboard focus, so F5 was not delivered. The QML fix
@@ -887,7 +928,7 @@ screenshots).
 - Hardware test kit: `getty@tty2.service` is active. Running
   `/usr/local/bin/yee-hw-report --tone /tmp/yee-hw-kit` from the serial shell
   with the desktop session up exits 0 and writes
-  `/tmp/yee-hw-kit/yee-hw-report-20261230-044206/`: `report.md` (25,394
+  `/tmp/yee-hw-kit/yee-hw-report-20261230-090006/`: `report.md` (25,391
   characters, all 18 sections; saved in the artifacts as
   `hardware-kit-report.md`), `hardware.json`, and 23 files in `logs/`.
   `hardware.json` parses as `yee-hwd` JSON (schema 1, vendor `QEMU`, product
@@ -902,7 +943,7 @@ screenshots).
   `docs/test-evidence/hardware/qemu-0.7.0-sample-report.md`.
 - Restart: a click on **Power** in the dock opens the Power panel (saved as
   `yee-power-panel-restart.png`) and a click on **Restart** runs
-  `systemctl reboot`. Within 4.5 s the serial console shows "Reached target
+  `systemctl reboot`. Within 3.7 s the serial console shows "Reached target
   System Reboot", "Finished System Reboot", and `reboot: Restarting
   system`, and QEMU stays alive (the test runs QEMU without `-no-reboot`).
   The live ISO boots a second time (release marker and serial shell banner
@@ -913,7 +954,7 @@ screenshots).
   desktop (diff 0.0%, saved as `yee-desktop-restarted.png`).
 - Power off: the final check clicks **Power** in the dock (Power panel open,
   saved as `yee-power-panel-poweroff.png`) and then
-  **Power off** in the panel. QEMU exits with code 0 after 4.1 s. The serial
+  **Power off** in the panel. QEMU exits with code 0 after 3.7 s. The serial
   log shows the systemd shutdown sequence (services stopped, `/tmp`
   unmounted, "Finished System Power Off", "Reached target System Power
   Off") and ends with `reboot: Power down`. systemd colors its console
@@ -940,8 +981,8 @@ screenshots).
   Start launcher lit 26.30% → 42.01%; Enter opens Settings (diff 28.3% vs
   desktop); Down, Down switches to the Network pane (diff 17.3% vs System);
   Alt+F4 restores the desktop (diff 0.0%); Super+E opens Files (diff 10.7%).
-- ISO: `yeeyeeos-0.7.0-dev-x86_64.iso`, 1,146,253,312 bytes (1.07 GiB),
-  SHA-256 `6b8197b1d2e16b5bf7c415ee85dc98ae4e8a02e8fae7d7830c5f3e6b573ee10d`.
+- ISO: `yeeyeeos-0.7.0-dev-x86_64.iso`, 1,146,273,792 bytes (1.07 GiB),
+  SHA-256 `f41fa61b393cf2b317562311658a9635aeb6920099ae265280b3475cfc94125c`.
 - Viewed screenshots: `docs/screenshots/yee-login-0.7.0.png`,
   `yee-login-unfocused-0.7.0.png` (grey field ring), `yee-login-focused-0.7.0.png`
   (red focus ring), `yee-login-error-0.7.0.png`, `yee-desktop-0.7.0.png`,
@@ -1016,9 +1057,11 @@ screenshots).
   hostname `yee-live`, x86_64, QEMU machine), `yee-settings-hardware-0.7.0.png`
   (Hardware pane: Intel Xeon E-2386G with 2 logical cores, 1.41 GiB memory,
   virtio GPU, `/dev/sr0`, firmware and microcode), and
-  `yee-settings-display-0.7.0.png` (Display pane: 1280 × 800, `wayland`,
-  `software`, virtio GPU, and the **TOP BAR CLOCK** card with 24-hour clock:
-  On and Seconds: Off), `yee-settings-audio-refresh-0.7.0.png` (Audio
+  `yee-settings-display-0.7.0.png` (Display pane: the **SCREEN** card with
+  `Virtual-1 · 1280 × 800 · scale 100%`, 22 resolution chips with
+  1280 × 800 highlighted, the 100% and 75% scale buttons, and the **TOP BAR
+  CLOCK** card with 24-hour clock: On and Seconds: Off; the fact rows scroll
+  below them), `yee-settings-audio-refresh-0.7.0.png` (Audio
   pane after the Refresh click: 25% and a shorter green meter),
   `yee-settings-audio-f5-before-0.7.0.png` (Audio pane at 40% while `wpctl`
   is already at 0.25, before the F5 key), `yee-settings-audio-f5-0.7.0.png`
@@ -1051,10 +1094,23 @@ screenshots).
   (after `pw-cli destroy`: only the Built-in Audio row remains),
   `yee-settings-system-hostname-0.7.0.png` (field `yee-lab`, green
   `Computer name changed.`, Hostname row `yee-lab`),
-  `yee-settings-display-clock-seconds-0.7.0.png` (top bar `03:04:44`,
-  Seconds: On, green `Display settings changed.`),
-  `yee-settings-display-clock-12h-0.7.0.png` (top bar `3:04 AM`, 24-hour
-  clock: Off).
+  `yee-settings-display-clock-seconds-0.7.0.png` (top bar `08:58:45`,
+  Seconds: On, green `Display settings changed.` in the TOP BAR CLOCK
+  card),
+  `yee-settings-display-clock-12h-0.7.0.png` (top bar `8:58 AM`, 24-hour
+  clock: Off),
+  `yee-settings-display-mode-1024-0.7.0.png` (1024x768 screen after the
+  **1024 × 768** chip click: `Virtual-1 · 1024 × 768 · scale 100%`, the
+  1024 × 768 chip highlighted, green `Display mode changed to 1024 × 768.`,
+  and the Settings window cut at the right screen edge),
+  `yee-settings-display-mode-back-0.7.0.png` (1280 × 800 again:
+  `Virtual-1 · 1280 × 800 · scale 100%`, 1280 × 800 highlighted, green
+  `Display mode changed to 1280 × 800.`),
+  `yee-settings-display-scale-75-0.7.0.png` (75% scale: the desktop and the
+  window at 0.75 size, `Virtual-1 · 1280 × 800 · scale 75%`, the 75% button
+  highlighted, green `Display scale changed to 75%.`), and
+  `yee-settings-display-scale-back-0.7.0.png` (100% again: green `Display
+  scale changed to 100%.`).
 - Evidence: `docs/test-evidence/linux-iso-boot-0.7.0.json`,
   `docs/test-evidence/linux-iso-boot-0.7.0-serial.log`, and the screenshots
   above. Earlier 0.6.0 and 0.5.0 evidence remains in `docs/test-evidence/`
@@ -1082,12 +1138,14 @@ screenshots).
   (the second output device in the test was a PipeWire null sink, and the
   playback stream was `pw-cat` playing silence), audible sound output or
   recording, the XF86 volume keys, and the mixer with more than one stream;
-  the computer name and top-bar clock controls last for the live session
-  only (the test restores the hostname and leaves the clock at 24-hour time
-  without seconds); the tty2 text console was checked only through
-  `getty@tty2.service` being active (pressing `Ctrl+Alt+F2` and typing the
-  login is not exercised in QEMU); other display settings (resolution, scale) have no
-  controls; logging in as a user other than `root`; `yee-login`'s console
+  the computer name, top-bar clock, and display mode/scale controls last
+  for the live session only (the test restores the hostname and the output
+  and leaves the clock at 24-hour time without seconds); the tty2 text
+  console was checked only through `getty@tty2.service` being active
+  (pressing `Ctrl+Alt+F2` and typing the login is not exercised in QEMU);
+  display mode and scale were exercised only on the QEMU virtio-gpu output
+  (1024 × 768 and 75% scale; the other 20 modes and scales above 100% were
+  not tested); logging in as a user other than `root`; `yee-login`'s console
   fallback after repeated fast failures; hardware GPU acceleration; and a
   second build for byte-for-byte reproducibility. The Wi-Fi scan and join
   checks use the simulated access point from `yee-wifi-sim` (`mac80211_hwsim`

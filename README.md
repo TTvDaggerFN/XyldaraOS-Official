@@ -83,7 +83,7 @@ ecosystem on top.
     clicks Power in the dock and, with the mouse, **Lock**, **Restart**, and
     **Power off** in the panel. After **Restart** the guest reboots, boots
     the live ISO again, and a second sign-in through the login screen returns
-    to the desktop. After **Power off** the VM shuts down cleanly in 4.1 s
+    to the desktop. After **Power off** the VM shuts down cleanly in 3.7 s
     (QEMU exit code 0, serial shows the systemd power-off sequence and
     `reboot: Power down`).
 - **labwc shortcuts** (`/etc/xdg/labwc/rc.xml`): F10 / Super+Space toggle the
@@ -112,9 +112,13 @@ ecosystem on top.
   playback stream with its percentage, **Vol -**, **Vol +**, and
   **Mute**/**Unmute** buttons. A 1.5 s hot-plug watch refreshes the audio
   lists when devices or streams appear or disappear; Refresh, F5, and a pane
-  switch still re-read everything. The **Display** pane's **TOP BAR CLOCK**
-  card writes `/etc/yeeyee/display.conf` (`24-hour clock: On/Off`,
-  `Seconds: On/Off`). The same backend also exposes
+  switch still re-read everything. The **Display** pane's **SCREEN** card
+  shows the active labwc output (`wlr-randr`: name, current mode, scale)
+  with a chip for every mode the output reports and scale presets **100%**
+  and **75%**; a click changes the output mode or scale at once (live
+  session only). Below it the **TOP BAR CLOCK** card writes
+  `/etc/yeeyee/display.conf` (`24-hour clock: On/Off`, `Seconds: On/Off`).
+  The same backend also exposes
   `yee-settings --network-json`, `yee-settings --network-action
   <scan|join|connect|disconnect|wifi-on|wifi-off> [args]`, `yee-settings
   --audio-json` (with the output devices, the input, and the playback
@@ -122,7 +126,8 @@ ecosystem on top.
   <volume-up|volume-down|toggle-mute|set-default|input-volume-up|input-volume-down|toggle-input-mute|stream-volume-up|stream-volume-down|toggle-stream-mute> [arg]`,
   `yee-settings --system-json`, `yee-settings --system-action set-hostname
   <name>`, `yee-settings --display-json`, and `yee-settings --display-action
-  <set-clock24|set-seconds> <0|1>` on the command line. The test clicks
+  <set-clock24|set-seconds|set-mode|set-scale> [arg]` on the command line
+  (the CLI needs the session environment for `wlr-randr`). The test clicks
   the Network pane's Disconnect, Connect, and Wi-Fi radio buttons with the
   mouse, and also checks the same actions through the CLI. Against a
   simulated Wi-Fi access point (`yee-wifi-sim`: `mac80211_hwsim` radios +
@@ -148,9 +153,13 @@ ecosystem on top.
   redraws and the red selection bar moves to the clicked row), types
   `yee-lab` in the **COMPUTER NAME** field, clicks **Apply** and checks the
   kernel hostname and `--system-json` (then restores `yee-live` through the
-  CLI), and clicks **Seconds** and **24-hour clock** in the Display pane,
+  CLI), clicks **Seconds** and **24-hour clock** in the Display pane,
   checking `/etc/yeeyee/display.conf` and the clock pixels in the top bar
-  (`HH:MM:SS`, 12-hour `3:04 AM`). Back on the Audio pane it clicks
+  (`HH:MM:SS`, 12-hour `8:58 AM`), and clicks the **1024 × 768** chip, the
+  **1280 × 800** chip, and the **75%** and **100%** buttons in the SCREEN
+  card: `wlr-randr` confirms the mode and scale each time, the screendump
+  becomes 1024x768 and returns to 1280x800, and the 75% desktop is compared
+  with the 100% one (and restored). Back on the Audio pane it clicks
   **Refresh**: a sink volume of 0.25 set from the shell appears in the Audio
   pane only after the click, and the "Updated" time changes. Real Wi-Fi
   hardware was not tested.
@@ -232,8 +241,8 @@ ecosystem on top.
   `yee-release.service`, `yee-welcome` banner, `yee-session`; tty1 runs
   `yee-login` (login screen → desktop session), ttyS0 auto-logs in root, and
   tty2 (`Ctrl+Alt+F2`) has a text login for the hardware test kit command.
-- **QEMU/OVMF boot and desktop test**: `tests/test-iso-boot.py` passes **62/62**
-  checks in 784 s with KVM: boot + serial shell, os-release/kernel/tools,
+- **QEMU/OVMF boot and desktop test**: `tests/test-iso-boot.py` passes **63/63**
+  checks in 800 s with KVM: boot + serial shell, os-release/kernel/tools,
   firmware/microcode/NetworkManager/resolved/login tools, `yee-hwd --json`,
   `yee-files --list`, login screen (labwc + ext-session-lock, PAM), typing
   ignored while the field is unfocused, wrong password rejected, clicking the
@@ -281,7 +290,10 @@ ecosystem on top.
   **COMPUTER NAME** field with **Apply** changing the hostname (checked
   through `/proc/sys/kernel/hostname` and `--system-json`), the Display
   **TOP BAR CLOCK** **Seconds** and **24-hour clock** buttons (checked in
-  `/etc/yeeyee/display.conf` and in the top-bar clock pixels), a mouse click
+  `/etc/yeeyee/display.conf` and in the top-bar clock pixels), the Display
+  **SCREEN** card's **1024 × 768** chip, **1280 × 800** chip, **75%**, and
+  **100%** buttons (checked with `wlr-randr`, the screendump sizes, and the
+  green messages), a mouse click
   on **Refresh** (an out-of-band `wpctl` volume change appears in the Audio pane after the
   click and the "Updated" time changes), the **F5** key doing the same
   refresh in Settings (the pane matches the Refresh-button result except the
@@ -380,9 +392,12 @@ for this ISO yet. The kit and the evidence template are ready.
 - YeeYee Settings limits: change controls exist for networking, audio
   (default output, default input, per-application playback streams,
   output-device picker) with a hot-plug watch, the computer name (live
-  session only), and the top-bar clock format. Other display settings
-  (resolution, scale) and the Hardware pane are read-only, and the computer
-  name and clock format reset at reboot.
+  session only), the top-bar clock format, and the display mode and scale
+  (mode chips and 100%/75% scale through `wlr-randr`, live session only).
+  The Hardware pane and the other Display facts stay read-only; output
+  changes reset at logout or reboot, and scales above 100% are not offered
+  because the 1000-px Settings window does not fit a smaller logical screen.
+  The computer name and clock format reset at reboot.
 - YeeYee Files limits: a drag moves rows onto a folder row in the same
   folder only (no drag between windows or drag copy); the search box looks
   below the open folder by name only (no content search or filters), and

@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: LicenseRef-YeeYeeOS-Proprietary
 // YeeYee Files 0.7.0: file manager for the YeeYeeOS Linux live desktop.
-// Lists folders, navigates the file system, and previews text and images.
-// The live ISO runs from RAM, so file operations are read-only.
+// Lists folders, navigates the file system, previews text and images, and
+// copies, moves, renames, and deletes files and folders. The live ISO runs
+// from RAM, so changes last only for the session.
 #include <QDateTime>
 #include <QDebug>
 #include <QDir>
@@ -99,6 +100,123 @@ public:
         return QString::fromUtf8(QJsonDocument(obj).toJson(QJsonDocument::Compact));
     }
 
+    // Copy a file or folder (with its contents) into destDir.
+    Q_INVOKABLE QString copyInto(const QString &path, const QString &destDir)
+    {
+        const QFileInfo src(path);
+        if (!pathExists(src))
+            return errorJson(QStringLiteral("Source not found. Refresh the folder."));
+        const QFileInfo dest(destDir);
+        if (!dest.exists())
+            return errorJson(QStringLiteral("Destination folder not found."));
+        if (!dest.isDir())
+            return errorJson(QStringLiteral("Destination is not a folder."));
+        const QString source = src.absoluteFilePath();
+        const QString destPath = QDir(dest.absoluteFilePath()).absolutePath();
+        if (source == QLatin1String("/"))
+            return errorJson(QStringLiteral("Cannot copy the root folder."));
+        const bool isDir = src.isDir() && !src.isSymLink();
+        if (isDir && isInside(source, destPath))
+            return errorJson(QStringLiteral("Cannot copy a folder into itself."));
+        if (!QFileInfo(destPath).isWritable())
+            return errorJson(QStringLiteral("Permission denied: the folder is read-only."));
+        const QString name = src.fileName();
+        const QString target = QDir(destPath).filePath(name);
+        if (pathExists(QFileInfo(target)))
+            return errorJson(QStringLiteral("A file named %1 already exists in that folder.").arg(name));
+        const bool copied = isDir ? copyTree(source, target) : QFile::copy(source, target);
+        if (!copied) {
+            removeTree(target);
+            return errorJson(QStringLiteral("Copy failed (permission denied or disk full)."));
+        }
+        return okJson(QStringLiteral("copy"), source, target);
+    }
+
+    // Move a file or folder into destDir (rename, or copy then delete when
+    // the destination is on another file system).
+    Q_INVOKABLE QString moveInto(const QString &path, const QString &destDir)
+    {
+        const QFileInfo src(path);
+        if (!pathExists(src))
+            return errorJson(QStringLiteral("Source not found. Refresh the folder."));
+        const QFileInfo dest(destDir);
+        if (!dest.exists())
+            return errorJson(QStringLiteral("Destination folder not found."));
+        if (!dest.isDir())
+            return errorJson(QStringLiteral("Destination is not a folder."));
+        const QString source = src.absoluteFilePath();
+        const QString destPath = QDir(dest.absoluteFilePath()).absolutePath();
+        if (source == QLatin1String("/"))
+            return errorJson(QStringLiteral("Cannot move the root folder."));
+        const bool isDir = src.isDir() && !src.isSymLink();
+        if (isDir && isInside(source, destPath))
+            return errorJson(QStringLiteral("Cannot move a folder into itself."));
+        const QString name = src.fileName();
+        const QString target = QDir(destPath).filePath(name);
+        if (target == source)
+            return errorJson(QStringLiteral("The item is already in that folder."));
+        if (pathExists(QFileInfo(target)))
+            return errorJson(QStringLiteral("A file named %1 already exists in that folder.").arg(name));
+        if (!QFileInfo(destPath).isWritable() || !QFileInfo(src.absolutePath()).isWritable())
+            return errorJson(QStringLiteral("Permission denied: the folder is read-only."));
+        bool moved = QFile::rename(source, target);
+        if (!moved) {
+            const bool copied = isDir ? copyTree(source, target) : QFile::copy(source, target);
+            if (copied && removeTree(source)) {
+                moved = true;
+            } else {
+                removeTree(target);
+            }
+        }
+        if (!moved)
+            return errorJson(QStringLiteral("Move failed (permission denied or disk full)."));
+        return okJson(QStringLiteral("move"), source, target);
+    }
+
+    // Rename a file or folder inside its current folder.
+    Q_INVOKABLE QString renameEntry(const QString &path, const QString &newName)
+    {
+        const QFileInfo src(path);
+        if (!pathExists(src))
+            return errorJson(QStringLiteral("Source not found. Refresh the folder."));
+        const QString source = src.absoluteFilePath();
+        if (source == QLatin1String("/"))
+            return errorJson(QStringLiteral("Cannot rename the root folder."));
+        const QString name = newName.trimmed();
+        if (name.isEmpty())
+            return errorJson(QStringLiteral("Type a name."));
+        if (name == QLatin1String(".") || name == QLatin1String("..") || name.contains(QLatin1Char('/')))
+            return errorJson(QStringLiteral("A name cannot be . or .. and cannot contain /."));
+        if (name.toUtf8().size() > 255)
+            return errorJson(QStringLiteral("The name is too long."));
+        if (name == src.fileName())
+            return okJson(QStringLiteral("rename"), source, source);
+        const QString target = QDir(src.absolutePath()).filePath(name);
+        if (pathExists(QFileInfo(target)))
+            return errorJson(QStringLiteral("A file named %1 already exists in this folder.").arg(name));
+        if (!QFileInfo(src.absolutePath()).isWritable())
+            return errorJson(QStringLiteral("Permission denied: the folder is read-only."));
+        if (!QFile::rename(source, target))
+            return errorJson(QStringLiteral("Rename failed (permission denied)."));
+        return okJson(QStringLiteral("rename"), source, target);
+    }
+
+    // Delete a file or a folder with all of its contents.
+    Q_INVOKABLE QString removeEntry(const QString &path)
+    {
+        const QFileInfo src(path);
+        if (!pathExists(src))
+            return errorJson(QStringLiteral("Source not found. Refresh the folder."));
+        const QString source = src.absoluteFilePath();
+        if (source == QLatin1String("/"))
+            return errorJson(QStringLiteral("Cannot delete the root folder."));
+        if (!QFileInfo(src.absolutePath()).isWritable())
+            return errorJson(QStringLiteral("Permission denied: the folder is read-only."));
+        if (!removeTree(source))
+            return errorJson(QStringLiteral("Delete failed (permission denied)."));
+        return okJson(QStringLiteral("delete"), source, QString());
+    }
+
     Q_INVOKABLE QString places()
     {
         QJsonArray array;
@@ -126,6 +244,65 @@ private:
         QJsonObject obj;
         obj.insert(QStringLiteral("error"), message);
         return QString::fromUtf8(QJsonDocument(obj).toJson(QJsonDocument::Compact));
+    }
+
+    static QString okJson(const QString &action, const QString &source, const QString &target)
+    {
+        QJsonObject obj;
+        obj.insert(QStringLiteral("ok"), true);
+        obj.insert(QStringLiteral("action"), action);
+        obj.insert(QStringLiteral("source"), source);
+        obj.insert(QStringLiteral("target"), target);
+        return QString::fromUtf8(QJsonDocument(obj).toJson(QJsonDocument::Compact));
+    }
+
+    // True for existing paths, including symlinks that point nowhere.
+    static bool pathExists(const QFileInfo &info)
+    {
+        return info.exists() || info.isSymLink();
+    }
+
+    // True when path is dir itself or below it.
+    static bool isInside(const QString &dir, const QString &path)
+    {
+        if (path == dir)
+            return true;
+        return path.startsWith(dir + QLatin1Char('/'));
+    }
+
+    // Recursively copy a folder; symlinks are copied as links.
+    static bool copyTree(const QString &sourceDir, const QString &targetDir)
+    {
+        if (!QDir().mkpath(targetDir))
+            return false;
+        const QDir dir(sourceDir);
+        const QFileInfoList entries = dir.entryInfoList(
+            QDir::AllEntries | QDir::NoDotAndDotDot | QDir::System,
+            QDir::DirsFirst | QDir::Name);
+        for (const QFileInfo &entry : entries) {
+            const QString dst = QDir(targetDir).filePath(entry.fileName());
+            if (entry.isSymLink()) {
+                if (!QFile::link(entry.symLinkTarget(), dst))
+                    return false;
+            } else if (entry.isDir()) {
+                if (!copyTree(entry.absoluteFilePath(), dst))
+                    return false;
+            } else if (!QFile::copy(entry.absoluteFilePath(), dst)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    // Delete a file, a symlink, or a folder with all of its contents.
+    static bool removeTree(const QString &path)
+    {
+        const QFileInfo info(path);
+        if (!pathExists(info))
+            return true;
+        if (info.isDir() && !info.isSymLink())
+            return QDir(path).removeRecursively();
+        return QFile::remove(path);
     }
 
     static QString kindOf(const QFileInfo &info)

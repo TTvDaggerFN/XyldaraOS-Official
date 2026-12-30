@@ -5,7 +5,8 @@
 Checks the Linux foundation, firmware, yee-hwd, yee-files, the YeeYeeOS
 login manager (PAM login screen on tty1 via ext-session-lock), the labwc
 Wayland desktop + Qt 6/QML shell, NetworkManager and the YeeYee Settings
-network pane, the Start launcher, YeeYee Settings, YeeYee Files, the labwc
+network pane, the Start launcher, YeeYee Settings, YeeYee Files (rename with F2, copy,
+move, and delete with mouse and keyboard), the labwc
 titlebar buttons, window move/resize with the mouse, mouse wheel scrolling,
 a Wi-Fi scan and join against a simulated access point (yee-wifi-sim),
 PipeWire, the Super+L lock screen, and Restart and Power off from the Power
@@ -322,6 +323,10 @@ def run_test(args: argparse.Namespace) -> int:
         "Mouse drag on the Settings titlebar moves the window, and a drag on its right edge resizes it",
         "Mouse click on the Settings titlebar close button closes the window and returns to the desktop",
         "Mouse click on the dock Files button opens YeeYee Files",
+        "F2 in YeeYee Files renames a file with the keyboard",
+        "Copy button in YeeYee Files copies a file and a folder with the mouse",
+        "Move button in YeeYee Files moves a file with a typed path and Enter",
+        "Delete key in YeeYee Files deletes a file after a mouse click on Delete",
         "Mouse click on the Scan button in YeeYee Settings lists the simulated Wi-Fi network (yee-wifi-sim)",
         "Mouse clicks and typing in the Wi-Fi join form reject a wrong password and join the simulated network",
         "Mouse clicks on the Audio pane Volume down and Volume up buttons lower and raise the output volume (wpctl)",
@@ -484,7 +489,7 @@ def run_test(args: argparse.Namespace) -> int:
             ok = diff >= min_diff and shot_png.stat().st_size > 8000
         return ok, diff
 
-    qmp_char_keys = {".": "dot", "-": "minus", " ": "spc", "_": "shift-minus"}
+    qmp_char_keys = {".": "dot", "-": "minus", " ": "spc", "_": "shift-minus", "/": "slash"}
 
     def qmp_type(value: str) -> None:
         for ch in value:
@@ -1566,12 +1571,295 @@ def run_test(args: argparse.Namespace) -> int:
                     win_ok, win_diff = grab(dock_files_ppm, dock_files_png, ppm, 0.05)
                     dock_files_ok = win_ok
                     dock_files_detail = f"dock Files click opened YeeYee Files (diff {win_diff:.1%} vs desktop)"
-                    if win_ok:
-                        qmp_key("alt", "f4")
-                        wait_gone("yee-files", 10.0)
-                        time.sleep(1.0)
             check(names[31], dock_files_ok,
                   dock_files_detail if dock_files_ok else f"Dock Files button failed ({dock_files_detail})")
+
+            # YeeYee Files operations: rename with F2, copy with the Copy…
+            # button and a typed destination, move with the Move… button and
+            # Enter, and delete with the Delete key and a mouse click on the
+            # dialog Delete button. The live session runs as root in RAM (home
+            # /root); the fixture comes from the serial shell, all operations
+            # go through the Files window with mouse and keyboard input.
+            # Coordinates on the 1280x800 screen (Files window 1000x560 at
+            # 140,108; header 58 px; toolbar 44 px; list header 30 px; rows
+            # 38 px + 2 px spacing): Home button (425, 135); first list row
+            # center y 259; toolbar buttons at y 188; dialog primary button
+            # at (803, 460); status text on the right of the toolbar.
+            FILES_NAV_HOME = (425, 135)
+            FILES_LIST_X = 450
+            FILES_ROW0_Y = 259
+            FILES_ROW_PITCH = 40
+            FILES_COPY_BTN = (193, 188)
+            FILES_MOVE_BTN = (271, 188)
+            FILES_RENAME_BTN = (356, 188)
+            FILES_DELETE_BTN = (439, 188)
+            FILES_DIALOG_OK = (803, 460)
+            FILES_STATUS_BOX = (660, 168, 1120, 208)
+            FILES_DIALOG_BTN_BOX = (740, 438, 866, 482)
+            FILES_PREVIEW_BOX = (828, 218, 1136, 290)   # preview title + first text line
+
+            def files_row(index: int) -> tuple[int, int]:
+                return (FILES_LIST_X, FILES_ROW0_Y + index * FILES_ROW_PITCH)
+
+            def files_probe(command: str) -> bool:
+                out = run_cmd("echo; " + command + " && echo yee_probe=yes || echo yee_probe=no; echo YEE_END",
+                              "YEE_END", timeout=6.0)
+                return has_output_line(out, "yee_probe=yes")
+
+            lab_ppm = artifacts / "yee-files-lab.ppm"
+            lab_png = artifacts / "yee-files-lab.png"
+            rename_dialog_ppm = artifacts / "yee-files-rename-dialog.ppm"
+            rename_dialog_png = artifacts / "yee-files-rename-dialog.png"
+            renamed_ppm = artifacts / "yee-files-renamed.ppm"
+            renamed_png = artifacts / "yee-files-renamed.png"
+            copy_dialog_ppm = artifacts / "yee-files-copy-dialog.ppm"
+            copy_dialog_png = artifacts / "yee-files-copy-dialog.png"
+            copied_file_ppm = artifacts / "yee-files-copied-file.ppm"
+            copied_file_png = artifacts / "yee-files-copied-file.png"
+            copied_folder_ppm = artifacts / "yee-files-copied-folder.ppm"
+            copied_folder_png = artifacts / "yee-files-copied-folder.png"
+            move_dialog_ppm = artifacts / "yee-files-move-dialog.ppm"
+            move_dialog_png = artifacts / "yee-files-move-dialog.png"
+            moved_ppm = artifacts / "yee-files-moved.ppm"
+            moved_png = artifacts / "yee-files-moved.png"
+            delete_dialog_ppm = artifacts / "yee-files-delete-dialog.ppm"
+            delete_dialog_png = artifacts / "yee-files-delete-dialog.png"
+            deleted_ppm = artifacts / "yee-files-deleted.ppm"
+            deleted_png = artifacts / "yee-files-deleted.png"
+
+            lab_ok = False
+            rename_ok = False
+            copy_ok = False
+            move_ok = False
+            delete_ok = False
+            lab_detail = "dock Files check not passed or the Files window was not open"
+            rename_detail = "Files lab fixture not ready"
+            copy_detail = "Rename check not passed"
+            move_detail = "Copy check not passed"
+            delete_detail = "Move check not passed"
+            if dock_files_ok and proc_running("yee-files"):
+                setup = run_cmd(
+                    "echo; rm -rf /root/lab /root/docs; mkdir -p /root/lab/docs; "
+                    "printf 'hello from yee-files\\n' > /root/lab/notes.txt; "
+                    "printf 'move me\\n' > /root/lab/draft.txt; "
+                    "printf 'delete me\\n' > /root/lab/temp.txt; "
+                    "printf 'inside docs\\n' > /root/lab/docs/inner.txt; "
+                    "test -f /root/lab/notes.txt && test -f /root/lab/docs/inner.txt "
+                    "&& echo yee_probe=yes || echo yee_probe=no; echo YEE_END",
+                    "YEE_END", timeout=8.0)
+                if not has_output_line(setup, "yee_probe=yes"):
+                    lab_detail = "fixture setup in /root/lab failed"
+                else:
+                    # Re-list home from the mouse (Home button in the header),
+                    # click the lab folder row, open it with Enter, and click
+                    # the notes.txt row to select it and show its preview.
+                    qmp_mouse(*FILES_NAV_HOME)
+                    time.sleep(0.8)
+                    qmp_mouse(*files_row(0))    # "lab" folder in /root
+                    time.sleep(0.5)
+                    qmp_key("ret")
+                    time.sleep(0.9)
+                    qmp_mouse(*files_row(2))    # notes.txt in /root/lab
+                    time.sleep(0.8)
+                    lab_shot = qmp_screendump(str(lab_ppm)) and lab_ppm.is_file()
+                    preview_bright = 0
+                    lab_diff = 0.0
+                    if lab_shot:
+                        ppm_to_png(lab_ppm, lab_png)
+                        preview_bright = bright_pixels(lab_ppm, *FILES_PREVIEW_BOX)
+                        lab_diff = ppm_diff_ratio(dock_files_ppm, lab_ppm)
+                    lab_ok = (
+                        lab_shot and preview_bright >= 120 and lab_diff >= 0.01
+                        and lab_png.stat().st_size > 8000
+                    )
+                    lab_detail = (
+                        f"Home click + 'lab' row click + Enter opened /root/lab, notes.txt row click "
+                        f"shows a text preview ({preview_bright} bright pixels in the preview pane), "
+                        f"UI diff {lab_diff:.1%} vs the empty home window")
+                if lab_ok:
+                    # Rename notes.txt from the keyboard: F2, type the new name
+                    # over the selected old name, Enter.
+                    qmp_key("f2")
+                    time.sleep(0.8)
+                    qmp_type("renamed.txt")
+                    time.sleep(0.4)
+                    rd_shot = qmp_screendump(str(rename_dialog_ppm)) and rename_dialog_ppm.is_file()
+                    rd_red = 0
+                    rd_diff = 0.0
+                    if rd_shot:
+                        ppm_to_png(rename_dialog_ppm, rename_dialog_png)
+                        rd_red = color_pixels(rename_dialog_ppm, *FILES_DIALOG_BTN_BOX, "red")
+                        rd_diff = ppm_diff_ratio(lab_ppm, rename_dialog_ppm)
+                    qmp_key("ret")
+                    time.sleep(1.0)
+                    probe = files_probe(
+                        "test -f /root/lab/renamed.txt && grep -qx 'hello from yee-files' "
+                        "/root/lab/renamed.txt && test ! -e /root/lab/notes.txt")
+                    rn_shot = qmp_screendump(str(renamed_ppm)) and renamed_ppm.is_file()
+                    rn_green = 0
+                    if rn_shot:
+                        ppm_to_png(renamed_ppm, renamed_png)
+                        rn_green = color_pixels(renamed_ppm, *FILES_STATUS_BOX, "green")
+                    rename_ok = (
+                        rd_shot and rd_red >= 250 and rd_diff >= 0.05
+                        and probe and rn_shot and rn_green >= 20
+                        and rename_dialog_png.stat().st_size > 8000
+                        and renamed_png.stat().st_size > 8000
+                    )
+                    rename_detail = (
+                        f"notes.txt row click + F2 -> rename dialog (UI diff {rd_diff:.1%}, red button "
+                        f"pixels {rd_red}); typed 'renamed.txt' + Enter -> /root/lab/renamed.txt has the old "
+                        f"content and notes.txt is gone; green status pixels {rn_green}")
+                else:
+                    rename_detail = f"files lab fixture not ready ({lab_detail})"
+                if rename_ok:
+                    # Copy renamed.txt (selected after the rename) into the
+                    # docs folder: mouse click on Copy…, type the destination,
+                    # mouse click on the Copy button in the dialog.
+                    qmp_mouse(*FILES_COPY_BTN)
+                    time.sleep(0.8)
+                    qmp_type("/root/lab/docs")
+                    time.sleep(0.4)
+                    cd_shot = qmp_screendump(str(copy_dialog_ppm)) and copy_dialog_ppm.is_file()
+                    cd_red = 0
+                    cd_diff = 0.0
+                    if cd_shot:
+                        ppm_to_png(copy_dialog_ppm, copy_dialog_png)
+                        cd_red = color_pixels(copy_dialog_ppm, *FILES_DIALOG_BTN_BOX, "red")
+                        cd_diff = ppm_diff_ratio(renamed_ppm, copy_dialog_ppm)
+                    qmp_mouse(*FILES_DIALOG_OK)  # Copy button in the dialog
+                    time.sleep(1.0)
+                    probe_file = files_probe(
+                        "test -f /root/lab/docs/renamed.txt && grep -qx 'hello from yee-files' "
+                        "/root/lab/docs/renamed.txt && test -f /root/lab/renamed.txt")
+                    cf_shot = qmp_screendump(str(copied_file_ppm)) and copied_file_ppm.is_file()
+                    cf_green = 0
+                    if cf_shot:
+                        ppm_to_png(copied_file_ppm, copied_file_png)
+                        cf_green = color_pixels(copied_file_ppm, *FILES_STATUS_BOX, "green")
+                    # Copy the docs folder (with its files) to /root: select the
+                    # folder row, click Copy…, type /root, click Copy.
+                    qmp_mouse(*files_row(0))    # docs folder
+                    time.sleep(0.6)
+                    qmp_mouse(*FILES_COPY_BTN)
+                    time.sleep(0.8)
+                    qmp_type("/root")
+                    time.sleep(0.4)
+                    qmp_mouse(*FILES_DIALOG_OK)  # Copy button in the dialog
+                    time.sleep(1.0)
+                    probe_folder = files_probe(
+                        "test -f /root/docs/inner.txt && grep -qx 'inside docs' /root/docs/inner.txt "
+                        "&& test -f /root/docs/renamed.txt && grep -qx 'hello from yee-files' "
+                        "/root/docs/renamed.txt && test -d /root/lab/docs && test -f /root/lab/docs/inner.txt")
+                    cg_shot = qmp_screendump(str(copied_folder_ppm)) and copied_folder_ppm.is_file()
+                    cg_green = 0
+                    cg_diff = 0.0
+                    if cg_shot:
+                        ppm_to_png(copied_folder_ppm, copied_folder_png)
+                        cg_green = color_pixels(copied_folder_ppm, *FILES_STATUS_BOX, "green")
+                        cg_diff = ppm_diff_ratio(copied_file_ppm, copied_folder_ppm)
+                    copy_ok = (
+                        cd_shot and cd_red >= 250 and cd_diff >= 0.05
+                        and probe_file and cf_shot and cf_green >= 20
+                        and probe_folder and cg_shot and cg_green >= 20 and cg_diff >= 0.0002
+                        and copy_dialog_png.stat().st_size > 8000
+                        and copied_file_png.stat().st_size > 8000
+                        and copied_folder_png.stat().st_size > 8000
+                    )
+                    copy_detail = (
+                        f"renamed.txt selected; Copy… click + typed '/root/lab/docs' -> dialog (UI diff "
+                        f"{cd_diff:.1%}, red button pixels {cd_red}); Copy button click -> "
+                        f"/root/lab/docs/renamed.txt has the content, green status pixels {cf_green}; "
+                        f"docs folder row click + Copy… + '/root' + Copy click -> /root/docs has inner.txt "
+                        f"and renamed.txt (recursive copy), green status pixels {cg_green}, UI diff "
+                        f"{cg_diff:.2%} vs after the file copy")
+                if copy_ok:
+                    # Move draft.txt into the docs folder: mouse click on the
+                    # row and Move…, type the destination, Enter from the
+                    # keyboard.
+                    qmp_mouse(*files_row(1))    # draft.txt
+                    time.sleep(0.6)
+                    qmp_mouse(*FILES_MOVE_BTN)
+                    time.sleep(0.8)
+                    qmp_type("/root/lab/docs")
+                    time.sleep(0.4)
+                    md_shot = qmp_screendump(str(move_dialog_ppm)) and move_dialog_ppm.is_file()
+                    md_red = 0
+                    if md_shot:
+                        ppm_to_png(move_dialog_ppm, move_dialog_png)
+                        md_red = color_pixels(move_dialog_ppm, *FILES_DIALOG_BTN_BOX, "red")
+                    qmp_key("ret")
+                    time.sleep(1.0)
+                    probe = files_probe(
+                        "test -f /root/lab/docs/draft.txt && grep -qx 'move me' /root/lab/docs/draft.txt "
+                        "&& test ! -e /root/lab/draft.txt")
+                    mv_shot = qmp_screendump(str(moved_ppm)) and moved_ppm.is_file()
+                    mv_green = 0
+                    mv_diff = 0.0
+                    if mv_shot:
+                        ppm_to_png(moved_ppm, moved_png)
+                        mv_green = color_pixels(moved_ppm, *FILES_STATUS_BOX, "green")
+                        mv_diff = ppm_diff_ratio(copied_folder_ppm, moved_ppm)
+                    move_ok = (
+                        md_shot and md_red >= 250 and probe and mv_shot and mv_green >= 20
+                        and mv_diff >= 0.001
+                        and move_dialog_png.stat().st_size > 8000
+                        and moved_png.stat().st_size > 8000
+                    )
+                    move_detail = (
+                        f"draft.txt row click + Move… click + typed '/root/lab/docs' (red button pixels "
+                        f"{md_red}) + Enter -> /root/lab/docs/draft.txt has 'move me' and "
+                        f"/root/lab/draft.txt is gone; green status pixels {mv_green}, UI diff "
+                        f"{mv_diff:.2%} vs before the move")
+                if move_ok:
+                    # Delete temp.txt: mouse click on the row (row 2 after the
+                    # move), Delete key, mouse click on Delete in the dialog.
+                    qmp_mouse(*files_row(2))    # temp.txt
+                    time.sleep(0.6)
+                    qmp_key("delete")
+                    time.sleep(0.8)
+                    dd_shot = qmp_screendump(str(delete_dialog_ppm)) and delete_dialog_ppm.is_file()
+                    dd_red = 0
+                    if dd_shot:
+                        ppm_to_png(delete_dialog_ppm, delete_dialog_png)
+                        dd_red = color_pixels(delete_dialog_ppm, *FILES_DIALOG_BTN_BOX, "red")
+                    qmp_mouse(*FILES_DIALOG_OK)  # Delete button in the dialog
+                    time.sleep(1.0)
+                    probe = files_probe(
+                        "test ! -e /root/lab/temp.txt && test -f /root/lab/renamed.txt "
+                        "&& test -d /root/lab/docs && test -f /root/lab/docs/inner.txt")
+                    dl_shot = qmp_screendump(str(deleted_ppm)) and deleted_ppm.is_file()
+                    dl_green = 0
+                    dl_diff = 0.0
+                    if dl_shot:
+                        ppm_to_png(deleted_ppm, deleted_png)
+                        dl_green = color_pixels(deleted_ppm, *FILES_STATUS_BOX, "green")
+                        dl_diff = ppm_diff_ratio(moved_ppm, deleted_ppm)
+                    delete_ok = (
+                        dd_shot and dd_red >= 250 and probe and dl_shot and dl_green >= 20
+                        and dl_diff >= 0.001
+                        and delete_dialog_png.stat().st_size > 8000
+                        and deleted_png.stat().st_size > 8000
+                    )
+                    delete_detail = (
+                        f"temp.txt row click + Delete key -> confirmation dialog (red button pixels "
+                        f"{dd_red}), mouse click on Delete -> /root/lab/temp.txt is gone and the other "
+                        f"entries remain; green status pixels {dl_green}, UI diff {dl_diff:.2%} vs "
+                        f"before the delete")
+            check(names[32], rename_ok,
+                  rename_detail if rename_ok else f"F2 rename in YeeYee Files failed ({rename_detail})")
+            check(names[33], copy_ok,
+                  copy_detail if copy_ok else f"Copy in YeeYee Files failed ({copy_detail})")
+            check(names[34], move_ok,
+                  move_detail if move_ok else f"Move in YeeYee Files failed ({move_detail})")
+            check(names[35], delete_ok,
+                  delete_detail if delete_ok else f"Delete in YeeYee Files failed ({delete_detail})")
+
+            # Close the Files window before the Settings checks.
+            if proc_running("yee-files"):
+                qmp_key("alt", "f4")
+                wait_gone("yee-files", 10.0)
+                time.sleep(1.0)
 
             # Simulated Wi-Fi access point: mac80211_hwsim radios + hostapd +
             # dnsmasq (yee-wifi-sim) give the Network pane a real WPA2 network
@@ -1681,7 +1969,7 @@ def run_test(args: argparse.Namespace) -> int:
                                 scan_detail = "screendump failed after the Scan click"
                         else:
                             scan_detail = "screendump failed in the Network pane"
-            check(names[32], scan_ok,
+            check(names[36], scan_ok,
                   scan_detail if scan_ok else f"Wi-Fi Scan button failed ({scan_detail})")
 
             # Wi-Fi join form: scroll the list into view with the mouse wheel,
@@ -1782,7 +2070,7 @@ def run_test(args: argparse.Namespace) -> int:
                             f"{join_dev.get('ip4') if join_dev else []}, wifi in_use="
                             f"{join_net.get('in_use') if join_net else None}, green message pixels "
                             f"{joined_green}, UI diff {joined_diff:.1%}")
-            check(names[33], join_ok,
+            check(names[37], join_ok,
                   join_detail if join_ok else f"Wi-Fi join form failed ({join_detail})")
 
             # Audio pane: mouse clicks on Volume down, Volume up, and Mute
@@ -1912,7 +2200,7 @@ def run_test(args: argparse.Namespace) -> int:
                             f"{green0} -> {green1} -> {green2}, UI diff {diff1:.2%} then {diff2:.2%}")
                 else:
                     volume_detail = "Audio pane screenshot missing or blank"
-            check(names[34], volume_ok,
+            check(names[38], volume_ok,
                   volume_detail if volume_ok else f"Audio pane volume buttons failed ({volume_detail})")
 
             if volume_ok:
@@ -1964,7 +2252,7 @@ def run_test(args: argparse.Namespace) -> int:
                         f"volume {mv0:.2f} kept ({sm1[0] if sm1 else 'n/a'} / {sm2[0] if sm2 else 'n/a'}); "
                         f"card green pixels {green_m1} / {green_m2}, state-text red pixels {red_m1} / "
                         f"{red_m2}, UI diff {diff_m:.2%}")
-            check(names[35], mute_ok,
+            check(names[39], mute_ok,
                   mute_detail if mute_ok else f"Audio pane Mute button failed ({mute_detail})")
 
             # Remaining Settings panes: mouse clicks on the sidebar System,
@@ -2009,11 +2297,11 @@ def run_test(args: argparse.Namespace) -> int:
                 if hardware_ok:
                     display_ok, display_detail = check_pane(
                         "Display", 386, 248, hardware_ppm, display_ppm, display_png)
-            check(names[36], system_ok,
+            check(names[40], system_ok,
                   system_detail if system_ok else f"Settings System pane click failed ({system_detail})")
-            check(names[37], hardware_ok,
+            check(names[41], hardware_ok,
                   hardware_detail if hardware_ok else f"Settings Hardware pane click failed ({hardware_detail})")
-            check(names[38], display_ok,
+            check(names[42], display_ok,
                   display_detail if display_ok else f"Settings Display pane click failed ({display_detail})")
 
             # Refresh button in the Settings header: selecting the Audio pane
@@ -2081,15 +2369,17 @@ def run_test(args: argparse.Namespace) -> int:
                         f"{s1[0] if s1 else 'n/a'}; meter green pixels {green0} -> {green1} -> {green2} "
                         f"(restored {v0:.2f}); timestamp pixels changed {stamp1} / {stamp2}; "
                         f"screen diff {pane_diff1:.2%}")
-            check(names[39], refresh_ok,
+            check(names[43], refresh_ok,
                   refresh_detail if refresh_ok else f"Settings Refresh click failed ({refresh_detail})")
 
             # F5 in the Settings window: the key calls the same refresh() as
             # the Refresh button. Change the sink out-of-band again, press F5,
             # and compare the pane with refresh_after_ppm (the Refresh-button
-            # screenshot at the same volume): every pixel outside the
-            # "Updated" time box must match. Then set the sink back and press
-            # F5 again.
+            # screenshot at the same volume): inside the Settings window
+            # frame every pixel outside the "Updated" time box must match
+            # (the desktop clock in the top bar is outside the frame and can
+            # tick between the two screenshots). Then set the sink back and
+            # press F5 again.
             f5_before_ppm = artifacts / "yee-settings-audio-f5-before.ppm"
             f5_before_png = artifacts / "yee-settings-audio-f5-before.png"
             f5_after_ppm = artifacts / "yee-settings-audio-f5.ppm"
@@ -2123,7 +2413,10 @@ def run_test(args: argparse.Namespace) -> int:
                     # Same data as the Refresh button: refresh_after_ppm shows
                     # the same target volume after a Refresh click.
                     if after_shot and refresh_after_ppm.is_file():
-                        same_changed = changed_pixels(refresh_after_ppm, f5_after_ppm, 0, 0, 1279, 799)
+                        # Settings window frame (139, 82, 1140, 667): the
+                        # top-bar clock ticks once a minute and is not part
+                        # of the Settings pane.
+                        same_changed = changed_pixels(refresh_after_ppm, f5_after_ppm, 139, 82, 1140, 667)
                         same_stamp = changed_pixels(refresh_after_ppm, f5_after_ppm, *TIMESTAMP_BOX)
                         same_other = same_changed - same_stamp if same_changed >= 0 else -1
                     else:
@@ -2160,7 +2453,7 @@ def run_test(args: argparse.Namespace) -> int:
                         f"(restored {v0:.2f}); timestamp pixels changed {stamp1} / {stamp2}; "
                         f"screen diff {pane_diff1:.2%}; vs Refresh-button result: {same_stamp} timestamp "
                         f"pixels differ, {same_other} other pixels differ")
-            check(names[40], f5_ok,
+            check(names[44], f5_ok,
                   f5_detail if f5_ok else f"Settings F5 key failed ({f5_detail})")
 
             # Close Settings and stop the simulated radios before Restart.
@@ -2181,8 +2474,9 @@ def run_test(args: argparse.Namespace) -> int:
             # Coordinates on the 1280x800 screen: dock Power (814, 749),
             # Restart button in the Power panel (814, 627).
             restart_ok = False
-            restart_detail = "Wi-Fi, audio, pane, refresh, and F5 checks not passed"
-            if (scan_ok and join_ok and volume_ok and mute_ok
+            restart_detail = "Files, Wi-Fi, audio, pane, refresh, and F5 checks not passed"
+            if (rename_ok and copy_ok and move_ok and delete_ok
+                    and scan_ok and join_ok and volume_ok and mute_ok
                     and system_ok and hardware_ok and display_ok and refresh_ok and f5_ok):
                 rs_panel_ppm = artifacts / "yee-power-panel-restart.ppm"
                 rs_panel_png = artifacts / "yee-power-panel-restart.png"
@@ -2275,7 +2569,7 @@ def run_test(args: argparse.Namespace) -> int:
                         f"second boot={boot2}, serial shell={shell2}, login screen={greeter2}, "
                         f"second sign-in={login2}, desktop restored (diff {desktop2_diff:.1%})"
                     )
-            check(names[41], restart_ok,
+            check(names[45], restart_ok,
                   restart_detail if restart_ok else f"Power panel Restart failed ({restart_detail})")
 
             # Final check: dock Power -> Power off button -> clean VM shutdown.
@@ -2320,7 +2614,7 @@ def run_test(args: argparse.Namespace) -> int:
                             f"Power off click -> QEMU exited in {shutdown_secs:.1f} s with code {rc}; "
                             f"serial shutdown markers: {', '.join(markers) or 'none'}"
                         )
-            check(names[42], poweroff_ok,
+            check(names[46], poweroff_ok,
                   poweroff_detail if poweroff_ok else f"Power off failed ({poweroff_detail})")
         else:
             for name in names[2:]:

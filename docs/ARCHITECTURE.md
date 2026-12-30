@@ -121,9 +121,24 @@ builds the experience, services, runtime, and ecosystem.
   the same `handleKey()` for keys a focused child (the Wi-Fi password field)
   leaves unhandled, and a pane switch or a closing join form returns focus
   to `keyCatcher`.
-- YeeYee Files: `list()`, `preview()`, and `places()` return JSON strings to
-  QML. `yee-files --list PATH` runs the same backend under `QCoreApplication`
-  and prints the listing without a display.
+- YeeYee Files: `list()`, `preview()`, `places()`, `copyInto()`, `moveInto()`,
+  `renameEntry()`, and `removeEntry()` return JSON strings to QML. `copyInto()`
+  and `moveInto()` work on files and folders (`copyTree()` copies folders
+  recursively and copies symlinks as links; a move falls back to copy and
+  delete when `QFile::rename` fails across file systems), `renameEntry()`
+  renames inside the same folder, and `removeEntry()` deletes a file or a
+  folder with its contents. The backend refuses `/`, a folder copied or moved
+  into itself, an existing target name, an empty name, `.`/`..`, names with
+  `/`, and names longer than 255 bytes. In QML a toolbar holds Copy…, Move…,
+  Rename…, and Delete plus a green/red status line. A single click selects a
+  file or folder (a folder opens with a double-click or Enter, Up/Down move
+  the selection, F2 opens Rename, the Delete key opens the delete
+  confirmation), and a modal dialog collects the new name or destination
+  folder path (the default destination is the folder one level up) with Enter
+  to confirm and Esc to cancel; after an operation the folder reloads and
+  selects the result in the same folder. `yee-files --list PATH` runs the
+  same backend under `QCoreApplication` and prints the listing without a
+  display.
 - Hardware report: `yee-hwd` reads `/etc/os-release`, `uname`, DMI files,
   `/proc/cpuinfo`, `/proc/meminfo`, `/sys/class/drm`, `/sys/block`,
   `/sys/class/net`, `/sys/bus/pci`, `/proc/asound/cards`, and firmware
@@ -146,7 +161,7 @@ builds the experience, services, runtime, and ecosystem.
 | --- | --- | --- |
 | Settings change controls | Display controls and an audio output-device picker in `yee-settings` | Not started (Network and Audio controls exist; System, Hardware, and Display panes are read-only) |
 | Multi-user login | PAM accounts beyond `root`, session picker | Not started (login screen signs in as `root` with PAM) |
-| File operations | Copy, move, rename, delete in `yee-files` | Not started (read-only live image) |
+| File operations beyond single items | Multi-select, drag and drop, overwrite prompt, undo/trash in `yee-files` | Not started (single-item copy, move, rename, and delete are done in 0.7.0; changes stay in RAM) |
 
 ## YeeYee layers (planned)
 

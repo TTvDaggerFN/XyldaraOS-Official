@@ -80,7 +80,7 @@ ecosystem on top.
     clicks Power in the dock and, with the mouse, **Lock**, **Restart**, and
     **Power off** in the panel. After **Restart** the guest reboots, boots
     the live ISO again, and a second sign-in through the login screen returns
-    to the desktop. After **Power off** the VM shuts down cleanly in 4.7 s
+    to the desktop. After **Power off** the VM shuts down cleanly in 3.9 s
     (QEMU exit code 0, serial shows the systemd power-off sequence and
     `reboot: Power down`).
 - **labwc shortcuts** (`/etc/xdg/labwc/rc.xml`): F10 / Super+Space toggle the
@@ -134,10 +134,18 @@ ecosystem on top.
   `hostapd`, and hands out DHCP leases with `dnsmasq`; `wlan0` stays managed
   by NetworkManager. The Settings Network pane lists only managed Ethernet
   and Wi-Fi devices.
-- **YeeYee Files (`yee-files`)**: a 1000x560 read-only file browser with a
-  Places sidebar (Home, Root, System config, Shared data, YeeYee, Temporary),
-  folder navigation, and text/image/binary preview. `yee-files --list PATH`
-  prints the folder listing as JSON for scripts and tests.
+- **YeeYee Files (`yee-files`)**: a 1000x560 file browser with a Places
+  sidebar (Home, Root, System config, Shared data, YeeYee, Temporary), folder
+  navigation, and text/image/binary preview. A toolbar has **Copy…**,
+  **Move…**, **Rename…**, and **Delete** buttons for the selected file or
+  folder: a click selects an item (a folder opens with a double-click or
+  Enter), **F2** renames, the **Delete** key opens a delete confirmation, and
+  the dialogs take a typed new name or destination folder path (Enter
+  confirms, Esc cancels). Copy and Move work recursively for folders, refuse
+  to copy or move a folder into itself, and refuse an existing target name
+  with a message; a green status line reports the result. Changes stay in RAM
+  until reboot. `yee-files --list PATH` prints the folder listing as JSON for
+  scripts and tests.
 - **Hardware detection (`yee-hwd`)**: a Qt 6 Core tool and enabled oneshot
   service (`yee-hwd.service`) that writes `/run/yeeyee/hardware.json`. It
   reports system identity, CPU, memory, GPUs, storage, network PCI devices and
@@ -164,8 +172,8 @@ ecosystem on top.
   (zstd), `/etc/os-release` 0.7.0, hostname `yee-live`,
   `yee-release.service`, `yee-welcome` banner, `yee-session`; tty1 runs
   `yee-login` (login screen → desktop session), and ttyS0 auto-logs in root.
-- **QEMU/OVMF boot and desktop test**: `tests/test-iso-boot.py` passes **43/43**
-  checks in 415 s with KVM: boot + serial shell, os-release/kernel/tools,
+- **QEMU/OVMF boot and desktop test**: `tests/test-iso-boot.py` passes **47/47**
+  checks in 498 s with KVM: boot + serial shell, os-release/kernel/tools,
   firmware/microcode/NetworkManager/resolved/login tools, `yee-hwd --json`,
   `yee-files --list`, login screen (labwc + ext-session-lock, PAM), typing
   ignored while the field is unfocused, wrong password rejected, clicking the
@@ -181,7 +189,12 @@ ecosystem on top.
   launcher and its Settings row) and dock Settings, mouse clicks on the
   Settings titlebar buttons (maximize, restore, minimize, Alt+Tab back,
   close), mouse drags that move the window by its titlebar and resize it from
-  its right edge, dock Files, a mouse click on **Scan** and on the listed
+  its right edge, dock Files, YeeYee Files operations on a lab folder under
+  `/root` (Home click and folder open, F2 rename dialog with a typed name and
+  Enter, Copy… with a typed destination and a dialog click on Copy for a file
+  and for a folder, Move… with a typed path and Enter, the Delete key and a
+  dialog click on Delete, each result checked on disk from the serial shell),
+  a mouse click on **Scan** and on the listed
   network in the Wi-Fi card, a wrong password in the join form being rejected
   and the right password joining the simulated WPA2 access point with DHCP
   (after mouse wheel scrolling of the pane), mouse clicks on the Audio
@@ -206,7 +219,7 @@ ecosystem on top.
 linux/archiso/profile/   archiso profile: packages, branding, boot config, live overlay
 linux/shell/             yee-shell: layer-shell desktop, top bar, dock, Start launcher
 linux/settings/          yee-settings: YeeYee Settings window, NetworkManager backend, CLI
-linux/files/             yee-files: YeeYee Files browser and --list backend
+linux/files/             yee-files: YeeYee Files browser, file operations, and --list backend
 linux/hwd/               yee-hwd: hardware detection tool and --json report
 linux/login/             yee-lockscreen: login greeter and session lock screen (Wayland client)
 linux/scripts/           setup-arch-env.sh (Arch + Qt 6 toolchain), build-iso.sh (ISO builder)
@@ -274,6 +287,9 @@ for what to record.
 
 ## Not built yet
 
+- YeeYee Files limits: one selected item at a time; no multi-select, drag
+  and drop, undo, or trash. An existing target name is refused with a
+  message instead of asking to overwrite.
 - Display and system change controls in YeeYee Settings (System, Hardware,
   and Display panes show live facts only). The Audio pane has volume and mute
   buttons, but there is no output-device picker, input volume, or

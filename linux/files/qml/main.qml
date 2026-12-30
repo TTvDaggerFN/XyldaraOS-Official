@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-YeeYeeOS-Proprietary
 // YeeYee Files 0.7.0: folder browser and file previewer for the live desktop.
+// Copy, Move, Rename, and Delete work on the selected file or folder through
+// the Copy…, Move…, Rename…, and Delete buttons or F2 and the Delete key.
 import QtQuick
 import QtQuick.Window
 
@@ -24,6 +26,11 @@ Window {
     property string selectedPath: ""
     property var previewData: ({})
     property var placesList: []
+    property string statusText: ""
+    property bool statusOk: true
+    property string dialogKind: ""
+    property string dialogError: ""
+    readonly property bool hasSelection: selectedPath.length > 0
 
     function navigate(path) {
         var data = {};
@@ -52,8 +59,11 @@ Window {
         } catch (e) {
             data = {};
         }
-        if (data.parent)
+        if (data.parent) {
+            statusText = "";
             navigate(data.parent);
+            listRoot.forceActiveFocus();
+        }
     }
 
     function selectFile(entry) {
@@ -65,11 +75,142 @@ Window {
         }
     }
 
-    function openEntry(entry) {
-        if (entry.isDir)
-            navigate(entry.path);
-        else
+    // A single click (or arrow key) selects a file or folder; a folder opens
+    // with a double-click or Enter.
+    function selectEntry(entry) {
+        selectedPath = entry.path;
+        if (entry.isDir) {
+            previewData = {
+                name: entry.name,
+                type: "note",
+                message: "Folder — double-click or press Enter to open it."
+            };
+        } else {
             selectFile(entry);
+        }
+    }
+
+    function openEntry(entry) {
+        if (entry.isDir) {
+            statusText = "";
+            navigate(entry.path);
+            listRoot.forceActiveFocus();
+        } else {
+            selectEntry(entry);
+        }
+    }
+
+    function selectedEntry() {
+        for (var i = 0; i < entries.length; ++i) {
+            if (entries[i].path === selectedPath)
+                return entries[i];
+        }
+        return null;
+    }
+
+    // Reload the current folder after an operation and select selectPath when
+    // it is an entry of this folder.
+    function reload(selectPath) {
+        navigate(currentPath);
+        if (selectPath) {
+            for (var i = 0; i < entries.length; ++i) {
+                if (entries[i].path === selectPath) {
+                    selectEntry(entries[i]);
+                    break;
+                }
+            }
+        }
+    }
+
+    function moveSelection(delta) {
+        if (entries.length === 0)
+            return;
+        var idx = -1;
+        for (var i = 0; i < entries.length; ++i) {
+            if (entries[i].path === selectedPath) {
+                idx = i;
+                break;
+            }
+        }
+        var next = idx < 0 ? (delta > 0 ? 0 : entries.length - 1)
+                           : Math.max(0, Math.min(entries.length - 1, idx + delta));
+        selectEntry(entries[next]);
+        fileList.positionViewAtIndex(next, ListView.Contain);
+    }
+
+    function parentOf(path) {
+        var slash = path.lastIndexOf("/");
+        return slash <= 0 ? "/" : path.substring(0, slash);
+    }
+
+    function openDialog(kind) {
+        var entry = selectedEntry();
+        if (!entry)
+            return;
+        dialogError = "";
+        dialogKind = kind;
+        if (kind === "copy" || kind === "move") {
+            // Default destination: the folder one level up.
+            dialogInput.text = parentOf(currentPath);
+            dialogInput.selectAll();
+            dialogScope.forceActiveFocus();
+            dialogInput.forceActiveFocus();
+        } else if (kind === "rename") {
+            dialogInput.text = entry.name;
+            dialogInput.selectAll();
+            dialogScope.forceActiveFocus();
+            dialogInput.forceActiveFocus();
+        } else {
+            dialogScope.forceActiveFocus();
+        }
+    }
+
+    function closeDialog() {
+        dialogKind = "";
+        dialogError = "";
+        listRoot.forceActiveFocus();
+    }
+
+    function confirmDialog() {
+        var entry = selectedEntry();
+        if (!entry) {
+            closeDialog();
+            return;
+        }
+        var kind = dialogKind;
+        var data = {};
+        try {
+            if (kind === "copy")
+                data = JSON.parse(files.copyInto(entry.path, dialogInput.text));
+            else if (kind === "move")
+                data = JSON.parse(files.moveInto(entry.path, dialogInput.text));
+            else if (kind === "rename")
+                data = JSON.parse(files.renameEntry(entry.path, dialogInput.text));
+            else if (kind === "delete")
+                data = JSON.parse(files.removeEntry(entry.path));
+            else
+                return;
+        } catch (e) {
+            data = { error: "The operation failed." };
+        }
+        if (data.error) {
+            dialogError = data.error;
+            return;
+        }
+        dialogKind = "";
+        dialogError = "";
+        statusOk = true;
+        if (kind === "copy")
+            statusText = "Copied " + entry.name + " to " + parentOf(data.target);
+        else if (kind === "move")
+            statusText = "Moved " + entry.name + " to " + parentOf(data.target);
+        else if (kind === "rename")
+            statusText = "Renamed " + entry.name + " to "
+                         + data.target.substring(data.target.lastIndexOf("/") + 1);
+        else
+            statusText = "Deleted " + entry.name;
+        reload(kind === "delete" ? "" : data.target);
+        listRoot.forceActiveFocus();
     }
 
     function sizeText(bytes) {
@@ -105,6 +246,7 @@ Window {
             placesList = [];
         }
         navigate(files.homePath());
+        listRoot.forceActiveFocus();
     }
 
     Rectangle {
@@ -219,10 +361,85 @@ Window {
         }
     }
 
+    // Action toolbar: Copy, Move, Rename, and Delete for the selected entry.
+    Rectangle {
+        id: toolbar
+        anchors.top: header.bottom
+        anchors.left: parent.left
+        anchors.right: parent.right
+        height: 44
+        color: "#0F1216"
+
+        Rectangle {
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.bottom: parent.bottom
+            height: 1
+            color: "#262C35"
+        }
+
+        Row {
+            anchors.left: parent.left
+            anchors.leftMargin: 20
+            anchors.verticalCenter: parent.verticalCenter
+            spacing: 10
+
+            Repeater {
+                model: [
+                    { label: "Copy…", action: "copy" },
+                    { label: "Move…", action: "move" },
+                    { label: "Rename…", action: "rename" },
+                    { label: "Delete", action: "delete" }
+                ]
+                Rectangle {
+                    width: actLabel.implicitWidth + 30
+                    height: 30
+                    radius: 8
+                    color: (actMouse.containsMouse && win.hasSelection) ? "#2E3540" : "#1C2129"
+                    border.width: 1
+                    border.color: "#343B46"
+                    opacity: win.hasSelection ? 1.0 : 0.45
+                    anchors.verticalCenter: parent.verticalCenter
+                    Text {
+                        id: actLabel
+                        anchors.centerIn: parent
+                        text: modelData.label
+                        color: win.cWhite
+                        font.family: "DejaVu Sans"
+                        font.pixelSize: 12
+                        font.weight: Font.DemiBold
+                    }
+                    MouseArea {
+                        id: actMouse
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        enabled: win.hasSelection
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: win.openDialog(modelData.action)
+                    }
+                }
+            }
+        }
+
+        Text {
+            anchors.left: parent.left
+            anchors.leftMargin: 520
+            anchors.right: parent.right
+            anchors.rightMargin: 20
+            anchors.verticalCenter: parent.verticalCenter
+            horizontalAlignment: Text.AlignRight
+            elide: Text.ElideMiddle
+            text: win.statusText
+            color: win.statusOk ? "#4CC38A" : "#F05A5A"
+            font.family: "DejaVu Sans"
+            font.pixelSize: 12
+        }
+    }
+
     // Places sidebar.
     Rectangle {
         id: sidebar
-        anchors.top: header.bottom
+        anchors.top: toolbar.bottom
         anchors.bottom: parent.bottom
         anchors.left: parent.left
         width: 180
@@ -293,7 +510,7 @@ Window {
             anchors.bottom: parent.bottom
             anchors.bottomMargin: 14
             wrapMode: Text.WordWrap
-            text: "Live session  ·  read-only"
+            text: "Live session  ·  changes stay in RAM"
             color: win.cMetalDim
             font.family: "DejaVu Sans"
             font.pixelSize: 11
@@ -303,7 +520,7 @@ Window {
     // File list.
     Rectangle {
         id: listPane
-        anchors.top: header.bottom
+        anchors.top: toolbar.bottom
         anchors.bottom: parent.bottom
         anchors.left: sidebar.right
         anchors.right: previewPane.left
@@ -314,8 +531,31 @@ Window {
             anchors.fill: parent
             focus: true
             Keys.onPressed: function (event) {
+                if (win.dialogKind !== "")
+                    return;
                 if (event.key === Qt.Key_Backspace) {
                     win.goUp();
+                    event.accepted = true;
+                } else if (event.key === Qt.Key_Up) {
+                    win.moveSelection(-1);
+                    event.accepted = true;
+                } else if (event.key === Qt.Key_Down) {
+                    win.moveSelection(1);
+                    event.accepted = true;
+                } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
+                    var entry = win.selectedEntry();
+                    if (entry)
+                        win.openEntry(entry);
+                    event.accepted = true;
+                } else if (event.key === Qt.Key_F2) {
+                    win.openDialog("rename");
+                    event.accepted = true;
+                } else if (event.key === Qt.Key_Delete) {
+                    win.openDialog("delete");
+                    event.accepted = true;
+                } else if (event.key === Qt.Key_Escape) {
+                    win.selectedPath = "";
+                    win.previewData = ({});
                     event.accepted = true;
                 }
             }
@@ -372,9 +612,14 @@ Window {
                         cursorShape: Qt.PointingHandCursor
                         onClicked: {
                             listRoot.forceActiveFocus();
-                            win.selectedPath = modelData.path;
-                            if (modelData.isDir) win.navigate(modelData.path);
-                            else win.selectFile(modelData);
+                            win.statusText = "";
+                            win.selectEntry(modelData);
+                        }
+                        onDoubleClicked: {
+                            if (modelData.isDir) {
+                                win.statusText = "";
+                                win.navigate(modelData.path);
+                            }
                         }
                     }
 
@@ -451,7 +696,7 @@ Window {
     // Preview pane.
     Rectangle {
         id: previewPane
-        anchors.top: header.bottom
+        anchors.top: toolbar.bottom
         anchors.bottom: parent.bottom
         anchors.right: parent.right
         width: 320
@@ -572,6 +817,188 @@ Window {
             color: win.cMetalDim
             font.family: "DejaVu Sans"
             font.pixelSize: 12
+        }
+    }
+
+    // Modal dialog for Copy, Move, Rename, and Delete.
+    FocusScope {
+        id: dialogScope
+        anchors.fill: parent
+        visible: win.dialogKind !== ""
+        z: 40
+
+        Keys.onPressed: function (event) {
+            if (event.key === Qt.Key_Escape) {
+                win.closeDialog();
+                event.accepted = true;
+            } else if ((event.key === Qt.Key_Return || event.key === Qt.Key_Enter)
+                       && win.dialogKind === "delete") {
+                win.confirmDialog();
+                event.accepted = true;
+            }
+        }
+
+        Rectangle {
+            anchors.fill: parent
+            color: Qt.rgba(0, 0, 0, 0.6)
+            MouseArea {
+                anchors.fill: parent
+                onClicked: {}
+            }
+        }
+
+        Rectangle {
+            id: dialogPanel
+            anchors.centerIn: parent
+            width: 480
+            height: 214
+            radius: 12
+            color: "#141920"
+            border.width: 1
+            border.color: "#343B46"
+
+            Text {
+                id: dialogTitle
+                anchors.top: parent.top
+                anchors.topMargin: 18
+                anchors.left: parent.left
+                anchors.leftMargin: 22
+                text: win.dialogKind === "copy" ? "Copy to folder"
+                      : win.dialogKind === "move" ? "Move to folder"
+                      : win.dialogKind === "rename" ? "Rename" : "Delete"
+                color: win.cWhite
+                font.family: "DejaVu Sans"
+                font.pixelSize: 15
+                font.weight: Font.DemiBold
+            }
+            Text {
+                id: dialogSubject
+                anchors.top: dialogTitle.bottom
+                anchors.topMargin: 8
+                anchors.left: parent.left
+                anchors.leftMargin: 22
+                anchors.right: parent.right
+                anchors.rightMargin: 22
+                elide: Text.ElideMiddle
+                text: {
+                    var entry = win.selectedEntry();
+                    var name = entry ? entry.name : "";
+                    if (win.dialogKind === "delete")
+                        return "Delete \"" + name + "\"? This cannot be undone.";
+                    if (win.dialogKind === "rename")
+                        return "New name for \"" + name + "\"";
+                    return "Destination folder for \"" + name + "\"";
+                }
+                color: win.cMetal
+                font.family: "DejaVu Sans"
+                font.pixelSize: 12
+            }
+            Rectangle {
+                id: inputBox
+                visible: win.dialogKind !== "delete"
+                anchors.top: dialogSubject.bottom
+                anchors.topMargin: 12
+                anchors.left: parent.left
+                anchors.leftMargin: 22
+                anchors.right: parent.right
+                anchors.rightMargin: 22
+                height: 36
+                radius: 8
+                color: "#0F1216"
+                border.width: 1
+                border.color: dialogInput.activeFocus ? win.cRed : "#343B46"
+
+                TextInput {
+                    id: dialogInput
+                    anchors.fill: parent
+                    anchors.leftMargin: 12
+                    anchors.rightMargin: 12
+                    verticalAlignment: TextInput.AlignVCenter
+                    color: win.cWhite
+                    selectionColor: win.cRed
+                    selectedTextColor: "#FFFFFF"
+                    font.family: "DejaVu Sans"
+                    font.pixelSize: 13
+                    selectByMouse: true
+                    clip: true
+                    Keys.onPressed: function (event) {
+                        if (event.key === Qt.Key_Escape) {
+                            win.closeDialog();
+                            event.accepted = true;
+                        } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
+                            win.confirmDialog();
+                            event.accepted = true;
+                        }
+                    }
+                }
+            }
+            Text {
+                anchors.top: win.dialogKind === "delete" ? dialogSubject.bottom : inputBox.bottom
+                anchors.topMargin: win.dialogKind === "delete" ? 10 : 8
+                anchors.left: parent.left
+                anchors.leftMargin: 22
+                anchors.right: parent.right
+                anchors.rightMargin: 22
+                elide: Text.ElideRight
+                text: win.dialogError
+                color: "#F05A5A"
+                font.family: "DejaVu Sans"
+                font.pixelSize: 11
+            }
+            Row {
+                anchors.right: parent.right
+                anchors.rightMargin: 22
+                anchors.bottom: parent.bottom
+                anchors.bottomMargin: 18
+                spacing: 10
+
+                Rectangle {
+                    width: 100
+                    height: 34
+                    radius: 8
+                    color: cancelMouse.containsMouse ? "#2E3540" : "#1C2129"
+                    border.width: 1
+                    border.color: "#343B46"
+                    Text {
+                        anchors.centerIn: parent
+                        text: "Cancel"
+                        color: win.cWhite
+                        font.family: "DejaVu Sans"
+                        font.pixelSize: 12
+                        font.weight: Font.DemiBold
+                    }
+                    MouseArea {
+                        id: cancelMouse
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: win.closeDialog()
+                    }
+                }
+                Rectangle {
+                    width: 110
+                    height: 34
+                    radius: 8
+                    color: dialogOkMouse.containsMouse ? "#E23A3A" : win.cRed
+                    Text {
+                        anchors.centerIn: parent
+                        text: win.dialogKind === "copy" ? "Copy"
+                              : win.dialogKind === "move" ? "Move"
+                              : win.dialogKind === "rename" ? "Rename" : "Delete"
+                        color: "#FFFFFF"
+                        font.family: "DejaVu Sans"
+                        font.pixelSize: 12
+                        font.weight: Font.DemiBold
+                    }
+                    MouseArea {
+                        id: dialogOkMouse
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: win.confirmDialog()
+                    }
+                }
+            }
         }
     }
 }

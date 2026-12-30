@@ -1,11 +1,11 @@
 {
   "iso": "/workspace/chats/8207515a5ea64b463d6ad46a/build/iso-out/yeeyeeos-0.7.0-dev-x86_64.iso",
-  "iso_sha256": "77cddc2f901ad298635f742c7a0b61ea6fc076053673fec8489bddb7d675f78e",
+  "iso_sha256": "b7f9aef21b1a89212cfa812921e2b798b84fbb144e70b996dbd172494f49eee5",
   "emulator": "qemu-system-x86_64",
   "firmware": "/workspace/homes/8207515a5ea64b463d6ad46a/toolchain/root/usr/share/OVMF",
   "acceleration": "kvm",
   "suite": "linux-iso-boot",
-  "duration_seconds": 414.96,
+  "duration_seconds": 497.96,
   "failures": [],
   "checks": [
     {
@@ -121,7 +121,7 @@
     {
       "name": "Super+E launches YeeYee Files and its window renders",
       "ok": true,
-      "detail": "window rendered, screen diff 10.2% vs desktop"
+      "detail": "window rendered, screen diff 10.8% vs desktop"
     },
     {
       "name": "Super+L locks the session with the YeeYeeOS lock screen (ext-session-lock)",
@@ -166,7 +166,27 @@
     {
       "name": "Mouse click on the dock Files button opens YeeYee Files",
       "ok": true,
-      "detail": "dock Files click opened YeeYee Files (diff 10.6% vs desktop)"
+      "detail": "dock Files click opened YeeYee Files (diff 11.1% vs desktop)"
+    },
+    {
+      "name": "F2 in YeeYee Files renames a file with the keyboard",
+      "ok": true,
+      "detail": "notes.txt row click + F2 -> rename dialog (UI diff 53.6%, red button pixels 3460); typed 'renamed.txt' + Enter -> /root/lab/renamed.txt has the old content and notes.txt is gone; green status pixels 424"
+    },
+    {
+      "name": "Copy button in YeeYee Files copies a file and a folder with the mouse",
+      "ok": true,
+      "detail": "renamed.txt selected; Copy\u2026 click + typed '/root/lab/docs' -> dialog (UI diff 53.6%, red button pixels 3541); Copy button click -> /root/lab/docs/renamed.txt has the content, green status pixels 453; docs folder row click + Copy\u2026 + '/root' + Copy click -> /root/docs has inner.txt and renamed.txt (recursive copy), green status pixels 231, UI diff 0.12% vs after the file copy"
+    },
+    {
+      "name": "Move button in YeeYee Files moves a file with a typed path and Enter",
+      "ok": true,
+      "detail": "draft.txt row click + Move\u2026 click + typed '/root/lab/docs' (red button pixels 3532) + Enter -> /root/lab/docs/draft.txt has 'move me' and /root/lab/draft.txt is gone; green status pixels 405, UI diff 0.37% vs before the move"
+    },
+    {
+      "name": "Delete key in YeeYee Files deletes a file after a mouse click on Delete",
+      "ok": true,
+      "detail": "temp.txt row click + Delete key -> confirmation dialog (red button pixels 3508), mouse click on Delete -> /root/lab/temp.txt is gone and the other entries remain; green status pixels 236, UI diff 0.27% vs before the delete"
     },
     {
       "name": "Mouse click on the Scan button in YeeYee Settings lists the simulated Wi-Fi network (yee-wifi-sim)",
@@ -206,7 +226,7 @@
     {
       "name": "Mouse click on the Settings Refresh button re-reads the output volume (wpctl) and updates the timestamp",
       "ok": true,
-      "detail": "wpctl volume 0.40 -> set 0.25 out-of-band, click Refresh -> pane shows 0.25; meter green pixels 2332 -> 1452 -> 2332 (restored 0.40); timestamp pixels changed 102 / 67; screen diff 0.35%"
+      "detail": "wpctl volume 0.40 -> set 0.25 out-of-band, click Refresh -> pane shows 0.25; meter green pixels 2332 -> 1452 -> 2332 (restored 0.40); timestamp pixels changed 102 / 67; screen diff 0.34%"
     },
     {
       "name": "F5 in the Settings window re-reads the output volume (wpctl) and shows the same pane as the Refresh button",
@@ -221,7 +241,7 @@
     {
       "name": "Mouse click on the Power off button in the Power panel shuts the VM down cleanly",
       "ok": true,
-      "detail": "Power off click -> QEMU exited in 4.7 s with code 0; serial shutdown markers: reboot: Power down, Reached target System Power Off, Finished System Power Off"
+      "detail": "Power off click -> QEMU exited in 3.9 s with code 0; serial shutdown markers: reboot: Power down, Reached target System Power Off, Finished System Power Off"
     }
   ]
 }

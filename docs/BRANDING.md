@@ -23,7 +23,12 @@ window theme (`/usr/share/themes/YeeYee/openbox-3/`). See
 `yee-settings-audio-volume-up-0.7.0.png`,
 `yee-settings-audio-muted-0.7.0.png`,
 `yee-settings-audio-unmuted-0.7.0.png`,
-`yee-settings-network-disconnected-0.7.0.png`, and `yee-files-0.7.0.png`.
+`yee-settings-network-disconnected-0.7.0.png`, `yee-files-0.7.0.png`,
+`yee-files-lab-0.7.0.png`, `yee-files-rename-dialog-0.7.0.png`,
+`yee-files-renamed-0.7.0.png`, `yee-files-copy-dialog-0.7.0.png`,
+`yee-files-copied-file-0.7.0.png`, `yee-files-copied-folder-0.7.0.png`,
+`yee-files-move-dialog-0.7.0.png`, `yee-files-moved-0.7.0.png`,
+`yee-files-delete-dialog-0.7.0.png`, and `yee-files-deleted-0.7.0.png`.
 
 ## Direction
 

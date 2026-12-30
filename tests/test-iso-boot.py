@@ -12,8 +12,8 @@ output/input volume, mute, the output-device
 picker, the application mixer, and the hot-plug device watch, plus Refresh
 and F5), YeeYee Files (rename with F2, copy, move, delete, multi-select,
 the Replace prompt, Trash, Undo, and drag and drop with mouse and
-keyboard), the labwc titlebar buttons, window move/resize with the mouse,
-mouse wheel scrolling, a Wi-Fi scan and join against a simulated access
+keyboard), the labwc titlebar buttons, window move/resize/corner resize and
+edge/corner snapping with the mouse, mouse wheel scrolling, a Wi-Fi scan and join against a simulated access
 point (yee-wifi-sim), the hardware test kit command `yee-hw-report` (with
 `--tone`) and the getty on tty2, the Super+L lock screen, and Restart and
 Power off from the Power panel.
@@ -340,6 +340,7 @@ def run_test(args: argparse.Namespace) -> int:
         "Mouse clicks on the titlebar buttons maximize, restore, and minimize the Settings window",
         "Mouse drag on the Settings titlebar moves the window, and a drag on its right edge resizes it",
         "Mouse click on the Settings titlebar close button closes the window and returns to the desktop",
+        "Mouse drags snap the Settings window to the left/right edges and corners, and corner drags resize it",
         "Mouse click on the dock Files button opens YeeYee Files",
         "F2 in YeeYee Files renames a file with the keyboard",
         "Copy button in YeeYee Files copies a file and a folder with the mouse",
@@ -509,13 +510,16 @@ def run_test(args: argparse.Namespace) -> int:
         qmp_button(True)
         qmp_button(False, settle=0.4)
 
-    def qmp_drag(x1: int, y1: int, x2: int, y2: int, steps: int = 6) -> None:
+    def qmp_drag(x1: int, y1: int, x2: int, y2: int, steps: int = 6,
+                 settle: float = 0.03) -> None:
         """Press the left button at (x1, y1), move in steps, release at (x2, y2)."""
         qmp_pointer(x1, y1, settle=0.2)
         qmp_button(True, settle=0.25)
         for step in range(1, steps + 1):
             qmp_pointer(x1 + (x2 - x1) * step // steps,
-                        y1 + (y2 - y1) * step // steps, settle=0.03)
+                        y1 + (y2 - y1) * step // steps, settle=settle)
+        if settle > 0.03:
+            time.sleep(0.2)
         qmp_button(False, settle=0.6)
 
     def qmp_wheel(clicks: int, settle: float = 0.08) -> None:
@@ -1676,6 +1680,208 @@ def run_test(args: argparse.Namespace) -> int:
             check(names[31], tb_close_ok,
                   tb_close_detail if tb_close_ok else f"Titlebar Close button failed ({tb_close_detail})")
 
+            # labwc drag-to-edge snapping and corner resizing with the mouse.
+            # The usable area between the 52 px top bar and the 102 px dock is
+            # (0, 52)-(1279, 697). A titlebar drag that ends within 10 px of
+            # the left or right edge snaps the window to that half of the
+            # usable area; within cornerRange (50 px) of a usable-area corner
+            # it snaps to that quarter instead, and at the top edge it
+            # maximizes (topMaximize yes). Dragging the 8 px invisible border
+            # at the bottom-right or top-left corner resizes width and height
+            # together. Unsnapping keeps the grab offset from the old window
+            # origin: dragging the snapped titlebar center to (458, 95) (or
+            # (458, 85) from the quarter) puts the window back at its centered
+            # place. The Settings window has minimumWidth 820 and
+            # minimumHeight 460 (QML), so the corner drags shrink it by 80x40
+            # and 40x20 to stay above that limit.
+            snap_resize_ok = False
+            snap_resize_detail = "Titlebar Close check not passed"
+            if tb_close_ok:
+                qmp_key("meta_l", "ret")  # Super+Return opens YeeYee Settings
+                opened = wait_proc("yee-settings", 8.0)
+                snap_resize_detail = "Super+Return did not start yee-settings"
+                if opened:
+                    time.sleep(1.8)
+                    sb_ppm = artifacts / "yee-settings-snap-base.ppm"
+                    sb_png = artifacts / "yee-settings-snap-base.png"
+                    sb_ok, sb_diff = grab(sb_ppm, sb_png, ppm, 0.20)
+                    sb_frame = window_frame(sb_ppm) if sb_ok else None
+
+                    def snap_shot(name: str, keep: bool = True) -> tuple[Path, tuple[int, int, int, int] | None, float]:
+                        spp = artifacts / f"{name}.ppm"
+                        spn = artifacts / f"{name}.png"
+                        if not (qmp_screendump(str(spp)) and spp.is_file()):
+                            return spp, None, 1.0
+                        if keep:
+                            ppm_to_png(spp, spn)
+                        return spp, window_frame(spp), ppm_diff_ratio(ppm, spp)
+
+                    def near_frame(frame, expect, tol: int = 3) -> bool:
+                        return (frame is not None and len(frame) == 4
+                                and all(abs(a - b) <= tol for a, b in zip(frame, expect)))
+
+                    right_ok = unsnap_ok = left_ok = unsnap_left_ok = corner_ok = False
+                    unsnap_quarter_ok = top_ok = restored_ok = br_ok = tl_ok = snap_closed = False
+                    notes: list[str] = []
+                    if sb_frame is None:
+                        notes.append(f"reopen diff {sb_diff:.1%} vs desktop, no window frame")
+                    else:
+                        base_exp = sb_frame
+                        right_half = (640, 52, 1279, 697)
+                        left_half = (0, 52, 639, 697)
+                        quarter = (0, 52, 639, 374)
+                        cur: tuple[int, int, int, int] | None = sb_frame
+
+                        # 1. Right-edge snap -> right half of the usable area.
+                        qmp_drag((cur[0] + cur[2]) // 2, cur[1] + 13, 1276, 250)
+                        time.sleep(0.8)
+                        r_ppm, r_frame, r_diff = snap_shot("yee-settings-snap-right")
+                        right_ok = (near_frame(r_frame, right_half)
+                                    and (artifacts / "yee-settings-snap-right.png").stat().st_size > 8000)
+                        notes.append(f"right edge -> frame {r_frame} (diff {r_diff:.1%} vs desktop)")
+                        cur = None
+
+                        # 2. Unsnap from the right half -> centered window again.
+                        if right_ok:
+                            qmp_drag(959, 65, 458, 95)
+                            time.sleep(0.8)
+                            u_ppm, u_frame, _ = snap_shot("yee-settings-snap-unsnapped")
+                            u_back = ppm_diff_ratio(sb_ppm, u_ppm)
+                            unsnap_ok = near_frame(u_frame, base_exp) and u_back < 0.06
+                            notes.append(f"unsnap -> frame {u_frame} (diff {u_back:.2%})")
+                            if unsnap_ok:
+                                cur = u_frame
+
+                        # 3. Left-edge snap -> left half of the usable area.
+                        if cur is not None:
+                            qmp_drag((cur[0] + cur[2]) // 2, cur[1] + 13, 4, 250)
+                            time.sleep(0.8)
+                            l_ppm, l_frame, l_diff = snap_shot("yee-settings-snap-left")
+                            left_ok = (near_frame(l_frame, left_half)
+                                       and (artifacts / "yee-settings-snap-left.png").stat().st_size > 8000)
+                            notes.append(f"left edge -> frame {l_frame} (diff {l_diff:.1%} vs desktop)")
+                            cur = None
+
+                        # 4. Unsnap from the left half.
+                        if left_ok:
+                            qmp_drag(319, 65, 458, 95)
+                            time.sleep(0.8)
+                            _, ul_frame, _ = snap_shot("yee-settings-snap-verify", keep=False)
+                            unsnap_left_ok = near_frame(ul_frame, base_exp)
+                            notes.append(f"unsnap left -> frame {ul_frame}")
+                            if unsnap_left_ok:
+                                cur = ul_frame
+
+                        # 5. Top-left corner snap -> top-left quarter.
+                        if cur is not None:
+                            qmp_drag((cur[0] + cur[2]) // 2, cur[1] + 13, 4, 56)
+                            time.sleep(0.8)
+                            c_ppm, c_frame, c_diff = snap_shot("yee-settings-snap-corner")
+                            corner_ok = (near_frame(c_frame, quarter)
+                                         and (artifacts / "yee-settings-snap-corner.png").stat().st_size > 8000)
+                            notes.append(f"top-left corner -> frame {c_frame} (diff {c_diff:.1%} vs desktop)")
+                            cur = None
+
+                        # 6. Unsnap from the quarter (ending at y 85 restores the
+                        #    top edge to the reopened window position).
+                        if corner_ok:
+                            qmp_drag(319, 65, 458, 85)
+                            time.sleep(0.8)
+                            _, uq_frame, _ = snap_shot("yee-settings-snap-verify", keep=False)
+                            unsnap_quarter_ok = near_frame(uq_frame, base_exp)
+                            notes.append(f"unsnap quarter -> frame {uq_frame}")
+                            if unsnap_quarter_ok:
+                                cur = uq_frame
+
+                        # 7. Top-edge snap maximizes the window (topMaximize yes).
+                        if cur is not None:
+                            qmp_drag((cur[0] + cur[2]) // 2, cur[1] + 13, 640, 56)
+                            time.sleep(0.8)
+                            t_ppm, t_frame, t_diff = snap_shot("yee-settings-snap-top")
+                            t_png = artifacts / "yee-settings-snap-top.png"
+                            t_glyphs = [bright_pixels(t_ppm, gx - 8, 56, gx + 8, 72)
+                                        for gx in (1205, 1235, 1265)]
+                            top_ok = (t_frame is None and t_diff >= 0.15
+                                      and all(n >= 3 for n in t_glyphs)
+                                      and t_png.stat().st_size > 8000)
+                            notes.append(f"top edge -> no red border={t_frame is None}, "
+                                         f"diff {t_diff:.1%} vs desktop, glyph px {t_glyphs}")
+                            cur = None
+
+                        # 8. Restore with the maximize button at the top right.
+                        rs_ppm = rs_frame = None
+                        if top_ok:
+                            qmp_mouse(1235, 64)
+                            time.sleep(1.0)
+                            rs_ppm, rs_frame, rs_diff = snap_shot("yee-settings-snap-restored")
+                            restored_ok = near_frame(rs_frame, base_exp)
+                            notes.append(f"maximize button -> frame {rs_frame} (diff {rs_diff:.1%} vs desktop)")
+                            if restored_ok:
+                                cur = rs_frame
+
+                        # 9. Bottom-right corner resize (-80, -40): both the
+                        #    width and the height shrink; the vacated strips
+                        #    show the desktop again.
+                        br_ppm = br_frame = None
+                        if cur is not None and rs_ppm is not None:
+                            sx0, sy0, sx1, sy1 = cur
+                            qmp_drag(sx1 + 2, sy1 + 2, sx1 + 2 - 80, sy1 + 2 - 40, steps=10, settle=0.06)
+                            time.sleep(0.8)
+                            br_ppm, br_frame, _ = snap_shot("yee-settings-corner-resized")
+                            br_png = artifacts / "yee-settings-corner-resized.png"
+                            if br_frame is not None:
+                                geo_ok = near_frame(br_frame, (sx0, sy0, sx1 - 80, sy1 - 40), tol=4)
+                                nx0, ny0, nx1, ny1 = br_frame
+                                r_chg = changed_pixels(rs_ppm, br_ppm, nx1 + 2, ny0 + 3, sx1 - 2, ny1 - 3)
+                                r_desk = changed_pixels(br_ppm, ppm, nx1 + 2, ny0 + 3, sx1 - 2, ny1 - 3)
+                                b_chg = changed_pixels(rs_ppm, br_ppm, nx0 + 3, ny1 + 2, nx1 - 3, sy1 - 2)
+                                b_desk = changed_pixels(br_ppm, ppm, nx0 + 3, ny1 + 2, nx1 - 3, sy1 - 2)
+                                br_ok = (geo_ok and r_chg >= 3000 and b_chg >= 3000
+                                         and 0 <= r_desk <= 200 and 0 <= b_desk <= 200
+                                         and br_png.stat().st_size > 8000)
+                                notes.append(f"bottom-right corner (-80,-40) -> frame {br_frame} "
+                                             f"(strips changed {r_chg}/{b_chg} px, vs desktop {r_desk}/{b_desk} px)")
+                            else:
+                                notes.append("bottom-right corner drag: no window frame")
+
+                        # 10. Top-left corner resize (+40, +20): the opposite
+                        #     corner moves in; the right and bottom edges stay.
+                        if br_ok and br_frame is not None and br_ppm is not None:
+                            gx0, gy0, gx1, gy1 = br_frame
+                            qmp_drag(gx0 - 2, gy0 - 2, gx0 - 2 + 40, gy0 - 2 + 20, steps=10, settle=0.06)
+                            time.sleep(0.8)
+                            tl_ppm, tl_frame, _ = snap_shot("yee-settings-corner-resized-tl")
+                            tl_png = artifacts / "yee-settings-corner-resized-tl.png"
+                            if tl_frame is not None:
+                                geo_ok = near_frame(tl_frame, (gx0 + 40, gy0 + 20, gx1, gy1), tol=4)
+                                nx0, ny0, nx1, ny1 = tl_frame
+                                t_chg = changed_pixels(br_ppm, tl_ppm, nx0 + 3, gy0 + 2, nx1 - 3, ny0 - 2)
+                                t_desk = changed_pixels(tl_ppm, ppm, nx0 + 3, gy0 + 2, nx1 - 3, ny0 - 2)
+                                l_chg = changed_pixels(br_ppm, tl_ppm, gx0 + 2, ny0 + 2, nx0 - 2, ny1 - 3)
+                                l_desk = changed_pixels(tl_ppm, ppm, gx0 + 2, ny0 + 2, nx0 - 2, ny1 - 3)
+                                tl_ok = (geo_ok and t_chg >= 300 and l_chg >= 1000
+                                         and 0 <= t_desk <= 200 and 0 <= l_desk <= 200
+                                         and tl_png.stat().st_size > 8000)
+                                notes.append(f"top-left corner (+40,+20) -> frame {tl_frame} "
+                                             f"(strips changed {t_chg}/{l_chg} px, vs desktop {t_desk}/{l_desk} px)")
+                            else:
+                                notes.append("top-left corner drag: no window frame")
+
+                        # 11. Close the window so the Files check starts from a
+                        #     clean desktop.
+                        if proc_running("yee-settings"):
+                            qmp_key("alt", "f4")
+                            snap_closed = wait_gone("yee-settings", 10.0)
+                            time.sleep(1.0)
+                        else:
+                            snap_closed = True
+                    snap_resize_ok = (right_ok and unsnap_ok and left_ok and unsnap_left_ok
+                                      and corner_ok and unsnap_quarter_ok and top_ok
+                                      and restored_ok and br_ok and tl_ok and snap_closed)
+                    snap_resize_detail = "; ".join(notes) + f"; closed={snap_closed}"
+            check(names[32], snap_resize_ok,
+                  snap_resize_detail if snap_resize_ok else f"Window snapping/corner resize failed ({snap_resize_detail})")
+
             # Dock Files button opens YeeYee Files.
             dock_files_ppm = artifacts / "yee-files-dock-click.ppm"
             dock_files_png = artifacts / "yee-files-dock-click.png"
@@ -1690,7 +1896,7 @@ def run_test(args: argparse.Namespace) -> int:
                     win_ok, win_diff = grab(dock_files_ppm, dock_files_png, ppm, 0.05)
                     dock_files_ok = win_ok
                     dock_files_detail = f"dock Files click opened YeeYee Files (diff {win_diff:.1%} vs desktop)"
-            check(names[32], dock_files_ok,
+            check(names[33], dock_files_ok,
                   dock_files_detail if dock_files_ok else f"Dock Files button failed ({dock_files_detail})")
 
             # YeeYee Files operations: rename with F2, copy with the Copy…
@@ -1967,13 +2173,13 @@ def run_test(args: argparse.Namespace) -> int:
                         f"{dd_red}), mouse click on Delete -> /root/lab/temp.txt is gone and the other "
                         f"entries remain; green status pixels {dl_green}, UI diff {dl_diff:.2%} vs "
                         f"before the delete")
-            check(names[33], rename_ok,
+            check(names[34], rename_ok,
                   rename_detail if rename_ok else f"F2 rename in YeeYee Files failed ({rename_detail})")
-            check(names[34], copy_ok,
+            check(names[35], copy_ok,
                   copy_detail if copy_ok else f"Copy in YeeYee Files failed ({copy_detail})")
-            check(names[35], move_ok,
+            check(names[36], move_ok,
                   move_detail if move_ok else f"Move in YeeYee Files failed ({move_detail})")
-            check(names[36], delete_ok,
+            check(names[37], delete_ok,
                   delete_detail if delete_ok else f"Delete in YeeYee Files failed ({delete_detail})")
 
             # Remaining Files actions: Trash + Undo, multi-select with a
@@ -2126,11 +2332,11 @@ def run_test(args: argparse.Namespace) -> int:
                     f"drag undo.txt row 3 onto the docs folder row -> /root/lab/docs/undo.txt has "
                     f"'undo me' and /root/lab/undo.txt is gone; green status pixels {dg_green}, UI "
                     f"diff {dg_diff:.2%}")
-            check(names[37], trash_undo_ok,
+            check(names[38], trash_undo_ok,
                   trash_detail if trash_undo_ok else f"Trash/Undo in YeeYee Files failed ({trash_detail})")
-            check(names[38], replace_ok,
+            check(names[39], replace_ok,
                   replace_detail if replace_ok else f"Replace prompt/Undo in YeeYee Files failed ({replace_detail})")
-            check(names[39], drag_ok,
+            check(names[40], drag_ok,
                   drag_detail if drag_ok else f"Drag and drop in YeeYee Files failed ({drag_detail})")
 
             # Remaining Files limits: rubber-band selection, a Replace prompt
@@ -2467,16 +2673,16 @@ def run_test(args: argparse.Namespace) -> int:
                 delete_undo_detail += "; closing Files did not remove the session undo folder"
             delete_undo_ok = delete_undo_ok and undo_area_cleared
 
-            check(names[40], rubber_ok,
+            check(names[41], rubber_ok,
                   rubber_detail if rubber_ok else f"Rubber-band selection in YeeYee Files failed ({rubber_detail})")
-            check(names[41], drag_replace_ok,
+            check(names[42], drag_replace_ok,
                   drag_replace_detail if drag_replace_ok else f"Drag Replace prompt in YeeYee Files failed ({drag_replace_detail})")
-            check(names[42], delete_undo_ok,
+            check(names[43], delete_undo_ok,
                   (delete_undo_detail + "; closing Files removed the session undo folder")
                   if delete_undo_ok else f"Delete undo in YeeYee Files failed ({delete_undo_detail})")
-            check(names[43], newfolder_ok,
+            check(names[44], newfolder_ok,
                   newfolder_detail if newfolder_ok else f"New folder in YeeYee Files failed ({newfolder_detail})")
-            check(names[44], file_search_ok,
+            check(names[45], file_search_ok,
                   file_search_detail if file_search_ok else f"File search in YeeYee Files failed ({file_search_detail})")
 
             # Simulated Wi-Fi access point: mac80211_hwsim radios + hostapd +
@@ -2587,7 +2793,7 @@ def run_test(args: argparse.Namespace) -> int:
                                 scan_detail = "screendump failed after the Scan click"
                         else:
                             scan_detail = "screendump failed in the Network pane"
-            check(names[45], scan_ok,
+            check(names[46], scan_ok,
                   scan_detail if scan_ok else f"Wi-Fi Scan button failed ({scan_detail})")
 
             # Wi-Fi join form: scroll the list into view with the mouse wheel,
@@ -2688,7 +2894,7 @@ def run_test(args: argparse.Namespace) -> int:
                             f"{join_dev.get('ip4') if join_dev else []}, wifi in_use="
                             f"{join_net.get('in_use') if join_net else None}, green message pixels "
                             f"{joined_green}, UI diff {joined_diff:.1%}")
-            check(names[46], join_ok,
+            check(names[47], join_ok,
                   join_detail if join_ok else f"Wi-Fi join form failed ({join_detail})")
 
             # Audio pane: mouse clicks on Volume down, Volume up, and Mute
@@ -2818,7 +3024,7 @@ def run_test(args: argparse.Namespace) -> int:
                             f"{green0} -> {green1} -> {green2}, UI diff {diff1:.2%} then {diff2:.2%}")
                 else:
                     volume_detail = "Audio pane screenshot missing or blank"
-            check(names[47], volume_ok,
+            check(names[48], volume_ok,
                   volume_detail if volume_ok else f"Audio pane volume buttons failed ({volume_detail})")
 
             if volume_ok:
@@ -2870,7 +3076,7 @@ def run_test(args: argparse.Namespace) -> int:
                         f"volume {mv0:.2f} kept ({sm1[0] if sm1 else 'n/a'} / {sm2[0] if sm2 else 'n/a'}); "
                         f"card green pixels {green_m1} / {green_m2}, state-text red pixels {red_m1} / "
                         f"{red_m2}, UI diff {diff_m:.2%}")
-            check(names[48], mute_ok,
+            check(names[49], mute_ok,
                   mute_detail if mute_ok else f"Audio pane Mute button failed ({mute_detail})")
 
             # Output-device picker: the emulated machine has one HDA output,
@@ -3057,7 +3263,7 @@ def run_test(args: argparse.Namespace) -> int:
                                 picker_detail = f"click back on the Built-in Audio row failed ({picker_detail})"
                             elif not stop_ok:
                                 picker_detail = f"null sink destroy failed ({picker_detail})"
-            check(names[49], picker_ok,
+            check(names[50], picker_ok,
                   picker_detail if picker_ok else f"Audio pane output picker failed ({picker_detail})")
 
             # Input (default source) controls: the emulated HDA duplex codec
@@ -3279,9 +3485,9 @@ def run_test(args: argparse.Namespace) -> int:
                             f"{sv2[0] if sv2 else 'n/a'}; Mute click -> muted={sv3[1] if sv3 else 'n/a'}, "
                             f"Unmute click -> muted={sv4[1] if sv4 else 'n/a'}; after pkill the list is "
                             f"empty again and the UI diff vs the listed row is {gone_diff:.2%}")
-            check(names[50], input_ok,
+            check(names[51], input_ok,
                   input_detail if input_ok else f"Audio pane input controls failed ({input_detail})")
-            check(names[51], apps_ok,
+            check(names[52], apps_ok,
                   apps_detail if apps_ok else f"Audio pane application mixer failed ({apps_detail})")
 
             # Remaining Settings panes: mouse clicks on the sidebar System,
@@ -3326,7 +3532,7 @@ def run_test(args: argparse.Namespace) -> int:
                 if hardware_ok:
                     display_ok, display_detail = check_pane(
                         "Display", 386, 248, hardware_ppm, display_ppm, display_png)
-            check(names[52], system_ok,
+            check(names[53], system_ok,
                   system_detail if system_ok else f"Settings System pane click failed ({system_detail})")
 
             # System pane control: COMPUTER NAME field (500,300), Apply button
@@ -3380,11 +3586,11 @@ def run_test(args: argparse.Namespace) -> int:
                     f"{'yee-lab' if probe_ok else 'not changed'}, yee-settings --system-json hostname "
                     f"{hs_host!r}, green message pixels {hs_green}, UI diff {hs_diff:.2%}; CLI restore "
                     f"to yee-live: {'ok' if restored else 'failed'}")
-            check(names[53], hostname_ok,
+            check(names[54], hostname_ok,
                   hostname_detail if hostname_ok else f"System pane computer name control failed ({hostname_detail})")
-            check(names[54], hardware_ok,
+            check(names[55], hardware_ok,
                   hardware_detail if hardware_ok else f"Settings Hardware pane click failed ({hardware_detail})")
-            check(names[55], display_ok,
+            check(names[56], display_ok,
                   display_detail if display_ok else f"Settings Display pane click failed ({display_detail})")
 
             # Display pane controls: TOP BAR CLOCK buttons (they sit below
@@ -3474,7 +3680,7 @@ def run_test(args: argparse.Namespace) -> int:
                     f"(pane diff {pane_diff_s:.2%}); second click -> {clock_o} pixels, pill x {pill_o}; "
                     f"24-hour click -> clock24={d3.get('clock24')} ({clock_12} pixels, pill x {pill_12}); "
                     f"click again -> clock24={d4.get('clock24')} ({clock_24} pixels, pill x {pill_24})")
-            check(names[56], display_clock_ok,
+            check(names[57], display_clock_ok,
                   display_clock_detail if display_clock_ok
                   else f"Display pane top-bar clock controls failed ({display_clock_detail})")
 
@@ -3607,7 +3813,7 @@ def run_test(args: argparse.Namespace) -> int:
                             "wlr-randr --output Virtual-1 --mode 1280x800 --scale 1; echo YEE_END",
                             "YEE_END", timeout=8.0)
                     time.sleep(1.5)
-            check(names[57], display_screen_ok,
+            check(names[58], display_screen_ok,
                   display_screen_detail if display_screen_ok
                   else f"Display pane resolution/scale controls failed ({display_screen_detail})")
 
@@ -3676,7 +3882,7 @@ def run_test(args: argparse.Namespace) -> int:
                         f"{s1[0] if s1 else 'n/a'}; meter green pixels {green0} -> {green1} -> {green2} "
                         f"(restored {v0:.2f}); timestamp pixels changed {stamp1} / {stamp2}; "
                         f"screen diff {pane_diff1:.2%}")
-            check(names[58], refresh_ok,
+            check(names[59], refresh_ok,
                   refresh_detail if refresh_ok else f"Settings Refresh click failed ({refresh_detail})")
 
             # F5 in the Settings window: the key calls the same refresh() as
@@ -3760,7 +3966,7 @@ def run_test(args: argparse.Namespace) -> int:
                         f"(restored {v0:.2f}); timestamp pixels changed {stamp1} / {stamp2}; "
                         f"screen diff {pane_diff1:.2%}; vs Refresh-button result: {same_stamp} timestamp "
                         f"pixels differ, {same_other} other pixels differ")
-            check(names[59], f5_ok,
+            check(names[60], f5_ok,
                   f5_detail if f5_ok else f"Settings F5 key failed ({f5_detail})")
 
             # Close Settings and stop the simulated radios before Restart.
@@ -3870,7 +4076,7 @@ def run_test(args: argparse.Namespace) -> int:
                     f"getty@tty2={tty2_note}; "
                     f"bundle={bundle or 'none'}; HWKIT_RC={'0' if 'HWKIT_RC=0' in kit_plain else 'nonzero or missing'}"
                 )
-            check(names[60], hwkit_ok, hwkit_detail if hwkit_ok else f"hardware test kit failed ({hwkit_detail})")
+            check(names[61], hwkit_ok, hwkit_detail if hwkit_ok else f"hardware test kit failed ({hwkit_detail})")
 
             # Restart via mouse: dock Power -> Restart -> systemctl reboot.
             # QEMU runs without -no-reboot, so the guest resets and boots the
@@ -3881,14 +4087,14 @@ def run_test(args: argparse.Namespace) -> int:
             # Coordinates on the 1280x800 screen: dock Power (814, 749),
             # Restart button in the Power panel (814, 627).
             restart_ok = False
-            restart_detail = "Files, search, Wi-Fi, audio, mixer, pane, clock, screen, refresh, F5, and hardware-kit checks not passed"
+            restart_detail = "Files, search, Wi-Fi, audio, mixer, pane, clock, screen, refresh, F5, hardware-kit, and window snapping checks not passed"
             if (rename_ok and copy_ok and move_ok and delete_ok and trash_undo_ok and replace_ok
                     and drag_ok and rubber_ok and drag_replace_ok and delete_undo_ok
                     and newfolder_ok and file_search_ok
                     and search_ok and scan_ok and join_ok and volume_ok and mute_ok
                     and picker_ok and input_ok and apps_ok and system_ok and hostname_ok
                     and hardware_ok and display_ok and display_clock_ok and display_screen_ok
-                    and refresh_ok and f5_ok and hwkit_ok):
+                    and refresh_ok and f5_ok and hwkit_ok and snap_resize_ok):
                 rs_panel_ppm = artifacts / "yee-power-panel-restart.ppm"
                 rs_panel_png = artifacts / "yee-power-panel-restart.png"
                 boot2_ppm = artifacts / "yee-desktop-restarted.ppm"
@@ -3980,7 +4186,7 @@ def run_test(args: argparse.Namespace) -> int:
                         f"second boot={boot2}, serial shell={shell2}, login screen={greeter2}, "
                         f"second sign-in={login2}, desktop restored (diff {desktop2_diff:.1%})"
                     )
-            check(names[61], restart_ok,
+            check(names[62], restart_ok,
                   restart_detail if restart_ok else f"Power panel Restart failed ({restart_detail})")
 
             # Final check: dock Power -> Power off button -> clean VM shutdown.
@@ -4025,7 +4231,7 @@ def run_test(args: argparse.Namespace) -> int:
                             f"Power off click -> QEMU exited in {shutdown_secs:.1f} s with code {rc}; "
                             f"serial shutdown markers: {', '.join(markers) or 'none'}"
                         )
-            check(names[62], poweroff_ok,
+            check(names[63], poweroff_ok,
                   poweroff_detail if poweroff_ok else f"Power off failed ({poweroff_detail})")
         else:
             for name in names[2:]:

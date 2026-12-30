@@ -20,7 +20,7 @@ builds the experience, services, runtime, and ecosystem.
 | Layer | Choice | State |
 | --- | --- | --- |
 | Display protocol | Wayland | Active on tty1 |
-| Compositor / window management | `labwc` 0.20.3 (wlroots stacking compositor) | Runs on tty1 with SSD titlebars, default labwc key/mouse bindings, 4 virtual desktops; YeeYee theme in `/usr/share/themes/YeeYee/openbox-3/` |
+| Compositor / window management | `labwc` 0.20.3 (wlroots stacking compositor) | Runs on tty1 with SSD titlebars, default labwc key/mouse bindings, 4 virtual desktops; YeeYee theme in `/usr/share/themes/YeeYee/openbox-3/`. Drag-to-edge snapping (left/right half of the usable area), corner snapping (a quarter), top-edge maximize, and corner resizing (width and height together) are exercised by the boot test with the mouse |
 | Desktop technology | Qt 6 and QML | `yee-shell` (Qt Quick software rendering, Qt LayerShellQt) draws the desktop, top bar, and dock as layer-shell surfaces |
 | Applications | Qt 6 / QML | `yee-settings`, `yee-files`, `yee-hwd` (Qt 6 Core) installed in `/usr/local/bin` |
 | Graphics | virtio-gpu/DRM with wlroots pixman renderer and Mesa included; hardware GL/Vulkan not exercised | Software rendering only in tests |

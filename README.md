@@ -62,7 +62,12 @@ ecosystem on top.
   renderer. Applications open as normal windows with YeeYee titlebars (theme
   in `/usr/share/themes/YeeYee/openbox-3`). labwc defaults give drag, resize,
   minimize, maximize, **Alt+Tab**, **Alt+F4**, **Super+A**, snap-to-edge, and
-  four virtual desktops. The serial console ttyS0 stays a root shell.
+  four virtual desktops. Dragging a window by its titlebar to the left or
+  right edge snaps it to that half of the desktop area between the top bar
+  and the dock, dragging it to a corner snaps it to that quarter, and
+  dragging it to the top edge maximizes it; dragging a window corner resizes
+  width and height together. The automated test checks these with the mouse.
+  The serial console ttyS0 stays a root shell.
 - **YeeYeeOS shell (`yee-shell`)**: a Qt 6 / QML shell from `linux/shell/`
   built on Qt LayerShellQt. It uses three wlr-layer-shell surfaces:
   - **desktop** (background layer): grid backdrop, red accent glow, greeting;
@@ -83,7 +88,7 @@ ecosystem on top.
     clicks Power in the dock and, with the mouse, **Lock**, **Restart**, and
     **Power off** in the panel. After **Restart** the guest reboots, boots
     the live ISO again, and a second sign-in through the login screen returns
-    to the desktop. After **Power off** the VM shuts down cleanly in 3.7 s
+    to the desktop. After **Power off** the VM shuts down cleanly in 5.1 s
     (QEMU exit code 0, serial shows the systemd power-off sequence and
     `reboot: Power down`).
 - **labwc shortcuts** (`/etc/xdg/labwc/rc.xml`): F10 / Super+Space toggle the
@@ -241,8 +246,8 @@ ecosystem on top.
   `yee-release.service`, `yee-welcome` banner, `yee-session`; tty1 runs
   `yee-login` (login screen → desktop session), ttyS0 auto-logs in root, and
   tty2 (`Ctrl+Alt+F2`) has a text login for the hardware test kit command.
-- **QEMU/OVMF boot and desktop test**: `tests/test-iso-boot.py` passes **63/63**
-  checks in 800 s with KVM: boot + serial shell, os-release/kernel/tools,
+- **QEMU/OVMF boot and desktop test**: `tests/test-iso-boot.py` passes **64/64**
+  checks in 913 s with KVM: boot + serial shell, os-release/kernel/tools,
   firmware/microcode/NetworkManager/resolved/login tools, `yee-hwd --json`,
   `yee-files --list`, login screen (labwc + ext-session-lock, PAM), typing
   ignored while the field is unfocused, wrong password rejected, clicking the
@@ -260,7 +265,11 @@ ecosystem on top.
   launcher and its Settings row) and dock Settings, mouse clicks on the
   Settings titlebar buttons (maximize, restore, minimize, Alt+Tab back,
   close), mouse drags that move the window by its titlebar and resize it from
-  its right edge, dock Files, YeeYee Files operations on a lab folder under
+  its right edge, titlebar drags to the left/right edges that snap the window
+  to that half of the usable area, to the top-left corner that snap it to
+  that quarter, and to the top edge that maximize it (restored with the
+  maximize button), and bottom-right and top-left corner drags that resize
+  width and height together, dock Files, YeeYee Files operations on a lab folder under
   `/root` (Home click and folder open, F2 rename dialog with a typed name and
   Enter, Copy… with a typed destination and a dialog click on Copy for a file
   and for a folder, Move… with a typed path and Enter, the Delete key and a

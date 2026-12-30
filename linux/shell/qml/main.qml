@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: LicenseRef-YeeYeeOS-Proprietary
 // YeeYeeOS Shell 0.7.0: desktop (background layer), top bar, and
-// dock with the Start launcher and Power panel on the labwc compositor.
+// dock with the Start launcher (with an app search box) and Power panel on
+// the labwc compositor. The top-bar clock format follows the display
+// settings written by YeeYee Settings (clock24, clock_seconds).
 import QtQuick
 import QtQuick.Window
 
@@ -27,12 +29,71 @@ Window {
         property bool menuOpen: false
         property bool powerOpen: false
         property int selectedApp: 0
+        property string searchText: ""
+        // Top-bar clock settings, read from the file written by the YeeYee
+        // Settings Display pane (YEE_DISPLAY_CONF overrides the path).
+        property bool clock24: true
+        property bool clockSeconds: false
         property string platformLabel: shellPlatform
         property var apps: [
             { id: "settings", name: "Settings", detail: "System, hardware, network, audio", glyph: "S" },
             { id: "files", name: "Files", detail: "Browse folders and preview files", glyph: "F" }
         ]
-        property string timeText: Qt.formatTime(now, "HH:mm")
+        // Apps that match the Start launcher search text (all apps when the
+        // search is empty). selectedApp indexes this list.
+        property var filteredApps: {
+            var query = searchText.trim().toLowerCase();
+            if (query === "")
+                return apps;
+            var out = [];
+            for (var i = 0; i < apps.length; ++i) {
+                if (apps[i].name.toLowerCase().indexOf(query) >= 0)
+                    out.push(apps[i]);
+            }
+            return out;
+        }
+        onSearchTextChanged: selectedApp = 0
+
+        // Read the display settings: lines "clock24=1|0" and
+        // "clock_seconds=1|0". Defaults when missing: clock24=1, seconds off.
+        function reloadDisplayConf() {
+            var text = "";
+            try {
+                text = String(systemActions.readDisplayConf());
+            } catch (e) {
+                text = "";
+            }
+            var c24 = true;
+            var sec = false;
+            var lines = text.split("\n");
+            for (var i = 0; i < lines.length; ++i) {
+                var line = lines[i].trim();
+                if (line.indexOf("clock24=") === 0)
+                    c24 = line.substring(8).trim() !== "0";
+                else if (line.indexOf("clock_seconds=") === 0)
+                    sec = line.substring(14).trim() === "1";
+            }
+            clock24 = c24;
+            clockSeconds = sec;
+        }
+        Component.onCompleted: reloadDisplayConf()
+
+        // 24-hour "HH:mm" (the original format), "HH:mm:ss" with seconds;
+        // 12-hour "h:mm" or "h:mm:ss" plus " AM"/" PM".
+        property string timeText: {
+            var d = now;
+            if (clock24)
+                return Qt.formatTime(d, clockSeconds ? "HH:mm:ss" : "HH:mm");
+            var h = d.getHours();
+            var h12 = h % 12;
+            if (h12 === 0)
+                h12 = 12;
+            var pad = function (n) { return (n < 10 ? "0" : "") + n; };
+            var text = h12 + ":" + pad(d.getMinutes());
+            if (clockSeconds)
+                text += ":" + pad(d.getSeconds());
+            return text + (h < 12 ? " AM" : " PM");
+        }
         property string dateLong: Qt.formatDate(now, "dddd, d MMMM yyyy")
         property string dateShort: Qt.formatDate(now, "ddd d MMM")
         property string greeting: {
@@ -44,6 +105,10 @@ Window {
         }
 
         function setPanels(menu, power) {
+            if (menu && !menuOpen) {
+                searchText = "";
+                selectedApp = 0;
+            }
             menuOpen = menu;
             powerOpen = power;
             systemActions.setPanelOpen(menu || power);
@@ -62,10 +127,14 @@ Window {
             systemActions.launchApp(id);
         }
         function moveSelection(step) {
-            selectedApp = (selectedApp + step + apps.length) % apps.length;
+            var count = filteredApps.length;
+            if (count === 0)
+                return;
+            selectedApp = (selectedApp + step + count) % count;
         }
         function activateSelection() {
-            launch(apps[selectedApp].id);
+            if (selectedApp >= 0 && selectedApp < filteredApps.length)
+                launch(filteredApps[selectedApp].id);
         }
 
         // The three layer-shell windows; the C++ entry point applies their
@@ -219,7 +288,10 @@ Window {
         interval: 1000
         running: true
         repeat: true
-        onTriggered: shell.now = new Date()
+        onTriggered: {
+            shell.now = new Date();
+            shell.reloadDisplayConf();
+        }
     }
 
     Rectangle {
@@ -357,10 +429,17 @@ Window {
         Connections {
             target: shell
             function onMenuOpenChanged() {
-                if (shell.menuOpen) dockRoot.forceActiveFocus();
+                if (shell.menuOpen)
+                    startSearch.forceActiveFocus();
+                else
+                    dockRoot.forceActiveFocus();
             }
             function onPowerOpenChanged() {
                 if (shell.powerOpen) dockRoot.forceActiveFocus();
+            }
+            function onSearchTextChanged() {
+                if (startSearch.text !== shell.searchText)
+                    startSearch.text = shell.searchText;
             }
         }
 
@@ -434,7 +513,7 @@ Window {
             visible: opacity > 0.01
 
             onVisibleChanged: {
-                if (visible && shell.menuOpen) dockRoot.forceActiveFocus();
+                if (visible && shell.menuOpen) startSearch.forceActiveFocus();
             }
 
             Column {
@@ -467,7 +546,7 @@ Window {
                     Text {
                         anchors.right: parent.right
                         anchors.verticalCenter: parent.verticalCenter
-                        text: "↑ ↓ select  ·  Enter open  ·  Esc close"
+                        text: "type to search  ·  ↑ ↓ select  ·  Enter open  ·  Esc close"
                         color: "#6E7783"
                         font.family: "DejaVu Sans"
                         font.pixelSize: 11
@@ -481,86 +560,166 @@ Window {
                     font.pixelSize: 12
                 }
 
-                Repeater {
-                    model: shell.apps
-                    Rectangle {
-                        width: startPanel.width - 44
-                        height: 72
-                        radius: 10
-                        color: shell.selectedApp === index ? "#2A313B" : "#1E232B"
-                        border.width: 1
-                        border.color: shell.selectedApp === index ? "#D62B2B" : "#343B46"
+                // Fixed-height rows area: the app rows keep their screen
+                // positions while the search filters them, and a placeholder
+                // replaces them when nothing matches.
+                Item {
+                    width: parent.width
+                    height: 154
 
-                        MouseArea {
-                            anchors.fill: parent
-                            hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: {
-                                shell.selectedApp = index;
-                                shell.launch(modelData.id);
-                            }
-                        }
-
-                        Row {
-                            anchors.left: parent.left
-                            anchors.leftMargin: 14
-                            anchors.verticalCenter: parent.verticalCenter
-                            spacing: 14
-
+                    Column {
+                        spacing: 10
+                        Repeater {
+                            model: shell.filteredApps
                             Rectangle {
-                                width: 38
-                                height: 38
-                                radius: 9
-                                color: shell.selectedApp === index ? "#D62B2B" : "#232830"
+                                width: startPanel.width - 44
+                                height: 72
+                                radius: 10
+                                color: shell.selectedApp === index ? "#2A313B" : "#1E232B"
                                 border.width: 1
-                                border.color: shell.selectedApp === index ? "#F05A5A" : "#343B46"
-                                anchors.verticalCenter: parent.verticalCenter
-                                Text {
-                                    anchors.centerIn: parent
-                                    text: modelData.glyph
-                                    color: "#FFFFFF"
-                                    font.family: "DejaVu Sans"
-                                    font.pixelSize: 16
-                                    font.weight: Font.Bold
+                                border.color: shell.selectedApp === index ? "#D62B2B" : "#343B46"
+
+                                MouseArea {
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: {
+                                        shell.selectedApp = index;
+                                        shell.launch(modelData.id);
+                                    }
                                 }
-                            }
-                            Column {
-                                anchors.verticalCenter: parent.verticalCenter
-                                spacing: 3
+
+                                Row {
+                                    anchors.left: parent.left
+                                    anchors.leftMargin: 14
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    spacing: 14
+
+                                    Rectangle {
+                                        width: 38
+                                        height: 38
+                                        radius: 9
+                                        color: shell.selectedApp === index ? "#D62B2B" : "#232830"
+                                        border.width: 1
+                                        border.color: shell.selectedApp === index ? "#F05A5A" : "#343B46"
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        Text {
+                                            anchors.centerIn: parent
+                                            text: modelData.glyph
+                                            color: "#FFFFFF"
+                                            font.family: "DejaVu Sans"
+                                            font.pixelSize: 16
+                                            font.weight: Font.Bold
+                                        }
+                                    }
+                                    Column {
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        spacing: 3
+                                        Text {
+                                            text: modelData.name
+                                            color: "#F2F4F7"
+                                            font.family: "DejaVu Sans"
+                                            font.pixelSize: 14
+                                            font.weight: Font.DemiBold
+                                        }
+                                        Text {
+                                            text: modelData.detail
+                                            color: "#AEB6C2"
+                                            font.family: "DejaVu Sans"
+                                            font.pixelSize: 11
+                                        }
+                                    }
+                                }
+
                                 Text {
-                                    text: modelData.name
-                                    color: "#F2F4F7"
+                                    anchors.right: parent.right
+                                    anchors.rightMargin: 16
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    text: shell.selectedApp === index ? "Open  ↵" : "Open"
+                                    color: shell.selectedApp === index ? "#F2F4F7" : "#6E7783"
                                     font.family: "DejaVu Sans"
-                                    font.pixelSize: 14
+                                    font.pixelSize: 12
                                     font.weight: Font.DemiBold
                                 }
-                                Text {
-                                    text: modelData.detail
-                                    color: "#AEB6C2"
-                                    font.family: "DejaVu Sans"
-                                    font.pixelSize: 11
-                                }
                             }
                         }
+                    }
 
-                        Text {
-                            anchors.right: parent.right
-                            anchors.rightMargin: 16
-                            anchors.verticalCenter: parent.verticalCenter
-                            text: shell.selectedApp === index ? "Open  ↵" : "Open"
-                            color: shell.selectedApp === index ? "#F2F4F7" : "#6E7783"
-                            font.family: "DejaVu Sans"
-                            font.pixelSize: 12
-                            font.weight: Font.DemiBold
-                        }
+                    Text {
+                        visible: shell.filteredApps.length === 0
+                        anchors.left: parent.left
+                        anchors.leftMargin: 6
+                        anchors.top: parent.top
+                        anchors.topMargin: 26
+                        text: "No applications match."
+                        color: "#AEB6C2"
+                        font.family: "DejaVu Sans"
+                        font.pixelSize: 13
                     }
                 }
 
-                Text {
-                    text: "labwc manages application windows: drag title bars, resize edges, Alt+Tab, Alt+F4."
-                    color: "#6E7783"
-                    font.family: "DejaVu Sans"
-                    font.pixelSize: 11
+                // Search box below the rows. It takes keyboard focus while
+                // the launcher is open; typing filters the rows.
+                Rectangle {
+                    id: searchBox
+                    width: startPanel.width - 44
+                    height: 32
+                    radius: 8
+                    color: "#0F1216"
+                    border.width: 1
+                    border.color: startSearch.activeFocus ? "#D62B2B" : "#343B46"
+
+                    Text {
+                        anchors.left: parent.left
+                        anchors.leftMargin: 12
+                        anchors.verticalCenter: parent.verticalCenter
+                        visible: startSearch.text.length === 0
+                        text: "Search apps…"
+                        color: "#6E7783"
+                        font.family: "DejaVu Sans"
+                        font.pixelSize: 12
+                    }
+
+                    TextInput {
+                        id: startSearch
+                        objectName: "startSearch"
+                        anchors.fill: parent
+                        anchors.leftMargin: 12
+                        anchors.rightMargin: 12
+                        verticalAlignment: TextInput.AlignVCenter
+                        color: "#F2F4F7"
+                        selectionColor: "#D62B2B"
+                        selectedTextColor: "#FFFFFF"
+                        font.family: "DejaVu Sans"
+                        font.pixelSize: 12
+                        clip: true
+                        focus: shell.menuOpen
+                        Keys.onPressed: function (event) {
+                            if (event.key === Qt.Key_Escape) {
+                                if (startSearch.text.length > 0)
+                                    startSearch.text = "";
+                                else
+                                    shell.closePanels();
+                                event.accepted = true;
+                            } else if (event.key === Qt.Key_Down) {
+                                shell.moveSelection(1);
+                                event.accepted = true;
+                            } else if (event.key === Qt.Key_Up) {
+                                shell.moveSelection(-1);
+                                event.accepted = true;
+                            } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
+                                shell.activateSelection();
+                                event.accepted = true;
+                            } else if (event.key === Qt.Key_F10) {
+                                shell.toggleStart();
+                                event.accepted = true;
+                            }
+                        }
+                        onTextChanged: {
+                            if (shell.searchText !== text)
+                                shell.searchText = text;
+                        }
+                    }
                 }
             }
         }

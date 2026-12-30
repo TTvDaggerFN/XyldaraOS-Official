@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: LicenseRef-YeeYeeOS-Proprietary
 // YeeYee Files 0.7.0: file manager for the YeeYeeOS Linux live desktop.
-// Lists folders, navigates the file system, previews text and images, and
-// copies, moves, renames, and deletes files and folders. The live ISO runs
-// from RAM, so changes last only for the session.
+// Lists folders, navigates the file system, previews text and images, copies,
+// moves, renames, trashes, deletes, and undoes operations on files and
+// folders (single or multi-select). Trashed items go to the freedesktop Trash
+// under ~/.local/share/Trash with a .trashinfo file. The live ISO runs from
+// RAM, so changes last only for the session.
 #include <QDateTime>
 #include <QDebug>
 #include <QDir>
@@ -100,77 +102,248 @@ public:
         return QString::fromUtf8(QJsonDocument(obj).toJson(QJsonDocument::Compact));
     }
 
-    // Copy a file or folder (with its contents) into destDir.
+    // Copy one item into destDir. Kept for single-item callers.
     Q_INVOKABLE QString copyInto(const QString &path, const QString &destDir)
     {
-        const QFileInfo src(path);
-        if (!pathExists(src))
-            return errorJson(QStringLiteral("Source not found. Refresh the folder."));
-        const QFileInfo dest(destDir);
-        if (!dest.exists())
-            return errorJson(QStringLiteral("Destination folder not found."));
-        if (!dest.isDir())
-            return errorJson(QStringLiteral("Destination is not a folder."));
-        const QString source = src.absoluteFilePath();
-        const QString destPath = QDir(dest.absoluteFilePath()).absolutePath();
-        if (source == QLatin1String("/"))
-            return errorJson(QStringLiteral("Cannot copy the root folder."));
-        const bool isDir = src.isDir() && !src.isSymLink();
-        if (isDir && isInside(source, destPath))
-            return errorJson(QStringLiteral("Cannot copy a folder into itself."));
-        if (!QFileInfo(destPath).isWritable())
-            return errorJson(QStringLiteral("Permission denied: the folder is read-only."));
-        const QString name = src.fileName();
-        const QString target = QDir(destPath).filePath(name);
-        if (pathExists(QFileInfo(target)))
-            return errorJson(QStringLiteral("A file named %1 already exists in that folder.").arg(name));
-        const bool copied = isDir ? copyTree(source, target) : QFile::copy(source, target);
-        if (!copied) {
-            removeTree(target);
-            return errorJson(QStringLiteral("Copy failed (permission denied or disk full)."));
-        }
-        return okJson(QStringLiteral("copy"), source, target);
+        return copyPaths(pathsJson(QStringList{path}), destDir, false);
     }
-
-    // Move a file or folder into destDir (rename, or copy then delete when
-    // the destination is on another file system).
+    Q_INVOKABLE QString copyIntoOverwrite(const QString &path, const QString &destDir)
+    {
+        return copyPaths(pathsJson(QStringList{path}), destDir, true);
+    }
+    // Move one item into destDir. Kept for single-item callers.
     Q_INVOKABLE QString moveInto(const QString &path, const QString &destDir)
     {
-        const QFileInfo src(path);
-        if (!pathExists(src))
-            return errorJson(QStringLiteral("Source not found. Refresh the folder."));
+        return movePaths(pathsJson(QStringList{path}), destDir, false);
+    }
+    Q_INVOKABLE QString moveIntoOverwrite(const QString &path, const QString &destDir)
+    {
+        return movePaths(pathsJson(QStringList{path}), destDir, true);
+    }
+    Q_INVOKABLE QString removeEntry(const QString &path)
+    {
+        return removePaths(pathsJson(QStringList{path}));
+    }
+    Q_INVOKABLE QString trashEntry(const QString &path)
+    {
+        return trashPaths(pathsJson(QStringList{path}));
+    }
+
+    // Copy every item in pathsJson (a JSON array of absolute paths) into
+    // destDir. With overwrite=false, an existing target stops the whole batch
+    // and returns {"error":..., "exists":true, "name":...}; with overwrite=true
+    // the existing target is moved to the Trash first and can be restored by
+    // undo. One undo record covers the whole batch.
+    Q_INVOKABLE QString copyPaths(const QString &paths, const QString &destDir, bool overwrite)
+    {
+        const QStringList items = parsePaths(paths);
+        if (items.isEmpty())
+            return errorJson(QStringLiteral("Select an item first."));
         const QFileInfo dest(destDir);
         if (!dest.exists())
             return errorJson(QStringLiteral("Destination folder not found."));
         if (!dest.isDir())
             return errorJson(QStringLiteral("Destination is not a folder."));
-        const QString source = src.absoluteFilePath();
         const QString destPath = QDir(dest.absoluteFilePath()).absolutePath();
-        if (source == QLatin1String("/"))
-            return errorJson(QStringLiteral("Cannot move the root folder."));
-        const bool isDir = src.isDir() && !src.isSymLink();
-        if (isDir && isInside(source, destPath))
-            return errorJson(QStringLiteral("Cannot move a folder into itself."));
-        const QString name = src.fileName();
-        const QString target = QDir(destPath).filePath(name);
-        if (target == source)
-            return errorJson(QStringLiteral("The item is already in that folder."));
-        if (pathExists(QFileInfo(target)))
-            return errorJson(QStringLiteral("A file named %1 already exists in that folder.").arg(name));
-        if (!QFileInfo(destPath).isWritable() || !QFileInfo(src.absolutePath()).isWritable())
-            return errorJson(QStringLiteral("Permission denied: the folder is read-only."));
-        bool moved = QFile::rename(source, target);
-        if (!moved) {
-            const bool copied = isDir ? copyTree(source, target) : QFile::copy(source, target);
-            if (copied && removeTree(source)) {
-                moved = true;
-            } else {
-                removeTree(target);
-            }
+        for (const QString &p : items) {
+            const QFileInfo src(p);
+            if (!pathExists(src))
+                return errorJson(QStringLiteral("Source not found. Refresh the folder."));
+            const QString source = src.absoluteFilePath();
+            if (source == QLatin1String("/"))
+                return errorJson(QStringLiteral("Cannot copy the root folder."));
+            const bool isDir = src.isDir() && !src.isSymLink();
+            if (isDir && isInside(source, destPath))
+                return errorJson(QStringLiteral("Cannot copy a folder into itself."));
+            if (!QFileInfo(destPath).isWritable())
+                return errorJson(QStringLiteral("Permission denied: the folder is read-only."));
+            const QString target = QDir(destPath).filePath(src.fileName());
+            if (target == source)
+                return errorJson(QStringLiteral("The item is already in that folder."));
+            if (pathExists(QFileInfo(target)) && !overwrite)
+                return existsJson(src.fileName(), destPath);
         }
-        if (!moved)
-            return errorJson(QStringLiteral("Move failed (permission denied or disk full)."));
-        return okJson(QStringLiteral("move"), source, target);
+        const bool replace = overwrite && batchHasConflict(items, destPath);
+        QList<UndoStep> steps;
+        QStringList sources;
+        QStringList targets;
+        for (const QString &p : items) {
+            const QFileInfo src(p);
+            const QString source = src.absoluteFilePath();
+            const bool isDir = src.isDir() && !src.isSymLink();
+            const QString target = QDir(destPath).filePath(src.fileName());
+            QString trashedOld;
+            if (pathExists(QFileInfo(target))) {
+                QString terr;
+                trashedOld = trashPath(target, &terr);
+                if (trashedOld.isEmpty()) {
+                    pushUndoIfAny(QStringLiteral("copy"), steps, sources);
+                    return errorJson(terr.isEmpty() ? QStringLiteral("Copy failed (permission denied or disk full).") : terr);
+                }
+            }
+            const bool copied = isDir ? copyTree(source, target) : QFile::copy(source, target);
+            if (!copied) {
+                removeTree(target);
+                if (!trashedOld.isEmpty()) {
+                    QString uerr;
+                    untrash(trashedOld, target, &uerr);
+                }
+                pushUndoIfAny(QStringLiteral("copy"), steps, sources);
+                return errorJson(QStringLiteral("Copy failed (permission denied or disk full)."));
+            }
+            steps.append(UndoStep{QStringLiteral("copy"), source, target});
+            if (!trashedOld.isEmpty())
+                steps.append(UndoStep{QStringLiteral("restore"), target, trashedOld});
+            sources.append(source);
+            targets.append(target);
+        }
+        const QString verb = replace ? QStringLiteral("replace") : QStringLiteral("copy");
+        const QString label = labelFor(verb, sources);
+        pushUndo(label, steps);
+        return batchOk(verb, sources, targets, label, replace);
+    }
+
+    // Move every item in pathsJson into destDir. Same conflict and overwrite
+    // rules as copyPaths; the undo record moves the items back.
+    Q_INVOKABLE QString movePaths(const QString &paths, const QString &destDir, bool overwrite)
+    {
+        const QStringList items = parsePaths(paths);
+        if (items.isEmpty())
+            return errorJson(QStringLiteral("Select an item first."));
+        const QFileInfo dest(destDir);
+        if (!dest.exists())
+            return errorJson(QStringLiteral("Destination folder not found."));
+        if (!dest.isDir())
+            return errorJson(QStringLiteral("Destination is not a folder."));
+        const QString destPath = QDir(dest.absoluteFilePath()).absolutePath();
+        for (const QString &p : items) {
+            const QFileInfo src(p);
+            if (!pathExists(src))
+                return errorJson(QStringLiteral("Source not found. Refresh the folder."));
+            const QString source = src.absoluteFilePath();
+            if (source == QLatin1String("/"))
+                return errorJson(QStringLiteral("Cannot move the root folder."));
+            const bool isDir = src.isDir() && !src.isSymLink();
+            if (isDir && isInside(source, destPath))
+                return errorJson(QStringLiteral("Cannot move a folder into itself."));
+            const QString target = QDir(destPath).filePath(src.fileName());
+            if (target == source)
+                return errorJson(QStringLiteral("The item is already in that folder."));
+            if (!QFileInfo(destPath).isWritable() || !QFileInfo(src.absolutePath()).isWritable())
+                return errorJson(QStringLiteral("Permission denied: the folder is read-only."));
+            if (pathExists(QFileInfo(target)) && !overwrite)
+                return existsJson(src.fileName(), destPath);
+        }
+        const bool replace = overwrite && batchHasConflict(items, destPath);
+        QList<UndoStep> steps;
+        QStringList sources;
+        QStringList targets;
+        for (const QString &p : items) {
+            const QFileInfo src(p);
+            const QString source = src.absoluteFilePath();
+            const bool isDir = src.isDir() && !src.isSymLink();
+            const QString target = QDir(destPath).filePath(src.fileName());
+            QString trashedOld;
+            if (pathExists(QFileInfo(target))) {
+                QString terr;
+                trashedOld = trashPath(target, &terr);
+                if (trashedOld.isEmpty()) {
+                    pushUndoIfAny(QStringLiteral("move"), steps, sources);
+                    return errorJson(terr.isEmpty() ? QStringLiteral("Move failed (permission denied or disk full).") : terr);
+                }
+            }
+            bool moved = QFile::rename(source, target);
+            if (!moved) {
+                const bool copied = isDir ? copyTree(source, target) : QFile::copy(source, target);
+                if (copied && removeTree(source))
+                    moved = true;
+                else
+                    removeTree(target);
+            }
+            if (!moved) {
+                if (!trashedOld.isEmpty()) {
+                    QString uerr;
+                    untrash(trashedOld, target, &uerr);
+                }
+                pushUndoIfAny(QStringLiteral("move"), steps, sources);
+                return errorJson(QStringLiteral("Move failed (permission denied or disk full)."));
+            }
+            steps.append(UndoStep{QStringLiteral("move"), source, target});
+            if (!trashedOld.isEmpty())
+                steps.append(UndoStep{QStringLiteral("restore"), target, trashedOld});
+            sources.append(source);
+            targets.append(target);
+        }
+        const QString verb = replace ? QStringLiteral("replace") : QStringLiteral("move");
+        const QString label = labelFor(verb, sources);
+        pushUndo(label, steps);
+        return batchOk(verb, sources, targets, label, replace);
+    }
+
+    // Move every item in pathsJson to the Trash (freedesktop layout:
+    // ~/.local/share/Trash/files/<name> plus info/<name>.trashinfo).
+    Q_INVOKABLE QString trashPaths(const QString &paths)
+    {
+        const QStringList items = parsePaths(paths);
+        if (items.isEmpty())
+            return errorJson(QStringLiteral("Select an item first."));
+        for (const QString &p : items) {
+            const QFileInfo src(p);
+            if (!pathExists(src))
+                return errorJson(QStringLiteral("Source not found. Refresh the folder."));
+            const QString source = src.absoluteFilePath();
+            if (source == QLatin1String("/"))
+                return errorJson(QStringLiteral("Cannot trash the root folder."));
+            if (isInside(trashRoot(), source))
+                return errorJson(QStringLiteral("This item is already in the Trash."));
+            if (!QFileInfo(src.absolutePath()).isWritable())
+                return errorJson(QStringLiteral("Permission denied: the folder is read-only."));
+        }
+        QList<UndoStep> steps;
+        QStringList sources;
+        QStringList targets;
+        for (const QString &p : items) {
+            const QFileInfo src(p);
+            const QString source = src.absoluteFilePath();
+            QString terr;
+            const QString trashFile = trashPath(source, &terr);
+            if (trashFile.isEmpty()) {
+                pushUndoIfAny(QStringLiteral("trash"), steps, sources);
+                return errorJson(terr.isEmpty() ? QStringLiteral("Cannot move the item to the Trash.") : terr);
+            }
+            steps.append(UndoStep{QStringLiteral("trash"), source, trashFile});
+            sources.append(source);
+            targets.append(trashFile);
+        }
+        const QString label = labelFor(QStringLiteral("trash"), sources);
+        pushUndo(label, steps);
+        return batchOk(QStringLiteral("trash"), sources, targets, label, false);
+    }
+
+    // Permanently delete every item in pathsJson. Not undoable.
+    Q_INVOKABLE QString removePaths(const QString &paths)
+    {
+        const QStringList items = parsePaths(paths);
+        if (items.isEmpty())
+            return errorJson(QStringLiteral("Select an item first."));
+        for (const QString &p : items) {
+            const QFileInfo src(p);
+            if (!pathExists(src))
+                return errorJson(QStringLiteral("Source not found. Refresh the folder."));
+            const QString source = src.absoluteFilePath();
+            if (source == QLatin1String("/"))
+                return errorJson(QStringLiteral("Cannot delete the root folder."));
+            if (!QFileInfo(src.absolutePath()).isWritable())
+                return errorJson(QStringLiteral("Permission denied: the folder is read-only."));
+        }
+        QStringList sources;
+        for (const QString &p : items) {
+            const QString source = QFileInfo(p).absoluteFilePath();
+            if (!removeTree(source))
+                return errorJson(QStringLiteral("Delete failed (permission denied)."));
+            sources.append(source);
+        }
+        return batchOk(QStringLiteral("delete"), sources, QStringList(), QString(), false);
     }
 
     // Rename a file or folder inside its current folder.
@@ -198,23 +371,53 @@ public:
             return errorJson(QStringLiteral("Permission denied: the folder is read-only."));
         if (!QFile::rename(source, target))
             return errorJson(QStringLiteral("Rename failed (permission denied)."));
+        pushUndo(QStringLiteral("rename of ") + src.fileName(),
+                 {UndoStep{QStringLiteral("rename"), source, target}});
         return okJson(QStringLiteral("rename"), source, target);
     }
 
-    // Delete a file or a folder with all of its contents.
-    Q_INVOKABLE QString removeEntry(const QString &path)
+    Q_INVOKABLE bool canUndo() const { return !m_undo.isEmpty(); }
+
+    // Reverse the last undoable operation (copy, move, rename, trash, or a
+    // replace: the new item is removed or moved back, and the replaced item
+    // comes back from the Trash).
+    Q_INVOKABLE QString undoLast()
     {
-        const QFileInfo src(path);
-        if (!pathExists(src))
-            return errorJson(QStringLiteral("Source not found. Refresh the folder."));
-        const QString source = src.absoluteFilePath();
-        if (source == QLatin1String("/"))
-            return errorJson(QStringLiteral("Cannot delete the root folder."));
-        if (!QFileInfo(src.absolutePath()).isWritable())
-            return errorJson(QStringLiteral("Permission denied: the folder is read-only."));
-        if (!removeTree(source))
-            return errorJson(QStringLiteral("Delete failed (permission denied)."));
-        return okJson(QStringLiteral("delete"), source, QString());
+        if (m_undo.isEmpty())
+            return errorJson(QStringLiteral("Nothing to undo."));
+        const UndoRecord rec = m_undo.takeLast();
+        QString restored;
+        for (const UndoStep &s : rec.steps) {
+            QString err;
+            if (s.kind == QLatin1String("copy")) {
+                if (pathExists(QFileInfo(s.b)) && !removeTree(s.b))
+                    err = QStringLiteral("Cannot undo: the copied item could not be removed.");
+            } else if (s.kind == QLatin1String("move") || s.kind == QLatin1String("rename")) {
+                if (pathExists(QFileInfo(s.a))) {
+                    err = QStringLiteral("Cannot undo: %1 already exists.").arg(QFileInfo(s.a).fileName());
+                } else {
+                    err = movePath(s.b, s.a);
+                    if (err.isEmpty())
+                        restored = s.a;
+                }
+            } else if (s.kind == QLatin1String("trash") || s.kind == QLatin1String("restore")) {
+                // Restore from the Trash and remove the .trashinfo file.
+                QString uerr;
+                err = untrash(s.b, s.a, &uerr);
+                if (err.isEmpty())
+                    restored = s.a;
+            }
+            if (!err.isEmpty())
+                return errorJson(err);
+        }
+        QJsonObject obj;
+        obj.insert(QStringLiteral("ok"), true);
+        obj.insert(QStringLiteral("action"), QStringLiteral("undo"));
+        obj.insert(QStringLiteral("label"), rec.label);
+        obj.insert(QStringLiteral("source"), restored);
+        obj.insert(QStringLiteral("target"), restored);
+        obj.insert(QStringLiteral("error"), QString());
+        return compact(obj);
     }
 
     Q_INVOKABLE QString places()
@@ -239,11 +442,27 @@ public:
     }
 
 private:
+    struct UndoStep {
+        QString kind;   // copy, move, rename, trash, restore
+        QString a;      // source / original path (the place undo restores)
+        QString b;      // target / Trash file path (where the item is now)
+    };
+    struct UndoRecord {
+        QString label;
+        QList<UndoStep> steps;
+    };
+    QList<UndoRecord> m_undo;
+
+    static QString compact(const QJsonObject &obj)
+    {
+        return QString::fromUtf8(QJsonDocument(obj).toJson(QJsonDocument::Compact));
+    }
+
     static QString errorJson(const QString &message)
     {
         QJsonObject obj;
         obj.insert(QStringLiteral("error"), message);
-        return QString::fromUtf8(QJsonDocument(obj).toJson(QJsonDocument::Compact));
+        return compact(obj);
     }
 
     static QString okJson(const QString &action, const QString &source, const QString &target)
@@ -253,7 +472,209 @@ private:
         obj.insert(QStringLiteral("action"), action);
         obj.insert(QStringLiteral("source"), source);
         obj.insert(QStringLiteral("target"), target);
-        return QString::fromUtf8(QJsonDocument(obj).toJson(QJsonDocument::Compact));
+        return compact(obj);
+    }
+
+    static QString existsJson(const QString &name, const QString &destDir)
+    {
+        QJsonObject obj;
+        obj.insert(QStringLiteral("error"),
+                   QStringLiteral("A file named %1 already exists in that folder.").arg(name));
+        obj.insert(QStringLiteral("exists"), true);
+        obj.insert(QStringLiteral("name"), name);
+        obj.insert(QStringLiteral("dest"), destDir);
+        return compact(obj);
+    }
+
+    static QString batchOk(const QString &action, const QStringList &sources,
+                           const QStringList &targets, const QString &label, bool replaced)
+    {
+        QJsonObject obj;
+        obj.insert(QStringLiteral("ok"), true);
+        obj.insert(QStringLiteral("action"), action);
+        obj.insert(QStringLiteral("count"), sources.size());
+        obj.insert(QStringLiteral("source"), sources.value(0));
+        obj.insert(QStringLiteral("target"), targets.value(0));
+        obj.insert(QStringLiteral("name"), QFileInfo(sources.value(0)).fileName());
+        obj.insert(QStringLiteral("label"), label);
+        obj.insert(QStringLiteral("replaced"), replaced);
+        QJsonArray s;
+        for (const QString &p : sources)
+            s.append(p);
+        QJsonArray t;
+        for (const QString &p : targets)
+            t.append(p);
+        obj.insert(QStringLiteral("sources"), s);
+        obj.insert(QStringLiteral("targets"), t);
+        return compact(obj);
+    }
+
+    static QString pathsJson(const QStringList &paths)
+    {
+        QJsonArray arr;
+        for (const QString &p : paths)
+            arr.append(p);
+        return QString::fromUtf8(QJsonDocument(arr).toJson(QJsonDocument::Compact));
+    }
+
+    static QStringList parsePaths(const QString &json)
+    {
+        QStringList out;
+        const QJsonDocument doc = QJsonDocument::fromJson(json.toUtf8());
+        if (doc.isArray()) {
+            for (const QJsonValue &v : doc.array()) {
+                const QString s = v.toString();
+                if (!s.isEmpty())
+                    out.append(s);
+            }
+        } else if (doc.isObject()) {
+            const QString s = doc.object().value(QStringLiteral("path")).toString();
+            if (!s.isEmpty())
+                out.append(s);
+        }
+        return out;
+    }
+
+    static QString labelFor(const QString &verb, const QStringList &sources)
+    {
+        if (sources.size() == 1)
+            return verb + QStringLiteral(" of ") + QFileInfo(sources.value(0)).fileName();
+        return verb + QStringLiteral(" of ") + QString::number(sources.size()) + QStringLiteral(" items");
+    }
+
+    // True when at least one item of the batch already exists in destPath.
+    static bool batchHasConflict(const QStringList &items, const QString &destPath)
+    {
+        for (const QString &p : items) {
+            const QFileInfo src(p);
+            if (pathExists(QFileInfo(QDir(destPath).filePath(src.fileName()))))
+                return true;
+        }
+        return false;
+    }
+
+    void pushUndo(const QString &label, const QList<UndoStep> &steps)
+    {
+        if (steps.isEmpty())
+            return;
+        UndoRecord rec;
+        rec.label = label;
+        rec.steps = steps;
+        m_undo.append(rec);
+        while (m_undo.size() > 50)
+            m_undo.removeFirst();
+    }
+
+    void pushUndoIfAny(const QString &verb, const QList<UndoStep> &steps, const QStringList &sources)
+    {
+        if (!steps.isEmpty())
+            pushUndo(labelFor(verb, sources), steps);
+    }
+
+    static QString trashRoot()
+    {
+        return QDir(QDir::homePath()).filePath(QStringLiteral(".local/share/Trash"));
+    }
+
+    static QString trashInfoPath(const QString &trashFile)
+    {
+        const QFileInfo fi(trashFile);
+        return QDir(trashRoot()).filePath(QStringLiteral("info/") + fi.fileName() + QStringLiteral(".trashinfo"));
+    }
+
+    // Move a file or folder to target, which must not exist yet. Returns an
+    // empty string on success, or an error message.
+    static QString movePath(const QString &from, const QString &to)
+    {
+        if (!pathExists(QFileInfo(from)))
+            return QStringLiteral("The item no longer exists.");
+        if (pathExists(QFileInfo(to)))
+            return QStringLiteral("An item with that name already exists.");
+        if (!QDir().mkpath(QFileInfo(to).absolutePath()))
+            return QStringLiteral("Permission denied: the folder is read-only.");
+        bool moved = QFile::rename(from, to);
+        if (!moved) {
+            const QFileInfo fi(from);
+            const bool isDir = fi.isDir() && !fi.isSymLink();
+            const bool copied = isDir ? copyTree(from, to) : QFile::copy(from, to);
+            if (copied && removeTree(from))
+                moved = true;
+            else
+                removeTree(to);
+        }
+        if (!moved)
+            return QStringLiteral("Operation failed (permission denied or disk full).");
+        return QString();
+    }
+
+    // Move path into ~/.local/share/Trash and write its .trashinfo file.
+    // Returns the Trash file path, or an empty string with *error set.
+    static QString trashPath(const QString &path, QString *error)
+    {
+        const QFileInfo info(path);
+        const QString filesDir = QDir(trashRoot()).filePath(QStringLiteral("files"));
+        const QString infoDir = QDir(trashRoot()).filePath(QStringLiteral("info"));
+        if (!QDir().mkpath(filesDir) || !QDir().mkpath(infoDir)) {
+            if (error)
+                *error = QStringLiteral("Cannot create the Trash folder.");
+            return QString();
+        }
+        const QString base = info.fileName();
+        QString name = base;
+        for (int n = 2; pathExists(QFileInfo(QDir(filesDir).filePath(name)))
+                        || QFileInfo::exists(QDir(infoDir).filePath(name + QStringLiteral(".trashinfo")));
+             ++n) {
+            name = base + QLatin1Char('.') + QString::number(n);
+        }
+        const QString trashFile = QDir(filesDir).filePath(name);
+        const QString moveErr = movePath(info.absoluteFilePath(), trashFile);
+        if (!moveErr.isEmpty()) {
+            if (error)
+                *error = moveErr;
+            return QString();
+        }
+        const QString infoFile = QDir(infoDir).filePath(name + QStringLiteral(".trashinfo"));
+        QFile meta(infoFile);
+        if (!meta.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+            movePath(trashFile, info.absoluteFilePath());
+            if (error)
+                *error = QStringLiteral("Cannot write the Trash info file.");
+            return QString();
+        }
+        const QString text = QStringLiteral("[Trash Info]\nPath=") + info.absoluteFilePath()
+                             + QStringLiteral("\nDeletionDate=")
+                             + QDateTime::currentDateTime().toString(QStringLiteral("yyyy-MM-dd'T'HH:mm:ss"))
+                             + QLatin1Char('\n');
+        meta.write(text.toUtf8());
+        meta.close();
+        return trashFile;
+    }
+
+    // Move a Trashed item back to dest and remove its .trashinfo file.
+    // Returns an empty string on success, or an error message.
+    static QString untrash(const QString &trashFile, const QString &dest, QString *error)
+    {
+        if (!pathExists(QFileInfo(trashFile))) {
+            const QString msg = QStringLiteral("The Trashed item is gone.");
+            if (error)
+                *error = msg;
+            return msg;
+        }
+        if (pathExists(QFileInfo(dest))) {
+            const QString msg = QStringLiteral("Cannot restore %1: the original location is in use.")
+                                    .arg(QFileInfo(dest).fileName());
+            if (error)
+                *error = msg;
+            return msg;
+        }
+        const QString err = movePath(trashFile, dest);
+        if (!err.isEmpty()) {
+            if (error)
+                *error = err;
+            return err;
+        }
+        QFile::remove(trashInfoPath(trashFile));
+        return QString();
     }
 
     // True for existing paths, including symlinks that point nowhere.

@@ -1,10 +1,14 @@
 // SPDX-License-Identifier: LicenseRef-YeeYeeOS-Proprietary
 // YeeYee Settings 0.7.0: reads the yee-hwd hardware report, runtime facts,
-// NetworkManager state, and the WirePlumber default audio output. The Network
+// NetworkManager state, and the PipeWire/WirePlumber audio state. The Network
 // pane can scan Wi-Fi, join a network, and disconnect or reconnect devices;
-// the Audio pane lists the output devices and changes the default output,
-// volume, and mute through wpctl. Up/Down or Left/Right switch panes; F5
-// refreshes. All values come from the live system.
+// the Audio pane lists the output devices, the input source, and playback
+// streams, and changes the default output, output/input volume and mute, and
+// application volume and mute through wpctl (a timer watches for hot-plugged
+// devices while the pane is open). The System pane sets the computer name
+// (hostnamectl); the Display pane writes top-bar clock options to
+// /etc/yeeyee/display.conf for the YeeYee shell. Up/Down or Left/Right switch
+// panes; F5 refreshes. All values come from the live system.
 import QtQuick
 import QtQuick.Window
 
@@ -46,6 +50,18 @@ Window {
     property bool audMessageOk: true
     readonly property bool netBarVisible: win.pane === "network" && win.netMessage.length > 0
 
+    // System pane control state (computer name through hostnamectl).
+    property var sysInfo: ({})
+    property string hostnameInput: ""
+    property bool sysBusy: false
+    property string sysMessage: ""
+    property bool sysMessageOk: true
+
+    // Display pane control state (top-bar clock in /etc/yeeyee/display.conf).
+    property var dispInfo: ({})
+    property string dispMessage: ""
+    property bool dispMessageOk: true
+
     readonly property var paneIds: ["system", "hardware", "network", "audio", "display"]
     readonly property var panes: [
         { id: "system", label: "System", glyph: "S", sub: "Operating system, kernel, and session identity" },
@@ -68,15 +84,87 @@ Window {
         }
         refreshNetwork();
         refreshAudio();
+        refreshSystem();
+        refreshDisplay();
         lastRefresh = Qt.formatTime(new Date(), "HH:mm:ss");
     }
 
-    function refreshAudio() {
-        try {
-            aud = JSON.parse(backend.audioJson());
-        } catch (e) {
-            aud = ({});
+    // With silent=true (the hot-plug watch) the UI is updated only when the
+    // set of PipeWire devices changed (outputs, default output, input, or
+    // playback streams). Volume and mute values are left for an explicit
+    // Refresh, F5, or button action. The status message and the "Updated"
+    // time stay as they are.
+    function audioDeviceSig(a) {
+        if (!a)
+            return "";
+        var input = null;
+        if (a.input) {
+            input = {
+                available: a.input.available === true,
+                name: a.input.name || "",
+                description: a.input.description || ""
+            };
         }
+        var streams = [];
+        var list = a.streams || [];
+        for (var i = 0; i < list.length; ++i)
+            streams.push([list[i].id, list[i].name || "", list[i].app || ""]);
+        try {
+            return JSON.stringify({
+                available: a.available === true,
+                sink: a.sink || "",
+                outputs: a.outputs || [],
+                input: input,
+                streams: streams
+            });
+        } catch (e) {
+            return "";
+        }
+    }
+
+    function refreshAudio(silent) {
+        var next = {};
+        try {
+            next = JSON.parse(backend.audioJson());
+        } catch (e) {
+            next = ({});
+        }
+        if (silent === true) {
+            if (audioDeviceSig(next) !== audioDeviceSig(aud))
+                aud = next;
+            return;
+        }
+        aud = next;
+    }
+
+    function refreshSystem() {
+        try {
+            sysInfo = JSON.parse(backend.systemJson());
+        } catch (e) {
+            sysInfo = ({});
+        }
+        hostnameInput = sysInfo.hostname || "";
+    }
+
+    function refreshDisplay() {
+        try {
+            dispInfo = JSON.parse(backend.displayJson());
+        } catch (e) {
+            dispInfo = ({});
+        }
+    }
+
+    function applyHostname() {
+        if (sysBusy)
+            return;
+        sysBusy = true;
+        sysMessage = "";
+        backend.systemAction("set-hostname", hostnameInput);
+    }
+
+    function displayToggle(action, value) {
+        dispMessage = "";
+        backend.displayAction(action, value);
     }
 
     function refreshNetwork() {
@@ -105,10 +193,16 @@ Window {
 
     function selectPane(id) {
         pane = id;
-        if (id === "network")
+        if (id === "network") {
             refreshNetwork();
-        else if (id === "audio")
+        } else if (id === "audio") {
             refreshAudio();
+            audioFlick.contentY = 0;
+        } else if (id === "system") {
+            refreshSystem();
+        } else if (id === "display") {
+            refreshDisplay();
+        }
         // A hidden Wi-Fi password field drops keyboard focus; take it back
         // so arrow keys and F5 keep working.
         keyCatcher.forceActiveFocus();
@@ -199,7 +293,7 @@ Window {
             add("Operating system", sys.os);
             add("Version", sys.version_id);
             add("Kernel", sys.kernel);
-            add("Hostname", sys.hostname);
+            add("Hostname", (win.sysInfo && win.sysInfo.hostname) ? win.sysInfo.hostname : sys.hostname);
             add("Architecture", sys.arch);
             add("Machine", [sys.vendor, sys.product].filter(function (x) { return x; }).join(" "));
             add("Product version", sys.product_version);
@@ -300,6 +394,21 @@ Window {
             win.audMessage = message;
             win.refreshAudio();
         }
+
+        function onSystemFinished(ok, message) {
+            win.sysBusy = false;
+            win.sysMessageOk = ok;
+            win.sysMessage = message;
+            win.refreshSystem();
+            if (ok)
+                keyCatcher.forceActiveFocus();
+        }
+
+        function onDisplayFinished(ok, message) {
+            win.dispMessageOk = ok;
+            win.dispMessage = message;
+            win.refreshDisplay();
+        }
     }
 
     Timer {
@@ -307,6 +416,17 @@ Window {
         repeat: true
         running: win.pane === "network" && !win.netBusy
         onTriggered: win.refreshNetwork()
+    }
+
+    // Hot-plug watch: while the Audio pane is visible, re-read the PipeWire
+    // state and update the pane when a sink, source, or stream appeared or
+    // disappeared. Silent: it does not touch the status message or the
+    // "Updated" time.
+    Timer {
+        interval: 1500
+        repeat: true
+        running: win.pane === "audio" && !win.audBusy
+        onTriggered: win.refreshAudio(true)
     }
 
     Rectangle {
@@ -563,20 +683,87 @@ Window {
             font.pixelSize: 12
         }
 
-        // Audio pane: default output volume and mute controls through
-        // WirePlumber (wpctl). The card sits above the read-only fact rows.
-        Rectangle {
-            id: audioCard
+        // Fact row delegate shared by the Audio fact rows and the other fact
+        // panes (System, Hardware, Display).
+        Component {
+            id: factRowDelegate
+            Rectangle {
+                width: parent ? parent.width : 0
+                height: rowItem.implicitHeight + 18
+                radius: 10
+                color: "#151920"
+                border.width: 1
+                border.color: "#232A33"
+
+                Item {
+                    id: rowItem
+                    anchors.left: parent.left
+                    anchors.leftMargin: 16
+                    anchors.right: parent.right
+                    anchors.rightMargin: 16
+                    anchors.top: parent.top
+                    anchors.topMargin: 9
+                    implicitHeight: Math.max(keyText.implicitHeight, valueText.implicitHeight)
+
+                    Text {
+                        id: keyText
+                        text: modelData.key
+                        width: 170
+                        wrapMode: Text.Wrap
+                        color: win.cMetalDim
+                        font.family: "DejaVu Sans"
+                        font.pixelSize: 12
+                        anchors.left: parent.left
+                        anchors.top: parent.top
+                    }
+                    Text {
+                        id: valueText
+                        text: modelData.value
+                        width: rowItem.width - 196
+                        wrapMode: Text.Wrap
+                        lineHeight: 1.25
+                        color: win.cWhite
+                        font.family: "DejaVu Sans"
+                        font.pixelSize: 12
+                        anchors.left: keyText.right
+                        anchors.leftMargin: 20
+                        anchors.top: parent.top
+                    }
+                }
+            }
+        }
+
+        // Audio pane: WirePlumber controls in a scrolling page: output volume
+        // and output devices, input volume, application streams, and the
+        // read-only audio fact rows. With scroll 0 the output card keeps its
+        // original position below the pane subtitle.
+        Flickable {
+            id: audioFlick
             visible: win.pane === "audio"
             anchors.top: paneSub.bottom
             anchors.topMargin: 10
             anchors.left: parent.left
             anchors.right: parent.right
-            height: audioCol.implicitHeight + 24
-            radius: 10
-            color: "#151920"
-            border.width: 1
-            border.color: "#232A33"
+            anchors.bottom: parent.bottom
+            contentWidth: width
+            contentHeight: audioPage.height + 8
+            clip: true
+            boundsBehavior: Flickable.StopAtBounds
+
+            Column {
+                id: audioPage
+                width: audioFlick.width
+                spacing: 8
+
+            // Output volume, mute, and the output-device picker.
+            Rectangle {
+                id: audioCard
+                width: audioPage.width
+                height: audioCol.implicitHeight + 24
+                radius: 10
+                color: "#151920"
+                border.width: 1
+                border.color: "#232A33"
 
             Column {
                 id: audioCol
@@ -801,17 +988,262 @@ Window {
                     font.pixelSize: 11
                 }
             }
+            }
+
+            // Default audio input (source): volume, mute, and meter from
+            // wpctl on @DEFAULT_AUDIO_SOURCE@.
+            Rectangle {
+                id: inputCard
+                width: audioPage.width
+                height: inputCol.implicitHeight + 24
+                radius: 10
+                color: "#151920"
+                border.width: 1
+                border.color: "#232A33"
+
+                Column {
+                    id: inputCol
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    anchors.top: parent.top
+                    anchors.leftMargin: 14
+                    anchors.rightMargin: 14
+                    anchors.topMargin: 12
+                    spacing: 10
+
+                    Item {
+                        width: parent.width
+                        height: inputState.implicitHeight
+
+                        Text {
+                            id: inputCaption
+                            text: "INPUT VOLUME"
+                            color: win.cMetal
+                            font.family: "DejaVu Sans"
+                            font.pixelSize: 11
+                            font.weight: Font.DemiBold
+                            font.letterSpacing: 1.2
+                            anchors.left: parent.left
+                            anchors.verticalCenter: parent.verticalCenter
+                        }
+                        Text {
+                            anchors.left: inputCaption.right
+                            anchors.leftMargin: 12
+                            anchors.right: inputState.left
+                            anchors.rightMargin: 12
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: (win.aud.input && win.aud.input.available === true)
+                                  ? (win.aud.input.description ? win.aud.input.description : "Audio input")
+                                  : "No input device"
+                            color: win.cMetalDim
+                            elide: Text.ElideRight
+                            font.family: "DejaVu Sans"
+                            font.pixelSize: 11
+                        }
+                        Text {
+                            id: inputState
+                            anchors.right: parent.right
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: (win.aud.input && win.aud.input.available === true)
+                                  ? (win.aud.input.muted === true ? "Muted" : (win.aud.input.volume + "%"))
+                                  : "Unavailable"
+                            color: (win.aud.input && win.aud.input.available === true && win.aud.input.muted !== true)
+                                   ? win.cWhite : "#F05A5A"
+                            font.family: "DejaVu Sans"
+                            font.pixelSize: 14
+                            font.weight: Font.DemiBold
+                        }
+                    }
+
+                    // Input level meter: green fill tracks the source volume,
+                    // grey when the source is muted.
+                    Rectangle {
+                        width: parent.width
+                        height: 10
+                        radius: 5
+                        color: "#11151A"
+                        border.width: 1
+                        border.color: "#232A33"
+                        Rectangle {
+                            anchors.left: parent.left
+                            anchors.top: parent.top
+                            anchors.bottom: parent.bottom
+                            anchors.margins: 1
+                            width: Math.max(0, (parent.width - 2)
+                                              * Math.min(100, Math.max(0,
+                                                    (win.aud.input && win.aud.input.available === true)
+                                                    ? (win.aud.input.volume || 0) : 0)) / 100)
+                            radius: 4
+                            color: (win.aud.input && win.aud.input.muted === true) ? "#6E7783" : "#4CC38A"
+                        }
+                    }
+
+                    Item {
+                        width: parent.width
+                        height: 30
+
+                        Row {
+                            id: inputButtons
+                            spacing: 8
+                            anchors.left: parent.left
+                            anchors.verticalCenter: parent.verticalCenter
+
+                            NetButton {
+                                id: inputDownButton
+                                label: "Volume down"
+                                enabled: win.aud.input !== undefined && win.aud.input.available === true && !win.audBusy
+                                onClicked: win.audioAction("input-volume-down")
+                            }
+                            NetButton {
+                                id: inputUpButton
+                                label: "Volume up"
+                                enabled: win.aud.input !== undefined && win.aud.input.available === true && !win.audBusy
+                                onClicked: win.audioAction("input-volume-up")
+                            }
+                            NetButton {
+                                id: inputMuteButton
+                                label: (win.aud.input && win.aud.input.muted === true) ? "Unmute" : "Mute"
+                                primary: win.aud.input !== undefined && win.aud.input.muted === true
+                                enabled: win.aud.input !== undefined && win.aud.input.available === true && !win.audBusy
+                                onClicked: win.audioAction("toggle-input-mute")
+                            }
+                        }
+                        Text {
+                            anchors.left: inputButtons.right
+                            anchors.leftMargin: 14
+                            anchors.right: parent.right
+                            anchors.verticalCenter: parent.verticalCenter
+                            horizontalAlignment: Text.AlignRight
+                            elide: Text.ElideRight
+                            text: (win.aud.input && win.aud.input.available === true)
+                                  ? "Default input source  ·  5% per click  ·  wpctl"
+                                  : "Microphone or line input  ·  wpctl"
+                            color: win.cMetalDim
+                            font.family: "DejaVu Sans"
+                            font.pixelSize: 11
+                        }
+                    }
+                }
+            }
+
+            // Application mixer: every PipeWire playback stream
+            // (Stream/Output/Audio). Each row changes that stream only.
+            Item {
+                width: audioPage.width
+                height: 14
+                Text {
+                    text: "APPLICATIONS"
+                    color: win.cMetal
+                    font.family: "DejaVu Sans"
+                    font.pixelSize: 11
+                    font.weight: Font.DemiBold
+                    font.letterSpacing: 1.2
+                    anchors.left: parent.left
+                    anchors.verticalCenter: parent.verticalCenter
+                }
+            }
+
+            Text {
+                visible: !(win.aud.streams !== undefined && win.aud.streams.length > 0)
+                width: audioPage.width
+                text: "No applications playing audio."
+                color: win.cMetalDim
+                font.family: "DejaVu Sans"
+                font.pixelSize: 11
+            }
+
+            Column {
+                id: audioStreams
+                visible: win.aud.streams !== undefined && win.aud.streams.length > 0
+                width: audioPage.width
+                spacing: 6
+
+                Repeater {
+                    model: win.aud.streams || []
+                    Rectangle {
+                        width: audioStreams.width
+                        height: 40
+                        radius: 8
+                        color: "#11151A"
+                        border.width: 1
+                        border.color: "#232A33"
+
+                        Text {
+                            id: streamApp
+                            anchors.left: parent.left
+                            anchors.leftMargin: 12
+                            anchors.right: streamControls.left
+                            anchors.rightMargin: 10
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: modelData.app
+                            elide: Text.ElideRight
+                            color: win.cWhite
+                            font.family: "DejaVu Sans"
+                            font.pixelSize: 12
+                            font.weight: Font.DemiBold
+                        }
+
+                        Row {
+                            id: streamControls
+                            anchors.right: parent.right
+                            anchors.rightMargin: 10
+                            anchors.verticalCenter: parent.verticalCenter
+                            spacing: 8
+
+                            Text {
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: 42
+                                horizontalAlignment: Text.AlignRight
+                                text: modelData.muted === true ? "Muted" : (modelData.volume + "%")
+                                color: modelData.muted === true ? "#F05A5A" : win.cWhite
+                                font.family: "DejaVu Sans"
+                                font.pixelSize: 12
+                                font.weight: Font.DemiBold
+                            }
+                            NetButton {
+                                label: "Vol -"
+                                enabled: !win.audBusy
+                                onClicked: win.audioAction("stream-volume-down", String(modelData.id))
+                            }
+                            NetButton {
+                                label: "Vol +"
+                                enabled: !win.audBusy
+                                onClicked: win.audioAction("stream-volume-up", String(modelData.id))
+                            }
+                            NetButton {
+                                label: modelData.muted === true ? "Unmute" : "Mute"
+                                primary: modelData.muted === true
+                                enabled: !win.audBusy
+                                onClicked: win.audioAction("toggle-stream-mute", String(modelData.id))
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Read-only audio fact rows.
+            Column {
+                id: audioFacts
+                width: audioPage.width
+                spacing: 8
+
+                Repeater {
+                    model: win.paneRows
+                    delegate: factRowDelegate
+                }
+            }
+            }
         }
 
-        // Read-only fact panes (System, Hardware, Audio, Display).
+        // Read-only fact panes (System, Hardware, Display) with their controls.
         Flickable {
             id: rowsFlick
-            anchors.top: win.pane === "audio" ? audioCard.bottom : paneSub.bottom
+            anchors.top: paneSub.bottom
             anchors.topMargin: 16
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.bottom: parent.bottom
-            visible: win.pane !== "network"
+            visible: win.pane !== "network" && win.pane !== "audio"
             contentWidth: width
             contentHeight: rowsCol.height + 8
             clip: true
@@ -822,50 +1254,149 @@ Window {
                 width: rowsFlick.width
                 spacing: 8
 
+                // Computer-name control for the System pane. It sits above
+                // the fact rows so it is visible without scrolling.
+                Rectangle {
+                    visible: win.pane === "system"
+                    width: rowsCol.width
+                    height: sysCardCol.implicitHeight + 28
+                    radius: 10
+                    color: "#151920"
+                    border.width: 1
+                    border.color: "#232A33"
+
+                    Column {
+                        id: sysCardCol
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        anchors.top: parent.top
+                        anchors.leftMargin: 16
+                        anchors.rightMargin: 16
+                        anchors.topMargin: 14
+                        spacing: 10
+
+                        Text {
+                            text: "COMPUTER NAME"
+                            color: win.cMetal
+                            font.family: "DejaVu Sans"
+                            font.pixelSize: 11
+                            font.weight: Font.DemiBold
+                            font.letterSpacing: 1.2
+                        }
+                        Row {
+                            spacing: 10
+                            Rectangle {
+                                width: 260
+                                height: 34
+                                radius: 8
+                                color: "#0F1216"
+                                border.width: 1
+                                border.color: sysInput.activeFocus ? win.cRed : "#343B46"
+                                TextInput {
+                                    id: sysInput
+                                    anchors.fill: parent
+                                    anchors.leftMargin: 10
+                                    anchors.rightMargin: 10
+                                    verticalAlignment: TextInput.AlignVCenter
+                                    color: win.cWhite
+                                    selectionColor: win.cRed
+                                    selectedTextColor: "#FFFFFF"
+                                    font.family: "DejaVu Sans"
+                                    font.pixelSize: 12
+                                    clip: true
+                                    text: win.hostnameInput
+                                    onTextEdited: win.hostnameInput = text
+                                    onAccepted: win.applyHostname()
+                                    Keys.onPressed: function (event) {
+                                        if (event.key === Qt.Key_Escape) {
+                                            keyCatcher.forceActiveFocus();
+                                            event.accepted = true;
+                                        }
+                                    }
+                                }
+                            }
+                            NetButton {
+                                id: hostnameApplyButton
+                                label: win.sysBusy ? "Applying…" : "Apply"
+                                primary: true
+                                enabled: !win.sysBusy
+                                onClicked: win.applyHostname()
+                            }
+                        }
+                        Text {
+                            width: parent.width
+                            wrapMode: Text.Wrap
+                            text: win.sysMessage.length
+                                  ? win.sysMessage
+                                  : "Sets the computer name now (hostnamectl)  ·  live session only"
+                            color: win.sysMessage.length > 0 && !win.sysMessageOk
+                                   ? "#F05A5A"
+                                   : (win.sysMessage.length ? "#4CC38A" : win.cMetalDim)
+                            font.family: "DejaVu Sans"
+                            font.pixelSize: 11
+                        }
+                    }
+                }
+
                 Repeater {
                     model: win.paneRows
-                    Rectangle {
-                        width: rowsCol.width
-                        height: rowItem.implicitHeight + 18
-                        radius: 10
-                        color: "#151920"
-                        border.width: 1
-                        border.color: "#232A33"
+                    delegate: factRowDelegate
+                }
 
-                        Item {
-                            id: rowItem
-                            anchors.left: parent.left
-                            anchors.leftMargin: 16
-                            anchors.right: parent.right
-                            anchors.rightMargin: 16
-                            anchors.top: parent.top
-                            anchors.topMargin: 9
-                            implicitHeight: Math.max(keyText.implicitHeight, valueText.implicitHeight)
+                // Top-bar clock controls for the Display pane. The YeeYee
+                // shell reads /etc/yeeyee/display.conf and applies changes.
+                Rectangle {
+                    visible: win.pane === "display"
+                    width: rowsCol.width
+                    height: dispCardCol.implicitHeight + 28
+                    radius: 10
+                    color: "#151920"
+                    border.width: 1
+                    border.color: "#232A33"
 
-                            Text {
-                                id: keyText
-                                text: modelData.key
-                                width: 170
-                                wrapMode: Text.Wrap
-                                color: win.cMetalDim
-                                font.family: "DejaVu Sans"
-                                font.pixelSize: 12
-                                anchors.left: parent.left
-                                anchors.top: parent.top
+                    Column {
+                        id: dispCardCol
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        anchors.top: parent.top
+                        anchors.leftMargin: 16
+                        anchors.rightMargin: 16
+                        anchors.topMargin: 14
+                        spacing: 10
+
+                        Text {
+                            text: "TOP BAR CLOCK"
+                            color: win.cMetal
+                            font.family: "DejaVu Sans"
+                            font.pixelSize: 11
+                            font.weight: Font.DemiBold
+                            font.letterSpacing: 1.2
+                        }
+                        Row {
+                            spacing: 10
+                            NetButton {
+                                id: clock24Button
+                                label: win.dispInfo.clock24 !== false ? "24-hour clock: On" : "24-hour clock: Off"
+                                onClicked: win.displayToggle("set-clock24", win.dispInfo.clock24 !== false ? "0" : "1")
                             }
-                            Text {
-                                id: valueText
-                                text: modelData.value
-                                width: rowItem.width - 196
-                                wrapMode: Text.Wrap
-                                lineHeight: 1.25
-                                color: win.cWhite
-                                font.family: "DejaVu Sans"
-                                font.pixelSize: 12
-                                anchors.left: keyText.right
-                                anchors.leftMargin: 20
-                                anchors.top: parent.top
+                            NetButton {
+                                id: secondsButton
+                                label: win.dispInfo.clock_seconds === true ? "Seconds: On" : "Seconds: Off"
+                                onClicked: win.displayToggle("set-seconds", win.dispInfo.clock_seconds === true ? "0" : "1")
                             }
+                        }
+                        Text {
+                            width: parent.width
+                            wrapMode: Text.Wrap
+                            text: win.dispMessage.length
+                                  ? win.dispMessage
+                                  : "Writes " + (win.dispInfo.path || "/etc/yeeyee/display.conf")
+                                    + "; the top-bar clock updates within a second."
+                            color: win.dispMessage.length > 0 && !win.dispMessageOk
+                                   ? "#F05A5A"
+                                   : (win.dispMessage.length ? "#4CC38A" : win.cMetalDim)
+                            font.family: "DejaVu Sans"
+                            font.pixelSize: 11
                         }
                     }
                 }

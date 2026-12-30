@@ -1,7 +1,11 @@
 // SPDX-License-Identifier: LicenseRef-YeeYeeOS-Proprietary
 // YeeYee Files 0.7.0: folder browser and file previewer for the live desktop.
-// Copy, Move, Rename, and Delete work on the selected file or folder through
-// the Copy…, Move…, Rename…, and Delete buttons or F2 and the Delete key.
+// Copy, Move, Rename, Delete (permanent), Trash, and Undo work on the selected
+// file or folder through the toolbar buttons, F2, the Delete key, and Ctrl+Z.
+// Ctrl+click adds items to the selection, Ctrl+A selects all, and dragging a
+// row onto a folder row moves it there. An existing target name opens a
+// Replace confirmation; replaced items go to the Trash first so Undo can
+// restore them.
 import QtQuick
 import QtQuick.Window
 
@@ -24,13 +28,26 @@ Window {
     property var entries: []
     property string errorText: ""
     property string selectedPath: ""
+    property var selectedPaths: []
     property var previewData: ({})
     property var placesList: []
     property string statusText: ""
     property bool statusOk: true
     property string dialogKind: ""
     property string dialogError: ""
-    readonly property bool hasSelection: selectedPath.length > 0
+    property var pendingPaths: []
+    property string pendingReplaceKind: ""
+    property string pendingReplaceText: ""
+    property bool undoAvailable: false
+    property bool dragActive: false
+    property bool dragJustFinished: false
+    property var dragPaths: []
+    property string dragTargetPath: ""
+    property string dragLabel: ""
+    property real dragX: 0
+    property real dragY: 0
+    readonly property bool hasSelection: selectedPaths.length > 0
+    readonly property int selectionCount: selectedPaths.length
 
     function navigate(path) {
         var data = {};
@@ -47,6 +64,7 @@ Window {
         currentPath = data.path;
         entries = data.entries || [];
         selectedPath = "";
+        selectedPaths = [];
         previewData = ({});
     }
 
@@ -66,19 +84,7 @@ Window {
         }
     }
 
-    function selectFile(entry) {
-        selectedPath = entry.path;
-        try {
-            previewData = JSON.parse(files.preview(entry.path));
-        } catch (e) {
-            previewData = { type: "note", message: "Cannot read this file." };
-        }
-    }
-
-    // A single click (or arrow key) selects a file or folder; a folder opens
-    // with a double-click or Enter.
-    function selectEntry(entry) {
-        selectedPath = entry.path;
+    function showPreview(entry) {
         if (entry.isDir) {
             previewData = {
                 name: entry.name,
@@ -86,7 +92,43 @@ Window {
                 message: "Folder — double-click or press Enter to open it."
             };
         } else {
-            selectFile(entry);
+            try {
+                previewData = JSON.parse(files.preview(entry.path));
+            } catch (e) {
+                previewData = { type: "note", message: "Cannot read this file." };
+            }
+        }
+    }
+
+    // A single click (or arrow key) selects one file or folder; a folder opens
+    // with a double-click or Enter. Ctrl+click adds or removes an entry, and
+    // Ctrl+A selects every entry of the folder.
+    function selectEntry(entry) {
+        selectedPath = entry.path;
+        selectedPaths = [entry.path];
+        showPreview(entry);
+    }
+
+    function toggleEntry(entry) {
+        var list = selectedPaths.slice();
+        var idx = list.indexOf(entry.path);
+        if (idx >= 0)
+            list.splice(idx, 1);
+        else
+            list.push(entry.path);
+        selectedPaths = list;
+        selectedPath = entry.path;
+        showPreview(entry);
+    }
+
+    function selectAll() {
+        var list = [];
+        for (var i = 0; i < entries.length; ++i)
+            list.push(entries[i].path);
+        selectedPaths = list;
+        if (entries.length > 0) {
+            selectedPath = entries[0].path;
+            showPreview(entries[0]);
         }
     }
 
@@ -145,9 +187,14 @@ Window {
 
     function openDialog(kind) {
         var entry = selectedEntry();
-        if (!entry)
+        if (!entry || selectedPaths.length === 0)
+            return;
+        if (kind === "rename" && selectedPaths.length !== 1)
             return;
         dialogError = "";
+        pendingReplaceKind = "";
+        pendingReplaceText = "";
+        pendingPaths = selectedPaths.slice();
         dialogKind = kind;
         if (kind === "copy" || kind === "move") {
             // Default destination: the folder one level up.
@@ -168,30 +215,150 @@ Window {
     function closeDialog() {
         dialogKind = "";
         dialogError = "";
+        pendingPaths = [];
+        pendingReplaceKind = "";
+        pendingReplaceText = "";
+        listRoot.forceActiveFocus();
+    }
+
+    function updateUndo() {
+        undoAvailable = files.canUndo();
+    }
+
+    function runAction(action) {
+        if (action === "trash")
+            trashSelection();
+        else if (action === "undo")
+            undoLast();
+        else
+            openDialog(action);
+    }
+
+    // Move every selected entry to the Trash (recoverable with Undo).
+    function trashSelection() {
+        var paths = selectedPaths.slice();
+        if (paths.length === 0)
+            return;
+        var data = {};
+        try {
+            data = JSON.parse(files.trashPaths(JSON.stringify(paths)));
+        } catch (e) {
+            data = { error: "The operation failed." };
+        }
+        if (data.error) {
+            statusOk = false;
+            statusText = data.error;
+            listRoot.forceActiveFocus();
+            return;
+        }
+        statusOk = true;
+        var count = data.count ? data.count : 1;
+        statusText = count > 1 ? "Moved " + count + " items to Trash"
+                               : "Moved " + data.name + " to Trash";
+        updateUndo();
+        reload("");
+        listRoot.forceActiveFocus();
+    }
+
+    // Reverse the last operation recorded by the backend.
+    function undoLast() {
+        if (dialogKind !== "")
+            return;
+        var data = {};
+        try {
+            data = JSON.parse(files.undoLast());
+        } catch (e) {
+            data = { error: "Undo failed." };
+        }
+        if (data.error) {
+            statusOk = false;
+            statusText = data.error;
+            updateUndo();
+            listRoot.forceActiveFocus();
+            return;
+        }
+        statusOk = true;
+        statusText = "Undid " + data.label + ".";
+        updateUndo();
+        reload(data.target || "");
+        listRoot.forceActiveFocus();
+    }
+
+    // Drag and drop: dragging rows shows a ghost label and highlights a
+    // folder row under the pointer; dropping on it moves the dragged entries
+    // (all selected entries when the dragged row is selected) into that folder.
+    function startDrag(entry) {
+        var list = selectedPaths.indexOf(entry.path) >= 0 ? selectedPaths.slice() : [entry.path];
+        dragPaths = list;
+        dragLabel = list.length > 1 ? list.length + " items" : entry.name;
+        dragTargetPath = "";
+        dragActive = true;
+    }
+
+    function finishDrag() {
+        var target = dragTargetPath;
+        var paths = dragPaths.slice();
+        dragActive = false;
+        dragPaths = [];
+        dragTargetPath = "";
+        dragLabel = "";
+        dragJustFinished = true;
+        if (target.length === 0 || paths.length === 0)
+            return;
+        var data = {};
+        try {
+            data = JSON.parse(files.movePaths(JSON.stringify(paths), target, false));
+        } catch (e) {
+            data = { error: "The operation failed." };
+        }
+        if (data.error) {
+            statusOk = false;
+            statusText = data.error;
+            listRoot.forceActiveFocus();
+            return;
+        }
+        statusOk = true;
+        var count = data.count ? data.count : 1;
+        statusText = count > 1 ? "Moved " + count + " items to " + target
+                               : "Moved " + data.name + " to " + target;
+        updateUndo();
+        reload(data.target || "");
         listRoot.forceActiveFocus();
     }
 
     function confirmDialog() {
-        var entry = selectedEntry();
-        if (!entry) {
+        var replace = dialogKind === "replace";
+        var kind = replace ? pendingReplaceKind : dialogKind;
+        var paths = pendingPaths.length ? pendingPaths.slice()
+                                        : (selectedPath ? [selectedPath] : []);
+        if (paths.length === 0) {
             closeDialog();
             return;
         }
-        var kind = dialogKind;
+        var entry = selectedEntry();
         var data = {};
         try {
             if (kind === "copy")
-                data = JSON.parse(files.copyInto(entry.path, dialogInput.text));
+                data = JSON.parse(files.copyPaths(JSON.stringify(paths), dialogInput.text, replace));
             else if (kind === "move")
-                data = JSON.parse(files.moveInto(entry.path, dialogInput.text));
+                data = JSON.parse(files.movePaths(JSON.stringify(paths), dialogInput.text, replace));
             else if (kind === "rename")
-                data = JSON.parse(files.renameEntry(entry.path, dialogInput.text));
+                data = JSON.parse(files.renameEntry(entry ? entry.path : paths[0], dialogInput.text));
             else if (kind === "delete")
-                data = JSON.parse(files.removeEntry(entry.path));
+                data = JSON.parse(files.removePaths(JSON.stringify(paths)));
             else
                 return;
         } catch (e) {
             data = { error: "The operation failed." };
+        }
+        if (data.exists) {
+            // Let the user confirm replacing the existing item.
+            pendingReplaceKind = kind;
+            pendingReplaceText = data.error;
+            dialogKind = "replace";
+            dialogError = "";
+            dialogScope.forceActiveFocus();
+            return;
         }
         if (data.error) {
             dialogError = data.error;
@@ -199,16 +366,32 @@ Window {
         }
         dialogKind = "";
         dialogError = "";
+        pendingPaths = [];
+        pendingReplaceKind = "";
+        pendingReplaceText = "";
         statusOk = true;
-        if (kind === "copy")
-            statusText = "Copied " + entry.name + " to " + parentOf(data.target);
-        else if (kind === "move")
-            statusText = "Moved " + entry.name + " to " + parentOf(data.target);
-        else if (kind === "rename")
-            statusText = "Renamed " + entry.name + " to "
+        var count = data.count ? data.count : 1;
+        var names = [];
+        if (data.sources) {
+            for (var i = 0; i < data.sources.length; ++i)
+                names.push(data.sources[i].substring(data.sources[i].lastIndexOf("/") + 1));
+        }
+        var name = names.length ? names[0] : "";
+        if (kind === "copy" || kind === "move") {
+            var dir = parentOf(data.target);
+            var past = data.replaced ? "Replaced" : (kind === "copy" ? "Copied" : "Moved");
+            var where = data.replaced ? " in " : " to ";
+            if (count > 1)
+                statusText = past + " " + count + " items" + where + dir;
+            else
+                statusText = past + " " + name + where + dir;
+        } else if (kind === "rename") {
+            statusText = "Renamed " + (entry ? entry.name : name) + " to "
                          + data.target.substring(data.target.lastIndexOf("/") + 1);
-        else
-            statusText = "Deleted " + entry.name;
+        } else {
+            statusText = count > 1 ? "Deleted " + count + " items" : "Deleted " + name;
+        }
+        updateUndo();
         reload(kind === "delete" ? "" : data.target);
         listRoot.forceActiveFocus();
     }
@@ -246,6 +429,7 @@ Window {
             placesList = [];
         }
         navigate(files.homePath());
+        updateUndo();
         listRoot.forceActiveFocus();
     }
 
@@ -361,7 +545,8 @@ Window {
         }
     }
 
-    // Action toolbar: Copy, Move, Rename, and Delete for the selected entry.
+    // Action toolbar: Copy, Move, Rename, Delete (permanent), Trash, and Undo
+    // for the selected entries.
     Rectangle {
         id: toolbar
         anchors.top: header.bottom
@@ -385,20 +570,27 @@ Window {
             spacing: 10
 
             Repeater {
+                // Fixed widths keep the toolbar button centers stable.
+                // Centers: Copy 53, Move 131, Rename 216, Delete 299, Trash 374, Undo 450.
                 model: [
-                    { label: "Copy…", action: "copy" },
-                    { label: "Move…", action: "move" },
-                    { label: "Rename…", action: "rename" },
-                    { label: "Delete", action: "delete" }
+                    { label: "Copy…", action: "copy", need: "any", w: 66 },
+                    { label: "Move…", action: "move", need: "any", w: 70 },
+                    { label: "Rename…", action: "rename", need: "one", w: 80 },
+                    { label: "Delete", action: "delete", need: "any", w: 66 },
+                    { label: "Trash", action: "trash", need: "any", w: 65 },
+                    { label: "Undo", action: "undo", need: "undo", w: 66 }
                 ]
                 Rectangle {
-                    width: actLabel.implicitWidth + 30
+                    readonly property bool actOn: modelData.need === "undo" ? win.undoAvailable
+                                                     : modelData.need === "one" ? win.selectedPaths.length === 1
+                                                     : win.hasSelection
+                    width: modelData.w
                     height: 30
                     radius: 8
-                    color: (actMouse.containsMouse && win.hasSelection) ? "#2E3540" : "#1C2129"
+                    color: (actMouse.containsMouse && actOn) ? "#2E3540" : "#1C2129"
                     border.width: 1
                     border.color: "#343B46"
-                    opacity: win.hasSelection ? 1.0 : 0.45
+                    opacity: actOn ? 1.0 : 0.45
                     anchors.verticalCenter: parent.verticalCenter
                     Text {
                         id: actLabel
@@ -413,9 +605,9 @@ Window {
                         id: actMouse
                         anchors.fill: parent
                         hoverEnabled: true
-                        enabled: win.hasSelection
+                        enabled: actOn
                         cursorShape: Qt.PointingHandCursor
-                        onClicked: win.openDialog(modelData.action)
+                        onClicked: win.runAction(modelData.action)
                     }
                 }
             }
@@ -553,7 +745,14 @@ Window {
                 } else if (event.key === Qt.Key_Delete) {
                     win.openDialog("delete");
                     event.accepted = true;
+                } else if (event.key === Qt.Key_A && (event.modifiers & Qt.ControlModifier)) {
+                    win.selectAll();
+                    event.accepted = true;
+                } else if (event.key === Qt.Key_Z && (event.modifiers & Qt.ControlModifier)) {
+                    win.undoLast();
+                    event.accepted = true;
                 } else if (event.key === Qt.Key_Escape) {
+                    win.selectedPaths = [];
                     win.selectedPath = "";
                     win.previewData = ({});
                     event.accepted = true;
@@ -583,6 +782,7 @@ Window {
                     anchors.rightMargin: 18
                     anchors.verticalCenter: parent.verticalCenter
                     text: win.entries.length + " items"
+                          + (win.selectionCount > 0 ? "  ·  " + win.selectionCount + " selected" : "")
                     color: win.cMetalDim
                     font.family: "DejaVu Sans"
                     font.pixelSize: 11
@@ -603,19 +803,63 @@ Window {
                 delegate: Rectangle {
                     width: fileList.width
                     height: 38
-                    color: win.selectedPath === modelData.path ? "#232830" : (entryMouse.containsMouse ? "#1A1F26" : "transparent")
+                    color: (win.dragActive && win.dragTargetPath === modelData.path) ? "#2E3B4E"
+                           : (win.selectedPaths.indexOf(modelData.path) >= 0 ? "#232830"
+                              : (entryMouse.containsMouse ? "#1A1F26" : "transparent"))
 
                     MouseArea {
                         id: entryMouse
                         anchors.fill: parent
                         hoverEnabled: true
                         cursorShape: Qt.PointingHandCursor
-                        onClicked: {
+                        property real pressX: 0
+                        property real pressY: 0
+                        property bool dragging: false
+                        onPressed: function (mouse) {
+                            pressX = mouse.x;
+                            pressY = mouse.y;
+                            dragging = false;
+                            win.dragJustFinished = false;
+                        }
+                        onPositionChanged: function (mouse) {
+                            if (!pressed)
+                                return;
+                            if (!dragging && Math.abs(mouse.x - pressX) + Math.abs(mouse.y - pressY) > 10) {
+                                dragging = true;
+                                win.startDrag(modelData);
+                            }
+                            if (dragging) {
+                                var w = entryMouse.mapToItem(win.contentItem, mouse.x, mouse.y);
+                                win.dragX = w.x;
+                                win.dragY = w.y;
+                                var c = entryMouse.mapToItem(fileList.contentItem, mouse.x, mouse.y);
+                                var idx = fileList.indexAt(c.x, c.y);
+                                if (idx >= 0 && idx < win.entries.length && win.entries[idx].isDir
+                                        && win.dragPaths.indexOf(win.entries[idx].path) < 0)
+                                    win.dragTargetPath = win.entries[idx].path;
+                                else
+                                    win.dragTargetPath = "";
+                            }
+                        }
+                        onReleased: function (mouse) {
+                            if (dragging) {
+                                dragging = false;
+                                win.finishDrag();
+                            }
+                        }
+                        onClicked: function (mouse) {
+                            if (win.dragJustFinished) {
+                                win.dragJustFinished = false;
+                                return;
+                            }
                             listRoot.forceActiveFocus();
                             win.statusText = "";
-                            win.selectEntry(modelData);
+                            if (mouse.modifiers & Qt.ControlModifier)
+                                win.toggleEntry(modelData);
+                            else
+                                win.selectEntry(modelData);
                         }
-                        onDoubleClicked: {
+                        onDoubleClicked: function (mouse) {
                             if (modelData.isDir) {
                                 win.statusText = "";
                                 win.navigate(modelData.path);
@@ -820,7 +1064,30 @@ Window {
         }
     }
 
-    // Modal dialog for Copy, Move, Rename, and Delete.
+    // Drag ghost label that follows the pointer while rows are dragged.
+    Rectangle {
+        visible: win.dragActive
+        x: win.dragX + 14
+        y: win.dragY + 12
+        width: dragGhostText.implicitWidth + 22
+        height: 26
+        radius: 7
+        color: "#232830"
+        border.width: 1
+        border.color: win.cRed
+        z: 30
+        Text {
+            id: dragGhostText
+            anchors.centerIn: parent
+            text: win.dragLabel
+            color: win.cWhite
+            font.family: "DejaVu Sans"
+            font.pixelSize: 11
+            font.weight: Font.DemiBold
+        }
+    }
+
+    // Modal dialog for Copy, Move, Rename, Delete, and Replace confirmation.
     FocusScope {
         id: dialogScope
         anchors.fill: parent
@@ -832,7 +1099,7 @@ Window {
                 win.closeDialog();
                 event.accepted = true;
             } else if ((event.key === Qt.Key_Return || event.key === Qt.Key_Enter)
-                       && win.dialogKind === "delete") {
+                       && (win.dialogKind === "delete" || win.dialogKind === "replace")) {
                 win.confirmDialog();
                 event.accepted = true;
             }
@@ -865,7 +1132,8 @@ Window {
                 anchors.leftMargin: 22
                 text: win.dialogKind === "copy" ? "Copy to folder"
                       : win.dialogKind === "move" ? "Move to folder"
-                      : win.dialogKind === "rename" ? "Rename" : "Delete"
+                      : win.dialogKind === "rename" ? "Rename"
+                      : win.dialogKind === "replace" ? "Replace existing item?" : "Delete"
                 color: win.cWhite
                 font.family: "DejaVu Sans"
                 font.pixelSize: 15
@@ -881,12 +1149,20 @@ Window {
                 anchors.rightMargin: 22
                 elide: Text.ElideMiddle
                 text: {
+                    if (win.dialogKind === "replace")
+                        return win.pendingReplaceText + " Replace it?";
                     var entry = win.selectedEntry();
                     var name = entry ? entry.name : "";
-                    if (win.dialogKind === "delete")
+                    var count = win.pendingPaths.length;
+                    if (win.dialogKind === "delete") {
+                        if (count > 1)
+                            return "Delete " + count + " items? This cannot be undone.";
                         return "Delete \"" + name + "\"? This cannot be undone.";
+                    }
                     if (win.dialogKind === "rename")
                         return "New name for \"" + name + "\"";
+                    if (count > 1)
+                        return "Destination folder for " + count + " items";
                     return "Destination folder for \"" + name + "\"";
                 }
                 color: win.cMetal
@@ -895,7 +1171,7 @@ Window {
             }
             Rectangle {
                 id: inputBox
-                visible: win.dialogKind !== "delete"
+                visible: win.dialogKind !== "delete" && win.dialogKind !== "replace"
                 anchors.top: dialogSubject.bottom
                 anchors.topMargin: 12
                 anchors.left: parent.left
@@ -933,8 +1209,8 @@ Window {
                 }
             }
             Text {
-                anchors.top: win.dialogKind === "delete" ? dialogSubject.bottom : inputBox.bottom
-                anchors.topMargin: win.dialogKind === "delete" ? 10 : 8
+                anchors.top: (win.dialogKind === "delete" || win.dialogKind === "replace") ? dialogSubject.bottom : inputBox.bottom
+                anchors.topMargin: (win.dialogKind === "delete" || win.dialogKind === "replace") ? 10 : 8
                 anchors.left: parent.left
                 anchors.leftMargin: 22
                 anchors.right: parent.right
@@ -984,7 +1260,8 @@ Window {
                         anchors.centerIn: parent
                         text: win.dialogKind === "copy" ? "Copy"
                               : win.dialogKind === "move" ? "Move"
-                              : win.dialogKind === "rename" ? "Rename" : "Delete"
+                              : win.dialogKind === "rename" ? "Rename"
+                              : win.dialogKind === "replace" ? "Replace" : "Delete"
                         color: "#FFFFFF"
                         font.family: "DejaVu Sans"
                         font.pixelSize: 12

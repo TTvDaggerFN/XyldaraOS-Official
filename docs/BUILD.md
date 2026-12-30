@@ -108,18 +108,25 @@ python3 tests/test-iso-boot.py --iso build/iso-out/yeeyeeos-0.7.0-dev-x86_64.iso
 
 The test boots the ISO with OVMF (UEFI, KVM when available, `-m 1536`,
 `-smp 2`, virtio-gpu, virtio-net, virtio keyboard/tablet, and an emulated
-Intel HDA audio device with `-audiodev none`) and checks 48 items. Mouse
+Intel HDA audio device with `-audiodev none`) and checks 56 items. Mouse
 clicks go through QMP `input-send-event` to the virtio tablet as separate
 calls (absolute motion, button press, button release); a drag sends motion
 in six steps between the press and the release, and mouse wheel notches
 (`wheel-down`) scroll the Settings Network pane. Clicks on the Audio pane's
-volume and mute buttons change the default output sink through `wpctl`, and
-a click on an output-device row makes that device the default output through
-WirePlumber (`wpctl set-default`); clicks on the sidebar rows switch panes,
-and a click on **Refresh** and the **F5** key re-read the volume. In YeeYee Files the test uses mouse clicks,
-F2, Enter, the Delete key, and typed names and destination folder paths to
-rename, copy, move, and delete files in a folder under `/root`, and checks
-each result on disk from the serial shell.
+volume and mute buttons change the default output and input sinks through
+`wpctl`, the input and application controls change the default source, the
+playback streams, and their mute flags, and a click on an output-device row
+makes that device the default output through WirePlumber (`wpctl
+set-default`). A PipeWire null sink and a `pw-cat` playback stream appear in
+the pane without a click (hot-plug watch); the System pane's computer name
+field sets the hostname through `hostnamectl`; the Display pane's **TOP BAR
+CLOCK** buttons write `/etc/yeeyee/display.conf` and the shell clock follows.
+Clicks on the sidebar rows switch panes, and a click on **Refresh** and the
+**F5** key re-read the volume. In YeeYee Files the test uses mouse clicks,
+Ctrl+click, F2, Enter, Ctrl+Z, the Delete key, drag and drop, the Trash,
+Undo, and dialog buttons, and typed names and destination folder paths to
+rename, copy, move, delete, trash, restore, and replace files in a folder
+under `/root`, and checks each result on disk from the serial shell.
 The coordinates are
 measured on the 1280x800 frames. QEMU runs without `-no-reboot` so the
 Restart check can reset the guest; a guest power-off still exits QEMU with
@@ -170,12 +177,12 @@ not used:
     (device down, no IPv4), connect (DHCP back), Wi-Fi radio off and on;
 16. a 1280x800 QMP screendump of the rendered desktop (lit/accent/bright pixel
     thresholds), saved as `yee-desktop.png`;
-17. F10 opens the Start launcher (lit pixels 26.30% → 43.71%), saved as
+17. F10 opens the Start launcher (lit pixels 26.30% → 42.01%), saved as
     `yee-start-panel.png`;
 18. Enter in the launcher starts `yee-settings`; the window renders over
-    labwc with the Wayland env and a screen diff of 28.0% vs the desktop,
+    labwc with the Wayland env and a screen diff of 28.3% vs the desktop,
     saved as `yee-settings.png`;
-19. Down, Down switches Settings to the Network pane (screen diff 16.4% vs
+19. Down, Down switches Settings to the Network pane (screen diff 17.3% vs
     the System pane, NetworkManager data and Wi-Fi controls shown), saved as
     `yee-settings-network.png`;
 20. a mouse click on **Disconnect** disconnects `enp0s2` and redraws the
@@ -191,13 +198,21 @@ not used:
     `yee-settings-network-wifi-on.png`);
 22. Alt+F4 closes the Settings window and the desktop returns (screen diff
     0.0%), saved as `yee-settings-closed.ppm`;
-23. Super+E starts `yee-files` and its window renders (screen diff 10.6% vs
+23. the Start launcher search box: F10 opens the launcher with the search
+    field focused (box 342..937, 628..659). Typing `fil` replaces the two
+    rows with the single matching YeeYee Files row in the first slot (row 1
+    box bright pixels 1189 → 997, row 2 box 745 → 0; filtered launcher diff
+    4.3% vs the full launcher, saved as `yee-start-panel-search.png`).
+    **Enter** opens YeeYee Files (diff 10.7% vs desktop, saved as
+    `yee-files-from-search.png`), and Alt+F4 returns to the desktop (diff
+    0.0%);
+24. Super+E starts `yee-files` and its window renders (screen diff 10.7% vs
     the desktop, the window is mostly dark), saved as `yee-files.png`;
-24. Super+L starts `yee-lockscreen`; it locks the session
+25. Super+L starts `yee-lockscreen`; it locks the session
     (`YEEYEEOS_LOCK_ACTIVE`), labwc keybinds (F10) do not act while locked,
     and the screen is redrawn (diff 49.7% vs desktop, saved as
     `yee-lockscreen.png`);
-25. a mouse click outside the lock password field unfocuses it (diff 0.17%,
+26. a mouse click outside the lock password field unfocuses it (diff 0.17%,
     saved as `yee-lockscreen-unfocused.png`) and typing plus Enter is ignored
     (no `YEEYEEOS_LOCK_FAILED`); a mouse click on the field followed by a
     wrong password is rejected (`YEEYEEOS_LOCK_FAILED`, error shown, still
@@ -205,51 +220,55 @@ not used:
     field followed by the correct password unlocks it
     (`YEEYEEOS_LOCK_UNLOCKED`); the Files window is gone and the desktop is
     restored (screen diff 0.0%, saved as `yee-desktop-unlocked.png`);
-26. a mouse click on **Power** in the dock opens the Power panel (screen diff
+27. a mouse click on **Power** in the dock opens the Power panel (screen diff
     4.4% vs desktop, saved as `yee-power-panel.png`), a mouse click on
     **Lock** starts `yee-lockscreen` (`YEEYEEOS_LOCK_ACTIVE`, diff 49.7% vs
     desktop, saved as `yee-lockscreen-power.png`), and a mouse click on the
     password field plus the password unlocks it back to the desktop (diff
     0.0%, saved as `yee-desktop-power-unlocked.png`);
-27. a mouse click on **Start** in the dock opens the Start launcher (diff
-    18.0% vs desktop, saved as `yee-start-panel-mouse.png`), and a mouse
+28. a mouse click on **Start** in the dock opens the Start launcher (diff
+    16.6% vs desktop, saved as `yee-start-panel-mouse.png`), and a mouse
     click on the **Settings** row in the launcher starts `yee-settings` and
-    its window renders (diff 28.0% vs desktop, saved as
+    its window renders (diff 28.3% vs desktop, saved as
     `yee-settings-row-click.png`); Alt+F4 closes it;
-28. a mouse click on **Settings** in the dock starts `yee-settings` and its
-    window renders (diff 28.4% vs desktop, saved as
+29. a mouse click on **Settings** in the dock starts `yee-settings` and its
+    window renders (diff 28.7% vs desktop, saved as
     `yee-settings-dock-click.png`); the window stays open for the titlebar
     checks;
-29. mouse clicks on the titlebar buttons of the Settings window. The test
+30. mouse clicks on the titlebar buttons of the Settings window. The test
     finds the focused window frame from the red 1 px border of the YeeYee
     theme: `(139, 82, 1140, 667)`. The button centers are `x1-75` (iconify),
     `x1-45` (maximize), and `x1-15` (close) at `y0+13`, which matches the
     measured button glyphs. A click on **maximize** fills the usable area
     between the top bar and the dock; a maximized window has no red border,
-    so the check uses the screen diff (34.8% vs the window) and light glyph
+    so the check uses the screen diff (35.5% vs the window) and light glyph
     pixels in three 16x16 boxes at the top right (14, 42, 13; saved as
     `yee-settings-maximized.png`). A second click on **maximize** (now at
     the top right) restores the frame `(139, 82, 1140, 667)` (diff 0.41%
     vs the window). A click on **iconify** hides the window (diff 0.03% vs
     the desktop, `yee-settings` still running; saved as
     `yee-settings-minimized.png`), and **Alt+Tab** (labwc window switcher)
-    brings it back to the same frame (diff 0.49%);
-30. mouse drags on the Settings window: a drag on the titlebar from its
+    brings it back to the same frame (diff 0.48%);
+31. mouse drags on the Settings window: a drag on the titlebar from its
     center (press, six motion steps, release) moves it by (+60, +15) to the
-    frame `(199, 96, 1200, 681)` (diff 24.2% vs before, saved as
+    frame `(199, 96, 1200, 681)` (diff 23.2% vs before, saved as
     `yee-settings-moved.png`); a drag on the right edge (2 px outside the
     frame, inside labwc's 8 px invisible resize zone) by (-120, 0) resizes
     it to `(199, 96, 1080, 681)` with the left, top, and bottom edges
-    unchanged (diff 6.1%, saved as `yee-settings-resized.png`);
-31. a mouse click on the **close** button of the titlebar closes the window:
+    unchanged. The 120 px strip the window gave up shows the desktop again:
+    33804 pixels in the strip (x 1082..1198, y 99..678) change vs the moved
+    window and 0 pixels differ from the desktop screenshot there (screen diff
+    4.6%, saved as `yee-settings-resized.png`);
+32. a mouse click on the **close** button of the titlebar closes the window:
     `yee-settings` exits and the desktop returns (diff 0.0%, saved as
     `yee-settings-titlebar-close.png`);
-32. a mouse click on **Files** in the dock starts `yee-files` and its window
+33. a mouse click on **Files** in the dock starts `yee-files` and its window
     renders (diff 11.0% vs desktop, saved as `yee-files-dock-click.png`);
     the window stays open for the Files checks;
-33. **F2** rename in YeeYee Files: the test first creates the fixture
+34. **F2** rename in YeeYee Files: the test first creates the fixture
     `/root/lab` from the serial shell (`docs/inner.txt`, `notes.txt`,
-    `draft.txt`, `temp.txt`). A mouse click on **Home** in the Files header
+    `draft.txt`, `temp.txt`, `trashme.txt`, `undo.txt`). A mouse click on
+    **Home** in the Files header
     re-lists `/root`, a click on the `lab` row plus **Enter** opens the
     folder, and a click on the `notes.txt` row selects it and shows its text
     preview (`hello from yee-files`; 496 bright pixels in the preview pane,
@@ -262,7 +281,7 @@ not used:
     `Renamed notes.txt to renamed.txt` (424 green pixels; saved as
     `yee-files-renamed.png`). From the serial shell,
     `/root/lab/renamed.txt` has the old content and `notes.txt` is gone;
-34. **Copy…** in YeeYee Files (mouse and keyboard): `renamed.txt` is still
+35. **Copy…** in YeeYee Files (mouse and keyboard): `renamed.txt` is still
     selected. A mouse click on Copy… opens the Copy dialog with the default
     destination preselected; typing `/root/lab/docs` replaces it (dialog UI
     diff 53.6%, 3541 red button pixels, saved as `yee-files-copy-dialog.png`)
@@ -275,22 +294,55 @@ not used:
     `renamed.txt`, `/root/lab/docs` is unchanged, and the status reads
     `Copied docs to /root` (231 green pixels, UI diff 0.12% vs after the file
     copy, saved as `yee-files-copied-folder.png`);
-35. **Move…** in YeeYee Files: a mouse click selects `draft.txt` and a click
+36. **Move…** in YeeYee Files: a mouse click selects `draft.txt` and a click
     on Move… opens the Move dialog; the test types `/root/lab/docs` (3532 red
     button pixels, saved as `yee-files-move-dialog.png`) and presses
     **Enter**: `/root/lab/docs/draft.txt` has `move me`,
     `/root/lab/draft.txt` is gone, the green status reads
     `Moved draft.txt to /root/lab/docs` (405 green pixels), and the list shows
-    3 items (UI diff 0.35%, saved as `yee-files-moved.png`);
-36. **Delete** in YeeYee Files: a mouse click selects `temp.txt` (row 2 after
+    3 items (UI diff 2.25%, saved as `yee-files-moved.png`);
+37. **Delete** in YeeYee Files: a mouse click selects `temp.txt` (row 2 after
     the move) and the **Delete** key opens the confirmation dialog
     (`Delete "temp.txt"? This cannot be undone.`, 3508 red button pixels,
     saved as `yee-files-delete-dialog.png`). A mouse click on the dialog
     **Delete** button removes the file: the green status reads
     `Deleted temp.txt` (236 green pixels), the list shows 2 items, the other
-    entries remain on disk, and the UI diff is 0.26% (saved as
-    `yee-files-deleted.png`). Alt+F4 then closes the Files window;
-37. the test starts the simulated Wi-Fi access point from the serial shell
+    entries remain on disk, and the UI diff is 0.33% (saved as
+    `yee-files-deleted.png`); the Files window stays open for the next checks;
+38. **Trash** and **Undo** in YeeYee Files: a mouse click selects
+    `trashme.txt` (row 2) and a mouse click on **Trash** in the toolbar moves it to the
+    freedesktop Trash. The check requires `/root/lab/trashme.txt` gone,
+    `/root/.local/share/Trash/files/trashme.txt` with the old content, and
+    `/root/.local/share/Trash/info/trashme.txt.trashinfo` with
+    `Path=/root/lab/trashme.txt` and a `DeletionDate=` line; the list shows
+    3 items and the green status reads `Moved trashme.txt to Trash` (336
+    green pixels, saved as `yee-files-trash.png`). A mouse click on **Undo**
+    restores the file: `/root/lab/trashme.txt` has `trash me` again and both
+    Trash entries are gone, the green status returns (318 green pixels, UI
+    diff 3.49%, saved as `yee-files-undo-trash.png`);
+39. **multi-select**, the **Replace** prompt, and **Undo**: a mouse click on
+    `renamed.txt` (row 1) plus a **Ctrl+click** on `undo.txt` (row 3) selects
+    both (the header shows 2 selected). A click on **Copy…**, the typed
+    destination `/root/lab/docs`, and a click on the dialog **Copy** button
+    hit an existing name, so the dialog turns into the Replace prompt
+    `Replace existing item? A file named renamed.txt already exists in that
+    folder. Replace it?` with **Cancel** and a red **Replace** button (UI
+    diff 54.2%, 3468 red button pixels, saved as
+    `yee-files-replace-dialog.png`). A click on **Replace** copies
+    `undo.txt` and replaces `docs/renamed.txt` (the old copy goes to the
+    Trash: `renamed.txt` in Trash files with a `.trashinfo`; green status
+    424 pixels, saved as `yee-files-replaced.png`). **Ctrl+Z** undoes the
+    batch: `docs/undo.txt` is removed, the old `docs/renamed.txt` comes back
+    from the Trash, the Trash entries are gone, and the green status returns
+    (298 green pixels, UI diff 0.12%, saved as `yee-files-undo-replace.png`);
+40. **drag and drop** in YeeYee Files: the test presses on the `undo.txt` row
+    (row 3), moves the pointer onto the `docs` folder row (row 0, more than
+    10 px), and releases: `undo.txt` moves into `docs`
+    (`/root/lab/docs/undo.txt` has `undo me`, `/root/lab/undo.txt` is gone,
+    `trashme.txt` and `renamed.txt` stay), the green status reads
+    `Moved undo.txt to /root/lab/docs` (390 green pixels, UI diff 2.10%,
+    saved as `yee-files-dragged.png`). Alt+F4 then closes the Files window;
+41. the test starts the simulated Wi-Fi access point from the serial shell
     (`/usr/local/bin/yee-wifi-sim start`: `mac80211_hwsim` radios `wlan0`
     and `wlan1`, `hostapd` WPA2-PSK access point `YeeYee-Lab` on `wlan1`,
     `dnsmasq` DHCP on `192.168.60.0/24`), opens YeeYee Settings from the
@@ -299,10 +351,10 @@ not used:
     only managed Ethernet and Wi-Fi devices (`enp0s2`, `wlan0`). The check
     requires `wlan0` and the network in `yee-settings --network-json`
     (signal 100%, security WPA2), the green result message in the fixed bar
-    (254 accent pixels), and a screen diff of 16.0% vs the pane before the
+    (254 accent pixels), and a screen diff of 17.3% vs the pane before the
     scan (saved as `yee-settings-wifi-list.png` and
     `yee-settings-wifi-scan.png`);
-38. the network row sits below the fold under the result bar, so the test
+42. the network row sits below the fold under the result bar, so the test
     scrolls the pane with four mouse wheel notches (saved as
     `yee-settings-wifi-scrolled.png`) and clicks the **YeeYee-Lab** row: the
     join form opens, scrolls into view, and shows the red **Connect** button
@@ -317,7 +369,7 @@ not used:
     snapshot shows the Wi-Fi entry `in_use`, and the green message reads
     `Joined Wi-Fi network "YeeYee-Lab".` (431 green pixels, screen diff
     13.5%, saved as `yee-settings-wifi-joined.png`);
-39. a mouse click on the **Audio** row in the Settings sidebar (236, 340)
+43. a mouse click on the **Audio** row in the Settings sidebar (236, 340)
     opens the Audio pane: the volume card shows the default sink `Built-in
     Audio Analog Stereo`, the volume `40%`, a green level meter, the
     buttons **Volume down**, **Volume up**, and **Mute**, and the **OUTPUT
@@ -331,7 +383,7 @@ not used:
     `yee-settings-audio-volume-up.png`). The green level-meter fill drops
     from 2332 to 2044 pixels and returns to 2332; the screen diffs are 0.48%
     and 0.67%;
-40. a mouse click on **Mute** (627, 314) toggles the output: `wpctl`
+44. a mouse click on **Mute** (627, 314) toggles the output: `wpctl`
     reports `[MUTED]`, the meter turns grey (0 green pixels), the state text
     turns into a red "Muted" (208 red pixels), and the button becomes a red
     **Unmute** (diff 0.50%, saved as `yee-settings-audio-muted.png`). A
@@ -339,11 +391,12 @@ not used:
     returns (2332 pixels), the red text and red button are gone, and the
     volume stays 0.40 (diff 0.50%, saved as
     `yee-settings-audio-unmuted.png`);
-41. the output-device picker: the test adds a second real PipeWire sink
-    (`yee_lab_output`, description `YeeYee Lab Output`; a null sink created
-    with `pw-cli create-node` from the serial shell, node id 58 in this run)
-    and clicks **Refresh** (1072, 136). The **OUTPUT DEVICES** list then has
-    two rows: `Built-in Audio Analog Stereo`
+45. the output-device picker and hot-plug watch: the test adds a second real
+    PipeWire sink (`yee_lab_output`, description `YeeYee Lab Output`; a null
+    sink created with `pw-cli create-node` from the serial shell, node id 58
+    in this run) and waits 3.6 s without clicking anything: the hot-plug
+    watch (1.5 s timer) adds the row on its own. The **OUTPUT DEVICES** list
+    then has two rows: `Built-in Audio Analog Stereo`
     (`alsa_output.pci-0000_00_03.0.analog-stereo`) with the green **Default**
     badge, and `YeeYee Lab Output` (`yee_lab_output`) below it (badge green
     pixels 120 on row 1, 0 on row 2; saved as
@@ -353,57 +406,116 @@ not used:
     `yee-settings --audio-json` lists 2 outputs with `yee_lab_output` as the
     default, the pane shows 100% volume and "Default output changed.", and
     the green **Default** badge moves to row 2 (120 green pixels on row 2, 0
-    on row 1, UI diff 3.93%; saved as
+    on row 1, UI diff 3.87%; saved as
     `yee-settings-audio-output-picked.png`). A mouse click on the `Built-in
     Audio Analog Stereo` row (760, 383) makes the HDA sink the default again
     (`alsa_output.pci-0000_00_03.0.analog-stereo`, 40% volume, badge back on
     row 1: 120 / 0 green pixels, UI diff 5.96%; saved as
     `yee-settings-audio-output-back.png`). `pw-cli destroy 58` removes the
-    null sink, and `yee-settings --audio-json` lists only the built-in sink
-    again;
-42. a mouse click on the **System** row (236, 202) in the Settings sidebar
-    redraws the pane (screen diff 12.9% vs the Audio pane) and moves the red
+    null sink; 3.5 s later, again without a click, the lab row is gone from
+    the pane (its title band bright pixels drop 485 → 0, UI diff 9.15%,
+    saved as `yee-settings-audio-output-gone.png`) and
+    `yee-settings --audio-json` lists only the built-in sink again;
+46. the input (default source) controls: the emulated HDA duplex codec has
+    the default source `alsa_input.pci-0000_00_03.0.analog-stereo`
+    (`Built-in Audio Analog Stereo`, `wpctl` volume 1.00). The **INPUT
+    VOLUME** card sits below the output cards (buttons at (426, 497),
+    (543, 497), and (631, 497); green meter fill in (360, 455)-(1110, 478)).
+    A mouse click on **Volume down** gives 0.95 and a click on **Volume up**
+    gives 1.00 again (meter green pixels 5844 → 5556 → 5844, UI diffs 0.37%
+    and 0.58%, saved as `yee-settings-audio-input.png`,
+    `yee-settings-audio-input-down.png`, `yee-settings-audio-input-up.png`).
+    A click on **Mute** sets the default source mute flag: `wpctl` reports
+    `[MUTED]`, the meter turns grey (0 green pixels), the state text turns
+    red "Muted", and the button becomes a red **Unmute** (diff 1.13%, saved
+    as `yee-settings-audio-input-muted.png`); a second click clears the flag
+    (5844 green pixels, diff 0.83%, saved as
+    `yee-settings-audio-input-unmuted.png`);
+47. the application mixer: the test writes an 8 MiB, 48 kHz, 16-bit mono
+    silent WAV file (`/tmp/yee-tone.wav`) and starts `pw-cat -p` on it for
+    up to 80 s from the serial shell. Without a click, the hot-plug watch
+    lists the playback stream in **APPLICATIONS**: the row shows the app
+    name `pw-cat`, 100%, **Vol -**, **Vol +**, and **Mute** (row bright
+    pixels 701, UI diff 2.25% vs before the stream, saved as
+    `yee-settings-audio-app.png`). A mouse click on **Vol -** (921, 575)
+    gives `wpctl get-volume <node>` 0.95 and **Vol +** (988, 575) returns it
+    to 1.00; **Mute** (1079, 575) sets the stream mute flag and **Unmute**
+    (1065, 575) clears it, with the row redrawn each time (`-app-down.png`,
+    `-app-up.png`, `-app-muted.png`, `-app-unmuted.png`). After `pkill -x
+    pw-cat` and 3.6 s the JSON stream list is empty again and the pane drops
+    the row (UI diff 2.42% vs the listed row, saved as
+    `yee-settings-audio-app-gone.png`);
+48. a mouse click on the **System** row (236, 202) in the Settings sidebar
+    redraws the pane (screen diff 14.4% vs the Audio pane) and moves the red
     selection accent bar to the System row (54 accent pixels on the clicked
     row, 0 on the previous row; saved as `yee-settings-system.png`). The pane
-    shows the OS, kernel 7.3.11-arch1-2, hostname `yee-live`, x86_64, and the
+    shows the **COMPUTER NAME** card (field and red **Apply** button) above
+    the OS, kernel 7.3.11-arch1-2, hostname `yee-live`, x86_64, and the
     QEMU machine;
-43. a mouse click on the **Hardware** row (236, 248) redraws the pane
-    (screen diff 11.4% vs System; 54 accent pixels on the Hardware row, 0 on
+49. the **COMPUTER NAME** field and **Apply** button: a mouse click on the
+    field (500, 300), **Ctrl+A**, the typed name `yee-lab`, and a mouse
+    click on **Apply** (672, 294) set the hostname through `hostnamectl`:
+    `/proc/sys/kernel/hostname` and `yee-settings --system-json` both report
+    `yee-lab`, the hostname fact row updates, and the green message
+    `Computer name changed.` shows below the field (289 green pixels, UI
+    diff 0.24%, saved as `yee-settings-system-hostname.png`). The test then
+    runs `yee-settings --system-action set-hostname yee-live` from the
+    serial shell (`Computer name changed.`, rc=0) and checks that the
+    kernel hostname is `yee-live` again (the change lasts for the live
+    session only);
+50. a mouse click on the **Hardware** row (236, 248) redraws the pane
+    (screen diff 18.0% vs System; 54 accent pixels on the Hardware row, 0 on
     the System row; saved as `yee-settings-hardware.png`). The pane shows the
     CPU, memory, graphics, storage, and firmware rows;
-44. a mouse click on the **Display** row (236, 386) redraws the pane (screen
-    diff 5.0% vs Hardware; 54 accent pixels on the Display row, 0 on the
+51. a mouse click on the **Display** row (236, 386) redraws the pane (screen
+    diff 9.9% vs Hardware; 54 accent pixels on the Display row, 0 on the
     Hardware row; saved as `yee-settings-display.png`). The pane shows
-    1280 × 800, `wayland`, and the `software` Qt Quick backend;
-45. a mouse click on the **Audio** row again opens the Audio pane at 40%.
+    1280 × 800, `wayland`, the `software` Qt Quick backend, and the **TOP
+    BAR CLOCK** card;
+52. the **TOP BAR CLOCK** buttons: the test clicks the Display row again
+    (the hostname check switched the window to System), then clicks
+    **Seconds** (580, 533) and waits 2.3 s. `/etc/yeeyee/display.conf` now
+    has `clock_seconds=1` (`yee-settings --display-json`), the clock in the
+    top bar reads `HH:MM:SS`, and the green message `Display settings
+    changed.` appears (clock bright pixels in (1090, 6)-(1172, 46) 245 →
+    345; the right-aligned group pushes the status pill left from x 978 to
+    952; pane diff 0.74%, saved as `yee-settings-display-clock-seconds.png`).
+    A second click returns to 245 pixels and pill x 978 (saved as
+    `yee-settings-display-clock-off.png`). A click on **24-hour clock**
+    (442, 533) switches to 12-hour time (`clock24=false`; the clock reads
+    `3:04 AM`, 334 bright pixels, pill x 956; saved as
+    `yee-settings-display-clock-12h.png`), and a second click switches back
+    (`clock24=true`, 239 pixels, pill x 978; saved as
+    `yee-settings-display-clock-24h.png`);
+53. a mouse click on the **Audio** row again opens the Audio pane at 40%.
     `wpctl set-volume @DEFAULT_AUDIO_SINK@ 0.25` from the serial shell leaves
     the pane unchanged; a mouse click on **Refresh** (1072, 136) in the
     Settings header re-reads the sink: the pane shows 25%, the meter green
-    fill drops from 2332 to 1452 pixels, 91 pixels of the "Updated" time
+    fill drops from 2332 to 1452 pixels, 99 pixels of the "Updated" time
     change, and the screen diff is 0.34% (saved as
     `yee-settings-audio-refresh-before.png` and
     `yee-settings-audio-refresh.png`). Setting the sink back to 0.40 from the
     shell and clicking **Refresh** again restores 40% and 2332 green pixels
-    (67 timestamp pixels changed, saved as
+    (85 timestamp pixels changed, saved as
     `yee-settings-audio-refresh-restored.png`);
-46. the **F5** key in the Settings window (no mouse click): with the Audio
+54. the **F5** key in the Settings window (no mouse click): with the Audio
     pane at 40%, `wpctl set-volume @DEFAULT_AUDIO_SINK@ 0.25` from the serial
     shell leaves the pane at 40% (saved as
     `yee-settings-audio-f5-before.png`); pressing **F5** re-reads the sink:
     the pane shows 25%, the meter green fill drops from 2332 to 1452 pixels,
     the red Audio selection accent stays on the Audio row (at least 30 accent
-    pixels in both F5 screenshots), 25 pixels of the
+    pixels in both F5 screenshots), 43 pixels of the
     "Updated" time change, and the screen diff is 0.10% (saved as
     `yee-settings-audio-f5.png`). Compared with the Refresh-button screenshot
     at the same 25% volume, 42 pixels inside the "Updated" time box differ
     (the new time) and 0 pixels outside it differ inside the Settings window
     frame `(139, 82, 1140, 667)` (the desktop clock in the top bar is outside
     the frame and can tick between the two screenshots). Setting the sink back to
-    0.40 and pressing **F5** again restores 40% and 2332 green pixels (62
+    0.40 and pressing **F5** again restores 40% and 2332 green pixels (60
     timestamp pixels changed, saved as `yee-settings-audio-f5-restored.png`).
     Alt+F4 closes Settings and `yee-wifi-sim stop` removes the simulated
     radios;
-47. a mouse click on **Restart** in the Power panel (opened by clicking
+55. a mouse click on **Restart** in the Power panel (opened by clicking
     **Power** in the dock, saved as `yee-power-panel-restart.png`) calls
     `systemctl reboot`. The check requires the systemd reboot target
     ("Reached target System Reboot", "Finished System Reboot") and the
@@ -415,10 +527,10 @@ not used:
     password field plus `root`/`yeeyee` (`YEEYEEOS_LOGIN_SUCCESS`),
     `yee-shell` back, the greeter gone, and the desktop restored (diff 0.0%
     vs the first desktop, saved as `yee-desktop-restarted.png`);
-48. as the final check, a mouse click on **Power** in the dock opens the Power
+56. as the final check, a mouse click on **Power** in the dock opens the Power
     panel (saved as `yee-power-panel-poweroff.png`), a mouse click on
     **Power off** calls `systemctl poweroff`, and the VM shuts down cleanly:
-    QEMU exits with code 0 in 3.9 s, and the serial console (after terminal
+    QEMU exits with code 0 in 4.7 s, and the serial console (after terminal
     color codes are removed) shows the systemd power-off target ("Reached
     target System Power Off", "Finished System Power Off") and ends in
     `reboot: Power down`.
@@ -426,9 +538,9 @@ not used:
 Artifacts go to `build/iso-test-artifacts/` (serial log, JSON results, PPM/PNG
 screenshots).
 
-### Recorded result (2026-12-29, 0.7.0)
+### Recorded result (2026-12-30, 0.7.0)
 
-- `tests/test-iso-boot.py`: **48/48 checks passed in 500.64 s** with KVM and
+- `tests/test-iso-boot.py`: **56/56 checks passed in 686.44 s** with KVM and
   OVMF, Linux 7.3.11-arch1-2 x86_64, hostname `yee-live`, ISO label/UUID
   `2026-01-01-00-00-00-00`, desktop 1280x800, `compositor=labwc`,
   `shell=yee-shell`, `platform=wayland`, Qt Quick software backend.
@@ -438,8 +550,8 @@ screenshots).
   with the password field focused (lit=55.26%, accent=0.23%, saved as
   `yee-login.png`). A mouse click outside unfocuses the field (diff 0.17%)
   and typing "wrong" plus Enter is ignored; a mouse click on the field
-  focuses it (diff 0.17%), and the wrong password then produces
-  `YEEYEEOS_LOGIN_FAILED` and an error (diff 1.95% vs the login screen). A
+  focuses it (diff 0.27%), and the wrong password then produces
+  `YEEYEEOS_LOGIN_FAILED` and an error (diff 2.05% vs the login screen). A
   mouse click on the field plus `root`/`yeeyee` gives
   `YEEYEEOS_LOGIN_SUCCESS`; the greeter exits and `yee-session` starts.
 - Lock screen: Super+L starts `yee-lockscreen`; `YEEYEEOS_LOCK_ACTIVE` is
@@ -447,16 +559,16 @@ screenshots).
   (diff 49.7% vs desktop, lit=54.31%, accent=0.23%). A click outside
   unfocuses the field (diff 0.17%) and typing is ignored; a click on the
   field plus a wrong password gives `YEEYEEOS_LOCK_FAILED` with an error
-  (diff 2.07%) and stays locked; a click on the field plus `yeeyee` gives
+  (diff 1.95%) and stays locked; a click on the field plus `yeeyee` gives
   `YEEYEEOS_LOCK_UNLOCKED` and the desktop returns (diff 0.0%).
 - Mouse paths: a click on dock **Power** opens the Power panel (diff 4.4%
   vs desktop); a click on **Lock** in the panel shows the lock screen (diff
   49.7%) and a click on the password field plus the password restores the
   desktop (diff 0.0%). A click on dock **Start** opens the Start launcher
-  (diff 18.0%); a click on its **Settings** row opens YeeYee Settings (diff
-  28.0%). A click on dock **Settings** opens Settings (diff 28.4%) and leaves
+  (diff 16.6%); a click on its **Settings** row opens YeeYee Settings (diff
+  28.3%). A click on dock **Settings** opens Settings (diff 28.7%) and leaves
   the window open for the titlebar checks; a click on dock **Files** opens
-  Files (diff 11.0%) and leaves it open for the Files checks. In the Network pane, a click on
+  Files (diff 11.1%) and leaves it open for the Files checks. In the Network pane, a click on
   **Disconnect** drops `enp0s2` (UI diff 16.6%), a click on **Connect**
   brings DHCP back (UI diff 0.8%), and clicks on the Wi-Fi radio button turn
   it off (UI diff 0.8%) and on again (UI diff 0.05%). The result message is
@@ -465,7 +577,8 @@ screenshots).
   managed Ethernet and Wi-Fi devices, so the simulated access point radio,
   the P2P companion, and the `hwsim0` monitor do not appear as cards.
 - YeeYee Files operations: on a `/root/lab` fixture (`docs/inner.txt`,
-  `notes.txt`, `draft.txt`, `temp.txt`), a Home click and a click on the
+  `notes.txt`, `draft.txt`, `temp.txt`, `trashme.txt`, `undo.txt`), a Home
+  click and a click on the
   `lab` row plus Enter opened the folder, and a click on `notes.txt` showed
   its text preview (496 bright pixels, saved as `yee-files-lab.png`). F2
   opened the Rename dialog (diff 53.6%, 3460 red button pixels), and the
@@ -477,24 +590,42 @@ screenshots).
   folder with `/root` copied the folder recursively (`/root/docs` got
   `inner.txt` and `renamed.txt`; 231 green pixels, diff 0.12%). Move… on
   `draft.txt` with `/root/lab/docs` and Enter moved it (`move me` in
-  `docs/draft.txt`, source gone; 405 green pixels, diff 0.35%). The Delete
+  `docs/draft.txt`, source gone; 405 green pixels, diff 2.25%). The Delete
   key on `temp.txt` opened the confirmation dialog, and a click on its
-  Delete button removed the file (236 green pixels, diff 0.26%). All
-  results were checked on disk from the serial shell.
+  Delete button removed the file (236 green pixels, diff 0.33%). A click on
+  `trashme.txt` plus the toolbar **Trash** button moved it to
+  `/root/.local/share/Trash/files/trashme.txt` with a `.trashinfo`
+  (`Path=/root/lab/trashme.txt`, `DeletionDate=`; 336 green pixels, saved as
+  `yee-files-trash.png`), and a click on **Undo** restored it and removed
+  both Trash entries (318 green pixels, diff 3.49%, saved as
+  `yee-files-undo-trash.png`). A click on `renamed.txt` plus a Ctrl+click on
+  `undo.txt` selected both; Copy… to `/root/lab/docs` then opened the
+  Replace prompt for the existing `renamed.txt` (diff 54.2%, 3468 red button
+  pixels, saved as `yee-files-replace-dialog.png`). **Replace** copied
+  `undo.txt` and replaced `docs/renamed.txt`, moving the old copy to the
+  Trash (424 green pixels, saved as `yee-files-replaced.png`); **Ctrl+Z**
+  removed `docs/undo.txt` and restored the old `docs/renamed.txt` from the
+  Trash (298 green pixels, diff 0.12%, saved as
+  `yee-files-undo-replace.png`). A drag of `undo.txt` (row 3) onto the
+  `docs` folder row (row 0) moved it into `docs` (390 green pixels, diff
+  2.10%, saved as `yee-files-dragged.png`). All results were checked on
+  disk from the serial shell.
 - Titlebar buttons and mouse window management: the focused window frame is
   measured from the red 1 px border of the YeeYee theme, and the titlebar
   button centers are `x1-75` (iconify), `x1-45` (maximize), and `x1-15`
   (close) at `y0+13`. A click on **maximize** fills the usable area between
-  top bar and dock (screen diff 34.8% vs the window, light glyph pixels 14,
+  top bar and dock (screen diff 35.5% vs the window, light glyph pixels 14,
   42, 13 in the button boxes, saved as `yee-settings-maximized.png`); a
   second click restores the frame `(139, 82, 1140, 667)` (diff 0.41%). A
   click on **iconify** hides the window (diff 0.03% vs desktop, process still
   running, saved as `yee-settings-minimized.png`); **Alt+Tab** brings it back
-  to the same frame (diff 0.49%). A titlebar drag (+60, +15) moves the frame
-  to `(199, 96, 1200, 681)` (diff 24.2%, saved as
+  to the same frame (diff 0.48%). A titlebar drag (+60, +15) moves the frame
+  to `(199, 96, 1200, 681)` (diff 23.2%, saved as
   `yee-settings-moved.png`); a drag on the right edge 2 px outside the frame
-  by (-120, 0) resizes it to `(199, 96, 1080, 681)` (diff 6.1%, saved as
-  `yee-settings-resized.png`). The titlebar **close** button exits
+  by (-120, 0) resizes it to `(199, 96, 1080, 681)`. In the 120 px strip the
+  window gave up (x 1082..1198, y 99..678) 33804 pixels change vs the moved
+  window and 0 pixels differ from the desktop screenshot (screen diff 4.6%,
+  saved as `yee-settings-resized.png`). The titlebar **close** button exits
   `yee-settings` and the desktop returns (diff 0.0%, saved as
   `yee-settings-titlebar-close.png`).
 - Simulated Wi-Fi (`yee-wifi-sim`): `mac80211_hwsim radios=2` creates
@@ -503,7 +634,7 @@ screenshots).
   out `192.168.60.10-50/24`. A click on **Scan** rescans through `nmcli`
   (`--rescan yes`): the network is listed with signal 100% and security
   WPA2, and the green result message "Wi-Fi scan complete." appears in the
-  fixed bar above the list (254 accent pixels, screen diff 16.0%, saved as
+  fixed bar above the list (254 accent pixels, screen diff 17.3%, saved as
   `yee-settings-wifi-scan.png`). Four mouse wheel notches scroll the pane
   (`yee-settings-wifi-scrolled.png`); a click on the `YeeYee-Lab` row opens
   the join form and scrolls it into view (diff 13.4%, saved as
@@ -535,38 +666,71 @@ screenshots).
   serial shell with `XDG_RUNTIME_DIR` set to the session's PipeWire socket
   directory. No sound was played or recorded; only the sink state from
   `wpctl` was checked.
-- Output-device picker: the test creates a PipeWire null sink (`yee_lab_output`,
-  description `YeeYee Lab Output`, node 58) with `pw-cli create-node` from the
-  serial shell and clicks **Refresh**; the **OUTPUT DEVICES** list shows the
-  built-in HDA sink with the green **Default** badge (120 green pixels) and
-  the lab sink below it (0 green pixels). A click on the lab row makes it the
-  default output through WirePlumber (`wpctl inspect @DEFAULT_AUDIO_SINK@` →
-  `yee_lab_output`; `yee-settings --audio-json` lists 2 outputs with
-  `is_default` on the lab sink; pane at 100%, "Default output changed.";
-  badge moved, 0 / 120 green pixels, UI diff 3.93%). A click on the built-in
-  row makes the HDA sink the default again (40%, badge back, 120 / 0 green
-  pixels, UI diff 5.96%). `pw-cli destroy 58` removes the null sink and
+- Output-device picker and hot-plug watch: the test creates a PipeWire null
+  sink (`yee_lab_output`, description `YeeYee Lab Output`, node 58) with
+  `pw-cli create-node` from the serial shell and waits 3.6 s without
+  clicking anything; the **OUTPUT DEVICES** list (hot-plug watch, 1.5 s
+  timer) then shows the built-in HDA sink with the green **Default** badge
+  (120 green pixels) and the lab sink below it (0 green pixels). A click on
+  the lab row makes it the default output through WirePlumber (`wpctl
+  inspect @DEFAULT_AUDIO_SINK@` → `yee_lab_output`; `yee-settings
+  --audio-json` lists 2 outputs with `is_default` on the lab sink; pane at
+  100%, "Default output changed."; badge moved, 0 / 120 green pixels, UI
+  diff 3.87%). A click on the built-in row makes the HDA sink the default
+  again (40%, badge back, 120 / 0 green pixels, UI diff 5.96%).
+  `pw-cli destroy 58` removes the null sink; 3.5 s later the lab row
+  disappears from the pane without a click (title band bright pixels 485 →
+  0, UI diff 9.15%, saved as `yee-settings-audio-output-gone.png`) and
   `--audio-json` lists only the built-in sink. The second output was a
   PipeWire null sink, not real sound hardware.
+- Input volume and application mixer: the default source
+  `alsa_input.pci-0000_00_03.0.analog-stereo` starts at `wpctl` volume 1.00;
+  a click on the input **Volume down** gives 0.95 and **Volume up** returns
+  it to 1.00 (input meter green pixels 5844 → 5556 → 5844, UI diffs 0.37%
+  and 0.58%). A click on input **Mute** sets the source mute flag (meter
+  grey, 0 green pixels, red "Muted" text, red **Unmute** button, diff
+  1.13%) and a second click clears it (5844 green pixels, diff 0.83%). The
+  test then starts `pw-cat -p` on a generated silent WAV file from the
+  serial shell: the hot-plug watch lists the stream under **APPLICATIONS**
+  as `pw-cat` with 100%, **Vol -**, **Vol +**, and **Mute** (701 bright
+  pixels, UI diff 2.25%); **Vol -** takes the stream to 0.95, **Vol +**
+  returns it to 1.00, **Mute** sets and **Unmute** clears the stream mute
+  flag (`wpctl get-volume <node>`). After `pkill -x pw-cat` the stream list
+  is empty again and the row is gone (UI diff 2.42%).
 - Settings panes and Refresh: clicks on the **System**, **Hardware**, and
   **Display** rows in the Settings sidebar redraw the pane and move the red
-  selection accent to the clicked row (screen diffs 12.9%, 11.4%, and 5.0%
+  selection accent to the clicked row (screen diffs 14.4%, 18.0%, and 9.9%
   vs the previous pane; 54 accent pixels on the clicked row and 0 on the
   previous row; saved as `yee-settings-system.png`,
-  `yee-settings-hardware.png`, `yee-settings-display.png`). From the Audio
-  pane at 40%, `wpctl set-volume @DEFAULT_AUDIO_SINK@ 0.25` from the serial
-  shell leaves the pane unchanged; a click on **Refresh** in the header shows
-  25% (meter green fill 2332 → 1452 pixels, 91 pixels of the "Updated" time
-  changed, screen diff 0.34%, saved as
-  `yee-settings-audio-refresh-before.png` and
+  `yee-settings-hardware.png`, `yee-settings-display.png`).
+- System computer name: a click on the **COMPUTER NAME** field, Ctrl+A, the
+  typed name `yee-lab`, and a click on **Apply** change the hostname through
+  `hostnamectl`: `/proc/sys/kernel/hostname` and `yee-settings --system-json`
+  both report `yee-lab`, the green message `Computer name changed.` shows
+  (289 green pixels, UI diff 0.24%, saved as
+  `yee-settings-system-hostname.png`), and the CLI action restores
+  `yee-live` (rc=0).
+- Top-bar clock: clicks on the Display pane's **Seconds** and **24-hour
+  clock** buttons write `/etc/yeeyee/display.conf` and the shell clock
+  follows within a second: Seconds on shows `HH:MM:SS` (clock bright pixels
+  245 → 345, the right-aligned status pill moves left from x 978 to 952,
+  pane diff 0.74%, saved as `yee-settings-display-clock-seconds.png`), off
+  returns to 245 pixels and pill x 978, 24-hour off shows `3:04 AM` (334
+  pixels, pill x 956, saved as `yee-settings-display-clock-12h.png`), and on
+  again returns to 239 pixels and pill x 978.
+- Refresh and F5: from the Audio pane at 40%, `wpctl set-volume
+  @DEFAULT_AUDIO_SINK@ 0.25` from the serial shell leaves the pane unchanged;
+  a click on **Refresh** in the header shows 25% (meter green fill 2332 →
+  1452 pixels, 99 pixels of the "Updated" time changed, screen diff 0.34%,
+  saved as `yee-settings-audio-refresh-before.png` and
   `yee-settings-audio-refresh.png`). Setting the sink back to 0.40 and
-  clicking **Refresh** again restores 40% (2332 green pixels, 67 timestamp
+  clicking **Refresh** again restores 40% (2332 green pixels, 85 timestamp
   pixels changed, saved as `yee-settings-audio-refresh-restored.png`).
 - F5 refresh: with the Audio pane still at 40%, `wpctl
   set-volume @DEFAULT_AUDIO_SINK@ 0.25` from the serial shell leaves the
   pane at 40% (`yee-settings-audio-f5-before.png`). Pressing **F5** (QMP
   `send-key` `f5`, no mouse click) re-reads the sink: the pane shows 25%
-  (meter green fill 2332 → 1452 pixels, 25 timestamp pixels changed, screen
+  (meter green fill 2332 → 1452 pixels, 43 timestamp pixels changed, screen
   diff 0.10%, saved as `yee-settings-audio-f5.png`), the red Audio selection
   accent stays on the Audio row (at least 30 accent pixels in both F5
   screenshots), and compared with the Refresh-button screenshot at the same
@@ -575,7 +739,7 @@ screenshots).
   `(139, 82, 1140, 667)`; an earlier run in which the desktop clock in the
   top bar ticked to the next minute showed 92 changed pixels in the top-bar
   clock and 0 inside the window outside the time box). Setting the sink back to 0.40 and pressing
-  **F5** again restores 40% (2332 green pixels, 62 timestamp pixels changed,
+  **F5** again restores 40% (2332 green pixels, 60 timestamp pixels changed,
   saved as `yee-settings-audio-f5-restored.png`). The first run of this check
   failed: after the Wi-Fi join form typed in the password field and closed,
   the hidden field kept keyboard focus, so F5 was not delivered. The QML fix
@@ -584,7 +748,7 @@ screenshots).
   join form closes.
 - Restart: a click on **Power** in the dock opens the Power panel (saved as
   `yee-power-panel-restart.png`) and a click on **Restart** runs
-  `systemctl reboot`. Within 3.1 s the serial console shows "Reached target
+  `systemctl reboot`. Within 3.3 s the serial console shows "Reached target
   System Reboot", "Finished System Reboot", and `reboot: Restarting
   system`, and QEMU stays alive (the test runs QEMU without `-no-reboot`).
   The live ISO boots a second time (release marker and serial shell banner
@@ -595,7 +759,7 @@ screenshots).
   desktop (diff 0.0%, saved as `yee-desktop-restarted.png`).
 - Power off: the final check clicks **Power** in the dock (Power panel open,
   saved as `yee-power-panel-poweroff.png`) and then
-  **Power off** in the panel. QEMU exits with code 0 after 3.9 s. The serial
+  **Power off** in the panel. QEMU exits with code 0 after 4.7 s. The serial
   log shows the systemd shutdown sequence (services stopped, `/tmp`
   unmounted, "Finished System Power Off", "Reached target System Power
   Off") and ends with `reboot: Power down`. systemd colors its console
@@ -619,11 +783,11 @@ screenshots).
   microcode `intel` + `amd`, `linux_firmware: true`.
 - `yee-files --list /usr/share/yeeyee`: `shell`, `settings`, `files`.
 - Desktop: `yee-desktop.png` lit=26.30%, accent=0.35%, bright=2.04%; F10
-  Start launcher lit 26.30% → 43.71%; Enter opens Settings (diff 28.0% vs
-  desktop); Down, Down switches to the Network pane (diff 16.4% vs System);
-  Alt+F4 restores the desktop (diff 0.0%); Super+E opens Files (diff 10.6%).
-- ISO: `yeeyeeos-0.7.0-dev-x86_64.iso`, 1,146,216,448 bytes (1.07 GiB),
-  SHA-256 `6644b9cc682119e5507de710764756d3dc5eda5b8d065b5f84e2c24d118d97b8`.
+  Start launcher lit 26.30% → 42.01%; Enter opens Settings (diff 28.3% vs
+  desktop); Down, Down switches to the Network pane (diff 17.3% vs System);
+  Alt+F4 restores the desktop (diff 0.0%); Super+E opens Files (diff 10.7%).
+- ISO: `yeeyeeos-0.7.0-dev-x86_64.iso`, 1,146,253,312 bytes (1.07 GiB),
+  SHA-256 `ca4c89c1248b5a3c3359f8b34cf3264afe1f06175ed0e25b3607958fbbc7764c`.
 - Viewed screenshots: `docs/screenshots/yee-login-0.7.0.png`,
   `yee-login-unfocused-0.7.0.png` (grey field ring), `yee-login-focused-0.7.0.png`
   (red focus ring), `yee-login-error-0.7.0.png`, `yee-desktop-0.7.0.png`,
@@ -676,7 +840,8 @@ screenshots).
   (Hardware pane: Intel Xeon E-2386G with 2 logical cores, 1.41 GiB memory,
   virtio GPU, `/dev/sr0`, firmware and microcode), and
   `yee-settings-display-0.7.0.png` (Display pane: 1280 × 800, `wayland`,
-  `software`, virtio GPU), `yee-settings-audio-refresh-0.7.0.png` (Audio
+  `software`, virtio GPU, and the **TOP BAR CLOCK** card with 24-hour clock:
+  On and Seconds: Off), `yee-settings-audio-refresh-0.7.0.png` (Audio
   pane after the Refresh click: 25% and a shorter green meter),
   `yee-settings-audio-f5-before-0.7.0.png` (Audio pane at 40% while `wpctl`
   is already at 0.25, before the F5 key), `yee-settings-audio-f5-0.7.0.png`
@@ -689,7 +854,30 @@ screenshots).
   (after the click on YeeYee Lab Output: 100%, "Default output changed.",
   Default badge on the lab row), and
   `yee-settings-audio-output-back-0.7.0.png` (after the click on the built-in
-  row: 40% and the Default badge back on Built-in Audio Analog Stereo).
+  row: 40% and the Default badge back on Built-in Audio Analog Stereo),
+  `yee-start-panel-search-0.7.0.png` (Start launcher with `fil` typed and
+  the single YeeYee Files row), `yee-files-from-search-0.7.0.png` (YeeYee
+  Files opened from the search result), `yee-files-trash-0.7.0.png` (green
+  `Moved trashme.txt to Trash` and the red Trash/Undo toolbar buttons),
+  `yee-files-undo-trash-0.7.0.png` (file back on disk after Undo),
+  `yee-files-replace-dialog-0.7.0.png` (`Replace existing item? A file named
+  renamed.txt already exists in that folder. Replace it?` with Cancel and a
+  red Replace button), `yee-files-replaced-0.7.0.png` (after Replace: green
+  status), `yee-files-undo-replace-0.7.0.png` (after Ctrl+Z: the old copy is
+  back), `yee-files-dragged-0.7.0.png` (green `Moved undo.txt to
+  /root/lab/docs` and the docs row highlighted as the drop target),
+  `yee-settings-audio-input-0.7.0.png` (INPUT VOLUME card: 100%, green
+  meter, Volume down, Volume up, Mute), `yee-settings-audio-input-muted-0.7.0.png`
+  (red "Muted", grey meter, red **Unmute** button),
+  `yee-settings-audio-app-0.7.0.png` (`pw-cat` listed under APPLICATIONS
+  with 100%, Vol -, Vol +, and Mute), `yee-settings-audio-output-gone-0.7.0.png`
+  (after `pw-cli destroy`: only the Built-in Audio row remains),
+  `yee-settings-system-hostname-0.7.0.png` (field `yee-lab`, green
+  `Computer name changed.`, Hostname row `yee-lab`),
+  `yee-settings-display-clock-seconds-0.7.0.png` (top bar `03:04:44`,
+  Seconds: On, green `Display settings changed.`),
+  `yee-settings-display-clock-12h-0.7.0.png` (top bar `3:04 AM`, 24-hour
+  clock: Off).
 - Evidence: `docs/test-evidence/linux-iso-boot-0.7.0.json`,
   `docs/test-evidence/linux-iso-boot-0.7.0-serial.log`, and the screenshots
   above. Earlier 0.6.0 and 0.5.0 evidence remains in `docs/test-evidence/`
@@ -707,31 +895,35 @@ screenshots).
   missing `aic94xx` and `xhci_pci_renesas` firmware; that is non-fatal.
 - Not tested: physical hardware (including Lenovo B50), TCG (non-KVM) boot,
   BIOS/legacy boot (UEFI only), labwc edge snapping, corner resizing, and
-  window wheel scrolling; YeeYee Files multi-select, drag and drop,
-  overwrite replacement (an existing target name is refused with a message),
-  undo/trash, moving, renaming, or deleting folders through the GUI (folder
-  copy was tested; the backend handles folder move and delete), and file
-  operations on real storage; the Audio pane on real sound hardware (the
-  second output device in the test was a PipeWire null sink created by the
-  test), automatic hot-plug refresh of the output list (the test clicks
-  Refresh after it creates the sink), audio playback, and a volume change
-  from the XF86 keys; logging in as a user
-  other than `root`; `yee-login`'s console fallback after repeated fast
-  failures; hardware GPU acceleration; and a second build for byte-for-byte
-  reproducibility. The
-  Wi-Fi scan and join checks use the simulated access point from
-  `yee-wifi-sim` (`mac80211_hwsim` + `hostapd` + `dnsmasq`); real Wi-Fi
-  adapters, real access points, and `wpa_supplicant` against real hardware
-  were not tested. The join form was only used with the simulated WPA2
-  network (wrong and right password); open and hidden networks were not
-  tested.
+  window wheel scrolling; in YeeYee Files: moving, renaming, or deleting
+  folders through the GUI (folder copy was tested; the backend handles
+  folder move and delete), a drag-and-drop conflict (a drag only moves and
+  shows a red status instead of the Replace prompt), rubber-band selection,
+  and file operations on real storage; the Audio pane on real sound hardware
+  (the second output device in the test was a PipeWire null sink, and the
+  playback stream was `pw-cat` playing silence), audible sound output or
+  recording, the XF86 volume keys, and the mixer with more than one stream;
+  the computer name and top-bar clock controls last for the live session
+  only (the test restores the hostname and leaves the clock at 24-hour time
+  without seconds); other display settings (resolution, scale) have no
+  controls; logging in as a user other than `root`; `yee-login`'s console
+  fallback after repeated fast failures; hardware GPU acceleration; and a
+  second build for byte-for-byte reproducibility. The Wi-Fi scan and join
+  checks use the simulated access point from `yee-wifi-sim` (`mac80211_hwsim`
+  + `hostapd` + `dnsmasq`); real Wi-Fi adapters, real access points, and
+  `wpa_supplicant` against real hardware were not tested. The join form was
+  only used with the simulated WPA2 network (wrong and right password); open
+  and hidden networks were not tested.
 - The test's QEMU NIC asks for the `efi-virtio.rom` option ROM. On a normal
   host it comes with QEMU; in this sandbox it had to be copied from the
   toolchain's `usr/lib/ipxe/qemu/` into `QEMU_DATADIR`.
 - There is no installer yet. The live image signs in through PAM as `root`
   (`root`/`yeeyee`); the login screen shows that password as a developer
-  preview hint. YeeYee Settings has network and audio controls; its System,
-  Hardware, and Display panes show live facts only. YeeYee Files can copy,
-  move, rename, and delete single files and folders; changes last for the
-  RAM session. The Audio pane's output list updates only on Refresh, F5, or
-  a pane switch (no automatic hot-plug refresh).
+  preview hint. YeeYee Settings has network controls, audio controls for the
+  default output, the default input, and each playback stream, the hot-plug
+  device watch, a computer name field (`hostnamectl`), and top-bar clock
+  format buttons; the Hardware pane and the other Display facts stay
+  read-only. YeeYee Files can copy, move, rename, delete, trash, restore
+  (Undo), replace after the Replace prompt, multi-select, and drag files onto
+  folder rows; changes last for the live session. The clock defaults are
+  24-hour time without seconds.

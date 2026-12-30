@@ -63,6 +63,21 @@ public:
             qWarning() << "yee-shell: failed to launch" << binary;
     }
 
+    // Display settings written by the YeeYee Settings Display pane: lines
+    // "clock24=1|0" and "clock_seconds=1|0". Returns the file text, or an
+    // empty string when the file is missing or unreadable.
+    // YEE_DISPLAY_CONF overrides the path (used by tests and harnesses).
+    Q_INVOKABLE QString readDisplayConf() const
+    {
+        const QString overridePath = qEnvironmentVariable("YEE_DISPLAY_CONF");
+        const QString path = overridePath.isEmpty()
+            ? QStringLiteral("/etc/yeeyee/display.conf") : overridePath;
+        QFile file(path);
+        if (!file.open(QIODevice::ReadOnly | QIODevice::Text))
+            return QString();
+        return QString::fromUtf8(file.read(4096));
+    }
+
     void setDockWindow(QQuickWindow *dock) { m_dock = dock; }
 
     // Open panels take the keyboard (Esc, arrow keys, Enter). When the

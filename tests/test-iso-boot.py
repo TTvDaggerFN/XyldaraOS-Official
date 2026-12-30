@@ -4,14 +4,17 @@
 
 Checks the Linux foundation, firmware, yee-hwd, yee-files, the YeeYeeOS
 login manager (PAM login screen on tty1 via ext-session-lock), the labwc
-Wayland desktop + Qt 6/QML shell, NetworkManager and the YeeYee Settings
-network pane, the Start launcher, YeeYee Settings, YeeYee Files (rename with F2, copy,
-move, and delete with mouse and keyboard), the labwc
-titlebar buttons, window move/resize with the mouse, mouse wheel scrolling,
-a Wi-Fi scan and join against a simulated access point (yee-wifi-sim),
-PipeWire (volume, mute, and the Settings output-device picker against a
-second PipeWire output added by the test), the Super+L lock screen, and
-Restart and Power off from the Power panel.
+Wayland desktop + Qt 6/QML shell, the Start launcher and its search box,
+NetworkManager and the YeeYee Settings network pane, YeeYee Settings
+(System with the computer-name field, Hardware, Display with the top-bar
+clock buttons, Audio with output/input volume, mute, the output-device
+picker, the application mixer, and the hot-plug device watch, plus Refresh
+and F5), YeeYee Files (rename with F2, copy, move, delete, multi-select,
+the Replace prompt, Trash, Undo, and drag and drop with mouse and
+keyboard), the labwc titlebar buttons, window move/resize with the mouse,
+mouse wheel scrolling, a Wi-Fi scan and join against a simulated access
+point (yee-wifi-sim), the Super+L lock screen, and Restart and Power off
+from the Power panel.
 """
 from __future__ import annotations
 
@@ -175,6 +178,17 @@ def bright_pixels(src: Path, x0: int, y0: int, x1: int, y1: int) -> int:
     return total
 
 
+def left_bright_x(src: Path, x0: int, y0: int, x1: int, y1: int) -> int:
+    """Return the x of the leftmost light pixel (sum R,G,B > 330) in a box, or -1."""
+    width, height, pixels = read_ppm(src)
+    for x in range(max(0, x0), min(width, x1 + 1)):
+        for y in range(max(0, y0), min(height, y1 + 1)):
+            i = (y * width + x) * 3
+            if pixels[i] + pixels[i + 1] + pixels[i + 2] > 330:
+                return x
+    return -1
+
+
 def color_pixels(src: Path, x0: int, y0: int, x1: int, y1: int, kind: str) -> int:
     """Count accent text pixels (green success or red error) in an inclusive box."""
     width, height, pixels = read_ppm(src)
@@ -314,6 +328,7 @@ def run_test(args: argparse.Namespace) -> int:
         "Mouse clicks on the Disconnect and Connect buttons in YeeYee Settings work",
         "The mouse Wi-Fi button in YeeYee Settings turns the Wi-Fi radio off and on",
         "Alt+F4 closes the Settings window and returns to the desktop",
+        "The Start launcher search box filters the app rows and Enter opens the matching app",
         "Super+E launches YeeYee Files and its window renders",
         "Super+L locks the session with the YeeYeeOS lock screen (ext-session-lock)",
         "The lock screen ignores typing until the password field is clicked; wrong stays locked, right unlocks",
@@ -328,14 +343,21 @@ def run_test(args: argparse.Namespace) -> int:
         "Copy button in YeeYee Files copies a file and a folder with the mouse",
         "Move button in YeeYee Files moves a file with a typed path and Enter",
         "Delete key in YeeYee Files deletes a file after a mouse click on Delete",
+        "Trash in YeeYee Files moves a file to the Trash and Undo restores it",
+        "Multi-select copy in YeeYee Files replaces an existing file after the Replace prompt, and Undo restores it",
+        "Drag and drop in YeeYee Files moves a file row onto a folder row",
         "Mouse click on the Scan button in YeeYee Settings lists the simulated Wi-Fi network (yee-wifi-sim)",
         "Mouse clicks and typing in the Wi-Fi join form reject a wrong password and join the simulated network",
         "Mouse clicks on the Audio pane Volume down and Volume up buttons lower and raise the output volume (wpctl)",
         "Mouse click on the Audio pane Mute button mutes and unmutes the output (wpctl)",
-        "Mouse click on an output device row in the Audio pane changes the default output sink (WirePlumber)",
+        "Mouse click on an output device row in the Audio pane changes the default output sink (WirePlumber, hot-plug list)",
+        "Mouse clicks on the Audio pane input Volume down, Volume up, and Mute buttons change the default input (wpctl)",
+        "A playback stream appears in the Audio pane Applications list and its mouse buttons change stream volume and mute (wpctl)",
         "Mouse click on the Settings sidebar System row opens the System pane",
+        "Computer name field and Apply button in the System pane change the hostname",
         "Mouse click on the Settings sidebar Hardware row opens the Hardware pane",
         "Mouse click on the Settings sidebar Display row opens the Display pane",
+        "Top bar clock buttons in the Display pane change the shell clock live",
         "Mouse click on the Settings Refresh button re-reads the output volume (wpctl) and updates the timestamp",
         "F5 in the Settings window re-reads the output volume (wpctl) and shows the same pane as the Refresh button",
         "Mouse click on the Restart button in the Power panel reboots the VM back to the desktop",
@@ -441,6 +463,17 @@ def run_test(args: argparse.Namespace) -> int:
     def qmp_key(*qcodes: str) -> bool:
         keys = [{"type": "qcode", "data": q} for q in qcodes]
         return qmp_command({"execute": "send-key", "arguments": {"keys": keys}})
+
+    # Hold a key down across a mouse click (Ctrl+click multi-select).
+    def qmp_key_down(qcode: str) -> None:
+        qmp_command({"execute": "input-send-event", "arguments": {"events": [
+            {"type": "key", "data": {"down": True, "key": {"type": "qcode", "data": qcode}}}]}})
+        time.sleep(0.15)
+
+    def qmp_key_up(qcode: str) -> None:
+        qmp_command({"execute": "input-send-event", "arguments": {"events": [
+            {"type": "key", "data": {"down": False, "key": {"type": "qcode", "data": qcode}}}]}})
+        time.sleep(0.15)
 
     # The virtio tablet reports 0..32767 on both axes for the 1280x800
     # screen. Motion, press, and release must be separate QMP calls; in one
@@ -1122,6 +1155,69 @@ def run_test(args: argparse.Namespace) -> int:
                     close_detail = "yee-settings still running after Alt+F4"
             check(names[21], close_ok, close_detail if close_ok else f"Alt+F4 close failed ({close_detail})")
 
+            # Start launcher search box: F10 opens the launcher with the search
+            # field focused (screen box 342..937, 628..659). Typing "fil"
+            # replaces the two rows with the single matching Files row in the
+            # first row slot (row 1 box 342..937, 464..535 stays bright; row 2
+            # box 342..937, 546..617 becomes empty); Enter opens YeeYee Files.
+            search_ppm = artifacts / "yee-start-panel-search.ppm"
+            search_png = artifacts / "yee-start-panel-search.png"
+            search_files_ppm = artifacts / "yee-files-from-search.ppm"
+            search_files_png = artifacts / "yee-files-from-search.png"
+            search_closed_ppm = artifacts / "yee-desktop-after-search.ppm"
+            SEARCH_ROW1_BOX = (342, 464, 937, 535)
+            SEARCH_ROW2_BOX = (342, 546, 937, 617)
+            search_ok = False
+            search_detail = "Alt+F4 close check not passed"
+            if close_ok:
+                qmp_key("f10")
+                time.sleep(1.5)
+                qmp_type("fil")
+                time.sleep(0.8)
+                s_shot = qmp_screendump(str(search_ppm)) and search_ppm.is_file()
+                s_diff = 0.0
+                row1_plain = row1_filt = row2_plain = row2_filt = -1
+                if s_shot and panel_ppm.is_file():
+                    ppm_to_png(search_ppm, search_png)
+                    s_diff = ppm_diff_ratio(panel_ppm, search_ppm)
+                    row1_plain = bright_pixels(panel_ppm, *SEARCH_ROW1_BOX)
+                    row2_plain = bright_pixels(panel_ppm, *SEARCH_ROW2_BOX)
+                    row1_filt = bright_pixels(search_ppm, *SEARCH_ROW1_BOX)
+                    row2_filt = bright_pixels(search_ppm, *SEARCH_ROW2_BOX)
+                qmp_key("ret")
+                files_search_open = wait_proc("yee-files", 8.0) if s_shot else False
+                sf_shot = False
+                sf_diff = 0.0
+                search_closed = False
+                back_s = 1.0
+                if files_search_open:
+                    time.sleep(1.8)
+                    sf_shot = qmp_screendump(str(search_files_ppm)) and search_files_ppm.is_file()
+                    if sf_shot:
+                        ppm_to_png(search_files_ppm, search_files_png)
+                        sf_diff = ppm_diff_ratio(ppm, search_files_ppm)
+                        qmp_key("alt", "f4")
+                        search_closed = wait_gone("yee-files", 10.0)
+                        if search_closed:
+                            time.sleep(1.2)
+                            if qmp_screendump(str(search_closed_ppm)) and search_closed_ppm.is_file():
+                                back_s = ppm_diff_ratio(ppm, search_closed_ppm)
+                search_ok = (
+                    s_shot and s_diff >= 0.001
+                    and row1_plain >= 300 and row1_filt >= 300
+                    and row2_plain >= 60 and row2_filt <= 6
+                    and files_search_open and sf_shot and sf_diff >= 0.05
+                    and search_closed and back_s < 0.02
+                    and search_png.stat().st_size > 8000 and search_files_png.stat().st_size > 8000
+                )
+                search_detail = (
+                    f"F10 + typed 'fil' -> launcher row 1 bright pixels {row1_plain} -> {row1_filt} "
+                    f"(Files row in the first slot), row 2 {row2_plain} -> {row2_filt} (filtered "
+                    f"launcher diff {s_diff:.1%} vs the full launcher); Enter opened YeeYee Files "
+                    f"(diff {sf_diff:.1%} vs desktop) and Alt+F4 returned to the desktop "
+                    f"(diff {back_s:.1%})")
+            check(names[22], search_ok, search_detail if search_ok else f"Start launcher search failed ({search_detail})")
+
             # Super+E launches YeeYee Files.
             files_ppm = artifacts / "yee-files.ppm"
             files_png = artifacts / "yee-files.png"
@@ -1150,7 +1246,7 @@ def run_test(args: argparse.Namespace) -> int:
                     qmp_key("alt", "f4")
                     wait_gone("yee-files", 8.0)
                     time.sleep(1.0)
-            check(names[22], files_open,
+            check(names[23], files_open,
                   files_detail if files_open else f"YeeYee Files did not open ({files_detail})")
 
             # Super+L locks the session (ext-session-lock lock screen).
@@ -1187,7 +1283,7 @@ def run_test(args: argparse.Namespace) -> int:
                         lock_detail = f"screendump error: {exc}"
                 elif not locked:
                     lock_detail = "lock screen did not start on Super+L"
-            check(names[23], lock_ok,
+            check(names[24], lock_ok,
                   lock_detail if lock_ok else f"Lock screen failed ({lock_detail})")
 
             # Lock screen: typing is ignored until the field is clicked, a
@@ -1247,7 +1343,7 @@ def run_test(args: argparse.Namespace) -> int:
                     f"still locked={still_locked}; click on field + correct password unlocked, "
                     f"desktop restored (diff {back_diff:.1%})"
                 )
-            check(names[24], lock_auth_ok,
+            check(names[25], lock_auth_ok,
                   lock_auth_detail if lock_auth_ok else f"Lock screen authentication failed ({lock_auth_detail})")
 
             # Power panel via mouse: click the dock Power button, then Lock.
@@ -1308,7 +1404,7 @@ def run_test(args: argparse.Namespace) -> int:
                         power_lock_detail = (
                             f"Lock click did not show the lock screen (active={locked2}, running={lock_running2})"
                         )
-            check(names[25], power_ok and power_lock_ok,
+            check(names[26], power_ok and power_lock_ok,
                   f"{power_detail}; {power_lock_detail}" if (power_ok and power_lock_ok)
                   else f"Power panel Lock failed ({power_detail}; {power_lock_detail})")
 
@@ -1342,7 +1438,7 @@ def run_test(args: argparse.Namespace) -> int:
                             qmp_key("alt", "f4")
                             wait_gone("yee-settings", 10.0)
                             time.sleep(1.0)
-            check(names[26], start_row_ok,
+            check(names[27], start_row_ok,
                   start_row_detail if start_row_ok else f"Dock Start / launcher row failed ({start_row_detail})")
 
             # Dock Settings button opens YeeYee Settings.
@@ -1359,7 +1455,7 @@ def run_test(args: argparse.Namespace) -> int:
                     win_ok, win_diff = grab(dock_settings_ppm, dock_settings_png, ppm, 0.20)
                     dock_settings_ok = win_ok
                     dock_settings_detail = f"dock Settings click opened YeeYee Settings (diff {win_diff:.1%} vs desktop)"
-            check(names[27], dock_settings_ok,
+            check(names[28], dock_settings_ok,
                   dock_settings_detail if dock_settings_ok else f"Dock Settings button failed ({dock_settings_detail})")
 
             # Titlebar buttons (labwc server-side decoration, YeeYee theme):
@@ -1457,7 +1553,7 @@ def run_test(args: argparse.Namespace) -> int:
                         min_detail = "minimize screendump failed"
                 titlebar_buttons_ok = max_ok and restore_ok and min_ok
                 titlebar_buttons_detail = f"{max_detail}; {restore_detail}; {min_detail}"
-            check(names[28], titlebar_buttons_ok,
+            check(names[29], titlebar_buttons_ok,
                   titlebar_buttons_detail if titlebar_buttons_ok
                   else f"Titlebar maximize/minimize buttons failed ({titlebar_buttons_detail})")
 
@@ -1508,16 +1604,24 @@ def run_test(args: argparse.Namespace) -> int:
                         resized_frame = window_frame(resized_ppm)
                         if resized_frame is not None:
                             resized_diff = ppm_diff_ratio(moved_ppm, resized_ppm)
+                            # The 120 px strip the window gave up must show the
+                            # desktop again: many pixels change vs the moved
+                            # window and the strip matches the desktop shot.
+                            vac_x0 = fx1 - 118
+                            vac_x1 = fx1 - 2
+                            vac_changed = changed_pixels(moved_ppm, resized_ppm, vac_x0, fy0 + 3, vac_x1, fy1 - 3)
+                            vac_desktop = changed_pixels(resized_ppm, ppm, vac_x0, fy0 + 3, vac_x1, fy1 - 3)
                             resize_ok = (
                                 abs(resized_frame[0] - fx0) <= 3
                                 and abs(resized_frame[1] - fy0) <= 3
                                 and abs(resized_frame[2] - (fx1 - 120)) <= 4
                                 and abs(resized_frame[3] - fy1) <= 3
-                                and resized_diff >= 0.05
+                                and vac_changed >= 5000 and 0 <= vac_desktop <= 200
                                 and resized_png.stat().st_size > 8000
                             )
                             resize_detail = (f"right-edge drag (-120,0) -> frame {resized_frame} "
-                                             f"(diff {resized_diff:.1%})")
+                                             f"(diff {resized_diff:.1%}; vacated strip {vac_changed} px "
+                                             f"changed vs the moved window, {vac_desktop} px vs the desktop)")
                             final_frame = resized_frame
                         else:
                             resize_detail = "window frame not found after the resize drag"
@@ -1529,7 +1633,7 @@ def run_test(args: argparse.Namespace) -> int:
                     qmp_key("alt", "f4")  # leave a clean desktop for later checks
                     wait_gone("yee-settings", 8.0)
                     time.sleep(1.0)
-            check(names[29], move_resize_ok,
+            check(names[30], move_resize_ok,
                   move_resize_detail if move_resize_ok else f"Window move/resize failed ({move_resize_detail})")
 
             # Titlebar Close button: a mouse click closes the Settings window.
@@ -1556,7 +1660,7 @@ def run_test(args: argparse.Namespace) -> int:
                     qmp_key("alt", "f4")
                     wait_gone("yee-settings", 8.0)
                     time.sleep(1.0)
-            check(names[30], tb_close_ok,
+            check(names[31], tb_close_ok,
                   tb_close_detail if tb_close_ok else f"Titlebar Close button failed ({tb_close_detail})")
 
             # Dock Files button opens YeeYee Files.
@@ -1573,7 +1677,7 @@ def run_test(args: argparse.Namespace) -> int:
                     win_ok, win_diff = grab(dock_files_ppm, dock_files_png, ppm, 0.05)
                     dock_files_ok = win_ok
                     dock_files_detail = f"dock Files click opened YeeYee Files (diff {win_diff:.1%} vs desktop)"
-            check(names[31], dock_files_ok,
+            check(names[32], dock_files_ok,
                   dock_files_detail if dock_files_ok else f"Dock Files button failed ({dock_files_detail})")
 
             # YeeYee Files operations: rename with F2, copy with the Copy…
@@ -1645,6 +1749,8 @@ def run_test(args: argparse.Namespace) -> int:
                     "printf 'hello from yee-files\\n' > /root/lab/notes.txt; "
                     "printf 'move me\\n' > /root/lab/draft.txt; "
                     "printf 'delete me\\n' > /root/lab/temp.txt; "
+                    "printf 'trash me\\n' > /root/lab/trashme.txt; "
+                    "printf 'undo me\\n' > /root/lab/undo.txt; "
                     "printf 'inside docs\\n' > /root/lab/docs/inner.txt; "
                     "test -f /root/lab/notes.txt && test -f /root/lab/docs/inner.txt "
                     "&& echo yee_probe=yes || echo yee_probe=no; echo YEE_END",
@@ -1848,14 +1954,171 @@ def run_test(args: argparse.Namespace) -> int:
                         f"{dd_red}), mouse click on Delete -> /root/lab/temp.txt is gone and the other "
                         f"entries remain; green status pixels {dl_green}, UI diff {dl_diff:.2%} vs "
                         f"before the delete")
-            check(names[32], rename_ok,
+            check(names[33], rename_ok,
                   rename_detail if rename_ok else f"F2 rename in YeeYee Files failed ({rename_detail})")
-            check(names[33], copy_ok,
+            check(names[34], copy_ok,
                   copy_detail if copy_ok else f"Copy in YeeYee Files failed ({copy_detail})")
-            check(names[34], move_ok,
+            check(names[35], move_ok,
                   move_detail if move_ok else f"Move in YeeYee Files failed ({move_detail})")
-            check(names[35], delete_ok,
+            check(names[36], delete_ok,
                   delete_detail if delete_ok else f"Delete in YeeYee Files failed ({delete_detail})")
+
+            # Remaining Files actions: Trash + Undo, multi-select with a
+            # replace prompt + Undo, and drag and drop onto a folder row.
+            # Files client origin (140,108); toolbar Trash button center
+            # (514,188), Undo button center (590,188). Rows now: docs (0),
+            # renamed.txt (1), trashme.txt (2), undo.txt (3).
+            FILES_TRASH_BTN = (514, 188)
+            FILES_UNDO_BTN = (590, 188)
+            trash_ppm = artifacts / "yee-files-trash.ppm"
+            trash_png = artifacts / "yee-files-trash.png"
+            untrash_ppm = artifacts / "yee-files-undo-trash.ppm"
+            untrash_png = artifacts / "yee-files-undo-trash.png"
+            replace_dialog_ppm = artifacts / "yee-files-replace-dialog.ppm"
+            replace_dialog_png = artifacts / "yee-files-replace-dialog.png"
+            replaced_ppm = artifacts / "yee-files-replaced.ppm"
+            replaced_png = artifacts / "yee-files-replaced.png"
+            undo_replace_ppm = artifacts / "yee-files-undo-replace.ppm"
+            undo_replace_png = artifacts / "yee-files-undo-replace.png"
+            drag_ppm = artifacts / "yee-files-dragged.ppm"
+            drag_png = artifacts / "yee-files-dragged.png"
+            trash_undo_ok = replace_ok = drag_ok = False
+            trash_detail = "Delete check not passed"
+            replace_detail = "Trash check not passed"
+            drag_detail = "Replace check not passed"
+            if delete_ok:
+                # Trash trashme.txt with the Trash button; check the freedesktop
+                # Trash entry, then click Undo to restore it.
+                qmp_mouse(*files_row(2))    # trashme.txt
+                time.sleep(0.6)
+                qmp_mouse(*FILES_TRASH_BTN)
+                time.sleep(1.1)
+                probe_trash = files_probe(
+                    "test ! -e /root/lab/trashme.txt "
+                    "&& grep -qx 'trash me' /root/.local/share/Trash/files/trashme.txt "
+                    "&& grep -qx 'Path=/root/lab/trashme.txt' "
+                    "/root/.local/share/Trash/info/trashme.txt.trashinfo "
+                    "&& grep -q '^DeletionDate=' /root/.local/share/Trash/info/trashme.txt.trashinfo")
+                t_shot = qmp_screendump(str(trash_ppm)) and trash_ppm.is_file()
+                t_green = color_pixels(trash_ppm, *FILES_STATUS_BOX, "green") if t_shot else -1
+                if t_shot:
+                    ppm_to_png(trash_ppm, trash_png)
+                qmp_mouse(*FILES_UNDO_BTN)
+                time.sleep(1.1)
+                probe_untrash = files_probe(
+                    "test -f /root/lab/trashme.txt && grep -qx 'trash me' /root/lab/trashme.txt "
+                    "&& test ! -e /root/.local/share/Trash/files/trashme.txt "
+                    "&& test ! -e /root/.local/share/Trash/info/trashme.txt.trashinfo")
+                u_shot = qmp_screendump(str(untrash_ppm)) and untrash_ppm.is_file()
+                u_green = color_pixels(untrash_ppm, *FILES_STATUS_BOX, "green") if u_shot else -1
+                u_diff = ppm_diff_ratio(trash_ppm, untrash_ppm) if (t_shot and u_shot) else 0.0
+                if u_shot:
+                    ppm_to_png(untrash_ppm, untrash_png)
+                trash_undo_ok = (
+                    probe_trash and t_shot and t_green >= 20
+                    and probe_untrash and u_shot and u_green >= 20 and u_diff >= 0.0002
+                    and trash_png.stat().st_size > 8000
+                    and untrash_png.stat().st_size > 8000
+                )
+                trash_detail = (
+                    f"trashme.txt row click + Trash button -> /root/.local/share/Trash/files/trashme.txt "
+                    f"with a .trashinfo (Path=/root/lab/trashme.txt), green status pixels {t_green}; "
+                    f"Undo click -> file restored and the Trash entry removed, green status pixels "
+                    f"{u_green}, UI diff {u_diff:.2%}")
+            if trash_undo_ok:
+                # Multi-select: click renamed.txt (row 1), hold Ctrl and click
+                # undo.txt (row 3), Copy… into /root/lab/docs where renamed.txt
+                # already exists. The Replace prompt opens; Replace replaces
+                # the old copy and copies undo.txt. Ctrl+Z undoes the batch.
+                qmp_mouse(*files_row(1))    # renamed.txt
+                time.sleep(0.6)
+                qmp_pointer(*files_row(3), settle=0.25)   # undo.txt
+                qmp_key_down("ctrl")
+                qmp_button(True)
+                qmp_button(False, settle=0.4)
+                qmp_key_up("ctrl")
+                time.sleep(0.6)
+                qmp_mouse(*FILES_COPY_BTN)
+                time.sleep(0.8)
+                qmp_type("/root/lab/docs")
+                time.sleep(0.4)
+                qmp_mouse(*FILES_DIALOG_OK)  # Copy: the target exists -> Replace prompt
+                time.sleep(0.9)
+                rd_shot = qmp_screendump(str(replace_dialog_ppm)) and replace_dialog_ppm.is_file()
+                rd_red = 0
+                rd_diff = 0.0
+                if rd_shot:
+                    ppm_to_png(replace_dialog_ppm, replace_dialog_png)
+                    rd_red = color_pixels(replace_dialog_ppm, *FILES_DIALOG_BTN_BOX, "red")
+                    rd_diff = ppm_diff_ratio(untrash_ppm, replace_dialog_ppm)
+                qmp_mouse(*FILES_DIALOG_OK)  # Replace button in the prompt
+                time.sleep(1.3)
+                probe_replace = files_probe(
+                    "test -f /root/lab/docs/undo.txt && grep -qx 'undo me' /root/lab/docs/undo.txt "
+                    "&& grep -qx 'hello from yee-files' /root/lab/docs/renamed.txt "
+                    "&& grep -qx 'Path=/root/lab/docs/renamed.txt' "
+                    "/root/.local/share/Trash/info/renamed.txt.trashinfo")
+                rp_shot = qmp_screendump(str(replaced_ppm)) and replaced_ppm.is_file()
+                rp_green = color_pixels(replaced_ppm, *FILES_STATUS_BOX, "green") if rp_shot else -1
+                if rp_shot:
+                    ppm_to_png(replaced_ppm, replaced_png)
+                qmp_key("ctrl", "z")  # Undo the multi-item replace
+                time.sleep(1.3)
+                probe_undo = files_probe(
+                    "test ! -e /root/lab/docs/undo.txt "
+                    "&& grep -qx 'hello from yee-files' /root/lab/docs/renamed.txt "
+                    "&& test ! -e /root/.local/share/Trash/files/renamed.txt "
+                    "&& test ! -e /root/.local/share/Trash/info/renamed.txt.trashinfo")
+                ur_shot = qmp_screendump(str(undo_replace_ppm)) and undo_replace_ppm.is_file()
+                ur_green = color_pixels(undo_replace_ppm, *FILES_STATUS_BOX, "green") if ur_shot else -1
+                ur_diff = ppm_diff_ratio(replaced_ppm, undo_replace_ppm) if (rp_shot and ur_shot) else 0.0
+                if ur_shot:
+                    ppm_to_png(undo_replace_ppm, undo_replace_png)
+                replace_ok = (
+                    rd_shot and rd_red >= 250 and rd_diff >= 0.05
+                    and probe_replace and rp_shot and rp_green >= 20
+                    and probe_undo and ur_shot and ur_green >= 20 and ur_diff >= 0.0002
+                    and replace_dialog_png.stat().st_size > 8000
+                    and replaced_png.stat().st_size > 8000
+                    and undo_replace_png.stat().st_size > 8000
+                )
+                replace_detail = (
+                    f"renamed.txt click + Ctrl+click undo.txt + Copy… '/root/lab/docs' + Copy -> "
+                    f"Replace prompt (UI diff {rd_diff:.1%}, red button pixels {rd_red}); Replace click -> "
+                    f"docs/undo.txt copied and docs/renamed.txt replaced (old copy in Trash), green "
+                    f"status pixels {rp_green}; Ctrl+Z -> docs/undo.txt removed and the old "
+                    f"docs/renamed.txt restored from Trash, green status pixels {ur_green}, UI diff "
+                    f"{ur_diff:.2%}")
+            if replace_ok:
+                # Drag undo.txt (row 3) onto the docs folder row (row 0): the
+                # drop moves the file into /root/lab/docs.
+                qmp_drag(FILES_LIST_X, FILES_ROW0_Y + 3 * FILES_ROW_PITCH,
+                         FILES_LIST_X, FILES_ROW0_Y)
+                time.sleep(1.3)
+                probe_drag = files_probe(
+                    "test ! -e /root/lab/undo.txt && test -f /root/lab/docs/undo.txt "
+                    "&& grep -qx 'undo me' /root/lab/docs/undo.txt "
+                    "&& test -f /root/lab/trashme.txt && test -f /root/lab/renamed.txt")
+                dg_shot = qmp_screendump(str(drag_ppm)) and drag_ppm.is_file()
+                dg_green = color_pixels(drag_ppm, *FILES_STATUS_BOX, "green") if dg_shot else -1
+                dg_diff = (ppm_diff_ratio(undo_replace_ppm, drag_ppm)
+                           if (dg_shot and undo_replace_ppm.is_file()) else 0.0)
+                if dg_shot:
+                    ppm_to_png(drag_ppm, drag_png)
+                drag_ok = (
+                    probe_drag and dg_shot and dg_green >= 20 and dg_diff >= 0.0002
+                    and drag_png.stat().st_size > 8000
+                )
+                drag_detail = (
+                    f"drag undo.txt row 3 onto the docs folder row -> /root/lab/docs/undo.txt has "
+                    f"'undo me' and /root/lab/undo.txt is gone; green status pixels {dg_green}, UI "
+                    f"diff {dg_diff:.2%}")
+            check(names[37], trash_undo_ok,
+                  trash_detail if trash_undo_ok else f"Trash/Undo in YeeYee Files failed ({trash_detail})")
+            check(names[38], replace_ok,
+                  replace_detail if replace_ok else f"Replace prompt/Undo in YeeYee Files failed ({replace_detail})")
+            check(names[39], drag_ok,
+                  drag_detail if drag_ok else f"Drag and drop in YeeYee Files failed ({drag_detail})")
 
             # Close the Files window before the Settings checks.
             if proc_running("yee-files"):
@@ -1971,7 +2234,7 @@ def run_test(args: argparse.Namespace) -> int:
                                 scan_detail = "screendump failed after the Scan click"
                         else:
                             scan_detail = "screendump failed in the Network pane"
-            check(names[36], scan_ok,
+            check(names[40], scan_ok,
                   scan_detail if scan_ok else f"Wi-Fi Scan button failed ({scan_detail})")
 
             # Wi-Fi join form: scroll the list into view with the mouse wheel,
@@ -2072,7 +2335,7 @@ def run_test(args: argparse.Namespace) -> int:
                             f"{join_dev.get('ip4') if join_dev else []}, wifi in_use="
                             f"{join_net.get('in_use') if join_net else None}, green message pixels "
                             f"{joined_green}, UI diff {joined_diff:.1%}")
-            check(names[37], join_ok,
+            check(names[41], join_ok,
                   join_detail if join_ok else f"Wi-Fi join form failed ({join_detail})")
 
             # Audio pane: mouse clicks on Volume down, Volume up, and Mute
@@ -2202,7 +2465,7 @@ def run_test(args: argparse.Namespace) -> int:
                             f"{green0} -> {green1} -> {green2}, UI diff {diff1:.2%} then {diff2:.2%}")
                 else:
                     volume_detail = "Audio pane screenshot missing or blank"
-            check(names[38], volume_ok,
+            check(names[42], volume_ok,
                   volume_detail if volume_ok else f"Audio pane volume buttons failed ({volume_detail})")
 
             if volume_ok:
@@ -2254,7 +2517,7 @@ def run_test(args: argparse.Namespace) -> int:
                         f"volume {mv0:.2f} kept ({sm1[0] if sm1 else 'n/a'} / {sm2[0] if sm2 else 'n/a'}); "
                         f"card green pixels {green_m1} / {green_m2}, state-text red pixels {red_m1} / "
                         f"{red_m2}, UI diff {diff_m:.2%}")
-            check(names[39], mute_ok,
+            check(names[43], mute_ok,
                   mute_detail if mute_ok else f"Audio pane Mute button failed ({mute_detail})")
 
             # Output-device picker: the emulated machine has one HDA output,
@@ -2273,6 +2536,9 @@ def run_test(args: argparse.Namespace) -> int:
             AUDIO_OUTPUT_ROW2 = (760, 430)   # YeeYee Lab Output (added by the test)
             AUDIO_ROW1_BOX = (360, 366, 1110, 401)
             AUDIO_ROW2_BOX = (360, 412, 1110, 447)
+            # Title line of the second output row. The old full-row box also
+            # covers the INPUT VOLUME heading once the row list shrinks.
+            AUDIO_ROW2_TITLE_BOX = (368, 412, 640, 430)
             # pw-cli does not return after the command, so timeout ends it
             # (rc 124); the node lingers because object.linger=true.
             NULL_SINK_CMD = (
@@ -2331,8 +2597,9 @@ def run_test(args: argparse.Namespace) -> int:
                         "echo; " + WPCTL_ENV + NULL_SINK_CMD
                         + "; sleep 2; echo YEE_END",
                         "YEE_END", timeout=14.0)
-                    qmp_mouse(*REFRESH_BUTTON)  # Refresh: re-read the output devices
-                    time.sleep(1.8)
+                    # No click: the Audio pane's hot-plug watch (1.5 s timer)
+                    # must list the new sink by itself.
+                    time.sleep(3.6)
                     shot1 = audio_shot(outputs_ppm, outputs_png)
                     after_load = get_audio_json()
                     default_list = default_sink_name()
@@ -2354,7 +2621,7 @@ def run_test(args: argparse.Namespace) -> int:
                     green_r2_0 = color_pixels(outputs_ppm, *AUDIO_ROW2_BOX, "green") if shot1 else -1
                     if not (list_ok and shot1 and green_r1_0 >= 20 and green_r2_0 <= 4):
                         picker_detail = (
-                            f"output list after Refresh: outputs={rows_list}, "
+                            f"output list after hot-plug wait: outputs={rows_list}, "
                             f"default={default_list!r}, badge green row1={green_r1_0} "
                             f"row2={green_r2_0}, shot={shot1}")
                     else:
@@ -2405,31 +2672,264 @@ def run_test(args: argparse.Namespace) -> int:
                             lab_id = rows_list[1][3]
                             stop_out = run_cmd(
                                 "echo; " + WPCTL_ENV + f"pw-cli destroy {lab_id}; echo rc=$?; "
-                                "sleep 1.5; echo YEE_END", "YEE_END", timeout=10.0)
+                                "sleep 3.5; echo YEE_END", "YEE_END", timeout=12.0)
                             final_json = get_audio_json()
                             rows_final = output_rows(final_json)
+                            gone_ppm = artifacts / "yee-settings-audio-output-gone.ppm"
+                            gone_png = artifacts / "yee-settings-audio-output-gone.png"
+                            shot4 = audio_shot(gone_ppm, gone_png)
+                            bright_r2_3 = bright_pixels(back_ppm, *AUDIO_ROW2_TITLE_BOX) if shot3 else -1
+                            bright_r2_4 = bright_pixels(gone_ppm, *AUDIO_ROW2_TITLE_BOX) if shot4 else -1
+                            diff3 = ppm_diff_ratio(back_ppm, gone_ppm) if (shot3 and shot4) else 0.0
                             stop_ok = (
                                 has_output_line(strip_ansi(stop_out), "rc=0")
                                 and final_json is not None and final_json.get("available") is True
                                 and final_json.get("sink") == before_default
                                 and [r[0] for r in rows_final] == [before_default]
+                                and shot4 and bright_r2_3 >= 100 and bright_r2_4 <= 12
+                                and diff3 >= 0.0004 and gone_png.stat().st_size > 8000
                             )
                             picker_ok = back_ok and stop_ok
                             picker_detail = (
-                                f"null sink yee_lab_output (node {lab_id}) listed after "
-                                f"Refresh with the Default badge on the Built-in row (green pixels "
+                                f"null sink yee_lab_output (node {lab_id}) listed automatically "
+                                f"(hot-plug, no click) with the Default badge on the Built-in row (green pixels "
                                 f"{green_r1_0} / {green_r2_0}); mouse click on the YeeYee Lab Output row "
                                 f"-> default sink {default1!r}, volume {picked_json.get('volume') if picked_json else 'n/a'}%, "
                                 f"Default badge moved (green pixels {green_r1_1} / {green_r2_1}, "
                                 f"UI diff {diff1:.2%}); mouse click on the Built-in Audio row -> default "
                                 f"sink {default2!r} (green pixels {green_r1_2} / {green_r2_2}, "
-                                f"UI diff {diff2:.2%}); pw-cli destroy {lab_id} -> outputs={rows_final}")
+                                f"UI diff {diff2:.2%}); pw-cli destroy {lab_id} -> outputs={rows_final}, "
+                                f"lab row bright pixels {bright_r2_3} -> {bright_r2_4} (UI diff {diff3:.2%})")
                             if not back_ok:
                                 picker_detail = f"click back on the Built-in Audio row failed ({picker_detail})"
                             elif not stop_ok:
                                 picker_detail = f"null sink destroy failed ({picker_detail})"
-            check(names[40], picker_ok,
+            check(names[44], picker_ok,
                   picker_detail if picker_ok else f"Audio pane output picker failed ({picker_detail})")
+
+            # Input (default source) controls: the emulated HDA duplex codec
+            # has a default source (Built-in Audio Analog Stereo). Screen
+            # coordinates at scroll 0 with one output row: INPUT VOLUME card
+            # buttons (426,497), (543,497), (631,497); the green meter fill is
+            # in (360,455)-(1110,478).
+            INPUT_VOLUME_DOWN = (426, 497)
+            INPUT_VOLUME_UP = (543, 497)
+            INPUT_MUTE = (631, 497)
+            INPUT_METER_BOX = (360, 455, 1110, 478)
+            input_ok = False
+            input_detail = "output picker check not passed"
+
+            def get_volume(target: str) -> tuple[float, bool] | None:
+                out = run_cmd(
+                    "echo; " + WPCTL_ENV + f"wpctl get-volume {target}; echo rc=$?; echo YEE_END",
+                    "YEE_END", timeout=8.0)
+                plain = strip_ansi(out)
+                m = re.search(r"Volume:\s*([0-9]+(?:\.[0-9]+)?)", plain)
+                if not m or not has_output_line(plain, "rc=0"):
+                    return None
+                return float(m.group(1)), "[MUTED]" in plain
+
+            input0_ppm = artifacts / "yee-settings-audio-input.ppm"
+            input0_png = artifacts / "yee-settings-audio-input.png"
+            input_down_ppm = artifacts / "yee-settings-audio-input-down.ppm"
+            input_down_png = artifacts / "yee-settings-audio-input-down.png"
+            input_up_ppm = artifacts / "yee-settings-audio-input-up.ppm"
+            input_up_png = artifacts / "yee-settings-audio-input-up.png"
+            input_mute_ppm = artifacts / "yee-settings-audio-input-muted.ppm"
+            input_mute_png = artifacts / "yee-settings-audio-input-muted.png"
+            input_unmute_ppm = artifacts / "yee-settings-audio-input-unmuted.ppm"
+            input_unmute_png = artifacts / "yee-settings-audio-input-unmuted.png"
+            if picker_ok and proc_running("yee-settings"):
+                qmp_mouse(*AUDIO_ROW)  # Audio row: re-open the pane at scroll 0
+                time.sleep(1.4)
+                in0_shot = audio_shot(input0_ppm, input0_png)
+                st0 = get_volume("@DEFAULT_AUDIO_SOURCE@")
+                audio_in = (get_audio_json() or {}).get("input") or {}
+                if (not in0_shot or st0 is None or audio_in.get("available") is not True
+                        or not str(audio_in.get("name", "")).startswith("alsa_input")):
+                    input_detail = (
+                        f"input card not ready (shot={in0_shot}, wpctl={st0}, input={audio_in})")
+                else:
+                    v0, _ = st0
+                    first = "up" if v0 < 0.10 else "down"
+                    step = 0.05 if first == "up" else -0.05
+                    expect1 = round(min(1.0, max(0.0, v0 + step)), 2)
+                    first_pt = INPUT_VOLUME_UP if first == "up" else INPUT_VOLUME_DOWN
+                    second_pt = INPUT_VOLUME_DOWN if first == "up" else INPUT_VOLUME_UP
+                    first_ppm, first_png = ((input_up_ppm, input_up_png) if first == "up"
+                                            else (input_down_ppm, input_down_png))
+                    second_ppm, second_png = ((input_down_ppm, input_down_png) if first == "up"
+                                              else (input_up_ppm, input_up_png))
+                    green0 = color_pixels(input0_ppm, *INPUT_METER_BOX, "green")
+                    qmp_mouse(*first_pt)
+                    time.sleep(1.3)
+                    s1 = get_volume("@DEFAULT_AUDIO_SOURCE@")
+                    shot1 = audio_shot(first_ppm, first_png)
+                    qmp_mouse(*second_pt)
+                    time.sleep(1.3)
+                    s2 = get_volume("@DEFAULT_AUDIO_SOURCE@")
+                    shot2 = audio_shot(second_ppm, second_png)
+                    green1 = color_pixels(first_ppm, *INPUT_METER_BOX, "green") if shot1 else -1
+                    green2 = color_pixels(second_ppm, *INPUT_METER_BOX, "green") if shot2 else -1
+                    diff1 = ppm_diff_ratio(input0_ppm, first_ppm) if shot1 else 0.0
+                    diff2 = ppm_diff_ratio(first_ppm, second_ppm) if (shot1 and shot2) else 0.0
+                    # Mute turns the input meter grey; Unmute restores it.
+                    qmp_mouse(*INPUT_MUTE)
+                    time.sleep(1.3)
+                    s3 = get_volume("@DEFAULT_AUDIO_SOURCE@")
+                    shot3 = audio_shot(input_mute_ppm, input_mute_png)
+                    qmp_mouse(*INPUT_MUTE)
+                    time.sleep(1.3)
+                    s4 = get_volume("@DEFAULT_AUDIO_SOURCE@")
+                    shot4 = audio_shot(input_unmute_ppm, input_unmute_png)
+                    green3 = color_pixels(input_mute_ppm, *INPUT_METER_BOX, "green") if shot3 else -1
+                    green4 = color_pixels(input_unmute_ppm, *INPUT_METER_BOX, "green") if shot4 else -1
+                    diff3 = ppm_diff_ratio(second_ppm, input_mute_ppm) if (shot2 and shot3) else 0.0
+                    diff4 = ppm_diff_ratio(input_mute_ppm, input_unmute_ppm) if (shot3 and shot4) else 0.0
+                    if first == "down":
+                        meter_ok = green0 - green1 >= 120 and abs(green2 - green0) <= 60
+                    else:
+                        meter_ok = green1 - green0 >= 120 and abs(green2 - green0) <= 60
+                    input_ok = (
+                        s1 is not None and abs(s1[0] - expect1) <= 0.011
+                        and s2 is not None and abs(s2[0] - v0) <= 0.011
+                        and shot1 and shot2 and meter_ok and diff1 >= 0.0001 and diff2 >= 0.0001
+                        and s3 is not None and s3[1] is True and abs(s3[0] - v0) <= 0.011
+                        and s4 is not None and s4[1] is False and abs(s4[0] - v0) <= 0.011
+                        and shot3 and shot4 and green3 <= 4 and abs(green4 - green0) <= 60
+                        and diff3 >= 0.0002 and diff4 >= 0.0002
+                        and input0_png.stat().st_size > 8000
+                        and input_mute_png.stat().st_size > 8000
+                        and input_unmute_png.stat().st_size > 8000
+                    )
+                    input_detail = (
+                        f"input source {audio_in.get('name')!r}; wpctl volume {v0:.2f} -> click "
+                        f"Input {'up' if first == 'up' else 'down'} -> {s1[0] if s1 else 'n/a'} "
+                        f"(expected {expect1:.2f}), click {'down' if first == 'up' else 'up'} -> "
+                        f"{s2[0] if s2 else 'n/a'}; meter green pixels {green0} -> {green1} -> {green2} "
+                        f"(UI diff {diff1:.2%} / {diff2:.2%}); Mute click -> muted={s3[1] if s3 else 'n/a'} "
+                        f"(green pixels {green3}), Unmute click -> muted={s4[1] if s4 else 'n/a'} "
+                        f"(green pixels {green4}; UI diff {diff3:.2%} / {diff4:.2%})")
+
+            # Application mixer: start a real playback stream (pw-cat playing
+            # a generated 8 MiB / 48 kHz / 16-bit mono WAV of silence for
+            # about 87 s). The hot-plug watch must list it under APPLICATIONS
+            # within a few seconds. With one output row the 40 px stream row
+            # sits at screen y 555-594 (row 496-535 in the 1000x560 layout
+            # moved down by the window titlebar and up by the missing second
+            # output row); its buttons sit at (921,575) Vol -, (988,575)
+            # Vol +, and (1079,575) Mute / (1065,575) Unmute.
+            APPS_VOL_DOWN = (921, 575)
+            APPS_VOL_UP = (988, 575)
+            APPS_MUTE = (1079, 575)
+            APPS_UNMUTE = (1065, 575)
+            APPS_ROW_BOX = (360, 553, 1110, 596)
+            apps_ok = False
+            apps_detail = "input check not passed"
+            apps0_ppm = artifacts / "yee-settings-audio-app.ppm"
+            apps0_png = artifacts / "yee-settings-audio-app.png"
+            apps_down_ppm = artifacts / "yee-settings-audio-app-down.ppm"
+            apps_down_png = artifacts / "yee-settings-audio-app-down.png"
+            apps_up_ppm = artifacts / "yee-settings-audio-app-up.ppm"
+            apps_up_png = artifacts / "yee-settings-audio-app-up.png"
+            apps_mute_ppm = artifacts / "yee-settings-audio-app-muted.ppm"
+            apps_mute_png = artifacts / "yee-settings-audio-app-muted.png"
+            apps_unmute_ppm = artifacts / "yee-settings-audio-app-unmuted.ppm"
+            apps_unmute_png = artifacts / "yee-settings-audio-app-unmuted.png"
+            apps_empty_ppm = artifacts / "yee-settings-audio-app-gone.ppm"
+            apps_empty_png = artifacts / "yee-settings-audio-app-gone.png"
+            if input_ok and proc_running("yee-settings"):
+                run_cmd(
+                    "echo; " + WPCTL_ENV + "printf 'RIFF\\x24\\x00\\x80\\x00WAVEfmt \\x10\\x00\\x00\\x00\\x01\\x00\\x01\\x00"
+                    "\\x80\\xbb\\x00\\x00\\x00\\x77\\x01\\x00\\x02\\x00\\x10\\x00"
+                    "data\\x00\\x00\\x80\\x00' > /tmp/yee-tone.wav; "
+                    "head -c 8388608 /dev/zero >> /tmp/yee-tone.wav; "
+                    "(timeout 80 pw-cat -p /tmp/yee-tone.wav >/tmp/yee-tone.log 2>&1 &); echo YEE_END",
+                    "YEE_END", timeout=10.0)
+                stream = None
+                for _ in range(6):
+                    time.sleep(1.2)
+                    cand = [s for s in ((get_audio_json() or {}).get("streams") or [])
+                            if isinstance(s, dict) and "pw-cat" in str(s.get("app", "")).lower()]
+                    if cand:
+                        stream = cand[0]
+                        break
+                if not stream or int(stream.get("id", 0)) == 0:
+                    apps_detail = f"pw-cat playback stream not listed in APPLICATIONS (stream={stream})"
+                else:
+                    sid = int(stream["id"])
+                    time.sleep(1.2)
+                    app_shot0 = audio_shot(apps0_ppm, apps0_png)
+                    bright0 = bright_pixels(apps0_ppm, *APPS_ROW_BOX) if app_shot0 else -1
+                    appear_diff = (ppm_diff_ratio(input_unmute_ppm, apps0_ppm)
+                                   if (app_shot0 and input_unmute_ppm.is_file()) else 0.0)
+                    sv0 = get_volume(str(sid))
+                    if not app_shot0 or sv0 is None or bright0 < 60 or appear_diff < 0.0004:
+                        apps_detail = (
+                            f"applications row not shown (stream id {sid}, shot={app_shot0}, "
+                            f"bright pixels {bright0}, diff {appear_diff:.2%}, wpctl={sv0})")
+                    else:
+                        v0, _ = sv0
+                        first = "up" if v0 < 0.10 else "down"
+                        step = 0.05 if first == "up" else -0.05
+                        expect1 = round(min(1.0, max(0.0, v0 + step)), 2)
+                        first_pt = APPS_VOL_UP if first == "up" else APPS_VOL_DOWN
+                        second_pt = APPS_VOL_DOWN if first == "up" else APPS_VOL_UP
+                        first_ppm, first_png = ((apps_up_ppm, apps_up_png) if first == "up"
+                                                else (apps_down_ppm, apps_down_png))
+                        second_ppm, second_png = ((apps_down_ppm, apps_down_png) if first == "up"
+                                                  else (apps_up_ppm, apps_up_png))
+                        qmp_mouse(*first_pt)
+                        time.sleep(1.3)
+                        sv1 = get_volume(str(sid))
+                        shot1 = audio_shot(first_ppm, first_png)
+                        qmp_mouse(*second_pt)
+                        time.sleep(1.3)
+                        sv2 = get_volume(str(sid))
+                        shot2 = audio_shot(second_ppm, second_png)
+                        diff1 = ppm_diff_ratio(apps0_ppm, first_ppm) if shot1 else 0.0
+                        diff2 = ppm_diff_ratio(first_ppm, second_ppm) if (shot1 and shot2) else 0.0
+                        qmp_mouse(*APPS_MUTE)
+                        time.sleep(1.3)
+                        sv3 = get_volume(str(sid))
+                        shot3 = audio_shot(apps_mute_ppm, apps_mute_png)
+                        qmp_mouse(*APPS_UNMUTE)
+                        time.sleep(1.3)
+                        sv4 = get_volume(str(sid))
+                        shot4 = audio_shot(apps_unmute_ppm, apps_unmute_png)
+                        diff3 = ppm_diff_ratio(second_ppm, apps_mute_ppm) if (shot2 and shot3) else 0.0
+                        diff4 = ppm_diff_ratio(apps_mute_ppm, apps_unmute_ppm) if (shot3 and shot4) else 0.0
+                        # Stop the stream; the hot-plug watch drops the row.
+                        run_cmd("echo; pkill -x pw-cat; sleep 3.6; echo YEE_END", "YEE_END", timeout=10.0)
+                        json_after = get_audio_json() or {}
+                        streams_after = [s for s in (json_after.get("streams") or [])
+                                         if isinstance(s, dict)]
+                        empty_shot = audio_shot(apps_empty_ppm, apps_empty_png)
+                        gone_diff = (ppm_diff_ratio(apps0_ppm, apps_empty_ppm)
+                                     if (app_shot0 and empty_shot) else 0.0)
+                        apps_ok = (
+                            sv1 is not None and abs(sv1[0] - expect1) <= 0.011
+                            and sv2 is not None and abs(sv2[0] - v0) <= 0.011
+                            and shot1 and shot2 and diff1 >= 0.0001 and diff2 >= 0.0001
+                            and sv3 is not None and sv3[1] is True and abs(sv3[0] - v0) <= 0.011
+                            and sv4 is not None and sv4[1] is False and abs(sv4[0] - v0) <= 0.011
+                            and shot3 and shot4 and diff3 >= 0.0002 and diff4 >= 0.0002
+                            and streams_after == [] and empty_shot and gone_diff >= 0.0004
+                            and apps_unmute_png.stat().st_size > 8000
+                            and apps_empty_png.stat().st_size > 8000
+                        )
+                        apps_detail = (
+                            f"pw-cat stream (node {sid}, app {stream.get('app')!r}) listed under "
+                            f"APPLICATIONS without a click (bright pixels {bright0}, UI diff "
+                            f"{appear_diff:.2%}); Vol {'up' if first == 'up' else 'down'} click -> "
+                            f"{sv1[0] if sv1 else 'n/a'} (expected {expect1:.2f}), back -> "
+                            f"{sv2[0] if sv2 else 'n/a'}; Mute click -> muted={sv3[1] if sv3 else 'n/a'}, "
+                            f"Unmute click -> muted={sv4[1] if sv4 else 'n/a'}; after pkill the list is "
+                            f"empty again and the UI diff vs the listed row is {gone_diff:.2%}")
+            check(names[45], input_ok,
+                  input_detail if input_ok else f"Audio pane input controls failed ({input_detail})")
+            check(names[46], apps_ok,
+                  apps_detail if apps_ok else f"Audio pane application mixer failed ({apps_detail})")
 
             # Remaining Settings panes: mouse clicks on the sidebar System,
             # Hardware, and Display rows. Each click must move the red
@@ -2473,12 +2973,154 @@ def run_test(args: argparse.Namespace) -> int:
                 if hardware_ok:
                     display_ok, display_detail = check_pane(
                         "Display", 386, 248, hardware_ppm, display_ppm, display_png)
-            check(names[41], system_ok,
+            check(names[47], system_ok,
                   system_detail if system_ok else f"Settings System pane click failed ({system_detail})")
-            check(names[42], hardware_ok,
+
+            # System pane control: COMPUTER NAME field (500,300), Apply button
+            # (672,294), and the message line below the field. Applying sets
+            # the hostname through hostnamectl; the CLI restores yee-live.
+            SYSTEM_FIELD = (500, 300)
+            SYSTEM_APPLY = (672, 294)
+            SYSTEM_MSG_BOX = (360, 322, 900, 346)
+            hostname_ppm = artifacts / "yee-settings-system-hostname.ppm"
+            hostname_png = artifacts / "yee-settings-system-hostname.png"
+            hostname_ok = False
+            hostname_detail = "System pane check not passed"
+            if system_ok and proc_running("yee-settings"):
+                # The pane clicks for System, Hardware, and Display were already
+                # taken in order above, so the window shows Display now: click
+                # the System sidebar row again to show the COMPUTER NAME card.
+                qmp_mouse(AUDIO_ROW[0], 202)
+                time.sleep(1.1)
+                qmp_mouse(*SYSTEM_FIELD)
+                time.sleep(0.5)
+                qmp_key("ctrl", "a")
+                time.sleep(0.25)
+                qmp_type("yee-lab")
+                time.sleep(0.5)
+                qmp_mouse(*SYSTEM_APPLY)
+                time.sleep(1.6)
+                hs_out = run_cmd(
+                    "echo; echo yee_host=$(cat /proc/sys/kernel/hostname); "
+                    "yee-settings --system-json; echo YEE_END", "YEE_END", timeout=8.0)
+                hs_plain = strip_ansi(hs_out)
+                hs_json = extract_json(hs_plain)
+                hs_host = hs_json.get("hostname") if isinstance(hs_json, dict) else "n/a"
+                hs_shot = audio_shot(hostname_ppm, hostname_png)
+                hs_green = color_pixels(hostname_ppm, *SYSTEM_MSG_BOX, "green") if hs_shot else -1
+                hs_diff = (ppm_diff_ratio(system_ppm, hostname_ppm)
+                           if (hs_shot and system_ppm.is_file()) else 0.0)
+                probe_ok = has_output_line(hs_plain, "yee_host=yee-lab") and hs_host == "yee-lab"
+                rs_out = run_cmd(
+                    "echo; yee-settings --system-action set-hostname yee-live; echo rc=$?; "
+                    "echo yee_host=$(cat /proc/sys/kernel/hostname); echo YEE_END",
+                    "YEE_END", timeout=8.0)
+                rs_plain = strip_ansi(rs_out)
+                restored = (has_output_line(rs_plain, "rc=0")
+                            and has_output_line(rs_plain, "yee_host=yee-live"))
+                hostname_ok = (
+                    probe_ok and hs_shot and hs_green >= 10 and hs_diff >= 0.0005
+                    and hostname_png.stat().st_size > 8000 and restored
+                )
+                hostname_detail = (
+                    f"click field + Ctrl+A + typed 'yee-lab' + Apply click -> kernel hostname "
+                    f"{'yee-lab' if probe_ok else 'not changed'}, yee-settings --system-json hostname "
+                    f"{hs_host!r}, green message pixels {hs_green}, UI diff {hs_diff:.2%}; CLI restore "
+                    f"to yee-live: {'ok' if restored else 'failed'}")
+            check(names[48], hostname_ok,
+                  hostname_detail if hostname_ok else f"System pane computer name control failed ({hostname_detail})")
+            check(names[49], hardware_ok,
                   hardware_detail if hardware_ok else f"Settings Hardware pane click failed ({hardware_detail})")
-            check(names[43], display_ok,
+            check(names[50], display_ok,
                   display_detail if display_ok else f"Settings Display pane click failed ({display_detail})")
+
+            # Display pane controls: TOP BAR CLOCK buttons. Seconds button
+            # center (580,533), 24-hour clock button center (442,533). The
+            # shell re-reads /etc/yeeyee/display.conf every 1 s, so wait ~2.3 s
+            # after each click. The top bar is right-aligned: the clock text
+            # sits in (1090,6)-(1172,46) just left of the date, and the
+            # "Wayland · labwc" pill at its left moves when the clock text gets
+            # wider (seconds add 3 characters; 12-hour adds " AM"/" PM").
+            CLOCK_BOX = (1090, 6, 1172, 46)
+            PILL_BOX = (900, 8, 1110, 44)
+            DISPLAY_SECONDS = (580, 533)
+            DISPLAY_24H = (442, 533)
+            clock_on_ppm = artifacts / "yee-settings-display-clock-seconds.ppm"
+            clock_on_png = artifacts / "yee-settings-display-clock-seconds.png"
+            clock_off_ppm = artifacts / "yee-settings-display-clock-off.ppm"
+            clock_off_png = artifacts / "yee-settings-display-clock-off.png"
+            clock_12_ppm = artifacts / "yee-settings-display-clock-12h.ppm"
+            clock_12_png = artifacts / "yee-settings-display-clock-12h.png"
+            clock_24_ppm = artifacts / "yee-settings-display-clock-24h.ppm"
+            clock_24_png = artifacts / "yee-settings-display-clock-24h.png"
+            display_clock_ok = False
+            display_clock_detail = "Display pane check not passed"
+
+            def display_state() -> dict:
+                out = run_cmd("echo; yee-settings --display-json; echo YEE_END", "YEE_END", timeout=8.0)
+                data = extract_json(strip_ansi(out))
+                return data if isinstance(data, dict) else {}
+
+            if display_ok and proc_running("yee-settings"):
+                # The hostname check switched the window back to System: click
+                # the Display sidebar row so the TOP BAR CLOCK buttons are live.
+                qmp_mouse(AUDIO_ROW[0], 386)
+                time.sleep(1.1)
+                d0 = display_state()
+                base_clock = bright_pixels(display_ppm, *CLOCK_BOX) if display_ppm.is_file() else -1
+                base_pill = left_bright_x(display_ppm, *PILL_BOX) if display_ppm.is_file() else -1
+                qmp_mouse(*DISPLAY_SECONDS)
+                time.sleep(2.3)
+                d1 = display_state()
+                shot_s = audio_shot(clock_on_ppm, clock_on_png)
+                clock_s = bright_pixels(clock_on_ppm, *CLOCK_BOX) if shot_s else -1
+                pill_s = left_bright_x(clock_on_ppm, *PILL_BOX) if shot_s else -1
+                pane_diff_s = (ppm_diff_ratio(display_ppm, clock_on_ppm)
+                               if (shot_s and display_ppm.is_file()) else 0.0)
+                qmp_mouse(*DISPLAY_SECONDS)
+                time.sleep(2.3)
+                d2 = display_state()
+                shot_o = audio_shot(clock_off_ppm, clock_off_png)
+                clock_o = bright_pixels(clock_off_ppm, *CLOCK_BOX) if shot_o else -1
+                pill_o = left_bright_x(clock_off_ppm, *PILL_BOX) if shot_o else -1
+                qmp_mouse(*DISPLAY_24H)
+                time.sleep(2.3)
+                d3 = display_state()
+                shot_12 = audio_shot(clock_12_ppm, clock_12_png)
+                clock_12 = bright_pixels(clock_12_ppm, *CLOCK_BOX) if shot_12 else -1
+                pill_12 = left_bright_x(clock_12_ppm, *PILL_BOX) if shot_12 else -1
+                qmp_mouse(*DISPLAY_24H)
+                time.sleep(2.3)
+                d4 = display_state()
+                shot_24 = audio_shot(clock_24_ppm, clock_24_png)
+                clock_24 = bright_pixels(clock_24_ppm, *CLOCK_BOX) if shot_24 else -1
+                pill_24 = left_bright_x(clock_24_ppm, *PILL_BOX) if shot_24 else -1
+                display_clock_ok = (
+                    d0.get("clock24") is True and d0.get("clock_seconds") is False
+                    and d1.get("clock_seconds") is True and d2.get("clock_seconds") is False
+                    and d3.get("clock24") is False and d4.get("clock24") is True
+                    and base_clock >= 150 and base_pill >= 0
+                    and clock_s >= base_clock + 40 and pill_s >= 0 and pill_s <= base_pill - 15
+                    and abs(clock_o - base_clock) <= 45 and abs(pill_o - base_pill) <= 4
+                    and clock_12 >= clock_o + 30 and pill_12 >= 0 and pill_12 <= pill_o - 15
+                    and clock_24 >= 150 and clock_24 <= clock_12 - 35
+                    and abs(pill_24 - base_pill) <= 4
+                    and shot_s and shot_o and shot_12 and shot_24
+                    and pane_diff_s >= 0.0002
+                    and clock_on_png.stat().st_size > 8000
+                    and clock_off_png.stat().st_size > 8000
+                    and clock_12_png.stat().st_size > 8000
+                    and clock_24_png.stat().st_size > 8000
+                )
+                display_clock_detail = (
+                    f"Display TOP BAR CLOCK: Seconds click -> clock_seconds={d1.get('clock_seconds')}, "
+                    f"clock bright pixels {base_clock} -> {clock_s}, pill left x {base_pill} -> {pill_s} "
+                    f"(pane diff {pane_diff_s:.2%}); second click -> {clock_o} pixels, pill x {pill_o}; "
+                    f"24-hour click -> clock24={d3.get('clock24')} ({clock_12} pixels, pill x {pill_12}); "
+                    f"click again -> clock24={d4.get('clock24')} ({clock_24} pixels, pill x {pill_24})")
+            check(names[51], display_clock_ok,
+                  display_clock_detail if display_clock_ok
+                  else f"Display pane top-bar clock controls failed ({display_clock_detail})")
 
             # Refresh button in the Settings header: selecting the Audio pane
             # reads the volume; then change the sink out-of-band with wpctl
@@ -2545,7 +3187,7 @@ def run_test(args: argparse.Namespace) -> int:
                         f"{s1[0] if s1 else 'n/a'}; meter green pixels {green0} -> {green1} -> {green2} "
                         f"(restored {v0:.2f}); timestamp pixels changed {stamp1} / {stamp2}; "
                         f"screen diff {pane_diff1:.2%}")
-            check(names[44], refresh_ok,
+            check(names[52], refresh_ok,
                   refresh_detail if refresh_ok else f"Settings Refresh click failed ({refresh_detail})")
 
             # F5 in the Settings window: the key calls the same refresh() as
@@ -2629,7 +3271,7 @@ def run_test(args: argparse.Namespace) -> int:
                         f"(restored {v0:.2f}); timestamp pixels changed {stamp1} / {stamp2}; "
                         f"screen diff {pane_diff1:.2%}; vs Refresh-button result: {same_stamp} timestamp "
                         f"pixels differ, {same_other} other pixels differ")
-            check(names[45], f5_ok,
+            check(names[53], f5_ok,
                   f5_detail if f5_ok else f"Settings F5 key failed ({f5_detail})")
 
             # Close Settings and stop the simulated radios before Restart.
@@ -2650,10 +3292,11 @@ def run_test(args: argparse.Namespace) -> int:
             # Coordinates on the 1280x800 screen: dock Power (814, 749),
             # Restart button in the Power panel (814, 627).
             restart_ok = False
-            restart_detail = "Files, Wi-Fi, audio, output picker, pane, refresh, and F5 checks not passed"
-            if (rename_ok and copy_ok and move_ok and delete_ok
-                    and scan_ok and join_ok and volume_ok and mute_ok and picker_ok
-                    and system_ok and hardware_ok and display_ok and refresh_ok and f5_ok):
+            restart_detail = "Files, search, Wi-Fi, audio, mixer, pane, clock, refresh, and F5 checks not passed"
+            if (rename_ok and copy_ok and move_ok and delete_ok and trash_undo_ok and replace_ok
+                    and drag_ok and search_ok and scan_ok and join_ok and volume_ok and mute_ok
+                    and picker_ok and input_ok and apps_ok and system_ok and hostname_ok
+                    and hardware_ok and display_ok and display_clock_ok and refresh_ok and f5_ok):
                 rs_panel_ppm = artifacts / "yee-power-panel-restart.ppm"
                 rs_panel_png = artifacts / "yee-power-panel-restart.png"
                 boot2_ppm = artifacts / "yee-desktop-restarted.ppm"
@@ -2745,7 +3388,7 @@ def run_test(args: argparse.Namespace) -> int:
                         f"second boot={boot2}, serial shell={shell2}, login screen={greeter2}, "
                         f"second sign-in={login2}, desktop restored (diff {desktop2_diff:.1%})"
                     )
-            check(names[46], restart_ok,
+            check(names[54], restart_ok,
                   restart_detail if restart_ok else f"Power panel Restart failed ({restart_detail})")
 
             # Final check: dock Power -> Power off button -> clean VM shutdown.
@@ -2790,7 +3433,7 @@ def run_test(args: argparse.Namespace) -> int:
                             f"Power off click -> QEMU exited in {shutdown_secs:.1f} s with code {rc}; "
                             f"serial shutdown markers: {', '.join(markers) or 'none'}"
                         )
-            check(names[47], poweroff_ok,
+            check(names[55], poweroff_ok,
                   poweroff_detail if poweroff_ok else f"Power off failed ({poweroff_detail})")
         else:
             for name in names[2:]:

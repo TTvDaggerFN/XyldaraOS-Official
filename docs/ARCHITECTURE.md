@@ -27,9 +27,9 @@ builds the experience, services, runtime, and ecosystem.
 | CPU microcode / firmware | `intel-ucode`, `amd-ucode`, `linux-firmware` default set without `linux-firmware-amd` (1.5 GiB non-GPU AMD) | Installed in the live root (402 MiB of firmware) |
 | Hardware detection | `yee-hwd` + enabled oneshot `yee-hwd.service` | Writes `/run/yeeyee/hardware.json` at boot; `--json` and `--summary` for tools and consoles |
 | Wi-Fi / network stack | `NetworkManager` 1.58 + `wpa_supplicant` + `systemd-resolved` (`dns=systemd-resolved`) | `NetworkManager` and `systemd-resolved` enabled; `iwd`, `systemd-networkd` (masked against the Arch preset), and `dhcpcd` removed. Wired DHCP, Wi-Fi radio control, and Wi-Fi scan/join verified in QEMU (scan and join against a simulated AP from `yee-wifi-sim`: `mac80211_hwsim` + `hostapd` + `dnsmasq`); real Wi-Fi hardware untested |
-| Audio | PipeWire 1.6 + WirePlumber 0.5 (`pipewire`, `pipewire-pulse`, `pipewire-alsa`, `wireplumber`) | Started by `yee-session`, which waits for the PipeWire socket before starting WirePlumber; XF86 volume/mute keys call `wpctl`; the YeeYee Settings Audio pane lists the output sinks (`pw-dump`, with `wpctl status` as fallback) and changes the default output (WirePlumber `wpctl set-default`), volume (5% steps), and mute (`wpctl`); `--audio-json` includes `outputs`, and `--audio-action` accepts `set-default <id>` |
+| Audio | PipeWire 1.6 + WirePlumber 0.5 (`pipewire`, `pipewire-pulse`, `pipewire-alsa`, `wireplumber`) | Started by `yee-session`, which waits for the PipeWire socket before starting WirePlumber; XF86 volume/mute keys call `wpctl`; the YeeYee Settings Audio pane lists the output sinks, the default input source, and the playback streams (`pw-dump`, with `wpctl status` as fallback) and changes the default output (WirePlumber `wpctl set-default`), volume (5% steps), and mute (`wpctl`) for the output, the input, and each stream, with a 1.5 s hot-plug watch; `--audio-json` includes `outputs`, `input`, and `streams`, and `--audio-action` accepts `set-default <id>`, `input-volume-up`, `input-volume-down`, `toggle-input-mute`, `stream-volume-up <id>`, `stream-volume-down <id>`, `toggle-stream-mute <id>` |
 | Login manager / lock screen | YeeYee own: `yee-login` + `yee-lockscreen` | `yee-login` (tty1) runs labwc with `/etc/yee-login/labwc/rc.xml` and `yee-lockscreen --login`; PAM service `yee-login` (`pam_unix`). Lock screen uses `ext-session-lock-v1` (Super+L / Power panel Lock). Qt offscreen + wl_shm drawing, xkbcommon keyboard, wl_pointer focus for the password field |
-| Settings | `yee-settings` | Panes over live data (System, Hardware, Network, Audio, Display); Network pane has NetworkManager controls (Disconnect/Connect of managed Ethernet/Wi-Fi devices, Wi-Fi radio, Scan, network list, join form; result message in a fixed bar above the scrolling list, join form, scrolled into view when a network is selected); the Audio pane has WirePlumber controls (output-device list with a green Default badge where a click makes that sink the default output, Volume down, Volume up, Mute/Unmute, level meter, live percentage). System, Hardware, and Display have no controls; clicks on the sidebar rows switch panes, and Refresh re-reads hardware, runtime, NetworkManager, and WirePlumber data |
+| Settings | `yee-settings` | Panes over live data (System, Hardware, Network, Audio, Display); Network pane has NetworkManager controls (Disconnect/Connect of managed Ethernet/Wi-Fi devices, Wi-Fi radio, Scan, network list, join form; result message in a fixed bar above the scrolling list, join form, scrolled into view when a network is selected); the Audio pane has WirePlumber controls (output-device list with a green Default badge where a click makes that sink the default output, Volume down, Volume up, Mute/Unmute, level meter, live percentage, input volume and mute, per-stream Vol -/Vol +/Mute, hot-plug watch); the System pane has a COMPUTER NAME field with Apply (`hostnamectl set-hostname`, live session only, `--system-json`/`--system-action`); the Display pane has TOP BAR CLOCK buttons that write `/etc/yeeyee/display.conf` (24-hour clock, seconds; `--display-json`/`--display-action`) and the shell clock reads that file every second; Hardware and the other Display facts are read-only. Clicks on the sidebar rows switch panes, and Refresh re-reads hardware, runtime, NetworkManager, and WirePlumber data |
 
 ## 0.7.0 desktop session
 
@@ -91,10 +91,13 @@ builds the experience, services, runtime, and ecosystem.
   (top layer, bottom-anchored, 680 px wide, 102 px closed / 440 px open,
   exclusive zone 102). C++ reads `layerWindows` and applies the LayerShellQt
   role to each window before `show()`.
+  The top bar re-reads `/etc/yeeyee/display.conf` every second (24-hour or
+  12-hour time, optional seconds); the Start launcher's search box filters
+  the rows as you type.
 - Start launcher and focus: closed, the dock is `KeyboardInteractivityNone`
   so application windows keep keyboard focus. While a panel is open, the dock
   switches to `KeyboardInteractivityExclusive` and calls `requestActivate()`,
-  so QML receives Esc, Up/Down, Enter, and F10. Closing the panel returns the
+  so QML receives Esc, Up/Down, Enter, F10, and typed search text. Closing the panel returns the
   dock to `None`, and labwc focuses the topmost window again.
 - Signals: labwc keybinds run `pkill -USR1 -x yee-shell`. A `sigaction`
   handler writes one byte to a `SOCK_DGRAM` socketpair; a `QSocketNotifier`
@@ -113,31 +116,54 @@ builds the experience, services, runtime, and ecosystem.
   command asynchronously (scan, join, connect, disconnect, wifi-on, wifi-off)
   and emits `networkFinished(ok, message)`. The same argument builder is used
   by `yee-settings --network-json` and `--network-action ...` for scripts.
-  `audioJson()` lists the output sinks (`pw-dump` JSON, with `wpctl status`
-  as fallback) and reads the default output sink and volume;
-  `audioAction(action, arg)` runs Volume down, Volume up, Mute/Unmute, and
-  Set default (`wpctl set-default <id>`) through `wpctl`; the same argument
-  builder serves `--audio-json` and `--audio-action`. In QML a
-  full-window `keyCatcher` item gets active focus to handle
-  Up/Down/Left/Right pane switching and F5 refresh; the content item calls
-  the same `handleKey()` for keys a focused child (the Wi-Fi password field)
-  leaves unhandled, and a pane switch or a closing join form returns focus
-  to `keyCatcher`.
+  `audioJson()` lists the output sinks, the default input source, and the
+  playback streams (`pw-dump` JSON, with `wpctl status` as fallback) and reads
+  the default sink/source, volumes, and mute flags. `audioAction(action, arg)`
+  runs Volume down/up, Mute/Unmute, and Set default (`wpctl set-default
+  <id>`) for the output, input volume/mute, and per-stream volume/mute
+  through `wpctl`; the same argument builder serves `--audio-json` and
+  `--audio-action`. A 1.5 s QTimer calls `refreshAudio(true)` (silent refresh)
+  and updates the audio snapshot only when the output, input, or stream IDs
+  change, so a hot-plug adds or removes rows without a click while a volume
+  change still needs Refresh or F5. `systemJson()` reports the hostname and
+  `systemAction("set-hostname", name)` runs `hostnamectl set-hostname`;
+  `displayJson()` reads `$YEE_DISPLAY_CONF` or `/etc/yeeyee/display.conf`
+  (`clock24=1|0`, `clock_seconds=1|0`, defaults 24-hour without seconds) and
+  `displayAction("set-clock24"|"set-seconds", "0"|"1")` writes it;
+  `--system-json`, `--system-action`, `--display-json`, and
+  `--display-action` expose the same code to scripts. In QML a full-window
+  `keyCatcher` item gets active focus to handle Up/Down/Left/Right pane
+  switching and F5 refresh; the content item calls the same `handleKey()` for
+  keys a focused child (the Wi-Fi password field or the computer name field)
+  leaves unhandled, and a pane switch or a closing join form returns focus to
+  `keyCatcher`. The Audio pane is a Flickable; scroll 0 shows the output
+  card, the input card, the APPLICATIONS list, and the fact rows.
 - YeeYee Files: `list()`, `preview()`, `places()`, `copyInto()`, `moveInto()`,
-  `renameEntry()`, and `removeEntry()` return JSON strings to QML. `copyInto()`
-  and `moveInto()` work on files and folders (`copyTree()` copies folders
-  recursively and copies symlinks as links; a move falls back to copy and
-  delete when `QFile::rename` fails across file systems), `renameEntry()`
-  renames inside the same folder, and `removeEntry()` deletes a file or a
-  folder with its contents. The backend refuses `/`, a folder copied or moved
-  into itself, an existing target name, an empty name, `.`/`..`, names with
-  `/`, and names longer than 255 bytes. In QML a toolbar holds Copy…, Move…,
-  Rename…, and Delete plus a green/red status line. A single click selects a
-  file or folder (a folder opens with a double-click or Enter, Up/Down move
-  the selection, F2 opens Rename, the Delete key opens the delete
-  confirmation), and a modal dialog collects the new name or destination
-  folder path (the default destination is the folder one level up) with Enter
-  to confirm and Esc to cancel; after an operation the folder reloads and
+  `renameEntry()`, `removeEntry()`, `copyPaths()`, `movePaths()`,
+  `trashPaths()`, `removePaths()`, `canUndo()`, and `undoLast()` return JSON
+  strings to QML. `copyPaths()` and `movePaths()` work on files and folders
+  (`copyTree()` copies folders recursively and copies symlinks as links; a
+  move falls back to copy and delete when `QFile::rename` fails across file
+  systems) and take an `overwrite` flag; without it an existing target name
+  returns the conflict `{"error":"A file named X already exists in that
+  folder.","exists":true,...}` so the QML Replace prompt can ask, and with it
+  the old target is moved to the Trash first. `trashEntry()` moves an item to
+  `$HOME/.local/share/Trash/files/<name>` and writes
+  `info/<name>.trashinfo` (`[Trash Info]`, `Path=`, `DeletionDate=`).
+  `canUndo()`/`undoLast()` keep a stack of copy, move, rename, trash, and
+  replace operations (a permanent delete is not undoable). The backend
+  refuses `/`, a folder copied or moved into itself, an empty name, `.`/`..`,
+  names with `/`, and names longer than 255 bytes. In QML a toolbar holds
+  Copy…, Move…, Rename…, Delete, Trash, and Undo plus a green/red status
+  line. A single click selects a file or folder, Ctrl+click toggles items,
+  Ctrl+A selects all, a folder opens with a double-click or Enter, Up/Down
+  move the selection, F2 opens Rename, Ctrl+Z runs Undo, and the Delete key
+  opens the delete confirmation. A modal dialog collects the new name or
+  destination folder path (the default destination is the folder one level
+  up) with Enter to confirm and Esc to cancel, and the same dialog shows the
+  **Replace existing item?** prompt with Cancel and Replace. Dragging a row
+  more than 10 px onto a folder row moves the item into that folder (a name
+  conflict shows a red status). After an operation the folder reloads and
   selects the result in the same folder. `yee-files --list PATH` runs the
   same backend under `QCoreApplication` and prints the listing without a
   display.
@@ -161,9 +187,8 @@ builds the experience, services, runtime, and ecosystem.
 
 | Layer | Choice | State |
 | --- | --- | --- |
-| Settings change controls | Display controls in `yee-settings` | Not started (Network and Audio controls, including the audio output-device picker, exist; System, Hardware, and Display panes are read-only) |
+| More Settings change controls | Resolution/scale and other system settings | Not started (network, audio output/input/stream controls with the output-device picker and hot-plug watch, multi-select drag/drop/trash/undo/replace in `yee-files`, the computer name field, and the top-bar clock format buttons were done in 0.7.0) |
 | Multi-user login | PAM accounts beyond `root`, session picker | Not started (login screen signs in as `root` with PAM) |
-| File operations beyond single items | Multi-select, drag and drop, overwrite prompt, undo/trash in `yee-files` | Not started (single-item copy, move, rename, and delete are done in 0.7.0; changes stay in RAM) |
 
 ## YeeYee layers (planned)
 

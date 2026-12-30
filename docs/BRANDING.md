@@ -3,7 +3,7 @@
 The visual direction comes from the earlier YeeYeeOS desktop preview. It was
 first implemented in the 0.6.0 `yee-shell` QML screen and now covers the
 0.7.0 login screen, lock screen, desktop, top bar, dock, Start launcher,
-YeeYee Settings (including the Network and Audio panes), YeeYee Files, and the labwc
+YeeYee Settings (including the Network, Audio, System, and Display panes), YeeYee Files, and the labwc
 window theme (`/usr/share/themes/YeeYee/openbox-3/`). See
 `docs/screenshots/yee-login-0.7.0.png`,
 `yee-login-unfocused-0.7.0.png`, `yee-login-focused-0.7.0.png`,
@@ -31,7 +31,13 @@ window theme (`/usr/share/themes/YeeYee/openbox-3/`). See
 `yee-files-renamed-0.7.0.png`, `yee-files-copy-dialog-0.7.0.png`,
 `yee-files-copied-file-0.7.0.png`, `yee-files-copied-folder-0.7.0.png`,
 `yee-files-move-dialog-0.7.0.png`, `yee-files-moved-0.7.0.png`,
-`yee-files-delete-dialog-0.7.0.png`, and `yee-files-deleted-0.7.0.png`.
+`yee-files-delete-dialog-0.7.0.png`, `yee-files-deleted-0.7.0.png`,
+`yee-start-panel-search-0.7.0.png`, `yee-files-trash-0.7.0.png`,
+`yee-files-replace-dialog-0.7.0.png`, `yee-files-dragged-0.7.0.png`,
+`yee-settings-audio-input-0.7.0.png`, `yee-settings-audio-app-0.7.0.png`,
+`yee-settings-system-hostname-0.7.0.png`,
+`yee-settings-display-clock-seconds-0.7.0.png`, and
+`yee-settings-display-clock-12h-0.7.0.png`.
 
 ## Direction
 

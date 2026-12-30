@@ -1,16 +1,20 @@
 // SPDX-License-Identifier: LicenseRef-YeeYeeOS-Proprietary
 // YeeYee Settings 0.7.0: unified system settings window. It reads the
 // yee-hwd hardware report, runtime facts, NetworkManager state, and the
-// WirePlumber default audio output and shows them in QML panes (System,
+// PipeWire/WirePlumber audio state and shows them in QML panes (System,
 // Hardware, Network, Audio, Display). The Network pane can scan Wi-Fi, join a
 // network, and disconnect or reconnect devices through nmcli (NetworkManager);
-// the Audio pane lists the output devices, and changes the default output,
-// volume, and mute through wpctl / pw-dump (WirePlumber and PipeWire).
-// Results are reported back to QML.
+// the Audio pane lists the output devices, the input source, and playback
+// streams, and changes the default output, output/input volume and mute, and
+// per-application volume and mute through wpctl / pw-dump. The System pane
+// sets the computer name with hostnamectl; the Display pane writes top-bar
+// clock options to /etc/yeeyee/display.conf for the YeeYee shell. Results are
+// reported back to QML.
 #include <QCoreApplication>
 #include <QDebug>
 #include <QDir>
 #include <QFile>
+#include <QFileInfo>
 #include <QFont>
 #include <QGuiApplication>
 #include <QJsonArray>
@@ -74,6 +78,18 @@ struct AudioOutput {
     QString name;
     QString description;
     bool isDefault = false;
+};
+
+struct AudioStream {
+    int id = 0;
+    QString name;
+    QString app;
+};
+
+struct PwSnapshot {
+    bool ok = false;
+    QList<AudioOutput> outputs;
+    QList<AudioStream> streams;
 };
 
 // Split one line of `nmcli -t` output. Terse mode separates fields with ':'
@@ -175,22 +191,24 @@ QString networkSuccessMessage(const QString &action, const QString &arg1)
     return QStringLiteral("Done.");
 }
 
-// List output devices from one `pw-dump` snapshot. Each Audio/Sink node has
-// an id, a node.name, and a node.description; the default flag comes from a
-// comparison with the node.name of @DEFAULT_AUDIO_SINK@.
-QList<AudioOutput> outputsFromPwDump(const QString &defaultSink)
+// List output devices and playback streams from one `pw-dump` snapshot. Each
+// Audio/Sink node has an id, a node.name, and a node.description; the default
+// flag comes from a comparison with the node.name of @DEFAULT_AUDIO_SINK@.
+// Each Stream/Output/Audio node is an application playing audio.
+PwSnapshot pwSnapshot(const QString &defaultSink)
 {
-    QList<AudioOutput> list;
+    PwSnapshot snap;
     const ToolOutput dump = runTool(
         QStringLiteral("pw-dump"), {}, 6000,
         QStringLiteral("pw-dump is not installed or cannot start."),
         QStringLiteral("PipeWire did not answer in time."));
     if (!dump.ok)
-        return list;
+        return snap;
     QJsonParseError parseError;
     const QJsonDocument doc = QJsonDocument::fromJson(dump.out.toUtf8(), &parseError);
     if (parseError.error != QJsonParseError::NoError || !doc.isArray())
-        return list;
+        return snap;
+    snap.ok = true;
     const QJsonArray objects = doc.array();
     for (const QJsonValue &value : objects) {
         const QJsonObject object = value.toObject();
@@ -198,21 +216,34 @@ QList<AudioOutput> outputsFromPwDump(const QString &defaultSink)
             continue;
         const QJsonObject props =
             object.value(QStringLiteral("info")).toObject().value(QStringLiteral("props")).toObject();
-        if (props.value(QStringLiteral("media.class")).toString() != QLatin1String("Audio/Sink"))
-            continue;
-        const QString name = props.value(QStringLiteral("node.name")).toString();
-        if (name.isEmpty())
-            continue;
-        AudioOutput out;
-        out.id = object.value(QStringLiteral("id")).toInt();
-        out.name = name;
-        out.description = props.value(QStringLiteral("node.description")).toString();
-        if (out.description.isEmpty())
-            out.description = name;
-        out.isDefault = !defaultSink.isEmpty() && name == defaultSink;
-        list.append(out);
+        const QString mediaClass = props.value(QStringLiteral("media.class")).toString();
+        if (mediaClass == QLatin1String("Audio/Sink")) {
+            const QString name = props.value(QStringLiteral("node.name")).toString();
+            if (name.isEmpty())
+                continue;
+            AudioOutput out;
+            out.id = object.value(QStringLiteral("id")).toInt();
+            out.name = name;
+            out.description = props.value(QStringLiteral("node.description")).toString();
+            if (out.description.isEmpty())
+                out.description = name;
+            out.isDefault = !defaultSink.isEmpty() && name == defaultSink;
+            snap.outputs.append(out);
+        } else if (mediaClass == QLatin1String("Stream/Output/Audio")) {
+            AudioStream stream;
+            stream.id = object.value(QStringLiteral("id")).toInt();
+            stream.name = props.value(QStringLiteral("node.name")).toString();
+            stream.app = props.value(QStringLiteral("application.name")).toString();
+            if (stream.app.isEmpty())
+                stream.app = props.value(QStringLiteral("node.description")).toString();
+            if (stream.app.isEmpty())
+                stream.app = stream.name;
+            if (stream.app.isEmpty())
+                stream.app = QStringLiteral("Application %1").arg(stream.id);
+            snap.streams.append(stream);
+        }
     }
-    return list;
+    return snap;
 }
 
 // Fallback output list parsed from the Sinks section of `wpctl status`
@@ -251,14 +282,36 @@ QList<AudioOutput> outputsFromWpctlStatus()
     return list;
 }
 
+// Volume and mute of one wpctl target ("Volume: 0.40" or "Volume: 0.40
+// [MUTED]"). Used for the default input source and playback streams.
+struct VolumeState {
+    bool ok = false;
+    int volume = 0;
+    bool muted = false;
+};
+
+VolumeState readVolume(const QString &target, int timeoutMs)
+{
+    VolumeState state;
+    const ToolOutput vol = runWpctl({QStringLiteral("get-volume"), target}, timeoutMs);
+    if (!vol.ok)
+        return state;
+    static const QRegularExpression volumeRe(
+        QStringLiteral("Volume:\\s*([0-9]+(?:\\.[0-9]+)?)"));
+    const QRegularExpressionMatch match = volumeRe.match(vol.out);
+    if (!match.hasMatch())
+        return state;
+    state.ok = true;
+    state.volume = qBound(0, qRound(match.captured(1).toDouble() * 100.0), 100);
+    state.muted = vol.out.contains(QLatin1String("[MUTED]"));
+    return state;
+}
+
 // Build the output-device array for the Audio pane. Devices are sorted by
 // description (then node name) so rows keep their place when the default
-// changes. Falls back to the wpctl status parse when pw-dump is unavailable.
-QJsonArray audioOutputList(const QString &defaultSink)
+// changes.
+QJsonArray audioOutputArray(QList<AudioOutput> list)
 {
-    QList<AudioOutput> list = outputsFromPwDump(defaultSink);
-    if (list.isEmpty())
-        list = outputsFromWpctlStatus();
     std::sort(list.begin(), list.end(), [](const AudioOutput &a, const AudioOutput &b) {
         const int byDescription =
             QString::compare(a.description, b.description, Qt::CaseInsensitive);
@@ -278,21 +331,49 @@ QJsonArray audioOutputList(const QString &defaultSink)
     return array;
 }
 
-// Build the wpctl argument list for one Audio pane action. Volume and mute
-// actions target @DEFAULT_AUDIO_SINK@ so they follow the default output
-// device; set-default takes a sink id from the output list.
+// Build the playback-stream array for the Audio pane mixer. Each stream is
+// one application playing audio; volume and mute come from wpctl on the
+// stream node id.
+QJsonArray audioStreamArray(QList<AudioStream> list)
+{
+    std::sort(list.begin(), list.end(), [](const AudioStream &a, const AudioStream &b) {
+        const int byApp = QString::compare(a.app, b.app, Qt::CaseInsensitive);
+        if (byApp != 0)
+            return byApp < 0;
+        return a.id < b.id;
+    });
+    QJsonArray array;
+    for (const AudioStream &stream : list) {
+        QJsonObject item;
+        item.insert(QStringLiteral("id"), stream.id);
+        item.insert(QStringLiteral("name"), stream.name);
+        item.insert(QStringLiteral("app"), stream.app);
+        const VolumeState state = readVolume(QString::number(stream.id), 2500);
+        item.insert(QStringLiteral("volume"), state.ok ? state.volume : 0);
+        item.insert(QStringLiteral("muted"), state.ok && state.muted);
+        array.append(item);
+    }
+    return array;
+}
+
+// Build the wpctl argument list for one Audio pane action. Output volume and
+// mute target @DEFAULT_AUDIO_SINK@, input volume and mute target
+// @DEFAULT_AUDIO_SOURCE@, set-default takes a sink id from the output list,
+// and the stream actions take a playback-stream id from the mixer.
 bool wpctlArguments(const QString &action, const QString &arg, QStringList *args, QString *error)
 {
+    auto numericId = [](const QString &value) {
+        if (value.isEmpty())
+            return false;
+        for (const QChar ch : value) {
+            if (!ch.isDigit())
+                return false;
+        }
+        return true;
+    };
     if (action == QLatin1String("set-default")) {
         const QString id = arg.trimmed();
-        bool numeric = !id.isEmpty();
-        for (const QChar ch : id) {
-            if (!ch.isDigit()) {
-                numeric = false;
-                break;
-            }
-        }
-        if (!numeric) {
+        if (!numericId(id)) {
             *error = QStringLiteral("Select an output device first.");
             return false;
         }
@@ -314,6 +395,36 @@ bool wpctlArguments(const QString &action, const QString &arg, QStringList *args
                  QStringLiteral("toggle")};
         return true;
     }
+    if (action == QLatin1String("input-volume-up")) {
+        *args = {QStringLiteral("set-volume"), QStringLiteral("@DEFAULT_AUDIO_SOURCE@"),
+                 QStringLiteral("5%+")};
+        return true;
+    }
+    if (action == QLatin1String("input-volume-down")) {
+        *args = {QStringLiteral("set-volume"), QStringLiteral("@DEFAULT_AUDIO_SOURCE@"),
+                 QStringLiteral("5%-")};
+        return true;
+    }
+    if (action == QLatin1String("toggle-input-mute")) {
+        *args = {QStringLiteral("set-mute"), QStringLiteral("@DEFAULT_AUDIO_SOURCE@"),
+                 QStringLiteral("toggle")};
+        return true;
+    }
+    if (action == QLatin1String("stream-volume-up") || action == QLatin1String("stream-volume-down")
+        || action == QLatin1String("toggle-stream-mute")) {
+        const QString id = arg.trimmed();
+        if (!numericId(id)) {
+            *error = QStringLiteral("Select an application first.");
+            return false;
+        }
+        if (action == QLatin1String("stream-volume-up"))
+            *args = {QStringLiteral("set-volume"), id, QStringLiteral("5%+")};
+        else if (action == QLatin1String("stream-volume-down"))
+            *args = {QStringLiteral("set-volume"), id, QStringLiteral("5%-")};
+        else
+            *args = {QStringLiteral("set-mute"), id, QStringLiteral("toggle")};
+        return true;
+    }
     *error = QStringLiteral("Unknown audio action.");
     return false;
 }
@@ -328,7 +439,93 @@ QString audioSuccessMessage(const QString &action)
         return QStringLiteral("Output mute toggled.");
     if (action == QLatin1String("set-default"))
         return QStringLiteral("Default output changed.");
+    if (action == QLatin1String("input-volume-up") || action == QLatin1String("input-volume-down"))
+        return QStringLiteral("Input volume changed.");
+    if (action == QLatin1String("toggle-input-mute"))
+        return QStringLiteral("Input mute toggled.");
+    if (action == QLatin1String("stream-volume-up") || action == QLatin1String("stream-volume-down"))
+        return QStringLiteral("Application volume changed.");
+    if (action == QLatin1String("toggle-stream-mute"))
+        return QStringLiteral("Application mute toggled.");
     return QStringLiteral("Done.");
+}
+
+// Computer-name validation for the System pane: 1-63 letters, digits, or '-'.
+bool validHostname(const QString &raw, QString *name, QString *error)
+{
+    const QString trimmed = raw.trimmed();
+    bool valid = !trimmed.isEmpty() && trimmed.size() <= 63;
+    for (int i = 0; valid && i < trimmed.size(); ++i) {
+        const QChar ch = trimmed.at(i);
+        const bool letter = (ch >= QLatin1Char('a') && ch <= QLatin1Char('z'))
+            || (ch >= QLatin1Char('A') && ch <= QLatin1Char('Z'));
+        const bool digit = ch >= QLatin1Char('0') && ch <= QLatin1Char('9');
+        if (!letter && !digit && ch != QLatin1Char('-'))
+            valid = false;
+    }
+    if (valid && (trimmed.startsWith(QLatin1Char('-')) || trimmed.endsWith(QLatin1Char('-'))))
+        valid = false;
+    if (!valid) {
+        *error = QStringLiteral("Type a valid computer name (letters, digits, '-').");
+        return false;
+    }
+    *name = trimmed;
+    return true;
+}
+
+// Shared top-bar clock options: the YeeYee shell reads the same file.
+QString displayConfPath()
+{
+    const QString override = qEnvironmentVariable("YEE_DISPLAY_CONF");
+    return override.isEmpty() ? QStringLiteral("/etc/yeeyee/display.conf") : override;
+}
+
+void readDisplayConf(bool *clock24, bool *seconds)
+{
+    *clock24 = true;
+    *seconds = false;
+    QFile file(displayConfPath());
+    if (!file.open(QIODevice::ReadOnly))
+        return;
+    const QStringList lines = QString::fromUtf8(file.readAll()).split(QLatin1Char('\n'));
+    for (const QString &raw : lines) {
+        const QString line = raw.trimmed();
+        if (line.startsWith(QLatin1String("clock24=")))
+            *clock24 = line.mid(8).trimmed() != QLatin1String("0");
+        else if (line.startsWith(QLatin1String("clock_seconds=")))
+            *seconds = line.mid(14).trimmed() == QLatin1String("1");
+    }
+}
+
+bool writeDisplayConf(bool clock24, bool seconds)
+{
+    const QString path = displayConfPath();
+    if (!QDir().mkpath(QFileInfo(path).absolutePath()))
+        return false;
+    QFile file(path);
+    if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate | QIODevice::Text))
+        return false;
+    const QByteArray data = QStringLiteral("clock24=%1\nclock_seconds=%2\n")
+                                .arg(clock24 ? 1 : 0)
+                                .arg(seconds ? 1 : 0)
+                                .toUtf8();
+    const bool ok = file.write(data) == data.size();
+    file.close();
+    return ok;
+}
+
+bool parseSwitch(const QString &arg, bool *value)
+{
+    const QString v = arg.trimmed().toLower();
+    if (v == QLatin1String("1") || v == QLatin1String("true") || v == QLatin1String("on")) {
+        *value = true;
+        return true;
+    }
+    if (v == QLatin1String("0") || v == QLatin1String("false") || v == QLatin1String("off")) {
+        *value = false;
+        return true;
+    }
+    return false;
 }
 
 } // namespace
@@ -556,8 +753,9 @@ public:
         return QString::fromUtf8(QJsonDocument(obj).toJson(QJsonDocument::Compact));
     }
 
-    // Snapshot of the default audio output and every output device for the
-    // Audio pane, read from WirePlumber/PipeWire through wpctl and pw-dump.
+    // Snapshot of the default audio output, every output device, the default
+    // audio input, and the application playback streams for the Audio pane,
+    // read from WirePlumber/PipeWire through wpctl and pw-dump.
     Q_INVOKABLE QString audioJson()
     {
         QJsonObject obj;
@@ -567,6 +765,14 @@ public:
         obj.insert(QStringLiteral("sink"), QString());
         obj.insert(QStringLiteral("description"), QString());
         obj.insert(QStringLiteral("outputs"), QJsonArray());
+        obj.insert(QStringLiteral("streams"), QJsonArray());
+        QJsonObject input;
+        input.insert(QStringLiteral("available"), false);
+        input.insert(QStringLiteral("name"), QString());
+        input.insert(QStringLiteral("description"), QString());
+        input.insert(QStringLiteral("volume"), 0);
+        input.insert(QStringLiteral("muted"), false);
+        obj.insert(QStringLiteral("input"), input);
 
         const ToolOutput vol = runWpctl(
             {QStringLiteral("get-volume"), QStringLiteral("@DEFAULT_AUDIO_SINK@")}, 4000);
@@ -591,14 +797,15 @@ public:
         obj.insert(QStringLiteral("volume"), qBound(0, qRound(volume * 100.0), 100));
         obj.insert(QStringLiteral("muted"), vol.out.contains(QLatin1String("[MUTED]")));
 
-        // Node properties give a human-readable name for the default sink.
+        // Node properties give a human-readable name for the default sink
+        // and the default input source.
+        static const QRegularExpression nameRe(
+            QStringLiteral("node\\.name\\s*=\\s*\"([^\"]*)\""));
+        static const QRegularExpression descRe(
+            QStringLiteral("node\\.description\\s*=\\s*\"([^\"]*)\""));
         const ToolOutput info = runWpctl(
             {QStringLiteral("inspect"), QStringLiteral("@DEFAULT_AUDIO_SINK@")}, 4000);
         if (info.ok) {
-            static const QRegularExpression nameRe(
-                QStringLiteral("node\\.name\\s*=\\s*\"([^\"]*)\""));
-            static const QRegularExpression descRe(
-                QStringLiteral("node\\.description\\s*=\\s*\"([^\"]*)\""));
             const QRegularExpressionMatch nameMatch = nameRe.match(info.out);
             const QRegularExpressionMatch descMatch = descRe.match(info.out);
             if (nameMatch.hasMatch())
@@ -606,7 +813,36 @@ public:
             if (descMatch.hasMatch())
                 obj.insert(QStringLiteral("description"), descMatch.captured(1));
         }
-        obj.insert(QStringLiteral("outputs"), audioOutputList(obj.value(QStringLiteral("sink")).toString()));
+
+        // One pw-dump snapshot feeds the output list and the application
+        // mixer; the wpctl status parse is the fallback for the outputs.
+        const PwSnapshot snap = pwSnapshot(obj.value(QStringLiteral("sink")).toString());
+        QList<AudioOutput> outputs = snap.outputs;
+        if (outputs.isEmpty())
+            outputs = outputsFromWpctlStatus();
+        obj.insert(QStringLiteral("outputs"), audioOutputArray(outputs));
+
+        // Default audio input (source): volume, mute, and node names.
+        const VolumeState inVol = readVolume(QStringLiteral("@DEFAULT_AUDIO_SOURCE@"), 3000);
+        if (inVol.ok) {
+            input.insert(QStringLiteral("available"), true);
+            input.insert(QStringLiteral("volume"), inVol.volume);
+            input.insert(QStringLiteral("muted"), inVol.muted);
+            const ToolOutput inInfo = runWpctl(
+                {QStringLiteral("inspect"), QStringLiteral("@DEFAULT_AUDIO_SOURCE@")}, 3000);
+            if (inInfo.ok) {
+                const QRegularExpressionMatch nameMatch = nameRe.match(inInfo.out);
+                const QRegularExpressionMatch descMatch = descRe.match(inInfo.out);
+                if (nameMatch.hasMatch())
+                    input.insert(QStringLiteral("name"), nameMatch.captured(1));
+                if (descMatch.hasMatch())
+                    input.insert(QStringLiteral("description"), descMatch.captured(1));
+            }
+            if (input.value(QStringLiteral("description")).toString().isEmpty())
+                input.insert(QStringLiteral("description"), QStringLiteral("Audio input"));
+        }
+        obj.insert(QStringLiteral("input"), input);
+        obj.insert(QStringLiteral("streams"), audioStreamArray(snap.streams));
         return QString::fromUtf8(QJsonDocument(obj).toJson(QJsonDocument::Compact));
     }
 
@@ -729,9 +965,145 @@ public:
         return false;
     }
 
+    // Current computer name for the System pane (hostnamectl changes
+    // /proc/sys/kernel/hostname immediately).
+    Q_INVOKABLE QString systemJson()
+    {
+        QString hostname;
+        QFile file(QStringLiteral("/proc/sys/kernel/hostname"));
+        if (file.open(QIODevice::ReadOnly))
+            hostname = QString::fromUtf8(file.readAll()).trimmed();
+        QJsonObject obj;
+        obj.insert(QStringLiteral("hostname"), hostname);
+        return QString::fromUtf8(QJsonDocument(obj).toJson(QJsonDocument::Compact));
+    }
+
+    // Runs one system action asynchronously (set-hostname) and emits
+    // systemFinished when done.
+    Q_INVOKABLE void systemAction(const QString &action, const QString &arg)
+    {
+        if (m_systemProcess) {
+            emit systemFinished(false, QStringLiteral("A system task is already running."));
+            return;
+        }
+        if (action != QLatin1String("set-hostname")) {
+            emit systemFinished(false, QStringLiteral("Unknown system action."));
+            return;
+        }
+        QString name;
+        QString error;
+        if (!validHostname(arg, &name, &error)) {
+            emit systemFinished(false, error);
+            return;
+        }
+        auto *proc = new QProcess(this);
+        m_systemProcess = proc;
+        connect(proc, &QProcess::errorOccurred, this, [this, proc](QProcess::ProcessError err) {
+            if (err != QProcess::FailedToStart || m_systemProcess != proc)
+                return;
+            m_systemProcess = nullptr;
+            proc->deleteLater();
+            emit systemFinished(false,
+                                QStringLiteral("hostnamectl is not installed or cannot start."));
+        });
+        connect(proc, QOverload<int, QProcess::ExitStatus>::of(&QProcess::finished), this,
+                [this, proc](int code, QProcess::ExitStatus status) {
+                    if (m_systemProcess != proc)
+                        return;
+                    m_systemProcess = nullptr;
+                    const QString err = QString::fromUtf8(proc->readAllStandardError()).trimmed();
+                    proc->deleteLater();
+                    const bool ok = status == QProcess::NormalExit && code == 0;
+                    emit systemFinished(ok, ok
+                        ? QStringLiteral("Computer name changed.")
+                        : (err.isEmpty() ? QStringLiteral("Could not change the computer name.")
+                                         : err));
+                });
+        proc->start(QStringLiteral("hostnamectl"),
+                    {QStringLiteral("set-hostname"), name});
+    }
+
+    // Synchronous variant used by `yee-settings --system-action ...`.
+    bool systemActionSync(const QString &action, const QString &arg, QString *message)
+    {
+        if (action != QLatin1String("set-hostname")) {
+            *message = QStringLiteral("Unknown system action.");
+            return false;
+        }
+        QString name;
+        QString error;
+        if (!validHostname(arg, &name, &error)) {
+            *message = error;
+            return false;
+        }
+        const ToolOutput result = runTool(
+            QStringLiteral("hostnamectl"), {QStringLiteral("set-hostname"), name}, 10000,
+            QStringLiteral("hostnamectl is not installed or cannot start."),
+            QStringLiteral("hostnamectl did not answer in time."));
+        if (result.ok) {
+            *message = QStringLiteral("Computer name changed.");
+            return true;
+        }
+        *message = result.err.isEmpty() ? QStringLiteral("Could not change the computer name.")
+                                        : result.err;
+        return false;
+    }
+
+    // Top-bar clock options for the Display pane. The YeeYee shell reads the
+    // same file; defaults are a 24-hour clock without seconds.
+    Q_INVOKABLE QString displayJson()
+    {
+        bool clock24 = true;
+        bool seconds = false;
+        readDisplayConf(&clock24, &seconds);
+        QJsonObject obj;
+        obj.insert(QStringLiteral("clock24"), clock24);
+        obj.insert(QStringLiteral("clock_seconds"), seconds);
+        obj.insert(QStringLiteral("path"), displayConfPath());
+        return QString::fromUtf8(QJsonDocument(obj).toJson(QJsonDocument::Compact));
+    }
+
+    // Writes one top-bar clock option and emits displayFinished.
+    Q_INVOKABLE void displayAction(const QString &action, const QString &arg)
+    {
+        QString message;
+        const bool ok = displayActionSync(action, arg, &message);
+        emit displayFinished(ok, message);
+    }
+
+    // Synchronous variant used by `yee-settings --display-action ...`.
+    bool displayActionSync(const QString &action, const QString &arg, QString *message)
+    {
+        bool clock24 = true;
+        bool seconds = false;
+        readDisplayConf(&clock24, &seconds);
+        bool value = false;
+        if (action == QLatin1String("set-clock24") || action == QLatin1String("set-seconds")) {
+            if (!parseSwitch(arg, &value)) {
+                *message = QStringLiteral("Unknown display setting.");
+                return false;
+            }
+            if (action == QLatin1String("set-clock24"))
+                clock24 = value;
+            else
+                seconds = value;
+        } else {
+            *message = QStringLiteral("Unknown display action.");
+            return false;
+        }
+        if (!writeDisplayConf(clock24, seconds)) {
+            *message = QStringLiteral("Cannot write the display settings file.");
+            return false;
+        }
+        *message = QStringLiteral("Display settings changed.");
+        return true;
+    }
+
 signals:
     void networkFinished(bool ok, const QString &message);
     void audioFinished(bool ok, const QString &message);
+    void systemFinished(bool ok, const QString &message);
+    void displayFinished(bool ok, const QString &message);
 
 private:
     static bool processRunning(const QString &name)
@@ -744,18 +1116,29 @@ private:
 
     QProcess *m_networkProcess = nullptr;
     QProcess *m_audioProcess = nullptr;
+    QProcess *m_systemProcess = nullptr;
 };
 
 // Headless CLI for the boot test and scripts:
 //   yee-settings --network-json
 //   yee-settings --network-action <scan|join|connect|disconnect|wifi-on|wifi-off> [arg1] [arg2]
 //   yee-settings --audio-json
-//   yee-settings --audio-action <volume-up|volume-down|toggle-mute|set-default> [arg]
+//   yee-settings --audio-action <volume-up|volume-down|toggle-mute|set-default|
+//                               input-volume-up|input-volume-down|toggle-input-mute|
+//                               stream-volume-up|stream-volume-down|toggle-stream-mute> [arg]
+//   yee-settings --system-json
+//   yee-settings --system-action <set-hostname> [name]
+//   yee-settings --display-json
+//   yee-settings --display-action <set-clock24|set-seconds> <0|1>
 static int runCli(int argc, char **argv)
 {
     const QString mode = QString::fromLocal8Bit(argv[1]);
-    if (mode != QLatin1String("--network-json") && mode != QLatin1String("--network-action")
-        && mode != QLatin1String("--audio-json") && mode != QLatin1String("--audio-action"))
+    const bool known = mode == QLatin1String("--network-json")
+        || mode == QLatin1String("--network-action") || mode == QLatin1String("--audio-json")
+        || mode == QLatin1String("--audio-action") || mode == QLatin1String("--system-json")
+        || mode == QLatin1String("--system-action") || mode == QLatin1String("--display-json")
+        || mode == QLatin1String("--display-action");
+    if (!known)
         return -1;
     QCoreApplication app(argc, argv);
     YeeSettingsBackend backend;
@@ -771,15 +1154,51 @@ static int runCli(int argc, char **argv)
         fputc('\n', stdout);
         return 0;
     }
+    if (mode == QLatin1String("--system-json")) {
+        const QByteArray out = backend.systemJson().toUtf8();
+        fwrite(out.constData(), 1, size_t(out.size()), stdout);
+        fputc('\n', stdout);
+        return 0;
+    }
+    if (mode == QLatin1String("--display-json")) {
+        const QByteArray out = backend.displayJson().toUtf8();
+        fwrite(out.constData(), 1, size_t(out.size()), stdout);
+        fputc('\n', stdout);
+        return 0;
+    }
     if (mode == QLatin1String("--audio-action")) {
         if (argc < 3) {
-            fprintf(stderr, "usage: yee-settings --audio-action <volume-up|volume-down|toggle-mute|set-default> [arg]\n");
+            fprintf(stderr, "usage: yee-settings --audio-action <volume-up|volume-down|toggle-mute|set-default|input-volume-up|input-volume-down|toggle-input-mute|stream-volume-up|stream-volume-down|toggle-stream-mute> [arg]\n");
             return 64;
         }
         const QString action = QString::fromLocal8Bit(argv[2]);
         const QString arg = argc > 3 ? QString::fromLocal8Bit(argv[3]) : QString();
         QString message;
         const bool ok = backend.audioActionSync(action, arg, &message);
+        fprintf(stdout, "%s\n", message.toUtf8().constData());
+        return ok ? 0 : 1;
+    }
+    if (mode == QLatin1String("--system-action")) {
+        if (argc < 3) {
+            fprintf(stderr, "usage: yee-settings --system-action <set-hostname> [name]\n");
+            return 64;
+        }
+        const QString action = QString::fromLocal8Bit(argv[2]);
+        const QString arg = argc > 3 ? QString::fromLocal8Bit(argv[3]) : QString();
+        QString message;
+        const bool ok = backend.systemActionSync(action, arg, &message);
+        fprintf(stdout, "%s\n", message.toUtf8().constData());
+        return ok ? 0 : 1;
+    }
+    if (mode == QLatin1String("--display-action")) {
+        if (argc < 3) {
+            fprintf(stderr, "usage: yee-settings --display-action <set-clock24|set-seconds> <0|1>\n");
+            return 64;
+        }
+        const QString action = QString::fromLocal8Bit(argv[2]);
+        const QString arg = argc > 3 ? QString::fromLocal8Bit(argv[3]) : QString();
+        QString message;
+        const bool ok = backend.displayActionSync(action, arg, &message);
         fprintf(stdout, "%s\n", message.toUtf8().constData());
         return ok ? 0 : 1;
     }

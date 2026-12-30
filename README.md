@@ -67,12 +67,15 @@ ecosystem on top.
   built on Qt LayerShellQt. It uses three wlr-layer-shell surfaces:
   - **desktop** (background layer): grid backdrop, red accent glow, greeting;
   - **top bar** (top layer, 52 px): brand, version, Wayland chip, live clock
-    and date;
+    and date. The clock re-reads `/etc/yeeyee/display.conf` every second:
+    24-hour (default) or 12-hour time, with optional seconds;
   - **dock** (bottom layer surface, 680 px wide): **Start**, Settings, Files,
     and Power buttons. It expands upward while a panel is open.
   - **Start launcher**: F10 or **Super+Space** toggles it; the dock takes
     keyboard focus while it is open. Up/Down selects, **Enter** opens YeeYee
-    Settings or YeeYee Files, **Esc** closes. Mouse clicks on the launcher
+    Settings or YeeYee Files, **Esc** closes. A search box below the rows
+    filters them as you type: **Enter** opens the match and **Esc** clears
+    the text first, then closes the launcher. Mouse clicks on the launcher
     rows and on the dock Start, Settings, and Files buttons open the apps
     and are exercised by the test.
   - **Power panel**: Restart and Power off call `systemctl reboot` /
@@ -80,7 +83,7 @@ ecosystem on top.
     clicks Power in the dock and, with the mouse, **Lock**, **Restart**, and
     **Power off** in the panel. After **Restart** the guest reboots, boots
     the live ISO again, and a second sign-in through the login screen returns
-    to the desktop. After **Power off** the VM shuts down cleanly in 3.9 s
+    to the desktop. After **Power off** the VM shuts down cleanly in 4.7 s
     (QEMU exit code 0, serial shows the systemd power-off sequence and
     `reboot: Power down`).
 - **labwc shortcuts** (`/etc/xdg/labwc/rc.xml`): F10 / Super+Space toggle the
@@ -91,8 +94,10 @@ ecosystem on top.
   Hardware, Network, Audio, and Display panes. Up/Down (or Left/Right) switch
   panes; F5 or **Refresh** re-reads live data. Every value comes from the live
   system: the `yee-hwd --json` report, running processes, the Qt screen and
-  platform, the session environment, NetworkManager, and WirePlumber. System,
-  Hardware, and Display are read-only facts. The **Network** pane has real
+  platform, the session environment, NetworkManager, and WirePlumber. The
+  **System** pane has a **COMPUTER NAME** field with **Apply** that sets the
+  hostname through `hostnamectl` (live session only); the other System and
+  Hardware values are read-only facts. The **Network** pane has real
   NetworkManager controls: connectivity summary, device cards (type, state,
   connection, IPv4, MAC) with **Disconnect**/**Connect**, a **Wi-Fi** section
   with radio **Turn Wi-Fi off/on**, **Scan**, a network list, and a join form
@@ -101,13 +106,23 @@ ecosystem on top.
   sink with its node name; a click makes it the default output and the green
   **Default** badge moves to that row), **Volume down**, **Volume up** (5%
   steps), and **Mute**/**Unmute** through `wpctl`, with the live percentage, a
-  level meter, and the default sink name. The same backend also exposes
+  level meter, and the default sink name. Below it, the **INPUT VOLUME**
+  card has the same Volume down, Volume up, and Mute/Unmute controls for the
+  default input source, and the **APPLICATIONS** list shows each PipeWire
+  playback stream with its percentage, **Vol -**, **Vol +**, and
+  **Mute**/**Unmute** buttons. A 1.5 s hot-plug watch refreshes the audio
+  lists when devices or streams appear or disappear; Refresh, F5, and a pane
+  switch still re-read everything. The **Display** pane's **TOP BAR CLOCK**
+  card writes `/etc/yeeyee/display.conf` (`24-hour clock: On/Off`,
+  `Seconds: On/Off`). The same backend also exposes
   `yee-settings --network-json`, `yee-settings --network-action
   <scan|join|connect|disconnect|wifi-on|wifi-off> [args]`, `yee-settings
-  --audio-json` (with the output devices), and `yee-settings --audio-action
-  <volume-up|volume-down|toggle-mute|set-default> [arg]` on the command line.
-  The output list updates on Refresh, F5, or a pane switch (no automatic
-  hot-plug refresh). The test clicks
+  --audio-json` (with the output devices, the input, and the playback
+  streams), `yee-settings --audio-action
+  <volume-up|volume-down|toggle-mute|set-default|input-volume-up|input-volume-down|toggle-input-mute|stream-volume-up|stream-volume-down|toggle-stream-mute> [arg]`,
+  `yee-settings --system-json`, `yee-settings --system-action set-hostname
+  <name>`, `yee-settings --display-json`, and `yee-settings --display-action
+  <set-clock24|set-seconds> <0|1>` on the command line. The test clicks
   the Network pane's Disconnect, Connect, and Wi-Fi radio buttons with the
   mouse, and also checks the same actions through the CLI. Against a
   simulated Wi-Fi access point (`yee-wifi-sim`: `mac80211_hwsim` radios +
@@ -118,15 +133,27 @@ ecosystem on top.
   form into view. The test also clicks the sidebar **Audio** row and the
   **Volume down**, **Volume up**, and **Mute** buttons with the mouse, and
   `wpctl` confirms the volume steps 0.40 → 0.35 → 0.40 and the mute toggle.
-  It adds a second PipeWire sink (a null sink) from the shell, clicks
-  **Refresh**, clicks the new output row (WirePlumber makes it the default
-  output, checked with `wpctl` and `yee-settings --audio-json`), clicks the
-  built-in output row to switch back, and then removes the null sink.
-  It then clicks the sidebar **System**, **Hardware**, and **Display** rows
-  (the pane redraws and the red selection bar moves to the clicked row) and
-  clicks **Refresh**: a sink volume of 0.25 set from the shell appears in the
-  Audio pane only after the click, and the "Updated" time changes. Real
-  Wi-Fi hardware was not tested.
+  It clicks the input **Volume down**, **Volume up**, and **Mute** buttons
+  (`wpctl` confirms 1.00 → 0.95 → 1.00 and the mute flag), adds a second
+  PipeWire sink (a null sink) from the shell and waits for it to appear
+  without a click (hot-plug), clicks the new output row (WirePlumber makes
+  it the default output, checked with `wpctl` and `yee-settings
+  --audio-json`), clicks the built-in output row to switch back, removes the
+  null sink and checks that its row disappears without a click. It starts
+  `pw-cat` playing a generated silent WAV file: the stream appears under
+  **APPLICATIONS** as `pw-cat`, and clicks on **Vol -**, **Vol +**, **Mute**,
+  and **Unmute** change that stream's volume and mute flag (`wpctl
+  get-volume <node>`); after `pkill` the list is empty again. It then clicks
+  the sidebar **System**, **Hardware**, and **Display** rows (the pane
+  redraws and the red selection bar moves to the clicked row), types
+  `yee-lab` in the **COMPUTER NAME** field, clicks **Apply** and checks the
+  kernel hostname and `--system-json` (then restores `yee-live` through the
+  CLI), and clicks **Seconds** and **24-hour clock** in the Display pane,
+  checking `/etc/yeeyee/display.conf` and the clock pixels in the top bar
+  (`HH:MM:SS`, 12-hour `3:04 AM`). Back on the Audio pane it clicks
+  **Refresh**: a sink volume of 0.25 set from the shell appears in the Audio
+  pane only after the click, and the "Updated" time changes. Real Wi-Fi
+  hardware was not tested.
 - **Networking (NetworkManager)**: `NetworkManager` 1.58 replaces `iwd`,
   `systemd-networkd`, and `dhcpcd` (all removed from the image; the
   systemd-networkd units are masked so the Arch preset cannot re-enable
@@ -149,11 +176,17 @@ ecosystem on top.
   folder: a click selects an item (a folder opens with a double-click or
   Enter), **F2** renames, the **Delete** key opens a delete confirmation, and
   the dialogs take a typed new name or destination folder path (Enter
-  confirms, Esc cancels). Copy and Move work recursively for folders, refuse
-  to copy or move a folder into itself, and refuse an existing target name
-  with a message; a green status line reports the result. Changes stay in RAM
-  until reboot. `yee-files --list PATH` prints the folder listing as JSON for
-  scripts and tests.
+  confirms, Esc cancels). The toolbar also has **Trash** (moves the selection
+  to `~/.local/share/Trash` with a `.trashinfo` file) and **Undo** (Ctrl+Z;
+  steps back through copy, move, rename, trash, and replace operations).
+  Ctrl+click selects several items, Ctrl+A selects all, and **Copy…** or
+  **Move…** with several items asks **Replace existing item?** before
+  replacing a name that already exists (the old copy goes to the Trash).
+  Dragging a row onto a folder row moves it there. Copy and Move work
+  recursively for folders and refuse to copy or move a folder into itself; a
+  green status line reports the result. Changes last for the live session.
+  `yee-files --list PATH` prints the folder listing as JSON for scripts and
+  tests.
 - **Hardware detection (`yee-hwd`)**: a Qt 6 Core tool and enabled oneshot
   service (`yee-hwd.service`) that writes `/run/yeeyee/hardware.json`. It
   reports system identity, CPU, memory, GPUs, storage, network PCI devices and
@@ -164,11 +197,14 @@ ecosystem on top.
   and waits for its socket before starting `wireplumber` (the Arch user units
   skip root; starting both at once made WirePlumber exit early). In a manual
   session `wpctl status` listed the emulated HDA sink (`Built-in Audio Analog
-  Stereo`). The YeeYee Settings **Audio** pane lists the output devices and
-  changes the default output (WirePlumber), volume (5% steps), and mute
-  (`wpctl`); the boot test clicks the buttons and output rows with the mouse.
-  The second output in the test is a PipeWire null sink; real sound hardware
-  was not tested. No sound output was played or recorded.
+  Stereo`) and its default source. The YeeYee Settings **Audio** pane lists
+  the output devices, changes the default output (WirePlumber), and controls
+  volume (5% steps) and mute (`wpctl`) for the default output and input and
+  for each playback stream; a hot-plug watch updates the lists. The boot test
+  clicks the buttons, rows, and stream controls with the mouse. The second
+  output in the test is a PipeWire null sink and the playback stream is
+  `pw-cat` playing silence; real sound hardware was not tested and no
+  audible output was played or recorded.
 - **Hardware enablement for real laptops (Lenovo B50 target)**:
   - `linux-firmware` default set, 402 MiB installed (all vendor packages
     except the 1.5 GiB `linux-firmware-amd` non-GPU package): Intel Wi-Fi,
@@ -182,17 +218,19 @@ ecosystem on top.
   (zstd), `/etc/os-release` 0.7.0, hostname `yee-live`,
   `yee-release.service`, `yee-welcome` banner, `yee-session`; tty1 runs
   `yee-login` (login screen → desktop session), and ttyS0 auto-logs in root.
-- **QEMU/OVMF boot and desktop test**: `tests/test-iso-boot.py` passes **48/48**
-  checks in 501 s with KVM: boot + serial shell, os-release/kernel/tools,
+- **QEMU/OVMF boot and desktop test**: `tests/test-iso-boot.py` passes **56/56**
+  checks in 686 s with KVM: boot + serial shell, os-release/kernel/tools,
   firmware/microcode/NetworkManager/resolved/login tools, `yee-hwd --json`,
   `yee-files --list`, login screen (labwc + ext-session-lock, PAM), typing
   ignored while the field is unfocused, wrong password rejected, clicking the
   password field and signing in starts `yee-session`, labwc + layer-shell
   `yee-shell` on Wayland, PipeWire + WirePlumber, NetworkManager wired DHCP,
   disconnect/reconnect + Wi-Fi radio actions, rendered 1280x800 desktop, F10
-  Start launcher, Enter opening YeeYee Settings, switching to the Network
-  pane, mouse clicks on Disconnect/Connect and the Wi-Fi radio button, Alt+F4
-  closing it back to the desktop, Super+E opening YeeYee Files, Super+L lock
+  Start launcher, typing `fil` in the launcher search box (the rows filter to
+  YeeYee Files) and Enter opening it, Enter in the launcher opening YeeYee
+  Settings, switching to the Network pane, mouse clicks on Disconnect/Connect
+  and the Wi-Fi radio button, Alt+F4 closing it back to the desktop, Super+E
+  opening YeeYee Files, Super+L lock
   screen, typing ignored until the lock password field is clicked, wrong and
   right passwords on the lock screen, mouse clicks on the dock Power button
   and the Power panel Lock button, mouse clicks on dock Start (opening the
@@ -203,18 +241,28 @@ ecosystem on top.
   `/root` (Home click and folder open, F2 rename dialog with a typed name and
   Enter, Copy… with a typed destination and a dialog click on Copy for a file
   and for a folder, Move… with a typed path and Enter, the Delete key and a
-  dialog click on Delete, each result checked on disk from the serial shell),
-  a mouse click on **Scan** and on the listed
+  dialog click on Delete, **Trash** and **Undo**, Ctrl+click multi-select
+  into the **Replace existing item?** prompt with **Replace** and **Ctrl+Z**
+  Undo, and a drag of a file row onto a folder row, each result checked on
+  disk from the serial shell), a mouse click on **Scan** and on the listed
   network in the Wi-Fi card, a wrong password in the join form being rejected
   and the right password joining the simulated WPA2 access point with DHCP
   (after mouse wheel scrolling of the pane), mouse clicks on the Audio
   pane's **Volume down**, **Volume up**, and **Mute** buttons with `wpctl`
-  confirming the volume steps and the mute toggle, a second PipeWire sink
-  (null sink) added from the shell and mouse clicks on its row and on the
-  built-in row changing the default output sink through WirePlumber (checked
-  with `wpctl`), mouse clicks on the sidebar
-  **System**, **Hardware**, and **Display** rows, a mouse click on **Refresh**
-  (an out-of-band `wpctl` volume change appears in the Audio pane after the
+  confirming the volume steps and the mute toggle, input **Volume down**,
+  **Volume up**, and **Mute** (checked with `wpctl`), a second PipeWire sink
+  (null sink) added from the shell that appears in the list without a click
+  (hot-plug) and mouse clicks on its row and on the built-in row changing
+  the default output sink through WirePlumber (checked with `wpctl`), the
+  row disappearing again when the null sink is removed, a `pw-cat` playback
+  stream listed under **APPLICATIONS** with mouse clicks on its **Vol -**,
+  **Vol +**, **Mute**, and **Unmute** buttons (checked with `wpctl`), mouse
+  clicks on the sidebar **System**, **Hardware**, and **Display** rows, the
+  **COMPUTER NAME** field with **Apply** changing the hostname (checked
+  through `/proc/sys/kernel/hostname` and `--system-json`), the Display
+  **TOP BAR CLOCK** **Seconds** and **24-hour clock** buttons (checked in
+  `/etc/yeeyee/display.conf` and in the top-bar clock pixels), a mouse click
+  on **Refresh** (an out-of-band `wpctl` volume change appears in the Audio pane after the
   click and the "Updated" time changes), the **F5** key doing the same
   refresh in Settings (the pane matches the Refresh-button result except the
   time text), a mouse click on the Power
@@ -300,20 +348,22 @@ for what to record.
 
 ## Not built yet
 
-- YeeYee Files limits: one selected item at a time; no multi-select, drag
-  and drop, undo, or trash. An existing target name is refused with a
-  message instead of asking to overwrite.
-- Display and system change controls in YeeYee Settings (System, Hardware,
-  and Display panes show live facts only). The Audio pane has output-device,
-  volume, and mute controls for the default output; the output list updates
-  only on Refresh, F5, or a pane switch (no automatic hot-plug refresh), and
-  there is no input volume or per-application mixer.
+- YeeYee Settings limits: change controls exist for networking, audio
+  (default output, default input, per-application playback streams,
+  output-device picker) with a hot-plug watch, the computer name (live
+  session only), and the top-bar clock format. Other display settings
+  (resolution, scale) and the Hardware pane are read-only, and the computer
+  name and clock format reset at reboot.
+- YeeYee Files limits: multi-select is click and Ctrl+click (no rubber-band
+  box); dragging moves a row onto a folder row only and has no Replace
+  prompt (a name conflict shows a red status); a permanent delete cannot be
+  undone.
 - Wi-Fi on real wireless hardware: Scan, the join form, and joining a WPA2
   network are tested against a simulated access point (`yee-wifi-sim`) in
   QEMU, but no real Wi-Fi adapter or access point has been tested.
 - YeeYee Setup, YeeYee Runtime (YYR), `.yee` packages, YeeYee Store, YeeYee
   Browser, YeeYee Defender, YeeYee AI integration into the OS.
-- Bluetooth (no BlueZ service), a mixer UI, and multiple user accounts (the
+- Bluetooth (no BlueZ service) and multiple user accounts (the
   login screen signs in as `root` with PAM).
 - Graphical installer, recovery environment, disk installation, persistence,
   YeeYeeFS management layer.

@@ -6,12 +6,18 @@
 // while the session is locked. The same program serves two modes:
 //   yee-lockscreen              lock the running session (Super+L, Power > Lock)
 //   yee-lockscreen --login      YeeYeeOS login screen, started by yee-login
-// Passwords are checked with PAM (service "yee-login") for the account that
-// runs the session. The screen is drawn with QPainter into wl_shm buffers, so
-// it needs no GPU and no extra toolkit. Pointer input uses wl_pointer: a click
-// on the password field focuses it (red ring and blinking caret), a click
-// outside unfocuses it, and typing is accepted only while it is focused (it
-// starts focused, so keyboard-only sign-in still works at once).
+// Passwords are checked with PAM (service "yee-login") for the selected
+// account. In login mode the screen lists the accounts from /etc/passwd
+// (root and normal users with a login shell) as a session picker: one chip
+// per account, selected with a mouse click or Left/Right. The selected name
+// is checked with PAM and written to the result file ("ok" and "user=NAME")
+// so yee-login can start yee-session as that account. The screen is drawn
+// with QPainter into wl_shm buffers, so it needs no GPU and no extra toolkit.
+// Pointer input uses wl_pointer: a click on a user chip selects the account
+// and focuses the password field, a click on the password field focuses it
+// (red ring and blinking caret), a click outside unfocuses it, and typing is
+// accepted only while it is focused (it starts focused, so keyboard-only
+// sign-in still works at once).
 #include <QDateTime>
 #include <QFile>
 #include <QFont>
@@ -22,6 +28,7 @@
 #include <QPainter>
 #include <QRadialGradient>
 #include <QString>
+#include <QStringList>
 
 #include <security/pam_appl.h>
 #include <wayland-client.h>
@@ -57,6 +64,7 @@ struct Output {
     int height = 0;
     bool configured = false;
     QRectF fieldRect;
+    std::vector<QRectF> userRects;
 };
 
 struct ShmBuffer {
@@ -92,6 +100,8 @@ struct State {
     xkb_state *xkbState = nullptr;
 
     QString user;
+    QStringList accounts;   // login mode: session picker choices (root first)
+    int selectedUser = 0;
     QString password;
     QString error;
     bool caretOn = true;
@@ -116,6 +126,34 @@ void logLine(const QByteArray &line)
         static_cast<void>(ignored);
         ::close(fd);
     }
+}
+
+// Accounts offered by the login screen's session picker: root and every
+// normal user (uid 1000..59999) with a login shell, root first. Read fresh
+// from /etc/passwd so the picker always matches the live image.
+QStringList loginAccounts()
+{
+    QStringList roots;
+    QStringList users;
+    setpwent();
+    while (struct passwd *pw = getpwent()) {
+        const QString name = QString::fromLocal8Bit(pw->pw_name);
+        const QString shell = QString::fromLocal8Bit(pw->pw_shell ? pw->pw_shell : "");
+        if (pw->pw_uid == 0) {
+            roots.append(name);
+            continue;
+        }
+        if (pw->pw_uid < 1000 || pw->pw_uid >= 60000)
+            continue;
+        if (shell.endsWith(QLatin1String("nologin")) || shell.endsWith(QLatin1String("false")))
+            continue;
+        users.append(name);
+    }
+    endpwent();
+    QStringList accounts = roots + users;
+    if (accounts.isEmpty())
+        accounts.append(QStringLiteral("root"));
+    return accounts;
 }
 
 // ---------------------------------------------------------------------------
@@ -170,7 +208,8 @@ bool authenticate(const QString &user, const QString &password)
 // Rendering (QPainter into a wl_shm buffer).
 // ---------------------------------------------------------------------------
 
-void drawLockScreen(QImage &img, const State &s, const QDateTime &now, QRectF *fieldRectOut)
+void drawLockScreen(QImage &img, const State &s, const QDateTime &now, QRectF *fieldRectOut,
+                    std::vector<QRectF> *userRectsOut)
 {
     const int w = img.width();
     const int h = img.height();
@@ -298,8 +337,11 @@ void drawLockScreen(QImage &img, const State &s, const QDateTime &now, QRectF *f
     }
     y += int(avatarSize) + 22;
 
-    // User name.
-    {
+    // User name on the lock screen. On the login screen the session picker
+    // (one chip per account) takes its place: the selected chip is red with
+    // white text, the other chips are raised grey. The avatar above shows the
+    // initial of the selected account.
+    if (!s.loginMode) {
         QFont userFont(QString::fromLatin1(family));
         userFont.setPixelSize(16);
         userFont.setWeight(QFont::DemiBold);
@@ -308,6 +350,34 @@ void drawLockScreen(QImage &img, const State &s, const QDateTime &now, QRectF *f
         const QFontMetrics fm(userFont);
         p.drawText(QRectF(0, y, w, fm.height()), Qt::AlignHCenter, s.user);
         y += fm.height() + 16;
+    } else {
+        QFont chipFont(QString::fromLatin1(family));
+        chipFont.setPixelSize(14);
+        chipFont.setWeight(QFont::DemiBold);
+        const QFontMetrics cfm(chipFont);
+        const qreal chipH = 34;
+        const qreal pad = 18;
+        const qreal gap = 10;
+        qreal total = gap * std::max<int>(0, int(s.accounts.size()) - 1);
+        for (const QString &name : s.accounts)
+            total += cfm.horizontalAdvance(name) + 2 * pad;
+        qreal x = (w - total) / 2.0;
+        p.setFont(chipFont);
+        for (int i = 0; i < int(s.accounts.size()); ++i) {
+            const QString &name = s.accounts.at(i);
+            const qreal cw = cfm.horizontalAdvance(name) + 2 * pad;
+            const QRectF chip(x, y, cw, chipH);
+            if (userRectsOut)
+                userRectsOut->push_back(chip);
+            const bool selected = (i == s.selectedUser);
+            p.setPen(QPen(selected ? QColor("#F05A5A") : QColor("#3A424E"), 1.5));
+            p.setBrush(selected ? cRed : cRaised);
+            p.drawRoundedRect(chip, chipH / 2.0, chipH / 2.0);
+            p.setPen(selected ? QColor("#FFFFFF") : cMetal);
+            p.drawText(chip, Qt::AlignCenter, name);
+            x += cw + gap;
+        }
+        y += int(chipH) + 18;
     }
 
     // Password field.
@@ -362,7 +432,7 @@ void drawLockScreen(QImage &img, const State &s, const QDateTime &now, QRectF *f
             p.setPen(cDim);
             p.drawText(QRectF(0, y, w, fm.height()), Qt::AlignHCenter,
                        s.loginMode
-                           ? QStringLiteral("Enter the password to sign in  ·  Enter confirms  ·  Esc clears")
+                           ? QStringLiteral("Click a user or use Left/Right  ·  Enter confirms  ·  Esc clears")
                            : QStringLiteral("Enter the password to unlock  ·  Enter confirms  ·  Esc clears"));
         }
         y += fm.height() + 16;
@@ -374,7 +444,8 @@ void drawLockScreen(QImage &img, const State &s, const QDateTime &now, QRectF *f
         hint.setPixelSize(11);
         hint.setWeight(QFont::DemiBold);
         p.setFont(hint);
-        const QString text = QStringLiteral("Developer preview live image  ·  root password: yeeyee");
+        const QString text = QStringLiteral(
+            "Developer preview live image  ·  root: yeeyee  ·  yee: yeeuser");
         const int tw = QFontMetrics(hint).horizontalAdvance(text) + 30;
         const QRectF r((w - tw) / 2.0, y, tw, 28);
         p.setPen(QPen(QColor("#343B46"), 1));
@@ -496,7 +567,8 @@ void renderOutput(State *s, Output *out)
                QImage::Format_ARGB32_Premultiplied);
     img.fill(QColor("#0B0C0E"));
     QRectF fieldRect;
-    drawLockScreen(img, *s, QDateTime::currentDateTime(), &fieldRect);
+    out->userRects.clear();
+    drawLockScreen(img, *s, QDateTime::currentDateTime(), &fieldRect, &out->userRects);
     out->fieldRect = fieldRect;
     wl_surface_attach(out->surface, b->buffer, 0, 0);
     if (s->compositorVersion >= 4)
@@ -543,7 +615,7 @@ void submitPassword(State *s)
             if (!s->resultPath.isEmpty()) {
                 QFile result(s->resultPath);
                 if (result.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
-                    result.write("ok\n");
+                    result.write("ok\nuser=" + user + "\n");
                     result.close();
                 }
             }
@@ -563,6 +635,21 @@ void submitPassword(State *s)
         s->error = QStringLiteral("Incorrect password. Try again.");
         s->dirty = true;
     }
+}
+
+// Pick an account in the login screen's session picker. A new account clears
+// any typed password and the error message; the avatar initial, the PAM
+// user name and the result file all follow the selected account.
+void selectUser(State *s, int index)
+{
+    if (index < 0 || index >= int(s->accounts.size()) || index == s->selectedUser)
+        return;
+    s->selectedUser = index;
+    s->user = s->accounts.at(index);
+    s->password.clear();
+    s->error.clear();
+    s->caretOn = true;
+    s->dirty = true;
 }
 
 void keyboardKeymap(void *data, wl_keyboard *, uint32_t format, int32_t fd, uint32_t size)
@@ -592,6 +679,14 @@ void keyboardKey(void *data, wl_keyboard *, uint32_t, uint32_t, uint32_t key, ui
     if (keyState != WL_KEYBOARD_KEY_STATE_PRESSED || s->done || !s->xkbState)
         return;
     const xkb_keysym_t sym = xkb_state_key_get_one_sym(s->xkbState, key + 8);
+    // Session picker: Left/Right switch the account even while the password
+    // field is not focused, so the login screen works with the keyboard alone.
+    if (s->loginMode && s->accounts.size() > 1
+        && (sym == XKB_KEY_Left || sym == XKB_KEY_Right)) {
+        const int n = int(s->accounts.size());
+        selectUser(s, (s->selectedUser + (sym == XKB_KEY_Right ? 1 : n - 1)) % n);
+        return;
+    }
     if (sym == XKB_KEY_Escape) {
         if (!s->password.isEmpty() || !s->error.isEmpty()) {
             s->password.clear();
@@ -692,6 +787,19 @@ void pointerButton(void *data, wl_pointer *, uint32_t, uint32_t, uint32_t button
     Output *out = s->pointerOutput;
     if (!out || out->fieldRect.isEmpty())
         return;
+    // Login screen session picker: a click on a user chip selects that
+    // account and puts the keyboard focus on its password field.
+    if (s->loginMode) {
+        for (size_t i = 0; i < out->userRects.size() && int(i) < s->accounts.size(); ++i) {
+            if (out->userRects[i].contains(s->pointerX, s->pointerY)) {
+                selectUser(s, int(i));
+                s->fieldFocused = true;
+                s->caretOn = true;
+                s->dirty = true;
+                return;
+            }
+        }
+    }
     const bool onField = out->fieldRect.contains(s->pointerX, s->pointerY);
     if (onField == s->fieldFocused && !onField)
         return;  // click outside while already unfocused: nothing changes
@@ -857,7 +965,8 @@ void printUsage()
 {
     std::printf("Usage: yee-lockscreen [--login] [--result PATH]\n"
                 "  (no options)   lock the running YeeYeeOS session\n"
-                "  --login        show the YeeYeeOS login screen and exit 0 after sign-in\n");
+                "  --login        show the YeeYeeOS login screen with the account\n"
+                "                 picker and exit 0 after sign-in\n");
 }
 
 } // namespace
@@ -894,6 +1003,12 @@ int main(int argc, char **argv)
 
     struct passwd *pw = getpwuid(getuid());
     st.user = pw ? QString::fromLocal8Bit(pw->pw_name) : QString::number(getuid());
+    if (st.loginMode) {
+        st.accounts = loginAccounts();
+        const int current = st.accounts.indexOf(st.user);
+        st.selectedUser = current >= 0 ? current : 0;
+        st.user = st.accounts.at(st.selectedUser);
+    }
     st.xkbContext = xkb_context_new(XKB_CONTEXT_NO_FLAGS);
     g_state = &st;
 
@@ -991,7 +1106,8 @@ int main(int argc, char **argv)
                     const QByteArray user = st.user.toUtf8();
                     if (st.loginMode) {
                         logLine("YEEYEEOS_LOGIN_READY version=" + QByteArray(kVersion)
-                                + " mode=login compositor=labwc user=" + user);
+                                + " mode=login compositor=labwc user=" + user
+                                + " accounts=" + st.accounts.join(QLatin1Char(',')).toLatin1());
                     } else {
                         logLine("YEEYEEOS_LOCK_ACTIVE version=" + QByteArray(kVersion)
                                 + " mode=lock compositor=labwc user=" + user);

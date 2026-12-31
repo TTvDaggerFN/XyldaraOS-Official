@@ -1,11 +1,11 @@
 {
   "iso": "/workspace/chats/8207515a5ea64b463d6ad46a/build/iso-out/yeeyeeos-0.7.0-dev-x86_64.iso",
-  "iso_sha256": "4a6825ee64c3adc4435d1e9e3a39684aeae3e819e9107ecdf2d46bf5bf1ffb5b",
+  "iso_sha256": "e4815317935c9bea300a73bc9f5448642097df3d4fd322db05ebbb0fc2ad366e",
   "emulator": "qemu-system-x86_64",
   "firmware": "/workspace/homes/8207515a5ea64b463d6ad46a/toolchain/root/usr/share/OVMF",
   "acceleration": "kvm",
   "suite": "linux-iso-boot",
-  "duration_seconds": 940.66,
+  "duration_seconds": 963.89,
   "failures": [],
   "checks": [
     {
@@ -49,19 +49,29 @@
       "detail": "yee-files backend lists /usr/share/yeeyee (shell, settings, files)"
     },
     {
-      "name": "The YeeYeeOS login manager shows the login screen on tty1 (labwc + ext-session-lock)",
+      "name": "The YeeYeeOS login manager shows the login screen on tty1 (labwc + ext-session-lock, session picker with root and yee)",
       "ok": true,
-      "detail": "login screen rendered (1280x800, lit=55.26%, accent=0.23%), yee-lockscreen running, yee-shell not started"
+      "detail": "login screen rendered (1280x800, lit=55.43%, accent=0.44%), yee-lockscreen running, yee-shell not started, session picker accounts=root,yee"
     },
     {
       "name": "The login screen ignores typing until the password field is clicked, then rejects a wrong password",
       "ok": true,
-      "detail": "click outside unfocused the field (diff 0.17%), typing ignored=True, click on field focused it (diff 0.17%); wrong password rejected by PAM, login screen stayed up, error shown (diff 1.95%)"
+      "detail": "click outside unfocused the field (diff 0.17%), typing ignored=True, click on field focused it (diff 0.17%); wrong password rejected by PAM, login screen stayed up, error shown (diff 1.97%)"
     },
     {
-      "name": "Typing the correct password after clicking the password field signs in and starts the desktop session",
+      "name": "The login screen session picker selects yee: PAM rejects root's password for yee and accepts yee's password, starting the session as yee",
       "ok": true,
-      "detail": "clicked password field, PAM sign-in accepted, yee-session started, login greeter exited"
+      "detail": "clicked the yee chip in the session picker (diff 2.43% vs root login screen), PAM rejected root's password for yee (error diff 1.97%, failed user=yee), yee's own password signed in (user=yee), yee-login switched to yee (uid 1000), greeter exited"
+    },
+    {
+      "name": "The yee desktop runs as yee (labwc, yee-shell, PipeWire, runtime dir); ending the yee session returns to the login screen",
+      "ok": true,
+      "detail": "yee session processes owned by yee (labwc, yee-shell, pipewire, wireplumber), HOME=/home/yee, XDG_RUNTIME_DIR=/run/user/1000 (mode 700), yee desktop 1280x800 lit=26.43% (saved as yee-desktop-yee.png); ended yee session: YEEYEEOS_SESSION_END user=yee, login screen back (diff 0.00% vs first login screen), no yee process left"
+    },
+    {
+      "name": "The session picker signs in as root after the yee session and starts the root desktop session",
+      "ok": true,
+      "detail": "clicked the root chip in the session picker, clicked the password field, PAM accepted root/yeeyee, yee-session started as root, login greeter exited, yee-shell runs as root"
     },
     {
       "name": "labwc and the layer-shell yee-shell run on tty1 with Wayland + software Qt Quick",
@@ -111,7 +121,7 @@
     {
       "name": "The mouse Wi-Fi button in YeeYee Settings turns the Wi-Fi radio off and on",
       "ok": true,
-      "detail": "Wi-Fi click -> radio off=True (UI diff 0.8%), click again -> radio on=True (UI diff 0.06%)"
+      "detail": "Wi-Fi click -> radio off=True (UI diff 0.8%), click again -> radio on=True (UI diff 0.05%)"
     },
     {
       "name": "Alt+F4 closes the Settings window and returns to the desktop",
@@ -191,7 +201,7 @@
     {
       "name": "Move button in YeeYee Files moves a file with a typed path and Enter",
       "ok": true,
-      "detail": "draft.txt row click + Move\u2026 click + typed '/root/lab/docs' (red button pixels 3532) + Enter -> /root/lab/docs/draft.txt has 'move me' and /root/lab/draft.txt is gone; green status pixels 405, UI diff 2.22% vs before the move"
+      "detail": "draft.txt row click + Move\u2026 click + typed '/root/lab/docs' (red button pixels 3532) + Enter -> /root/lab/docs/draft.txt has 'move me' and /root/lab/draft.txt is gone; green status pixels 405, UI diff 2.23% vs before the move"
     },
     {
       "name": "Delete key in YeeYee Files deletes a file after a mouse click on Delete",
@@ -206,7 +216,7 @@
     {
       "name": "Multi-select copy in YeeYee Files replaces an existing file after the Replace prompt, and Undo restores it",
       "ok": true,
-      "detail": "renamed.txt click + Ctrl+click undo.txt + Copy\u2026 '/root/lab/docs' + Copy -> Replace prompt (UI diff 54.2%, red button pixels 3468); Replace click -> docs/undo.txt copied and docs/renamed.txt replaced (old copy in Trash), green status pixels 424; Ctrl+Z -> docs/undo.txt removed and the old docs/renamed.txt restored from Trash, green status pixels 298, UI diff 0.11%"
+      "detail": "renamed.txt click + Ctrl+click undo.txt + Copy\u2026 '/root/lab/docs' + Copy -> Replace prompt (UI diff 54.2%, red button pixels 3468); Replace click -> docs/undo.txt copied and docs/renamed.txt replaced (old copy in Trash), green status pixels 424; Ctrl+Z -> docs/undo.txt removed and the old docs/renamed.txt restored from Trash, green status pixels 298, UI diff 0.13%"
     },
     {
       "name": "Drag and drop in YeeYee Files moves a file row onto a folder row",
@@ -221,17 +231,17 @@
     {
       "name": "Drag and drop onto a folder row with a name conflict in YeeYee Files opens the Replace prompt, and Ctrl+Z restores both files",
       "ok": true,
-      "detail": "drag renamed.txt row 1 onto the docs folder row while docs/renamed.txt exists -> Replace prompt (UI diff 53.3%, red button pixels 3464); Replace click -> docs/renamed.txt has the dragged file ('root copy'), the old copy is in the Trash with Path=/root/lab/docs/renamed.txt, green status pixels 488, UI diff 52.9%; Ctrl+Z -> both files restored and the Trash entry removed, green status pixels 362, UI diff 0.32%"
+      "detail": "drag renamed.txt row 1 onto the docs folder row while docs/renamed.txt exists -> Replace prompt (UI diff 53.2%, red button pixels 3464); Replace click -> docs/renamed.txt has the dragged file ('root copy'), the old copy is in the Trash with Path=/root/lab/docs/renamed.txt, green status pixels 488, UI diff 52.9%; Ctrl+Z -> both files restored and the Trash entry removed, green status pixels 362, UI diff 0.33%"
     },
     {
       "name": "Delete in YeeYee Files moves the file to the session undo area; Undo restores it and closing Files removes the area",
       "ok": true,
-      "detail": "trashme.txt row 2 + Delete key -> confirmation dialog (red button pixels 3508, UI diff 54.4%); Delete click -> file gone from /root/lab, not in the Trash, held in ~/.local/share/yee-files/undo, green status pixels 268; Undo click -> file restored with its content and the held copy removed, green status pixels 343, UI diff 3.43%; closing Files removed the session undo folder"
+      "detail": "trashme.txt row 2 + Delete key -> confirmation dialog (red button pixels 3508, UI diff 54.4%); Delete click -> file gone from /root/lab, not in the Trash, held in ~/.local/share/yee-files/undo, green status pixels 268; Undo click -> file restored with its content and the held copy removed, green status pixels 343, UI diff 3.44%; closing Files removed the session undo folder"
     },
     {
       "name": "New folder button in YeeYee Files creates a folder with a typed name, and Undo removes it",
       "ok": true,
-      "detail": "New folder click -> dialog (red button pixels 3523, UI diff 53.5%); typed 'projects' + Enter -> /root/lab/projects exists and the other entries remain, green status pixels 295, UI diff 53.0%; Ctrl+Z -> the empty folder is removed again, green status pixels 342, UI diff 3.50%"
+      "detail": "New folder click -> dialog (red button pixels 3523, UI diff 53.5%); typed 'projects' + Enter -> /root/lab/projects exists and the other entries remain, green status pixels 295, UI diff 53.0%; Ctrl+Z -> the empty folder is removed again, green status pixels 342, UI diff 3.51%"
     },
     {
       "name": "Search box in YeeYee Files finds a file in a subfolder and opens its folder with the file selected",
@@ -281,22 +291,22 @@
     {
       "name": "Computer name field and Apply button in the System pane change the hostname",
       "ok": true,
-      "detail": "click field + Ctrl+A + typed 'yee-lab' + Apply click -> kernel hostname yee-lab, yee-settings --system-json hostname 'yee-lab', green message pixels 289, UI diff 0.23%; CLI restore to yee-live: ok"
+      "detail": "click field + Ctrl+A + typed 'yee-lab' + Apply click -> kernel hostname yee-lab, yee-settings --system-json hostname 'yee-lab', green message pixels 289, UI diff 0.24%; CLI restore to yee-live: ok"
     },
     {
       "name": "Time zone and language buttons in the System pane change the system time zone and locale",
       "ok": true,
-      "detail": "Europe/Berlin chip click -> timedatectl tz='Europe/Berlin', date %Z=CET/CEST, /etc/localtime links to Europe/Berlin, green message pixels 414, UI diff 0.88%; America/Chicago chip click -> tz='America/Chicago', date %Z=CST/CDT, /etc/localtime links to America/Chicago, green message pixels 445, UI diff 0.82%; Deutsch chip click -> /etc/locale.conf LANG=de_DE.UTF-8, locale -a lists de_DE, JSON locale 'de_DE.UTF-8', green message pixels 579, UI diff 0.60%; CLI rejects unknown zone/locale: ok; CLI restore to UTC / C.UTF-8: ok"
+      "detail": "Europe/Berlin chip click -> timedatectl tz='Europe/Berlin', date %Z=CET/CEST, /etc/localtime links to Europe/Berlin, green message pixels 414, UI diff 0.72%; America/Chicago chip click -> tz='America/Chicago', date %Z=CST/CDT, /etc/localtime links to America/Chicago, green message pixels 445, UI diff 0.82%; Deutsch chip click -> /etc/locale.conf LANG=de_DE.UTF-8, locale -a lists de_DE, JSON locale 'de_DE.UTF-8', green message pixels 579, UI diff 0.60%; CLI rejects unknown zone/locale: ok; CLI restore to UTC / C.UTF-8: ok"
     },
     {
       "name": "Keyboard layout buttons in the System pane change the console keymap and the next-session desktop layout",
       "ok": true,
-      "detail": "Deutsch keyboard chip click -> /etc/vconsole.conf KEYMAP=de, XKB_DEFAULT_LAYOUT=de in the labwc env, JSON keyboard 'de', green message pixels 647, UI diff 1.42%; CLI rejects unknown layout: ok; CLI restore to us: ok"
+      "detail": "Deutsch keyboard chip click -> /etc/vconsole.conf KEYMAP=de, XKB_DEFAULT_LAYOUT=de in the labwc env, JSON keyboard 'de', green message pixels 647, UI diff 1.56%; CLI rejects unknown layout: ok; CLI restore to us: ok"
     },
     {
       "name": "Network proxy field and Apply/Clear buttons in the System pane set and clear the system proxy",
       "ok": true,
-      "detail": "scroll + proxy field (typed 'proxy.lab:8080') + Apply click -> /etc/yeeyee/proxy.conf http_proxy/https_proxy set, /etc/profile.d/yee-proxy.sh present, new login shell env http_proxy='http://proxy.lab:8080', green message pixels 697, UI diff 0.80%; CLI rejects ftp/empty/bad: ok; Clear click -> files removed, new login shell proxy empty, JSON proxy '', green message pixels 448, UI diff 0.53%"
+      "detail": "scroll + proxy field (typed 'proxy.lab:8080') + Apply click -> /etc/yeeyee/proxy.conf http_proxy/https_proxy set, /etc/profile.d/yee-proxy.sh present, new login shell env http_proxy='http://proxy.lab:8080', green message pixels 697, UI diff 0.81%; CLI rejects ftp/empty/bad: ok; Clear click -> files removed, new login shell proxy empty, JSON proxy '', green message pixels 448, UI diff 0.53%"
     },
     {
       "name": "Mouse click on the Settings sidebar Hardware row opens the Hardware pane",
@@ -311,37 +321,37 @@
     {
       "name": "Top bar clock buttons in the Display pane change the shell clock live",
       "ok": true,
-      "detail": "Display TOP BAR CLOCK: Seconds click -> clock_seconds=True, clock bright pixels 231 -> 323, pill left x 978 -> 952 (pane diff 0.65%); second click -> 225 pixels, pill x 978; 24-hour click -> clock24=False (357 pixels, pill x 947); click again -> clock24=True (225 pixels, pill x 978)"
+      "detail": "Display TOP BAR CLOCK: Seconds click -> clock_seconds=True, clock bright pixels 270 -> 346, pill left x 981 -> 955 (pane diff 0.63%); second click -> 274 pixels, pill x 981; 24-hour click -> clock24=False (379 pixels, pill x 949); click again -> clock24=True (274 pixels, pill x 981)"
     },
     {
       "name": "Display pane resolution and scale buttons change the labwc output (wlr-randr) and restore it",
       "ok": true,
-      "detail": "Display SCREEN: Virtual-1 1280x800 scale 1.0 with 22 modes; 1024 \u00d7 768 click -> 1024x768, screendump (1024, 768), green message px 419; 1280 \u00d7 800 click -> 1280x800, screendump (1280, 800), green message px 430; 75% click -> scale 0.75, UI diff 36.3%, green message px 140; 100% click -> scale 1.0, screendump (1280, 800), diff vs restored mode 0.20%, diff vs pane screenshot 0.26%"
+      "detail": "Display SCREEN: Virtual-1 1280x800 scale 1.0 with 22 modes; 1024 \u00d7 768 click -> 1024x768, screendump (1024, 768), green message px 419; 1280 \u00d7 800 click -> 1280x800, screendump (1280, 800), green message px 430; 75% click -> scale 0.75, UI diff 36.2%, green message px 140; 100% click -> scale 1.0, screendump (1280, 800), diff vs restored mode 0.20%, diff vs pane screenshot 0.26%"
     },
     {
       "name": "Mouse click on the Settings Refresh button re-reads the output volume (wpctl) and updates the timestamp",
       "ok": true,
-      "detail": "wpctl volume 0.40 -> set 0.25 out-of-band, click Refresh -> pane shows 0.25; meter green pixels 2332 -> 1452 -> 2332 (restored 0.40); timestamp pixels changed 99 / 66; screen diff 0.34%"
+      "detail": "wpctl volume 0.40 -> set 0.25 out-of-band, click Refresh -> pane shows 0.25; meter green pixels 2332 -> 1452 -> 2332 (restored 0.40); timestamp pixels changed 108 / 27; screen diff 0.35%"
     },
     {
       "name": "F5 in the Settings window re-reads the output volume (wpctl) and shows the same pane as the Refresh button",
       "ok": true,
-      "detail": "wpctl volume 0.40 -> set 0.25 out-of-band, press F5 -> pane shows 0.25; meter green pixels 2332 -> 1452 -> 2332 (restored 0.40); timestamp pixels changed 27 / 74; screen diff 0.10%; vs Refresh-button result: 67 timestamp pixels differ, 0 other pixels differ"
+      "detail": "wpctl volume 0.40 -> set 0.25 out-of-band, press F5 -> pane shows 0.25; meter green pixels 2332 -> 1452 -> 2332 (restored 0.40); timestamp pixels changed 69 / 39; screen diff 0.11%; vs Refresh-button result: 42 timestamp pixels differ, 0 other pixels differ"
     },
     {
       "name": "yee-hw-report collects yee-hwd, network, audio, and rendering facts into a report bundle (tty2 console enabled)",
       "ok": true,
-      "detail": "getty@tty2=active; bundle /tmp/yee-hw-kit/yee-hw-report-20261230-230702; report 25762 chars, 18/18 sections; hardware.json tool=yee-hwd, vendor='QEMU', product='Standard PC (Q35 + ICH9, 2009)', cpu=2, gpus=1, audio_cards=1; logs 23/23; files_ok=True; tone=pw-play rc=0; render=pixman/connected 1280x800"
+      "detail": "getty@tty2=active; bundle /tmp/yee-hw-kit/yee-hw-report-20261231-000737; report 26474 chars, 18/18 sections; hardware.json tool=yee-hwd, vendor='QEMU', product='Standard PC (Q35 + ICH9, 2009)', cpu=2, gpus=1, audio_cards=1; logs 23/23; files_ok=True; tone=pw-play rc=0; render=pixman/connected 1280x800"
     },
     {
       "name": "Mouse click on the Restart button in the Power panel reboots the VM back to the desktop",
       "ok": true,
-      "detail": "Restart click -> systemd [Reached target System Reboot, Finished System Reboot], kernel 'reboot: Restarting system'=True, QEMU still running=True (reboot in 3.9 s); second boot=True, serial shell=True, login screen=True, second sign-in=True, desktop restored (diff 0.0%)"
+      "detail": "Restart click -> systemd [Reached target System Reboot, Finished System Reboot], kernel 'reboot: Restarting system'=True, QEMU still running=True (reboot in 3.9 s); second boot=True, serial shell=True, login screen=True, second sign-in=True, desktop restored (diff 1.5%)"
     },
     {
       "name": "Mouse click on the Power off button in the Power panel shuts the VM down cleanly",
       "ok": true,
-      "detail": "Power off click -> QEMU exited in 3.7 s with code 0; serial shutdown markers: reboot: Power down, Reached target System Power Off, Finished System Power Off"
+      "detail": "Power off click -> QEMU exited in 3.9 s with code 0; serial shutdown markers: reboot: Power down, Reached target System Power Off, Finished System Power Off"
     }
   ]
 }

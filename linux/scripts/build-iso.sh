@@ -76,10 +76,15 @@ ln -sfn ../run/systemd/resolve/stub-resolv.conf "$AIROOT/etc/resolv.conf"
     set -e
     if [ -x /usr/bin/ldconfig ]; then /usr/bin/ldconfig; fi
     if [ -x /usr/bin/systemd-sysusers ]; then /usr/bin/systemd-sysusers; fi
-    # Live image desktop password (root). The login manager and lock screen
-    # check it with PAM; docs/README and the login screen show it for this
-    # developer preview live image.
+    # Live image desktop passwords. The login manager checks them with PAM
+    # and its session picker lists both accounts; docs/README and the login
+    # screen show them for this developer preview live image. root and yee
+    # have different passwords, so the PAM check differs per account.
     printf "root:yeeyee\\n" | /usr/bin/chpasswd
+    if ! /usr/bin/id yee >/dev/null 2>&1; then
+        /usr/bin/useradd -m -s /bin/bash -G seat,audio,video,input,render yee
+    fi
+    printf "yee:yeeuser\\n" | /usr/bin/chpasswd
     KVER=$(ls /usr/lib/modules | head -n 1)
     /usr/bin/depmod -a "$KVER"
     cp /usr/lib/modules/"$KVER"/vmlinuz /boot/vmlinuz-linux
@@ -149,6 +154,10 @@ for unit in \
     "$AIROOT/usr/share/yeeyee/settings/NetButton.qml" \
     "$AIROOT/usr/share/yeeyee/files/main.qml" \
     "$AIROOT/usr/bin/labwc" \
+    "$AIROOT/usr/bin/seatd" \
+    "$AIROOT/usr/bin/runuser" \
+    "$AIROOT/usr/bin/dbus-daemon" \
+    "$AIROOT/usr/bin/unix_chkpwd" \
     "$AIROOT/usr/share/zoneinfo/Europe/Berlin" \
     "$AIROOT/usr/bin/timedatectl" \
     "$AIROOT/usr/bin/localectl" \
@@ -169,6 +178,12 @@ for unit in \
         exit 1
     fi
 done
+# seatd.service is a symlink in the profile overlay (its absolute target only
+# resolves inside the live root, so it is checked as a link here).
+if [ ! -L "$AIROOT/etc/systemd/system/multi-user.target.wants/seatd.service" ]; then
+    echo "[build] ERROR: seatd.service is not enabled in the live rootfs" >&2
+    exit 1
+fi
 
 # Directories created by build tools and tar extraction can carry mode 0700.
 # A live OS needs world-searchable system directories so non-root services

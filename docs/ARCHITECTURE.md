@@ -28,7 +28,7 @@ builds the experience, services, runtime, and ecosystem.
 | Hardware detection | `yee-hwd` + enabled oneshot `yee-hwd.service`; `/usr/local/bin/yee-hw-report` | Writes `/run/yeeyee/hardware.json` at boot; `--json` and `--summary` for tools and consoles. `yee-hw-report` writes a hardware test bundle (`report.md`, `hardware.json`, `logs/`) for physical-machine runs; `getty@tty2.service` gives a text console next to the tty1 desktop |
 | Wi-Fi / network stack | `NetworkManager` 1.58 + `wpa_supplicant` + `systemd-resolved` (`dns=systemd-resolved`) | `NetworkManager` and `systemd-resolved` enabled; `iwd`, `systemd-networkd` (masked against the Arch preset), and `dhcpcd` removed. Wired DHCP, Wi-Fi radio control, and Wi-Fi scan/join verified in QEMU (scan and join against a simulated AP from `yee-wifi-sim`: `mac80211_hwsim` + `hostapd` + `dnsmasq`); real Wi-Fi hardware untested |
 | Audio | PipeWire 1.6 + WirePlumber 0.5 (`pipewire`, `pipewire-pulse`, `pipewire-alsa`, `wireplumber`) | Started by `yee-session`, which waits for the PipeWire socket before starting WirePlumber; XF86 volume/mute keys call `wpctl`; the YeeYee Settings Audio pane lists the output sinks, the default input source, and the playback streams (`pw-dump`, with `wpctl status` as fallback) and changes the default output (WirePlumber `wpctl set-default`), volume (5% steps), and mute (`wpctl`) for the output, the input, and each stream, with a 1.5 s hot-plug watch; `--audio-json` includes `outputs`, `input`, and `streams`, and `--audio-action` accepts `set-default <id>`, `input-volume-up`, `input-volume-down`, `toggle-input-mute`, `stream-volume-up <id>`, `stream-volume-down <id>`, `toggle-stream-mute <id>` |
-| Login manager / lock screen | YeeYee own: `yee-login` + `yee-lockscreen` | `yee-login` (tty1) runs labwc with `/etc/yee-login/labwc/rc.xml` and `yee-lockscreen --login`; PAM service `yee-login` (`pam_unix`). Lock screen uses `ext-session-lock-v1` (Super+L / Power panel Lock). Qt offscreen + wl_shm drawing, xkbcommon keyboard, wl_pointer focus for the password field |
+| Login manager / lock screen | YeeYee own: `yee-login` + `yee-lockscreen` | `yee-login` (tty1) runs labwc with `/etc/yee-login/labwc/rc.xml` and `yee-lockscreen --login`; PAM service `yee-login` (`pam_unix`) checks the account selected in the login screen's session picker (`root` and normal users from `/etc/passwd`; the live image has `root` and `yee`). `yee-login` starts `yee-session` as that account: `root` in the tty1 logind session, other accounts through `runuser -l` with their own `/run/user/<uid>` and the `seatd` seat backend (`seatd.service` enabled, group `seat`). Lock screen uses `ext-session-lock-v1` (Super+L / Power panel Lock) and stays bound to the user that runs it. Qt offscreen + wl_shm drawing, xkbcommon keyboard, wl_pointer focus for the password field and the user chips |
 | Settings | `yee-settings` | Panes over live data (System, Hardware, Network, Audio, Display); Network pane has NetworkManager controls (Disconnect/Connect of managed Ethernet/Wi-Fi devices, Wi-Fi radio, Scan, network list, join form; result message in a fixed bar above the scrolling list, join form, scrolled into view when a network is selected); the Audio pane has WirePlumber controls (output-device list with a green Default badge where a click makes that sink the default output, Volume down, Volume up, Mute/Unmute, level meter, live percentage, input volume and mute, per-stream Vol -/Vol +/Mute, hot-plug watch); the System pane has a COMPUTER NAME field with Apply (`hostnamectl set-hostname`, live session only) and a REGIONAL card with TIME ZONE chips (UTC, Europe/Berlin, America/New_York, America/Chicago, Asia/Tokyo) and LANGUAGE chips (C.UTF-8, English (US), Deutsch) that call `timedatectl set-timezone` and `localectl set-locale LANG=<locale>` (with fallbacks that write `/etc/localtime` and `/etc/locale.conf`), a KEYBOARD card with English (US) and Deutsch chips (`localectl set-keymap <layout>`, fallback writes `/etc/vconsole.conf`, plus `XKB_DEFAULT_LAYOUT=<layout>` in `/etc/xdg/labwc/environment` for new labwc sessions), and a NETWORK PROXY card with a proxy field and Apply/Clear buttons (`/etc/yeeyee/proxy.conf` holds `http_proxy=`/`https_proxy=` and `/etc/profile.d/yee-proxy.sh` exports them for new login shells; only `http://` and `https://` URLs are accepted, with an optional port 1-65535, and a typed value without a scheme gets `http://`; Clear removes both files); `--system-json` reports `timezone`, `locale`, `zones`, `locales`, `keyboard`, `keyboards`, `proxy`, and `--system-action` accepts `set-hostname`, `set-timezone`, `set-locale`, `set-keymap`, `set-proxy`, and `clear-proxy`); the Display pane has a SCREEN card (active labwc output, its modes, and the scale from `wlr-randr`; a click runs `wlr-randr --mode` or `--scale` for the live session only) and TOP BAR CLOCK buttons that write `/etc/yeeyee/display.conf` (24-hour clock, seconds; `--display-json`/`--display-action` covers `set-clock24`, `set-seconds`, `set-mode`, and `set-scale`) and the shell clock reads that file every second; Hardware and the other Display facts are read-only. Clicks on the sidebar rows switch panes, and Refresh re-reads hardware, runtime, NetworkManager, and WirePlumber data |
 
 ## 0.7.0 desktop session
@@ -44,11 +44,23 @@ builds the experience, services, runtime, and ecosystem.
   `/dev/tty1`. `yee-login` creates a result file path in `XDG_RUNTIME_DIR`,
   then loops: it starts `labwc -C /etc/yee-login/labwc -S "yee-lockscreen
   --login --result <path>"` (private config dir with no autostart; labwc
-  exits when its primary client exits), reads `ok` from the result file, and
-  runs `yee-session`. When the session ends it returns to the login screen;
-  after three fast failures it falls back to a console. The live image sets
-  `root:yeeyee` during the build (`chpasswd` in `build-iso.sh` phase 2) and
-  the login screen shows that hint; the lock screen does not.
+  exits when its primary client exits), reads `ok` and `user=<name>` from the
+  result file, and starts `yee-session` as that account. `root` runs directly
+  in the tty1 logind session (runtime dir `/run/user/0`). A normal account
+  runs through `runuser -l <user>` with its own runtime directory
+  `/run/user/<uid>` (created by `yee-login` with owner `<user>`, mode 0700,
+  removed after the session), `LIBSEAT_BACKEND=seatd`, and its login
+  environment (`HOME=/home/<user>`, `USER`, `LOGNAME`); `seatd.service`
+  (enabled at boot, socket `/run/seatd.sock` root:seat 0660) opens the DRM and
+  input devices for it because the tty1 logind session belongs to `root`.
+  `yee-login` logs `YEEYEEOS_SESSION_USER user=<name> uid=<uid>` and
+  `YEEYEEOS_SESSION_END user=<name>`. When the session ends it returns to the
+  login screen; after three fast failures it falls back to a console. The
+  live image creates two accounts during the build (`build-iso.sh` phase 2):
+  `root` with password `yeeyee`, and `yee` (uid 1000, `/home/yee`, bash,
+  groups `seat,audio,video,input,render`) with password `yeeuser`. The login
+  screen lists both in the session picker and shows the passwords as a
+  developer-preview hint; the lock screen does not.
 - Lock screen and login screen (`yee-lockscreen`): one Wayland client for
   `ext-session-lock-v1` (generated with `wayland-scanner`). It runs under
   `QT_QPA_PLATFORM=offscreen`, binds `wl_compositor`, `wl_shm`, `wl_seat`
@@ -56,21 +68,37 @@ builds the experience, services, runtime, and ecosystem.
   `ext_session_lock_surface_v1` per output and paints the UI with QPainter
   into wl_shm buffers (double-buffered, redrawn on key events and timers).
   Authentication is synchronous `pam_authenticate` with `pam_start("yee-login",
-  user, ...)`; `/etc/pam.d/yee-login` uses `pam_unix` only. On success in
-  login mode it writes `ok` to the result file; in lock mode it calls
+  user, ...)` for the selected account; `/etc/pam.d/yee-login` uses
+  `pam_unix` only (a non-root session's lock screen uses `unix_chkpwd`, which
+  is setuid root in the image). On success in login mode it writes `ok` and
+  `user=<name>` to the result file; in lock mode it calls
   `unlock_and_destroy` and exits. labwc's default keybinds have
   `allowWhenLocked=false`, so global shortcuts do not act while locked.
+  Session picker (login mode only): the accounts come from `/etc/passwd`:
+  `root` and every user with uid 1000..59999 and a login shell, root first.
+  Each account is a rounded chip below the avatar (selected chip red with
+  white text, others raised grey; the avatar shows the initial of the
+  selected account). A left click on a chip selects that account and focuses
+  the password field; Left/Right switch the account even while the field is
+  unfocused; selecting another account clears the typed password and error.
+  The lock screen shows the plain user name instead (no picker).
   Pointer input: the client binds `wl_pointer` and records the password field
-  rectangle per output during each render. The field starts focused (red
-  border); a left click inside it focuses it and resets the caret, a click
-  outside unfocuses it (grey border, caret hidden). Typing, Backspace, and
-  Enter are accepted only while the field is focused; Esc always clears the
-  field. A failed sign-in sets the error text and tints the field.
-- Session start: after sign-in, `yee-login` runs `/usr/local/bin/yee-session`.
-  The script sets the Wayland/Qt environment, starts `pipewire`, waits up to
-  5 s for the `$XDG_RUNTIME_DIR/pipewire-0` socket, starts `wireplumber` (the
-  Arch user units skip root, so it runs the daemons directly), and runs
-  `labwc`, whose autostart starts `yee-shell`. The serial
+  and user chip rectangles per output during each render. The field starts
+  focused (red border); a left click inside it focuses it and resets the
+  caret, a click outside unfocuses it (grey border, caret hidden). Typing,
+  Backspace, and Enter are accepted only while the field is focused; Esc
+  always clears the field. A failed sign-in sets the error text and tints
+  the field.
+- Session start: after sign-in, `yee-login` runs `/usr/local/bin/yee-session`
+  as the selected account (root directly, other accounts through
+  `runuser -l`). The script sets the Wayland/Qt environment, starts a private
+  session `dbus-daemon` in `$XDG_RUNTIME_DIR/bus` when no bus exists (normal
+  accounts have no logind-started user bus), exports `DBUS_SESSION_BUS_ADDRESS`,
+  starts `pipewire`, waits up to 5 s for the `$XDG_RUNTIME_DIR/pipewire-0`
+  socket, starts `wireplumber` (the Arch user units skip root, so it runs the
+  daemons directly), and runs `labwc`, whose autostart starts `yee-shell`.
+  When `labwc` exits, `yee-session` stops WirePlumber, PipeWire, and the
+  session bus it started so the next account starts clean. The serial
   console (`ttyS0`) remains a plain root shell.
 - labwc configuration: `/etc/xdg/labwc/rc.xml` enables the labwc default
   keybinds and mouse bindings (`<keyboard><default/></keyboard>`,
@@ -224,22 +252,28 @@ builds the experience, services, runtime, and ecosystem.
   mono, 48 kHz) with `pw-play`. `getty@tty2.service` is enabled in the image;
   tty2 (`Ctrl+Alt+F2`) is a text login and tty1 stays the desktop.
 - Ready markers: `yee-session` prints `YEEYEEOS_SESSION_START version=0.7.0
-  compositor=labwc shell=yee-shell` to `/dev/console` and the kernel log;
-  `yee-shell` prints `YEEYEEOS_SHELL_READY version=0.7.0 compositor=labwc
-  shell=yee-shell qml=loaded platform=wayland windows=3` to stderr and the
-  kernel log. `yee-lockscreen` prints `YEEYEEOS_LOGIN_READY version=0.7.0
-  mode=login compositor=labwc user=root` / `YEEYEEOS_LOGIN_FAILED` /
-  `YEEYEEOS_LOGIN_SUCCESS` in login mode and `YEEYEEOS_LOCK_ACTIVE
-  version=0.7.0 mode=lock compositor=labwc user=root` / `YEEYEEOS_LOCK_FAILED`
-  / `YEEYEEOS_LOCK_UNLOCKED` in lock mode (stderr and kernel log; failures
-  add `YEEYEEOS_LOGIN_ERROR`/`YEEYEEOS_LOCK_ERROR ... reason=`).
+  compositor=labwc shell=yee-shell user=<name>` to `/dev/console` and the
+  kernel log (root sessions; an unprivileged session cannot write those two
+  devices, so its start shows in the process owners, `yee-login`'s
+  `YEEYEEOS_SESSION_USER user=<name> uid=<uid>` journal line, and the shell
+  marker). `yee-shell` prints `YEEYEEOS_SHELL_READY version=0.7.0
+  compositor=labwc shell=yee-shell qml=loaded platform=wayland windows=3` to
+  stderr and the kernel log (stderr reaches the journal through `logger -t
+  yee-shell` for both accounts). `yee-lockscreen` prints
+  `YEEYEEOS_LOGIN_READY version=0.7.0 mode=login compositor=labwc user=root
+  accounts=root,yee` / `YEEYEEOS_LOGIN_FAILED ... user=<selected>` /
+  `YEEYEEOS_LOGIN_SUCCESS ... user=<selected>` in login mode and
+  `YEEYEEOS_LOCK_ACTIVE version=0.7.0 mode=lock compositor=labwc user=root` /
+  `YEEYEEOS_LOCK_FAILED` / `YEEYEEOS_LOCK_UNLOCKED` in lock mode (stderr and
+  kernel log; failures add `YEEYEEOS_LOGIN_ERROR`/`YEEYEEOS_LOCK_ERROR ...
+  reason=`).
 
 ## Planned layers (later releases)
 
 | Layer | Choice | State |
 | --- | --- | --- |
-| More Settings change controls | Other system settings (locale, time zone, network proxy, and similar) | Done in 0.7.0 for system-wide settings: time zone, language, keyboard layout (console keymap and labwc layout for new sessions), and network proxy (saved config and profile script for new login shells) joined the resolution/scale controls with `wlr-randr`, the computer name field, clock format, network, and audio controls; per-user settings are not started (they need Multi-user login) |
-| Multi-user login | PAM accounts beyond `root`, session picker | Not started (login screen signs in as `root` with PAM) |
+| More Settings change controls | Other system settings (locale, time zone, network proxy, and similar) | Done in 0.7.0 for system-wide settings: time zone, language, keyboard layout (console keymap and labwc layout for new sessions), and network proxy (saved config and profile script for new login shells) joined the resolution/scale controls with `wlr-randr`, the computer name field, clock format, network, and audio controls; settings stay system-wide (per-user settings are not started) |
+| Multi-user login | PAM accounts beyond `root`, session picker | Done in 0.7.0 (QEMU): the live image has `root` (`yeeyee`) and `yee` (`yeeuser`, uid 1000, `/home/yee`); the login screen has a session picker (click a chip or Left/Right), PAM checks the selected account, and `yee-login` starts `yee-session` as that account (`root` in the tty1 logind session, `yee` via `runuser -l` with `/run/user/1000` and `seatd`). Not started: a user management UI, password change, per-user settings, persistent accounts (the live image is RAM-only), and running Settings as an unprivileged account (NetworkManager/polkit and hostname/time controls still need root) |
 
 ## YeeYee layers (planned)
 
@@ -290,11 +324,15 @@ builds the experience, services, runtime, and ecosystem.
    `yee-welcome` to show the YeeYeeOS Linux banner.
 6. On tty1, `/root/.bash_profile` runs `yee-login`, which starts labwc with
    `/etc/yee-login/labwc/rc.xml` and `yee-lockscreen --login`. The login
-   screen waits for the password (`root` / `yeeyee`) and checks it with PAM.
-7. After sign-in, `yee-session` starts `pipewire`, waits for its socket, then
-   starts `wireplumber` and `labwc`; labwc's autostart starts `yee-shell`,
-   which loads the QML shell over layer-shell and writes the
-   `YEEYEEOS_SHELL_READY ...` marker. ttyS0 stays a root shell.
+   screen shows the session picker (`root` and `yee`); the password of the
+   selected account (`root` / `yeeyee` or `yee` / `yeeuser`) is checked with
+   PAM and the chosen name goes into the result file.
+7. After sign-in, `yee-session` runs as the selected account: it starts
+   `pipewire`, waits for its socket, then starts `wireplumber` and `labwc`;
+   labwc's autostart starts `yee-shell`, which loads the QML shell over
+   layer-shell and writes the `YEEYEEOS_SHELL_READY ...` marker. Non-root
+   sessions use `runuser -l`, `/run/user/<uid>`, a private session bus, and
+   `seatd` for DRM/input. ttyS0 stays a root shell.
 8. `NetworkManager` (with `wpa_supplicant`) and `systemd-resolved` run in the
    background. `systemd-networkd` is masked so the Arch preset cannot enable
    it; `iwd` and `dhcpcd` are not installed.

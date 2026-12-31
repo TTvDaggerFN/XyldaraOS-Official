@@ -7,6 +7,9 @@ YeeYee Settings (including the Network, Audio, System with the COMPUTER NAME and
 window theme (`/usr/share/themes/YeeYee/openbox-3/`). See
 `docs/screenshots/yee-login-0.7.0.png`,
 `yee-login-unfocused-0.7.0.png`, `yee-login-focused-0.7.0.png`,
+`yee-login-error-0.7.0.png`, `yee-login-yee-0.7.0.png`,
+`yee-login-yee-error-0.7.0.png`, `yee-desktop-yee-0.7.0.png`,
+`yee-login-returned-0.7.0.png`,
 `yee-lockscreen-0.7.0.png`, `yee-desktop-0.7.0.png`,
 `yee-power-panel-0.7.0.png`, `yee-power-panel-restart-0.7.0.png`,
 `yee-power-panel-poweroff-0.7.0.png`, `yee-start-panel-0.7.0.png`,
@@ -105,6 +108,9 @@ window theme (`/usr/share/themes/YeeYee/openbox-3/`). See
 - Login and lock screen: `yee-login` (login manager script),
   `yee-lockscreen` (login greeter and session lock screen), PAM service
   `yee-login`; the same dark grid backdrop, red YeeYee logo tile, large clock
-  and date, and red focus/error ring are shared by both modes
+  and date, and red focus/error ring are shared by both modes. The login
+  screen's session picker uses pill chips below the avatar: the selected
+  account is red with white text, the others raised graphite with silver
+  text; the avatar shows the selected account's initial
 - Components: YeeYee Desktop, YeeYee Setup, YeeYee Runtime (YYR), YeeYee
   Browser, YeeYee Defender, YeeYee Store, YeeYee AI

@@ -2,8 +2,9 @@
 # SPDX-License-Identifier: LicenseRef-YeeYeeOS-Proprietary
 # Start the YeeYeeOS desktop session on tty1 after a successful PAM sign-in:
 # labwc (wlroots stacking Wayland compositor with window management) plus
-# yee-shell (desktop, top bar, dock, Start launcher). Started by yee-login;
-# Super+L locks the session with yee-lockscreen (ext-session-lock).
+# yee-shell (desktop, top bar, dock, Start launcher). Started by yee-login as
+# the account chosen in the login screen's session picker; Super+L locks the
+# session with yee-lockscreen (ext-session-lock).
 uid=$(id -u)
 if [ -d "/run/user/$uid" ]; then
     export XDG_RUNTIME_DIR="/run/user/$uid"
@@ -21,12 +22,22 @@ export QT_QUICK_BACKEND=software
 export QT_WAYLAND_DISABLE_WINDOWDECORATION=1
 export LIBGL_ALWAYS_SOFTWARE=1
 
-# Audio: PipeWire + WirePlumber. The Arch user units skip root
-# (ConditionUser=!root), so start the daemons directly in this session.
+# Unprivileged session (multi-user login): logind did not start a session bus
+# for this account (the tty1 logind session belongs to root), so start a
+# private one in the runtime directory for WirePlumber and the desktop.
+bus_pid=""
+if [ "$uid" != 0 ] && [ ! -S "$XDG_RUNTIME_DIR/bus" ]; then
+    bus_pid=$(dbus-daemon --session --fork --print-pid --nopidfile \
+        --address="unix:path=$XDG_RUNTIME_DIR/bus" 2>/dev/null || true)
+fi
 if [ -S "$XDG_RUNTIME_DIR/bus" ]; then
     export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus"
 fi
+
+# Audio: PipeWire + WirePlumber. The Arch user units skip root
+# (ConditionUser=!root), so start the daemons directly in this session.
 pipewire >/dev/null 2>&1 &
+pw_pid=$!
 # Wait for the PipeWire socket before starting WirePlumber. WirePlumber 0.5
 # exits at once when the PipeWire daemon is not listening yet, so starting
 # both at the same time made the audio session racy.
@@ -36,8 +47,13 @@ while [ ! -S "$XDG_RUNTIME_DIR/pipewire-0" ] && [ "$n" -lt 50 ]; do
     n=$((n + 1))
 done
 wireplumber >/dev/null 2>&1 &
+wp_pid=$!
 
-printf 'YEEYEEOS_SESSION_START version=0.7.0 compositor=labwc shell=yee-shell\n' > /dev/console 2>/dev/null || true
-printf '<4>YEEYEEOS_SESSION_START version=0.7.0 compositor=labwc shell=yee-shell\n' > /dev/kmsg 2>/dev/null || true
+session_user=$(id -un)
+printf 'YEEYEEOS_SESSION_START version=0.7.0 compositor=labwc shell=yee-shell user=%s\n' "$session_user" > /dev/console 2>/dev/null || true
+printf '<4>YEEYEEOS_SESSION_START version=0.7.0 compositor=labwc shell=yee-shell user=%s\n' "$session_user" > /dev/kmsg 2>/dev/null || true
 
 labwc 2>&1 | logger -t yee-session
+# labwc ended: stop the session bus and audio daemons started above so the
+# next session (another account) starts clean.
+kill $wp_pid $pw_pid $bus_pid 2>/dev/null || true

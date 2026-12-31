@@ -1,9 +1,13 @@
 #!/bin/sh
 # SPDX-License-Identifier: LicenseRef-YeeYeeOS-Proprietary
 # YeeYeeOS login manager for tty1. It starts a labwc compositor that shows
-# only the YeeYeeOS login screen (yee-lockscreen --login, ext-session-lock),
-# checks the password with PAM, and then starts the desktop session with
-# yee-session. When the desktop session ends, the login screen comes back.
+# only the YeeYeeOS login screen (yee-lockscreen --login, ext-session-lock).
+# The login screen has an account picker (root and normal users); the chosen
+# account and its password are checked with PAM. On success yee-login starts
+# the desktop session (yee-session) as that account: root in the tty1 logind
+# session, normal users through runuser with their own runtime directory and
+# the seatd seat backend. When the desktop session ends, the login screen
+# comes back.
 uid=$(id -u)
 if [ -d "/run/user/$uid" ]; then
     export XDG_RUNTIME_DIR="/run/user/$uid"
@@ -23,6 +27,7 @@ RESULT="$XDG_RUNTIME_DIR/yee-login.result"
 while true; do
     signed_in=0
     failures=0
+    session_user=root
     while [ "$signed_in" = 0 ]; do
         rm -f "$RESULT"
         started=$(date +%s)
@@ -30,7 +35,11 @@ while true; do
             -S "/usr/local/bin/yee-lockscreen --login --result $RESULT" \
             2>&1 | logger -t yee-login
         if [ -f "$RESULT" ] && grep -q '^ok' "$RESULT" 2>/dev/null; then
+            picked=$(sed -n 's/^user=//p' "$RESULT" 2>/dev/null | head -n 1)
             rm -f "$RESULT"
+            if [ -n "$picked" ] && id -u "$picked" >/dev/null 2>&1; then
+                session_user=$picked
+            fi
             signed_in=1
             continue
         fi
@@ -48,6 +57,24 @@ while true; do
         fi
         sleep 1
     done
-    /usr/local/bin/yee-session
+    if [ "$session_user" = root ]; then
+        /usr/local/bin/yee-session
+    else
+        # Unprivileged account: give it its own runtime directory and start
+        # the session as that user. seatd (enabled at boot, group seat) lets
+        # the compositor open DRM and input devices without the tty1 logind
+        # session, which belongs to root.
+        suid=$(id -u "$session_user")
+        sgid=$(id -g "$session_user")
+        runtime="/run/user/$suid"
+        mkdir -p "$runtime"
+        chown "$suid:$sgid" "$runtime"
+        chmod 700 "$runtime"
+        logger -t yee-login "YEEYEEOS_SESSION_USER user=$session_user uid=$suid"
+        runuser -l "$session_user" \
+            -c "XDG_RUNTIME_DIR=$runtime LIBSEAT_BACKEND=seatd /usr/local/bin/yee-session"
+        rm -rf "$runtime"
+    fi
+    logger -t yee-login "YEEYEEOS_SESSION_END user=$session_user"
     sleep 1
 done

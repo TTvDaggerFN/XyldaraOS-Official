@@ -317,9 +317,11 @@ def run_test(args: argparse.Namespace) -> int:
         "Firmware, microcode, NetworkManager, resolved, labwc, layer-shell-qt, PipeWire and login tools are in the image",
         "yee-hwd reports CPU, memory, GPU, network, storage, audio and firmware data",
         "yee-files lists folders from the live image",
-        "The YeeYeeOS login manager shows the login screen on tty1 (labwc + ext-session-lock)",
+        "The YeeYeeOS login manager shows the login screen on tty1 (labwc + ext-session-lock, session picker with root and yee)",
         "The login screen ignores typing until the password field is clicked, then rejects a wrong password",
-        "Typing the correct password after clicking the password field signs in and starts the desktop session",
+        "The login screen session picker selects yee: PAM rejects root's password for yee and accepts yee's password, starting the session as yee",
+        "The yee desktop runs as yee (labwc, yee-shell, PipeWire, runtime dir); ending the yee session returns to the login screen",
+        "The session picker signs in as root after the yee session and starts the root desktop session",
         "labwc and the layer-shell yee-shell run on tty1 with Wayland + software Qt Quick",
         "PipeWire and WirePlumber audio services are running",
         "NetworkManager manages the wired device with DHCP (yee-settings --network-json)",
@@ -780,18 +782,29 @@ def run_test(args: argparse.Namespace) -> int:
             login_ok = False
             login_stats = None
             login_detail = "login screen marker missing"
+            # Coordinates on the 1280x800 login screen: password field center
+            # (640, LOGIN_FIELD_Y) and the centers of the two session-picker
+            # chips, root (left, selected by default) and yee (right).
+            LOGIN_FIELD_Y = 448
+            LOGIN_CHIP_Y = 385
+            LOGIN_ROOT_CHIP_X = 602
+            LOGIN_YEE_CHIP_X = 678
             login_ready = wait_journal_count("YEEYEEOS_LOGIN_READY version=0.7.0", 1, 60.0)
             if login_ready:
                 time.sleep(1.0)
                 lockproc_up = proc_running("yee-lockscreen")
                 shell_early = proc_running("yee-shell")
+                ready_line = run_cmd(
+                    "echo; journalctl -b --no-pager 2>/dev/null | grep 'YEEYEEOS_LOGIN_READY version=0.7.0' | tail -n 1; echo YEE_END",
+                    "YEE_END", timeout=8.0)
+                picker_listed = ("accounts=root,yee" in ready_line and "user=root" in ready_line)
                 shot = qmp_screendump(str(login_ppm)) and login_ppm.is_file()
                 if shot:
                     try:
                         login_stats = ppm_stats(login_ppm)
                         ppm_to_png(login_ppm, login_png)
                         login_ok = (
-                            lockproc_up and not shell_early
+                            lockproc_up and not shell_early and picker_listed
                             and login_stats["width"] >= 800 and login_stats["height"] >= 600
                             and login_stats["lit_ratio"] >= 0.08
                             and login_stats["accent_ratio"] >= 0.0004
@@ -801,7 +814,8 @@ def run_test(args: argparse.Namespace) -> int:
                         login_detail = (
                             f"login screen rendered ({login_stats['width']}x{login_stats['height']}, "
                             f"lit={login_stats['lit_ratio']:.2%}, accent={login_stats['accent_ratio']:.2%}), "
-                            f"yee-lockscreen running, yee-shell not started"
+                            f"yee-lockscreen running, yee-shell not started, "
+                            f"session picker accounts=root,yee"
                         )
                     except Exception as exc:  # noqa: BLE001
                         login_detail = f"screendump error: {exc}"
@@ -831,7 +845,7 @@ def run_test(args: argparse.Namespace) -> int:
                     journal_count("YEEYEEOS_LOGIN_FAILED") == login_fail_base
                     and proc_running("yee-lockscreen") and not proc_running("yee-shell")
                 )
-                qmp_mouse(640, 431)  # click the password field to focus it
+                qmp_mouse(640, LOGIN_FIELD_Y)  # click the password field to focus it
                 time.sleep(0.6)
                 focused_ppm = artifacts / "yee-login-focused.ppm"
                 focused_png = artifacts / "yee-login-focused.png"
@@ -856,24 +870,184 @@ def run_test(args: argparse.Namespace) -> int:
             check(names[9], login_reject_ok,
                   login_reject_detail if login_reject_ok else f"login rejection failed ({login_reject_detail})")
 
-            # Click the password field, then type the correct password.
-            login_success = False
-            login_success_detail = "login screen not ready"
+            # Session picker: a mouse click on the yee chip selects yee and
+            # focuses the password field. PAM is then asked for yee: root's
+            # password is rejected, and yee's own password signs in and starts
+            # the desktop session as yee.
+            yee_login_ok = False
+            yee_login_detail = "login screen not ready"
+            yee_fail_base = journal_count("YEEYEEOS_LOGIN_FAILED") if login_ok else 0
             if login_ok:
-                login_ok_base = journal_count("YEEYEEOS_LOGIN_SUCCESS")
-                qmp_mouse(640, 431)  # click the password field before typing
+                yee_success_base = journal_count("YEEYEEOS_LOGIN_SUCCESS")
+                qmp_mouse(LOGIN_YEE_CHIP_X, LOGIN_CHIP_Y)  # click the "yee" chip
+                time.sleep(0.6)
+                sel_ppm = artifacts / "yee-login-yee.ppm"
+                sel_png = artifacts / "yee-login-yee.png"
+                sel_ok, sel_diff = grab(sel_ppm, sel_png, err_ppm, 0.0005)
+                qmp_type("yeeyee")  # root's password must not sign in as yee
+                qmp_key("ret")
+                root_pw_rejected = wait_journal_count("YEEYEEOS_LOGIN_FAILED", yee_fail_base + 1, 12.0)
+                time.sleep(0.4)
+                still_locked = proc_running("yee-lockscreen") and not proc_running("yee-shell")
+                fail_line = run_cmd(
+                    "echo; journalctl -b --no-pager 2>/dev/null | grep 'YEEYEEOS_LOGIN_FAILED' | tail -n 1; echo YEE_END",
+                    "YEE_END", timeout=8.0)
+                failed_for_yee = ("user=yee" in fail_line and "mode=login" in fail_line)
+                err2_ppm = artifacts / "yee-login-yee-error.ppm"
+                err2_png = artifacts / "yee-login-yee-error.png"
+                err2_ok = False
+                err2_diff = 0.0
+                if root_pw_rejected and still_locked:
+                    err2_ok, err2_diff = grab(err2_ppm, err2_png, sel_ppm, 0.0005)
+                qmp_mouse(640, LOGIN_FIELD_Y)  # click yee's password field
+                time.sleep(0.5)
+                qmp_type("yeeuser")
+                qmp_key("ret")
+                signed_yee = wait_journal_count("YEEYEEOS_LOGIN_SUCCESS", yee_success_base + 1, 12.0)
+                greeter_gone = wait_gone("yee-lockscreen", 10.0) if signed_yee else False
+                yee_user_line = run_cmd(
+                    "echo; journalctl -b --no-pager 2>/dev/null | grep 'YEEYEEOS_SESSION_USER' | tail -n 1; echo YEE_END",
+                    "YEE_END", timeout=8.0)
+                ok_line = run_cmd(
+                    "echo; journalctl -b --no-pager 2>/dev/null | grep 'YEEYEEOS_LOGIN_SUCCESS' | tail -n 1; echo YEE_END",
+                    "YEE_END", timeout=8.0)
+                signed_for_yee = "user=yee" in ok_line and "user=yee uid=1000" in yee_user_line
+                yee_login_ok = (
+                    sel_ok and root_pw_rejected and failed_for_yee and still_locked and err2_ok
+                    and signed_yee and signed_for_yee and greeter_gone
+                )
+                yee_login_detail = (
+                    f"clicked the yee chip in the session picker (diff {sel_diff:.2%} vs root login screen), "
+                    f"PAM rejected root's password for yee (error diff {err2_diff:.2%}, failed user=yee), "
+                    f"yee's own password signed in (user=yee), yee-login switched to yee (uid 1000), greeter exited"
+                )
+            check(names[10], yee_login_ok,
+                  yee_login_detail if yee_login_ok else f"yee picker sign-in failed ({yee_login_detail})")
+
+            # The yee desktop runs as the selected account: labwc, yee-shell,
+            # PipeWire and WirePlumber are owned by yee, with yee's HOME, user
+            # environment and its own runtime directory /run/user/1000. Then
+            # end the yee session from the serial console: the login screen
+            # must come back and no yee process may stay behind.
+            yee_desktop_ok = False
+            yee_desktop_detail = "yee sign-in not reached"
+            if yee_login_ok:
+                yee_poll_deadline = time.monotonic() + 60.0
+                yee_procs = ""
+                yee_ready = False
+                while time.monotonic() < yee_poll_deadline:
+                    yee_procs = run_cmd(
+                        "echo; "
+                        "echo labwc=$(ps -eo user=,comm= | awk '$2==\"labwc\"{print $1}' | sort -u | tr '\\n' ','); "
+                        "echo shell=$(ps -eo user=,comm= | awk '$2==\"yee-shell\"{print $1}' | sort -u | tr '\\n' ','); "
+                        "echo pw=$(ps -eo user=,comm= | awk '$2==\"pipewire\"{print $1}' | sort -u | tr '\\n' ','); "
+                        "echo wp=$(ps -eo user=,comm= | awk '$2==\"wireplumber\"{print $1}' | sort -u | tr '\\n' ','); "
+                        "pid=$(pgrep -u yee -x yee-shell | head -n 1); "
+                        "if [ -n \"$pid\" ]; then tr '\\0' '\\n' < /proc/$pid/environ | grep -E '^(HOME|USER|LOGNAME|XDG_RUNTIME_DIR)='; fi; "
+                        "stat -c 'runtime=%U:%G %a' /run/user/1000 2>/dev/null || echo runtime=missing; "
+                        "journalctl -b -t yee-shell --no-pager 2>/dev/null | grep -q 'YEEYEEOS_SHELL_READY version=0.7.0' && echo shell_marker=yes || echo shell_marker=no; "
+                        "echo YEE_END",
+                        "YEE_END", timeout=10.0)
+                    yee_ready = (
+                        has_output_line(yee_procs, "labwc=yee,")
+                        and has_output_line(yee_procs, "shell=yee,")
+                        and has_output_line(yee_procs, "pw=yee,")
+                        and has_output_line(yee_procs, "wp=yee,")
+                        and has_output_line(yee_procs, "HOME=/home/yee")
+                        and has_output_line(yee_procs, "USER=yee")
+                        and has_output_line(yee_procs, "LOGNAME=yee")
+                        and has_output_line(yee_procs, "XDG_RUNTIME_DIR=/run/user/1000")
+                        and has_output_line(yee_procs, "runtime=yee:yee 700")
+                        and has_output_line(yee_procs, "shell_marker=yes")
+                    )
+                    if yee_ready:
+                        break
+                    time.sleep(1.0)
+                time.sleep(1.0)
+                yee_desk_ppm = artifacts / "yee-desktop-yee.ppm"
+                yee_desk_png = artifacts / "yee-desktop-yee.png"
+                yee_desk_ok = False
+                yee_stats = None
+                if qmp_screendump(str(yee_desk_ppm)) and yee_desk_ppm.is_file():
+                    ppm_to_png(yee_desk_ppm, yee_desk_png)
+                    yee_stats = ppm_stats(yee_desk_ppm)
+                    yee_desk_ok = (
+                        yee_stats["width"] >= 800 and yee_stats["height"] >= 600
+                        and yee_stats["lit_ratio"] >= 0.08
+                        and yee_stats["accent_ratio"] >= 0.0004
+                        and yee_desk_png.stat().st_size > 8000
+                    )
+                ready_base = journal_count("YEEYEEOS_LOGIN_READY version=0.7.0")
+                end_base = journal_count("YEEYEEOS_SESSION_END")
+                run_cmd("echo; pkill -TERM -u yee; sleep 0.3; echo YEE_KILLED", "YEE_KILLED", timeout=10.0)
+                login_back = wait_journal_count(
+                    "YEEYEEOS_LOGIN_READY version=0.7.0", ready_base + 1, 30.0)
+                session_end = wait_journal_count("YEEYEEOS_SESSION_END user=yee", end_base + 1, 6.0) if login_back else False
+                time.sleep(1.0)
+                back_ppm = artifacts / "yee-login-returned.ppm"
+                back_png = artifacts / "yee-login-returned.png"
+                back_ok = False
+                back_diff = 1.0
+                if login_back and qmp_screendump(str(back_ppm)) and back_ppm.is_file():
+                    ppm_to_png(back_ppm, back_png)
+                    back_diff = ppm_diff_ratio(login_ppm, back_ppm)
+                    back_ok = back_diff < 0.005 and back_png.stat().st_size > 8000
+                yee_left = run_cmd("echo; pgrep -u yee -a || echo no_yee_procs; echo YEE_END", "YEE_END", timeout=6.0)
+                yee_gone = has_output_line(yee_left, "no_yee_procs")
+                greeter_back = proc_running("yee-lockscreen") and not proc_running("yee-shell")
+                yee_desktop_ok = (
+                    yee_ready and yee_desk_ok and login_back and session_end
+                    and back_ok and yee_gone and greeter_back
+                )
+                yee_desktop_detail = (
+                    f"yee session processes owned by yee (labwc, yee-shell, pipewire, wireplumber), "
+                    f"HOME=/home/yee, XDG_RUNTIME_DIR=/run/user/1000 (mode 700), yee desktop "
+                    f"{yee_stats['width']}x{yee_stats['height']} lit={yee_stats['lit_ratio']:.2%} "
+                    f"(saved as yee-desktop-yee.png); ended yee session: YEEYEEOS_SESSION_END user=yee, "
+                    f"login screen back (diff {back_diff:.2%} vs first login screen), no yee process left"
+                )
+            check(names[11], yee_desktop_ok,
+                  yee_desktop_detail if yee_desktop_ok else f"yee desktop session failed ({yee_desktop_detail})")
+
+            # Session picker, second sign-in: a mouse click on the root chip
+            # selects root again, and root's password starts the root desktop
+            # session. The rest of the test runs in this root session.
+            login_success = False
+            login_success_detail = "yee session or returned login screen not ready"
+            if yee_login_ok and yee_desktop_ok:
+                root_success_base = journal_count("YEEYEEOS_LOGIN_SUCCESS")
+                qmp_mouse(LOGIN_ROOT_CHIP_X, LOGIN_CHIP_Y)  # click the "root" chip
+                time.sleep(0.5)
+                qmp_mouse(640, LOGIN_FIELD_Y)  # click the password field
                 time.sleep(0.5)
                 qmp_type("yeeyee")
                 qmp_key("ret")
-                signed = wait_journal_count("YEEYEEOS_LOGIN_SUCCESS", login_ok_base + 1, 12.0)
-                session_marker = wait_for("YEEYEEOS_SESSION_START version=0.7.0", 25.0) if signed else False
+                signed = wait_journal_count("YEEYEEOS_LOGIN_SUCCESS", root_success_base + 1, 12.0)
+                session_marker = wait_for(
+                    "YEEYEEOS_SESSION_START version=0.7.0 compositor=labwc shell=yee-shell user=root",
+                    25.0) if signed else False
                 greeter_gone = wait_gone("yee-lockscreen", 10.0) if signed else False
-                login_success = signed and session_marker and greeter_gone
+                ok_line = run_cmd(
+                    "echo; journalctl -b --no-pager 2>/dev/null | grep 'YEEYEEOS_LOGIN_SUCCESS' | tail -n 1; echo YEE_END",
+                    "YEE_END", timeout=8.0)
+                signed_for_root = "user=root" in ok_line
+                root_shell = False
+                shell_deadline = time.monotonic() + 30.0
+                while time.monotonic() < shell_deadline:
+                    owner = run_cmd(
+                        "echo; u=$(ps -eo user=,comm= | awk '$2==\"yee-shell\"{print $1}' | sort -u | tr '\\n' ','); "
+                        "echo shell_owner=$u; echo YEE_END", "YEE_END", timeout=6.0)
+                    if has_output_line(owner, "shell_owner=root,"):
+                        root_shell = True
+                        break
+                    time.sleep(1.0)
+                login_success = signed and signed_for_root and session_marker and greeter_gone and root_shell
                 login_success_detail = (
-                    "clicked password field, PAM sign-in accepted, yee-session started, login greeter exited"
+                    "clicked the root chip in the session picker, clicked the password field, PAM accepted "
+                    "root/yeeyee, yee-session started as root, login greeter exited, yee-shell runs as root"
                 )
-            check(names[10], login_success,
-                  login_success_detail if login_success else "sign-in did not start the desktop session")
+            check(names[12], login_success,
+                  login_success_detail if login_success else f"root sign-in from the picker failed ({login_success_detail})")
 
             # Wait for the desktop session (labwc + yee-shell on Wayland).
             procs = ""
@@ -902,7 +1076,7 @@ def run_test(args: argparse.Namespace) -> int:
                     if procs_ok:
                         break
                     time.sleep(1.0)
-            check(names[11], procs_ok,
+            check(names[13], procs_ok,
                   "labwc + layer-shell yee-shell on Wayland (software Qt Quick), ready marker seen"
                   if procs_ok else "desktop session evidence missing")
 
@@ -920,7 +1094,7 @@ def run_test(args: argparse.Namespace) -> int:
                     audio_detail = "pipewire + wireplumber running"
                     break
                 time.sleep(1.0)
-            check(names[12], audio_ok, audio_detail)
+            check(names[14], audio_ok, audio_detail)
 
             # NetworkManager: service active, wired device connected through DHCP.
             net_ok = False
@@ -940,7 +1114,7 @@ def run_test(args: argparse.Namespace) -> int:
                         net_detail = f"MAC address missing or malformed ({net_detail})"
                 else:
                     net_detail = f"incomplete state (active={nm_state_ok}, snapshot={snap})"
-            check(names[13], net_ok,
+            check(names[15], net_ok,
                   net_detail if net_ok else f"NetworkManager state missing ({net_detail})")
 
             # Network actions: disconnect, reconnect, Wi-Fi radio off/on.
@@ -973,7 +1147,7 @@ def run_test(args: argparse.Namespace) -> int:
                     f"disconnect rc=0 & device down={down_ok}, connect rc=0 & DHCP back={up_ok}, "
                     f"wifi radio off/on={radio_ok}"
                 )
-            check(names[14], net_actions_ok,
+            check(names[16], net_actions_ok,
                   net_actions_detail if net_actions_ok else f"network actions failed ({net_actions_detail})")
 
             # Rendered desktop screendump.
@@ -998,7 +1172,7 @@ def run_test(args: argparse.Namespace) -> int:
                               f"accent={stats['accent_ratio']:.2%}, bright={stats['bright_ratio']:.2%}")
                 except Exception as exc:  # noqa: BLE001
                     detail = f"screendump parse error: {exc}"
-            check(names[15], desktop_ok, detail if desktop_ok else f"desktop screendump invalid ({detail})")
+            check(names[17], desktop_ok, detail if desktop_ok else f"desktop screendump invalid ({detail})")
 
             # F10 opens the Start launcher (labwc keybind -> SIGUSR1 -> yee-shell).
             panel_ppm = artifacts / "yee-start-panel.ppm"
@@ -1021,7 +1195,7 @@ def run_test(args: argparse.Namespace) -> int:
                         menu_ok = False
                 if not menu_ok:
                     menu_detail = "Start panel did not open with F10"
-            check(names[16], menu_ok, menu_detail if menu_ok else f"Start launcher failed ({menu_detail})")
+            check(names[18], menu_ok, menu_detail if menu_ok else f"Start launcher failed ({menu_detail})")
 
             # Enter in the Start launcher launches YeeYee Settings.
             settings_ppm = artifacts / "yee-settings.ppm"
@@ -1056,7 +1230,7 @@ def run_test(args: argparse.Namespace) -> int:
                         except Exception as exc:  # noqa: BLE001
                             settings_open = False
                             settings_detail = f"screendump error: {exc}"
-            check(names[17], settings_open,
+            check(names[19], settings_open,
                   settings_detail if settings_open else f"YeeYee Settings did not open from the Start launcher ({settings_detail})")
 
             # Keyboard navigation to the Network pane (Down, Down) in YeeYee Settings.
@@ -1079,7 +1253,7 @@ def run_test(args: argparse.Namespace) -> int:
                         )
                     except Exception as exc:  # noqa: BLE001
                         network_pane_detail = f"screendump error: {exc}"
-            check(names[18], network_pane_ok,
+            check(names[20], network_pane_ok,
                   network_pane_detail if network_pane_ok else f"Network pane did not open ({network_pane_detail})")
 
             # Mouse clicks on the Network pane: Disconnect, Connect, Wi-Fi radio.
@@ -1156,9 +1330,9 @@ def run_test(args: argparse.Namespace) -> int:
                         f"Wi-Fi click -> radio off={woff_ok} (UI diff {woff_diff:.1%}), "
                         f"click again -> radio on={won_ok} (UI diff {won_diff:.2%})"
                     )
-            check(names[19], mouse_disc_ok,
+            check(names[21], mouse_disc_ok,
                   mouse_disc_detail if mouse_disc_ok else f"Network pane mouse Disconnect/Connect failed ({mouse_disc_detail})")
-            check(names[20], mouse_wifi_ok,
+            check(names[22], mouse_wifi_ok,
                   mouse_wifi_detail if mouse_wifi_ok else f"Network pane mouse Wi-Fi button failed ({mouse_wifi_detail})")
 
             # Alt+F4 closes the Settings window and returns to the desktop.
@@ -1179,7 +1353,7 @@ def run_test(args: argparse.Namespace) -> int:
                             close_detail = f"screendump error: {exc}"
                 if not gone:
                     close_detail = "yee-settings still running after Alt+F4"
-            check(names[21], close_ok, close_detail if close_ok else f"Alt+F4 close failed ({close_detail})")
+            check(names[23], close_ok, close_detail if close_ok else f"Alt+F4 close failed ({close_detail})")
 
             # Start launcher search box: F10 opens the launcher with the search
             # field focused (screen box 342..937, 628..659). Typing "fil"
@@ -1242,7 +1416,7 @@ def run_test(args: argparse.Namespace) -> int:
                     f"launcher diff {s_diff:.1%} vs the full launcher); Enter opened YeeYee Files "
                     f"(diff {sf_diff:.1%} vs desktop) and Alt+F4 returned to the desktop "
                     f"(diff {back_s:.1%})")
-            check(names[22], search_ok, search_detail if search_ok else f"Start launcher search failed ({search_detail})")
+            check(names[24], search_ok, search_detail if search_ok else f"Start launcher search failed ({search_detail})")
 
             # Super+E launches YeeYee Files.
             files_ppm = artifacts / "yee-files.ppm"
@@ -1272,7 +1446,7 @@ def run_test(args: argparse.Namespace) -> int:
                     qmp_key("alt", "f4")
                     wait_gone("yee-files", 8.0)
                     time.sleep(1.0)
-            check(names[23], files_open,
+            check(names[25], files_open,
                   files_detail if files_open else f"YeeYee Files did not open ({files_detail})")
 
             # Super+L locks the session (ext-session-lock lock screen).
@@ -1309,7 +1483,7 @@ def run_test(args: argparse.Namespace) -> int:
                         lock_detail = f"screendump error: {exc}"
                 elif not locked:
                     lock_detail = "lock screen did not start on Super+L"
-            check(names[24], lock_ok,
+            check(names[26], lock_ok,
                   lock_detail if lock_ok else f"Lock screen failed ({lock_detail})")
 
             # Lock screen: typing is ignored until the field is clicked, a
@@ -1369,7 +1543,7 @@ def run_test(args: argparse.Namespace) -> int:
                     f"still locked={still_locked}; click on field + correct password unlocked, "
                     f"desktop restored (diff {back_diff:.1%})"
                 )
-            check(names[25], lock_auth_ok,
+            check(names[27], lock_auth_ok,
                   lock_auth_detail if lock_auth_ok else f"Lock screen authentication failed ({lock_auth_detail})")
 
             # Power panel via mouse: click the dock Power button, then Lock.
@@ -1430,7 +1604,7 @@ def run_test(args: argparse.Namespace) -> int:
                         power_lock_detail = (
                             f"Lock click did not show the lock screen (active={locked2}, running={lock_running2})"
                         )
-            check(names[26], power_ok and power_lock_ok,
+            check(names[28], power_ok and power_lock_ok,
                   f"{power_detail}; {power_lock_detail}" if (power_ok and power_lock_ok)
                   else f"Power panel Lock failed ({power_detail}; {power_lock_detail})")
 
@@ -1464,7 +1638,7 @@ def run_test(args: argparse.Namespace) -> int:
                             qmp_key("alt", "f4")
                             wait_gone("yee-settings", 10.0)
                             time.sleep(1.0)
-            check(names[27], start_row_ok,
+            check(names[29], start_row_ok,
                   start_row_detail if start_row_ok else f"Dock Start / launcher row failed ({start_row_detail})")
 
             # Dock Settings button opens YeeYee Settings.
@@ -1481,7 +1655,7 @@ def run_test(args: argparse.Namespace) -> int:
                     win_ok, win_diff = grab(dock_settings_ppm, dock_settings_png, ppm, 0.20)
                     dock_settings_ok = win_ok
                     dock_settings_detail = f"dock Settings click opened YeeYee Settings (diff {win_diff:.1%} vs desktop)"
-            check(names[28], dock_settings_ok,
+            check(names[30], dock_settings_ok,
                   dock_settings_detail if dock_settings_ok else f"Dock Settings button failed ({dock_settings_detail})")
 
             # Titlebar buttons (labwc server-side decoration, YeeYee theme):
@@ -1579,7 +1753,7 @@ def run_test(args: argparse.Namespace) -> int:
                         min_detail = "minimize screendump failed"
                 titlebar_buttons_ok = max_ok and restore_ok and min_ok
                 titlebar_buttons_detail = f"{max_detail}; {restore_detail}; {min_detail}"
-            check(names[29], titlebar_buttons_ok,
+            check(names[31], titlebar_buttons_ok,
                   titlebar_buttons_detail if titlebar_buttons_ok
                   else f"Titlebar maximize/minimize buttons failed ({titlebar_buttons_detail})")
 
@@ -1659,7 +1833,7 @@ def run_test(args: argparse.Namespace) -> int:
                     qmp_key("alt", "f4")  # leave a clean desktop for later checks
                     wait_gone("yee-settings", 8.0)
                     time.sleep(1.0)
-            check(names[30], move_resize_ok,
+            check(names[32], move_resize_ok,
                   move_resize_detail if move_resize_ok else f"Window move/resize failed ({move_resize_detail})")
 
             # Titlebar Close button: a mouse click closes the Settings window.
@@ -1686,7 +1860,7 @@ def run_test(args: argparse.Namespace) -> int:
                     qmp_key("alt", "f4")
                     wait_gone("yee-settings", 8.0)
                     time.sleep(1.0)
-            check(names[31], tb_close_ok,
+            check(names[33], tb_close_ok,
                   tb_close_detail if tb_close_ok else f"Titlebar Close button failed ({tb_close_detail})")
 
             # labwc drag-to-edge snapping and corner resizing with the mouse.
@@ -1888,7 +2062,7 @@ def run_test(args: argparse.Namespace) -> int:
                                       and corner_ok and unsnap_quarter_ok and top_ok
                                       and restored_ok and br_ok and tl_ok and snap_closed)
                     snap_resize_detail = "; ".join(notes) + f"; closed={snap_closed}"
-            check(names[32], snap_resize_ok,
+            check(names[34], snap_resize_ok,
                   snap_resize_detail if snap_resize_ok else f"Window snapping/corner resize failed ({snap_resize_detail})")
 
             # Dock Files button opens YeeYee Files.
@@ -1905,7 +2079,7 @@ def run_test(args: argparse.Namespace) -> int:
                     win_ok, win_diff = grab(dock_files_ppm, dock_files_png, ppm, 0.05)
                     dock_files_ok = win_ok
                     dock_files_detail = f"dock Files click opened YeeYee Files (diff {win_diff:.1%} vs desktop)"
-            check(names[33], dock_files_ok,
+            check(names[35], dock_files_ok,
                   dock_files_detail if dock_files_ok else f"Dock Files button failed ({dock_files_detail})")
 
             # YeeYee Files operations: rename with F2, copy with the Copy…
@@ -2182,13 +2356,13 @@ def run_test(args: argparse.Namespace) -> int:
                         f"{dd_red}), mouse click on Delete -> /root/lab/temp.txt is gone and the other "
                         f"entries remain; green status pixels {dl_green}, UI diff {dl_diff:.2%} vs "
                         f"before the delete")
-            check(names[34], rename_ok,
+            check(names[36], rename_ok,
                   rename_detail if rename_ok else f"F2 rename in YeeYee Files failed ({rename_detail})")
-            check(names[35], copy_ok,
+            check(names[37], copy_ok,
                   copy_detail if copy_ok else f"Copy in YeeYee Files failed ({copy_detail})")
-            check(names[36], move_ok,
+            check(names[38], move_ok,
                   move_detail if move_ok else f"Move in YeeYee Files failed ({move_detail})")
-            check(names[37], delete_ok,
+            check(names[39], delete_ok,
                   delete_detail if delete_ok else f"Delete in YeeYee Files failed ({delete_detail})")
 
             # Remaining Files actions: Trash + Undo, multi-select with a
@@ -2341,11 +2515,11 @@ def run_test(args: argparse.Namespace) -> int:
                     f"drag undo.txt row 3 onto the docs folder row -> /root/lab/docs/undo.txt has "
                     f"'undo me' and /root/lab/undo.txt is gone; green status pixels {dg_green}, UI "
                     f"diff {dg_diff:.2%}")
-            check(names[38], trash_undo_ok,
+            check(names[40], trash_undo_ok,
                   trash_detail if trash_undo_ok else f"Trash/Undo in YeeYee Files failed ({trash_detail})")
-            check(names[39], replace_ok,
+            check(names[41], replace_ok,
                   replace_detail if replace_ok else f"Replace prompt/Undo in YeeYee Files failed ({replace_detail})")
-            check(names[40], drag_ok,
+            check(names[42], drag_ok,
                   drag_detail if drag_ok else f"Drag and drop in YeeYee Files failed ({drag_detail})")
 
             # Remaining Files limits: rubber-band selection, a Replace prompt
@@ -2682,16 +2856,16 @@ def run_test(args: argparse.Namespace) -> int:
                 delete_undo_detail += "; closing Files did not remove the session undo folder"
             delete_undo_ok = delete_undo_ok and undo_area_cleared
 
-            check(names[41], rubber_ok,
+            check(names[43], rubber_ok,
                   rubber_detail if rubber_ok else f"Rubber-band selection in YeeYee Files failed ({rubber_detail})")
-            check(names[42], drag_replace_ok,
+            check(names[44], drag_replace_ok,
                   drag_replace_detail if drag_replace_ok else f"Drag Replace prompt in YeeYee Files failed ({drag_replace_detail})")
-            check(names[43], delete_undo_ok,
+            check(names[45], delete_undo_ok,
                   (delete_undo_detail + "; closing Files removed the session undo folder")
                   if delete_undo_ok else f"Delete undo in YeeYee Files failed ({delete_undo_detail})")
-            check(names[44], newfolder_ok,
+            check(names[46], newfolder_ok,
                   newfolder_detail if newfolder_ok else f"New folder in YeeYee Files failed ({newfolder_detail})")
-            check(names[45], file_search_ok,
+            check(names[47], file_search_ok,
                   file_search_detail if file_search_ok else f"File search in YeeYee Files failed ({file_search_detail})")
 
             # Simulated Wi-Fi access point: mac80211_hwsim radios + hostapd +
@@ -2802,7 +2976,7 @@ def run_test(args: argparse.Namespace) -> int:
                                 scan_detail = "screendump failed after the Scan click"
                         else:
                             scan_detail = "screendump failed in the Network pane"
-            check(names[46], scan_ok,
+            check(names[48], scan_ok,
                   scan_detail if scan_ok else f"Wi-Fi Scan button failed ({scan_detail})")
 
             # Wi-Fi join form: scroll the list into view with the mouse wheel,
@@ -2903,7 +3077,7 @@ def run_test(args: argparse.Namespace) -> int:
                             f"{join_dev.get('ip4') if join_dev else []}, wifi in_use="
                             f"{join_net.get('in_use') if join_net else None}, green message pixels "
                             f"{joined_green}, UI diff {joined_diff:.1%}")
-            check(names[47], join_ok,
+            check(names[49], join_ok,
                   join_detail if join_ok else f"Wi-Fi join form failed ({join_detail})")
 
             # Audio pane: mouse clicks on Volume down, Volume up, and Mute
@@ -3033,7 +3207,7 @@ def run_test(args: argparse.Namespace) -> int:
                             f"{green0} -> {green1} -> {green2}, UI diff {diff1:.2%} then {diff2:.2%}")
                 else:
                     volume_detail = "Audio pane screenshot missing or blank"
-            check(names[48], volume_ok,
+            check(names[50], volume_ok,
                   volume_detail if volume_ok else f"Audio pane volume buttons failed ({volume_detail})")
 
             if volume_ok:
@@ -3085,7 +3259,7 @@ def run_test(args: argparse.Namespace) -> int:
                         f"volume {mv0:.2f} kept ({sm1[0] if sm1 else 'n/a'} / {sm2[0] if sm2 else 'n/a'}); "
                         f"card green pixels {green_m1} / {green_m2}, state-text red pixels {red_m1} / "
                         f"{red_m2}, UI diff {diff_m:.2%}")
-            check(names[49], mute_ok,
+            check(names[51], mute_ok,
                   mute_detail if mute_ok else f"Audio pane Mute button failed ({mute_detail})")
 
             # Output-device picker: the emulated machine has one HDA output,
@@ -3272,7 +3446,7 @@ def run_test(args: argparse.Namespace) -> int:
                                 picker_detail = f"click back on the Built-in Audio row failed ({picker_detail})"
                             elif not stop_ok:
                                 picker_detail = f"null sink destroy failed ({picker_detail})"
-            check(names[50], picker_ok,
+            check(names[52], picker_ok,
                   picker_detail if picker_ok else f"Audio pane output picker failed ({picker_detail})")
 
             # Input (default source) controls: the emulated HDA duplex codec
@@ -3494,9 +3668,9 @@ def run_test(args: argparse.Namespace) -> int:
                             f"{sv2[0] if sv2 else 'n/a'}; Mute click -> muted={sv3[1] if sv3 else 'n/a'}, "
                             f"Unmute click -> muted={sv4[1] if sv4 else 'n/a'}; after pkill the list is "
                             f"empty again and the UI diff vs the listed row is {gone_diff:.2%}")
-            check(names[51], input_ok,
+            check(names[53], input_ok,
                   input_detail if input_ok else f"Audio pane input controls failed ({input_detail})")
-            check(names[52], apps_ok,
+            check(names[54], apps_ok,
                   apps_detail if apps_ok else f"Audio pane application mixer failed ({apps_detail})")
 
             # Remaining Settings panes: mouse clicks on the sidebar System,
@@ -3543,7 +3717,7 @@ def run_test(args: argparse.Namespace) -> int:
                 if hardware_ok:
                     display_ok, display_detail = check_pane(
                         "Display", 386, 248, hardware_ppm, display_ppm, display_png)
-            check(names[53], system_ok,
+            check(names[55], system_ok,
                   system_detail if system_ok else f"Settings System pane click failed ({system_detail})")
 
             # System pane control: COMPUTER NAME field (500,300), Apply button
@@ -3597,7 +3771,7 @@ def run_test(args: argparse.Namespace) -> int:
                     f"{'yee-lab' if probe_ok else 'not changed'}, yee-settings --system-json hostname "
                     f"{hs_host!r}, green message pixels {hs_green}, UI diff {hs_diff:.2%}; CLI restore "
                     f"to yee-live: {'ok' if restored else 'failed'}")
-            check(names[54], hostname_ok,
+            check(names[56], hostname_ok,
                   hostname_detail if hostname_ok else f"System pane computer name control failed ({hostname_detail})")
 
             # System pane regional controls: the REGIONAL card sits below the
@@ -3736,7 +3910,7 @@ def run_test(args: argparse.Namespace) -> int:
                     f"{locale_green}, UI diff {locale_diff:.2%}; CLI rejects unknown zone/locale: "
                     f"{'ok' if neg_ok else 'failed'}; CLI restore to UTC / C.UTF-8: "
                     f"{'ok' if restored else 'failed'}")
-            check(names[55], region_ok,
+            check(names[57], region_ok,
                   region_detail if region_ok else f"System pane time zone and language controls failed ({region_detail})")
 
             # System pane keyboard layout: the KEYBOARD card sits below the
@@ -3806,7 +3980,7 @@ def run_test(args: argparse.Namespace) -> int:
                     f"UI diff {kb_diff:.2%}; CLI rejects unknown layout: "
                     f"{'ok' if kb_neg_ok else 'failed'}; CLI restore to us: "
                     f"{'ok' if kb_restored else 'failed'}")
-            check(names[56], keyboard_ok,
+            check(names[58], keyboard_ok,
                   keyboard_detail if keyboard_ok else f"System pane keyboard layout control failed ({keyboard_detail})")
 
             # System pane network proxy: the NETWORK PROXY card sits below the
@@ -3917,11 +4091,11 @@ def run_test(args: argparse.Namespace) -> int:
                     f"{'ok' if px_neg_ok else 'failed'}; Clear click -> files removed, new login shell "
                     f"proxy empty, JSON proxy {pc_json.get('proxy', 'n/a')!r}, green message pixels "
                     f"{pc_green}, UI diff {pc_diff:.2%}")
-            check(names[57], proxy_ok,
+            check(names[59], proxy_ok,
                   proxy_detail if proxy_ok else f"System pane network proxy control failed ({proxy_detail})")
-            check(names[58], hardware_ok,
+            check(names[60], hardware_ok,
                   hardware_detail if hardware_ok else f"Settings Hardware pane click failed ({hardware_detail})")
-            check(names[59], display_ok,
+            check(names[61], display_ok,
                   display_detail if display_ok else f"Settings Display pane click failed ({display_detail})")
 
             # Display pane controls: TOP BAR CLOCK buttons (they sit below
@@ -4011,7 +4185,7 @@ def run_test(args: argparse.Namespace) -> int:
                     f"(pane diff {pane_diff_s:.2%}); second click -> {clock_o} pixels, pill x {pill_o}; "
                     f"24-hour click -> clock24={d3.get('clock24')} ({clock_12} pixels, pill x {pill_12}); "
                     f"click again -> clock24={d4.get('clock24')} ({clock_24} pixels, pill x {pill_24})")
-            check(names[60], display_clock_ok,
+            check(names[62], display_clock_ok,
                   display_clock_detail if display_clock_ok
                   else f"Display pane top-bar clock controls failed ({display_clock_detail})")
 
@@ -4144,7 +4318,7 @@ def run_test(args: argparse.Namespace) -> int:
                             "wlr-randr --output Virtual-1 --mode 1280x800 --scale 1; echo YEE_END",
                             "YEE_END", timeout=8.0)
                     time.sleep(1.5)
-            check(names[61], display_screen_ok,
+            check(names[63], display_screen_ok,
                   display_screen_detail if display_screen_ok
                   else f"Display pane resolution/scale controls failed ({display_screen_detail})")
 
@@ -4213,7 +4387,7 @@ def run_test(args: argparse.Namespace) -> int:
                         f"{s1[0] if s1 else 'n/a'}; meter green pixels {green0} -> {green1} -> {green2} "
                         f"(restored {v0:.2f}); timestamp pixels changed {stamp1} / {stamp2}; "
                         f"screen diff {pane_diff1:.2%}")
-            check(names[62], refresh_ok,
+            check(names[64], refresh_ok,
                   refresh_detail if refresh_ok else f"Settings Refresh click failed ({refresh_detail})")
 
             # F5 in the Settings window: the key calls the same refresh() as
@@ -4297,7 +4471,7 @@ def run_test(args: argparse.Namespace) -> int:
                         f"(restored {v0:.2f}); timestamp pixels changed {stamp1} / {stamp2}; "
                         f"screen diff {pane_diff1:.2%}; vs Refresh-button result: {same_stamp} timestamp "
                         f"pixels differ, {same_other} other pixels differ")
-            check(names[63], f5_ok,
+            check(names[65], f5_ok,
                   f5_detail if f5_ok else f"Settings F5 key failed ({f5_detail})")
 
             # Close Settings and stop the simulated radios before Restart.
@@ -4407,7 +4581,7 @@ def run_test(args: argparse.Namespace) -> int:
                     f"getty@tty2={tty2_note}; "
                     f"bundle={bundle or 'none'}; HWKIT_RC={'0' if 'HWKIT_RC=0' in kit_plain else 'nonzero or missing'}"
                 )
-            check(names[64], hwkit_ok, hwkit_detail if hwkit_ok else f"hardware test kit failed ({hwkit_detail})")
+            check(names[66], hwkit_ok, hwkit_detail if hwkit_ok else f"hardware test kit failed ({hwkit_detail})")
 
             # Restart via mouse: dock Power -> Restart -> systemctl reboot.
             # QEMU runs without -no-reboot, so the guest resets and boots the
@@ -4492,7 +4666,7 @@ def run_test(args: argparse.Namespace) -> int:
                             greeter2 = greeter_png.stat().st_size > 8000
                         else:
                             greeter2 = False
-                        qmp_mouse(640, 431)  # click the password field
+                        qmp_mouse(640, 448)  # click the password field
                         time.sleep(0.5)
                         qmp_type("yeeyee")
                         qmp_key("ret")
@@ -4518,7 +4692,7 @@ def run_test(args: argparse.Namespace) -> int:
                         f"second boot={boot2}, serial shell={shell2}, login screen={greeter2}, "
                         f"second sign-in={login2}, desktop restored (diff {desktop2_diff:.1%})"
                     )
-            check(names[65], restart_ok,
+            check(names[67], restart_ok,
                   restart_detail if restart_ok else f"Power panel Restart failed ({restart_detail})")
 
             # Final check: dock Power -> Power off button -> clean VM shutdown.
@@ -4563,7 +4737,7 @@ def run_test(args: argparse.Namespace) -> int:
                             f"Power off click -> QEMU exited in {shutdown_secs:.1f} s with code {rc}; "
                             f"serial shutdown markers: {', '.join(markers) or 'none'}"
                         )
-            check(names[66], poweroff_ok,
+            check(names[68], poweroff_ok,
                   poweroff_detail if poweroff_ok else f"Power off failed ({poweroff_detail})")
         else:
             for name in names[2:]:

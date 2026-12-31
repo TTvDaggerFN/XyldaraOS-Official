@@ -33,13 +33,14 @@ The kit makes a real-hardware run quick and recordable:
 
 ## 1. Desktop checks
 
-Boot from the USB stick or CD/DVD. Sign in with `root` / `yeeyee`. Tick one
-box per row; write details in the notes.
+Boot from the USB stick or CD/DVD. Sign in with `root` / `yeeyee` (the
+login screen's session picker also lists `yee` / `yeeuser`). Tick one box per
+row; write details in the notes.
 
 | # | Check | Pass | Fail | N/A | Notes |
 | --- | --- | --- | --- | --- | --- |
 | 1 | UEFI boot from the medium reaches the login screen on tty1 (no black screen, no garbled text) | | | | |
-| 2 | Wrong password is rejected; `root` / `yeeyee` opens the desktop | | | | |
+| 2 | Wrong password is rejected; `root` / `yeeyee` opens the desktop. Click the `yee` chip in the session picker: `root`'s password is rejected and `yeeuser` opens the desktop as `yee` | | | | |
 | 3 | Desktop draws the background, top bar clock, and dock; text is readable (software rendering; note if slow) | | | | |
 | 4 | Super+L locks the session; the password unlocks it | | | | |
 | 5 | Start (F10 or dock button) opens; typing filters the rows; Enter opens YeeYee Settings | | | | |

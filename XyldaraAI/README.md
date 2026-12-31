@@ -9,8 +9,8 @@ Xyldara AI is the native AI assistant project for XYLDARA OS. Version **0.2.0**
 builds on the real local core with an **opt-in OpenAI-compatible cloud
 provider** and **local-only / auto / cloud-preferred routing**. It keeps the
 Python 3.10+ standard-library core, four read-only/compute tools, advisory
-planning, CLI, and local web interface, now in an original **black, gold, and
-white** theme.
+planning, CLI, and local web interface, now in the XYLDARA OS palette:
+**graphite, titanium, and crimson**.
 
 Version 0.2.0 is a partial implementation of the cloud/routing milestone, not
 the finished assistant. See the [implementation checklist](docs/IMPLEMENTATION_CHECKLIST.md)
@@ -35,7 +35,7 @@ for completed, partial, and unimplemented requirements and the
   physical XYLDARA OS hardware, a real Ollama daemon, or non-Chromium browsers.
   Cloud protocol behaviour is verified only with a local stub server.
 
-![Xyldara AI local chat in the black, gold, and white interface](docs/screenshots/xyai-web-tool-chat.png)
+![Xyldara AI local chat in the graphite, titanium, and crimson interface](docs/screenshots/xyai-web-tool-chat.png)
 
 ## What works in 0.2.0
 
@@ -118,8 +118,9 @@ tools and invalid arguments are rejected and returned to the model as errors.
 
 - CLI: `xyai chat`, `ask [--json]`, `doctor`, `models`, `web`, `version`.
 - Local web server (`xyai web`) bound to `127.0.0.1:3000` by default, serving an
-  original black / gold / white interface with Chat, Models, and Diagnostics
-  views. It has no external JavaScript or CSS dependencies, streaming over
+  original graphite / titanium / crimson interface with the geometric X emblem
+  and Chat, Models, and Diagnostics views (refreshed 2026-12-31). It has no
+  external JavaScript or CSS dependencies, streaming over
   Server-Sent Events, Stop, New chat, and safe text-only rendering.
 - Strict security headers (CSP with no inline scripts, `X-Frame-Options: DENY`,
   `nosniff`, no-referrer, restrictive Permissions-Policy), a 32 KiB request body
@@ -323,7 +324,7 @@ XyldaraAI/
     orchestration/         Planner and task tracker
     providers/             Provider base, llama.cpp client/manager, Ollama, cloud, discovery, router
     tools/                 Tool registry, permissions, bundled read-only tools
-    web/                   Local HTTP/SSE server and self-contained black/gold/white UI
+    web/                   Local HTTP/SSE server and self-contained graphite/titanium/crimson UI
   tests/                   90 unit tests + 7 live local tests
   docs/                    Architecture, security, roadmap, checklist, test evidence, screenshots
   LICENSE                  Xyldara AI proprietary development license
@@ -359,9 +360,10 @@ placeholder directories are intentionally avoided.
 - Routing does not yet score task complexity, hardware, internet availability,
   document privacy, or cost. `auto` prefers local and falls back to cloud only
   when local is unhealthy; `cloud-preferred` prefers cloud.
-- The exact logo image supplied with the design request was not available as a
-  workspace file, so the UI currently uses an original gold/white circular Y
-  emblem. A raster logo can replace it when the file is added to the project.
+- The web UI uses the original XYLDARA OS geometric X emblem (titanium with a
+  crimson center diamond) in the sidebar and favicon. The earlier raster logo
+  image from the 0.1.0 design request was not available as a workspace file and
+  is not embedded.
 - The web UI hides its live inspector below 1160 px width; it was visually
   reviewed only at a 1024x768 browser viewport. No touch or mobile layout tests
   were done.

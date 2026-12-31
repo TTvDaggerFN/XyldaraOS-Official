@@ -8,8 +8,9 @@ marked done on the basis of a mock, a placeholder, or a plan.
 Master prompt baseline: Xyldara AI, developer YeeYeeDevelopment, platform
 XYLDARA OS/Windows/Linux, hybrid local + cloud architecture, native desktop
 assistant. Version 0.1.0 delivered the local core. Version 0.2.0 adds an opt-in
-OpenAI-compatible cloud provider, mode-aware routing, and a black/gold/white
-web UI; it is a partial step, not the complete hybrid assistant.
+OpenAI-compatible cloud provider, mode-aware routing, and a graphite, titanium,
+crimson web UI (XYLDARA palette, refreshed 2026-12-31); it is a partial step,
+not the complete hybrid assistant.
 
 ## 1. Mission and identity
 
@@ -19,7 +20,7 @@ web UI; it is a partial step, not the complete hybrid assistant.
 | Hybrid local + cloud AI | **Partial** | Local providers work and an opt-in OpenAI-compatible cloud provider is implemented and stub-tested. No live external cloud test, no additional native cloud adapters, no keychain, no consent dialog, and no complexity/cost scoring yet. |
 | Proprietary orchestration, memory, tool execution, personality, OS integration | **Partial** | Orchestration, tool execution, and personality exist; persistent memory and OS integration do not. |
 | Replaceable intelligence providers | **Done (local + cloud client)** | `Provider` interface with `llama.cpp`, Ollama (stub-tested), and OpenAI-compatible cloud (stub-tested) adapters; mode-aware router. |
-| Official branding/identity | **Done** | Package identity, CLI banner, black/gold/white web UI, LICENSE, README, docs: Xyldara AI / Developed by YeeYeeDevelopment / Copyright © 2026 YeeYeeDevelopment. / YOUR SYSTEM. YOUR AI. YOUR RULES. The exact raster logo image supplied in chat was not available as a workspace file; the UI currently uses an original circular gold/white Y emblem. |
+| Official branding/identity | **Done** | Package identity, CLI banner, graphite/titanium/crimson web UI with the XYLDARA geometric X emblem, LICENSE, README, docs: Xyldara AI / Developed by YeeYeeDevelopment / Copyright © 2026 YeeYeeDevelopment. / YOUR SYSTEM. YOUR AI. YOUR RULES. The earlier raster logo image supplied in chat was not available as a workspace file and is not embedded. |
 
 ## 2. Core AI engine
 
@@ -154,7 +155,7 @@ web UI; it is a partial step, not the complete hybrid assistant.
 
 | Requirement | Status | Notes |
 | --- | --- | --- |
-| Original premium interface, black / gold / white with supplied logo | **Partial** | Original black/gold/white **local web UI** verified in a browser; not a native desktop shell. The exact logo picture from the design request could not be loaded from the workspace, so an original circular gold/white Y emblem is used pending the image file. |
+| Original premium interface (XYLDARA graphite / titanium / crimson with X emblem) | **Partial** | Original graphite/titanium/crimson **local web UI** with the XYLDARA geometric X emblem, verified in a browser on 2026-12-31; not a native desktop shell. The earlier raster logo image from the 0.1.0 design request could not be loaded from the workspace and is not embedded. |
 | Navigation: Home, Chat, History, Voice, Coding, Files, Image Generation, Memory, Models, Plugins, AutoPilot, Security, Settings | **Partial** | Only implemented views exist: Chat, Models, Diagnostics. The other areas are deliberately absent rather than placeholder buttons. |
 | Animated AI core, conversation interface, streaming responses, model display, progress indicators, error notifications, system status | **Done (web)** | CSS-animated core, streaming SSE bubbles, "Thinking…" state, Stop button, status/task/activity indicators, dismissible error banner, Models/Diagnostics pages, keyboard focus styles. |
 | Model selector | **Not started** | Models view reports the active route/model; switching (local or cloud) requires config/env and restart. |
@@ -208,7 +209,7 @@ intentionally smaller and real:
 | Error recovery | **Done (basic)** | Retry on 500, no retry on 400, empty response retry, fallback plan, invalid tool args, provider failure events. |
 | Prompt injection protection | **Partial** | Safe UI rendering, instruction trust rule in prompt, restricted tool/plan boundaries; no dedicated injection test suite yet. |
 | OS integration | **Not started** | — |
-| Web server/API | **Done** | 8 tests: assets/headers/black-gold-white palette, status/models/session/tasks, SSE chat/session, reset, validation/origin/methods, busy lock, cancel, cloud status without secrets; plus browser review. |
+| Web server/API | **Done** | 8 tests: assets/headers/graphite-titanium-crimson palette checks, status/models/session/tasks, SSE chat/session, reset, validation/origin/methods, busy lock, cancel, cloud status without secrets; plus browser review. |
 | Configuration | **Done** | Defaults, env overrides/validation, JSON file, missing file, cloud section/env/validation/public view, remote URL parsing, managers, discovery. |
 
 ## 18. Roadmap alignment and branding
@@ -216,7 +217,7 @@ intentionally smaller and real:
 | Requirement | Status |
 | --- | --- |
 | 0.1.0 milestone (core engine + local chat) | **Done for 0.1.0 scope** (historical: 77 unit tests, 7 live, 9/9 doctor) |
-| 0.2.0 milestone (cloud AI + routing) | **Partial** — 90 unit tests, 7/7 live local tests, 10/10 doctor, browser review; opt-in OpenAI-compatible cloud (stub-tested only), three routing modes, deterministic capability-limit guard, black/gold/white UI. Missing: live cloud test, keychain, consent dialog, complexity/cost routing, UI switching, exact supplied logo file. |
+| 0.2.0 milestone (cloud AI + routing) | **Partial** — 90 unit tests, 7/7 live local tests, 10/10 doctor, browser review; opt-in OpenAI-compatible cloud (stub-tested only), three routing modes, deterministic capability-limit guard, graphite/titanium/crimson UI. Missing: live cloud test, keychain, consent dialog, complexity/cost routing, UI switching. |
 | 0.3.0–1.0.0 milestones | **Not started** except partial foundations listed above; see [ROADMAP.md](ROADMAP.md). |
 | Official developer identity on original components | **Done** in package metadata, CLI, web UI, LICENSE, THIRD_PARTY.md, and docs; source files carry the proprietary SPDX identifier. |
 | Distinguish completed / partial / unimplemented | **Done** in README, this checklist, ROADMAP, TEST_EVIDENCE, and web Diagnostics capability list. |

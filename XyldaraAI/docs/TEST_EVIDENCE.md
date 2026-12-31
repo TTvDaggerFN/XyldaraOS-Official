@@ -1,6 +1,6 @@
 # Xyldara AI 0.2.0 Test Evidence
 
-**Recorded:** 2026-12-27 (UTC)
+**Recorded:** 2026-12-27 (UTC); web UI palette refresh and browser capture re-run 2026-12-31 (UTC)
 **Environment:** Linux 7.0.0-38-generic x86_64, Python 3.12.3, CPU x86-64 VM,
 QEMU/cloud sandbox. No third-party Python packages were installed.
 **Pinned runtime:** `llama-server` version
@@ -43,7 +43,7 @@ Coverage by module:
 | `test_engine.py` | 24 | 0.1.0 engine checks plus cloud-key redaction, updated capability map, deterministic capability-limit guard (no provider call, honest fixed reply, tool/plan empty), and confirmation that the guard does not block a normal explanatory question. |
 | `test_providers.py` | 25 | 0.1.0 provider/router checks plus six `CloudProviderTests` against a local OpenAI-compatible stub: health/models, streaming + usage, tool-call reassembly, retry on 429, no retry on 401, missing key, credential URL rejection, sanitized errors; expanded router tests for `local-only` (never probes cloud), `auto` (local first, cloud fallback), `cloud-preferred` (cloud first, local fallback), explicit provider rejection, and health listing. |
 | `test_tools.py` | 14 | All four tool handlers, unsafe `calculate` rejection, invalid timezone, argument/schema errors, permission auto-allow, approval accept/deny/missing callback, deny-list precedence, destructive override, handler error without traceback, and updated capability map. |
-| `test_web.py` | 8 | Static allow-list and security headers, black/gold/white CSS palette checks (`--gold`, `#ffffff`, no `--red`), status/models/session/tasks, SSE chat + session persistence, reset, validation/origin/methods, busy lock 409, cancel without active task, and cloud status metadata without secrets. |
+| `test_web.py` | 8 | Static allow-list and security headers, graphite/titanium/crimson CSS palette checks (`--crimson`, `--titanium`, `#d62b2b`, no `--gold`, no `#d4af37`), X emblem checks in `index.html` (`brandTitanium`, no `brandGold`) and `favicon.svg`, status/models/session/tasks, SSE chat + session persistence, reset, validation/origin/methods, busy lock 409, cancel without active task, and cloud status metadata without secrets. |
 
 Notes from the run:
 
@@ -136,86 +136,89 @@ layer; other phrasings still go to the model.
 
 The local web server was restarted on `0.0.0.0:3000` for the preview proxy with
 `XYLDARA_AI_CACHE_DIR=/tmp/xyai-cache` and an explicit
-`XYLDARA_AI_ALLOWED_ORIGINS` value for the trusted preview hostname. A
-`llama-server` was already running on the default local port `18081`; the UI
-used that endpoint, not the managed test server on 18082.
+`XYLDARA_AI_ALLOWED_ORIGINS` value for the preview hostname. A `llama-server`
+was already running on the default local port `18081`; the UI used that
+endpoint.
 
-A real Chromium-based cloud browser tab was used at a **1024x768** viewport.
-Observed on the final 0.2.0 UI:
+The UI was reviewed on 2026-12-31 (UTC) after the XYLDARA palette refresh, in a
+real Chromium-based cloud browser tab at a **1024x768** viewport. `node --check
+xyldara_ai/web/static/app.js` and the 90 unit tests passed before this run.
 
-- **Theme and layout:** black background (`rgb(5, 5, 5)`), white headings
-  (`rgb(255, 255, 255)`), gold accents and buttons, original circular gold/white
-  Y emblem in the sidebar and favicon; no horizontal or vertical page overflow
-  at 1024x768 on Chat, Models, or Diagnostics.
-- **Status chips / route privacy:** `llama.cpp · online`, `mode ·
-  local-only`, `Local`, `Local only · no cloud`, `Backend ready · llama.cpp ·
-  local-only`, and sidebar model line `llama.cpp · local-only`.
+- **Theme and layout:** graphite background (`rgb(11, 12, 14)`), titanium
+  labels (`rgb(201, 208, 218)` for the top eyebrow, `rgb(174, 182, 194)` for the
+  brand sub-line), crimson accents and primary button (`rgb(214, 43, 43)`), and
+  the angular X emblem tile in the sidebar and favicon. The core disc shows `X`.
+  No horizontal or vertical page overflow at 1024x768 on Chat or Models; the
+  Diagnostics cards scroll inside the view.
+- **Status chips / route privacy:** `llama.cpp · online`, `mode · local-only`,
+  `Local`, `Local only · no cloud`, and `Backend ready · llama.cpp ·
+  local-only`.
 - **Welcome view:** rendered with branding, core ring, three suggestion cards,
   composer, and footer; captured as `xyai-web-welcome.png`.
 - **Live tool chat:** clicked the `LIVE FACT` suggestion (`What time is it in
-  UTC?`). The assistant bubble showed the UTC time from the `get_current_time`
-  tool with meta `qwen2.5-0.5b-instruct-q4_k_m.gguf · 8084 ms · 1 tool call`;
+  UTC?`). The assistant bubble (avatar `X`) showed the UTC time from the
+  `get_current_time` tool with meta `xyldara-local · 11012 ms · 1 tool call`;
   the route stayed `Local` and privacy `Local only · no cloud`. Captured after
   streaming completed as `xyai-web-tool-chat.png`.
 - **Capability-limit guard in the UI:** sent `Can Xyldara AI 0.2.0 install
   drivers or control my computer right now?` through the composer. The bubble
   returned the fixed honest `No. Xyldara AI has only read-only tools...` reply
-  with meta `qwen2.5-0.5b-instruct-q4_k_m.gguf · 0 ms`; no tool call was shown.
-- **Planning view:** clicked the `PLANNING` suggestion (`Plan a new computer
-  setup`). The task record showed 5 steps: four `skipped` advisory steps
-  (`Install a computer`, `Connect the computer to the internet`, `Download and
-  install Xyldara AI 0.2.0`, `Run Xyldara AI 0.2.0`) and one `done` step (`Check
-  the hardware of the computer`, tool `get_system_info`). The plan card rendered
-  with source `MODEL` and all five steps; the assistant meta showed
-  `qwen2.5-0.5b-instruct-q4_k_m.gguf · 9827 ms`. **Limitation:** the final text
-  said it would use `count_text` and `calculate` after `get_system_info`, but
-  those calls were not recorded for this turn; only the `get_system_info` plan
-  step ran. Captured as `xyai-web-planning.png`.
-- **Models view:** displayed the active model and route card
-  (`qwen2.5-0.5b-instruct-q4_k_m.gguf`, `LLAMA.CPP · ACTIVE PROVIDER`), one
-  discovered GGUF (469 MiB, `Q4_K_M`, local-gguf) marked `ACTIVE`, and the
-  honest 0.2.0 note that in-UI model switching is not built. No switching
-  control is present. Captured as `xyai-web-models.png`.
+  with meta `xyldara-local · 1 ms`; no plan or tool call was shown.
+- **Planning view:** clicked the `PLANNING` suggestion (`Plan how to set up a
+  new computer and check its hardware.`). The plan card rendered with source
+  `MODEL`, goal `plan`, and five advisory steps (`install hardware components`,
+  `configure network settings`, `install operating system`, `configure
+  software`, `test hardware components`); the assistant meta was `xyldara-local
+  · 18118 ms` and 0 tool calls were recorded. **Limitation:** the reply text
+  then mentioned `get_system_info`, but the model did not call it in this run;
+  the plan card and task record show the actual result. Captured as
+  `xyai-web-planning.png`.
+- **Models view:** displayed the active model and route card (`xyldara-local`,
+  `LLAMA.CPP · ACTIVE PROVIDER`), two inventory rows
+  (`qwen2.5-0.5b-instruct-q4_k_m`, 469 MiB, `Q4_K_M`, marked `ACTIVE`; and
+  `xyldara-local`, 463 MiB, marked `AVAILABLE`), and the honest 0.2.0 note that
+  in-UI model switching is not built. No switching control is present. Captured
+  as `xyai-web-models.png`.
 - **Diagnostics view:** runtime rows showed version `0.2.0`, provider
   `llama.cpp`, mode `local-only · cloud disabled`, cloud route `disabled`,
-  cloud endpoint `—`, cloud model `—`, planner `enabled (advisory)`, and the
-  context/runtime paths. Capability grid showed `Authorized cloud AI` as `OFF`,
-  local chat/streaming/read-only tools/advisory planner/web interface as
-  `READY`, and memory/voice/files/image/AutoPilot/OS control as `LATER`.
-  `Not built yet` listed persistent memory, voice, files, image generation,
-  AutoPilot/Driver Scout, OS control, OS keychain credential storage, and
-  task-complexity/cost-based routing. Captured as
+  cloud endpoint and model `—`, planner `enabled (advisory)`, context budget
+  `5200 characters`, and the runtime/model paths. Capability grid showed
+  `Authorized cloud AI` as `OFF`, local chat/streaming/read-only tools/advisory
+  planner/web interface as `READY`, and memory/voice/files/image/AutoPilot/OS
+  control as `LATER`. `Not built yet` listed persistent memory, voice, files,
+  image generation, AutoPilot/Driver Scout, OS control, OS keychain credential
+  storage, and task-complexity/cost routing. Captured as
   `xyai-web-diagnostics.png`.
-- **Console:** the only observed console error on a fresh reload was the
-  preview proxy's injected Cloudflare beacon script being blocked by the app's
-  CSP (`script-src 'self'`); no application JavaScript exception was observed.
+- **Console:** the only observed console errors were the preview proxy's
+  injected Cloudflare beacon script being blocked by the app's CSP
+  (`script-src 'self'`) and the related 403; no application JavaScript
+  exception was observed.
 - Only 1024x768 was systematically reviewed. The live inspector is hidden below
-  1160 px by CSS. An accidental 500x622 capture during a browser-session reset
-  showed the stacked Chat layout without obvious clipping, but no formal mobile
-  or touch layout testing was done.
+  1160 px by CSS.
 
-Screenshots saved from these runs (under `docs/screenshots/`, all 1024x768):
+Screenshots saved from this run (under `docs/screenshots/`, all 1024x768,
+recaptured 2026-12-31):
 
 | File | Contents |
 | --- | --- |
-| `xyai-web-welcome.png` | Black/gold/white welcome view with original Y crest and local-only status |
+| `xyai-web-welcome.png` | Graphite/titanium/crimson welcome view with the X emblem and local-only status |
 | `xyai-web-tool-chat.png` | Completed live UTC tool chat with `1 tool call` meta |
-| `xyai-web-planning.png` | Model plan card with 4 advisory steps and `get_system_info` tool step |
+| `xyai-web-planning.png` | Model plan card with 5 advisory steps (0 tool calls in this run) |
 | `xyai-web-models.png` | Models view with active/discovered GGUF |
 | `xyai-web-diagnostics.png` | Diagnostics with mode/cloud rows and capability grid |
 
-The supplied design-request logo image was visible in the chat but was not
-available as a file in the workspace, so the screenshots show an original
-gold/white circular Y emblem, not that picture.
+The earlier raster logo image from the 0.1.0 design request was visible in chat
+but was not available as a file in the workspace; the UI now uses the original
+XYLDARA OS geometric X emblem.
 
 ## 5. Reproducibility and evidence files
 
 - [live-local-0.2.0.json](test-evidence/live-local-0.2.0.json) was written by
   the test class's `tearDownClass` during the final 7/7 run.
 - `live-local-0.1.0.json` is retained as historical 0.1.0 evidence.
-- Screenshots are direct captures from the cloud browser session at 1024x768;
-  the chat screenshots reflect the local backend responses at the time of
-  capture.
+- Screenshots are direct captures from the cloud browser session at 1024x768,
+  recaptured 2026-12-31 against the live local backend; the chat screenshots
+  reflect the local backend responses at the time of capture.
 - XyldaraAI has no build artifact to reproduce; it is source-only Python. Its
   runtime/model inputs are pinned by SHA-256 in `scripts/setup-local-ai.sh`.
 - Related product (not part of these Xyldara AI tests): XYLDARA OS boot tests pass
@@ -242,8 +245,9 @@ gold/white circular Y emblem, not that picture.
 - Long-running stability, concurrent users, non-English capability-guard
   phrasing, adversarial prompt injection, fuzzing, static analysis, or an
   independent security review
-- Applying the exact supplied raster logo picture (file was not available in
-  the workspace)
+- Applying the earlier raster logo image from the 0.1.0 design request (file
+  was not available in the workspace; the original XYLDARA X emblem is used
+  instead)
 
 ## 7. How to rerun
 

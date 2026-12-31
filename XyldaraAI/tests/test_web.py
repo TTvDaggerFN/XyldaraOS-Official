@@ -79,6 +79,8 @@ class WebServerTests(unittest.TestCase):
         self.assertIn("/app.js", text)
         self.assertIn("YOUR SYSTEM.", text)
         self.assertIn("YeeYeeDevelopment", text)
+        self.assertIn("brandTitanium", text)
+        self.assertNotIn("brandGold", text)
 
         for path, content_type in (
             ("/app.css", "text/css"),
@@ -91,9 +93,13 @@ class WebServerTests(unittest.TestCase):
             self.assertGreater(len(body), 100)
         status, _, body = self.request("GET", "/app.css")
         css = body.decode("utf-8")
-        self.assertIn("--gold", css)
-        self.assertIn("#ffffff", css.lower())
-        self.assertNotIn("--red", css)
+        self.assertIn("--crimson", css)
+        self.assertIn("--titanium", css)
+        self.assertIn("#d62b2b", css.lower())
+        self.assertNotIn("--gold", css)
+        self.assertNotIn("#d4af37", css.lower())
+        status, _, body = self.request("GET", "/favicon.svg")
+        self.assertIn("#d62b2b", body.decode("utf-8").lower())
 
         status, _, _ = self.request("GET", "/../xyldara_ai/web/server.py")
         self.assertEqual(status, 404)

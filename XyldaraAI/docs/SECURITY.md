@@ -252,8 +252,9 @@ tests, not a penetration test, fuzzing campaign, or coverage audit.
     responses are trusted only as untrusted model output, like local replies.
 11. **No independent security review, fuzzing, static analysis, or coverage
     measurement** has been performed. The test suite covers specific behaviours
-    only. The supplied logo image was not present as a workspace file in this
-    build; the UI uses an original gold/white circular Y emblem.
+    only. The UI uses the original XYLDARA geometric X emblem; the earlier
+    raster logo image from the 0.1.0 design request was not a workspace file
+    and is not embedded.
 
 ## Reporting and follow-up
 

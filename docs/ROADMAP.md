@@ -64,7 +64,7 @@ validation, which needs the Lenovo B50 run.
 | Xyldara Browser | not started |
 | Xyldara Defender | not started |
 | Xyldara AI OS integration | not started |
-| Xyldara AI web UI visual refresh (XYLDARA palette) and new AI screenshots | not started |
+| Xyldara AI web UI visual refresh (XYLDARA palette) and new AI screenshots | done (2026-12-31): graphite/titanium/crimson UI with the geometric X emblem, 5 new 1024x768 screenshots, 90/90 AI unit tests |
 
 ## 0.9.0 — Installation and Testing
 

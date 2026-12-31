@@ -250,8 +250,8 @@ gets HTTP 409). `/api/chat` maps engine events to SSE frames and calls
 `cancel_current()` on client disconnect. `/api/status` exposes configuration,
 capabilities, tool metadata, runtime paths, and cloud status (`enabled`,
 `configured`, `key_configured`, `active`, `base_url`, `model`) without secret
-values. The 0.2.0 static UI uses an original black, gold, and white palette
-with a circular gold/white Y emblem.
+values. The 0.2.0 static UI uses the XYLDARA OS palette (graphite, titanium,
+and crimson) with the geometric X emblem in the sidebar and favicon.
 
 `web/static/app.js` is a dependency-free client. It creates all DOM nodes with
 `document.createElement` and `textContent` (no `innerHTML`, `eval`, or inline

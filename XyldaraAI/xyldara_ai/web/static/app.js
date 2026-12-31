@@ -293,7 +293,7 @@
   function appendMessage(role, text) {
     welcome.hidden = true;
     const article = el("article", "msg " + role);
-    const avatar = el("div", "avatar", role === "assistant" ? "Y" : "YOU");
+    const avatar = el("div", "avatar", role === "assistant" ? "X" : "YOU");
     const content = el("div", "msg-content");
     content.append(el("div", "msg-head", role === "assistant" ? "Xyldara AI" : "You"));
     const plan = el("div", "plan-card");
@@ -602,7 +602,7 @@
       const row = el("div", "tool-row");
       const head = el("div", "tool-head");
       head.append(el("span", "tool-name", tool.name));
-      head.append(el("span", "mini-badge " + (tool.requires_approval ? "" : "gold"), tool.requires_approval ? "approval" : tool.permission));
+      head.append(el("span", "mini-badge " + (tool.requires_approval ? "" : "accent"), tool.requires_approval ? "approval" : tool.permission));
       row.append(head);
       row.append(el("div", "tool-desc", tool.description));
       tools.append(row);
@@ -755,7 +755,7 @@
       main.append(el("div", "model-sub", bits.join(" · ")));
       if (model.path) main.append(el("div", "model-path", model.path));
       row.append(main);
-      row.append(el("span", "mini-badge " + (model.active ? "gold" : ""), model.active ? "Active" : "Available"));
+      row.append(el("span", "mini-badge " + (model.active ? "accent" : ""), model.active ? "Active" : "Available"));
       list.append(row);
     });
   }

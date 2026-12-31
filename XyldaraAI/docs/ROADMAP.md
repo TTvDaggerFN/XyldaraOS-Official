@@ -7,7 +7,7 @@ Unbuilt features are listed as future work, not as promises or partial claims.
 | Version | Milestone | Status in this repository |
 | --- | --- | --- |
 | 0.1.0 | Core AI engine and working local chat | **Delivered** (local core, read-only tools, local web UI; historical baseline). |
-| **0.2.0** | Cloud AI and intelligent model routing | **Partially implemented and verified with unit/stub tests:** opt-in OpenAI-compatible cloud provider, `local-only` / `auto` / `cloud-preferred` routing with health checks and local fallback, environment-only key, rate-limit retry, diagnostics, and a black/gold/white UI. No live external cloud test, OS keychain, consent dialog, in-UI switching, or complexity/cost scoring yet. |
+| **0.2.0** | Cloud AI and intelligent model routing | **Partially implemented and verified with unit/stub tests:** opt-in   OpenAI-compatible cloud provider, `local-only` / `auto` / `cloud-preferred` routing with health checks and local fallback, environment-only key, rate-limit retry, diagnostics, and a graphite/titanium/crimson UI. No live external cloud test, OS keychain, consent dialog, in-UI switching, or complexity/cost scoring yet. |
 | 0.3.0 | Persistent memory and personalization | **Not started.** |
 | 0.4.0 | Tool calling and task execution (beyond read-only) | **Partial foundations only:** tool registry, permissions, planning, task tracking, cancellation, four read-only tools. No write/file/OS tools, pause/resume loop, or sandboxed execution. |
 | 0.5.0 | Xyldara AutoPilot and Driver Scout | **Not started in Xyldara AI.** No hardware diagnosis, driver lookup, signatures, installation, or rollback. XYLDARA OS separately has a read-only PCI/hardware inventory foundation. |
@@ -61,8 +61,8 @@ Unbuilt features are listed as future work, not as promises or partial claims.
 - **Diagnostics and UI**: `/api/status` reports cloud enabled/configured/active
   state without secrets; `xyai doctor` checks cloud authorization; the web UI
   shows the active route, mode, local/cloud badge, privacy posture, and cloud
-  status. The interface was rebuilt in black, gold, and white with an original
-  circular gold/white Y emblem.
+  status. The interface uses the XYLDARA OS graphite, titanium, and crimson
+  palette with the geometric X emblem (refreshed 2026-12-31).
 - **Verification**: 90 unit tests (including the cloud stub, routing, and
   capability-guard tests), 7/7 live local tests on the pinned model (local-only
   default unchanged), `xyai doctor` 10/10, and real-browser review. No live
@@ -83,9 +83,9 @@ Unbuilt features are listed as future work, not as promises or partial claims.
 5. In-UI model selection and a persistent token/cost ledger.
 6. A live cloud integration test with a real endpoint; stub tests prove the
    protocol handling only.
-7. The exact logo image supplied in the design brief is not embedded yet because
-   the chat attachment was not available as a file in the workspace; the UI
-   currently uses an original gold/white circular Y emblem.
+7. The UI uses the original XYLDARA geometric X emblem; the earlier raster logo
+   from the 0.1.0 design brief was not available as a workspace file and is not
+   embedded.
 
 ## 0.3.0 — Persistent memory and personalization
 

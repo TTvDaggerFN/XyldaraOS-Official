@@ -47,9 +47,10 @@ upstream GGUF quantized by Qwen; no modifications were made by this project.
 
 Xyldara AI's Python package has **zero third-party Python dependencies** and the
 web UI has **zero JavaScript/CSS libraries, web fonts, or external assets**. The
-UI's `favicon.svg` and circular gold/white Y emblem are original project artwork.
-The exact raster logo image from the design request was not available as a file
-in this workspace and is not embedded; the original emblem is an interim mark.
+UI's `favicon.svg` and sidebar X emblem are original project artwork based on
+the XYLDARA OS geometric emblem in `branding/`. The earlier raster logo image
+from the 0.1.0 design request was not available as a file in this workspace and
+is not embedded.
 
 | Tool / component | Version tested | License | Role |
 | --- | --- | --- | --- |

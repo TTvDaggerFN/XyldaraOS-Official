@@ -93,10 +93,11 @@ build and the QEMU/OVMF test run are recorded in
   not started (no installer in this release).
 - Real hardware validation (Lenovo B50): not done; only QEMU/OVMF with KVM
   has run this ISO.
-- Xyldara AI: 90/90 unit tests pass after the rename, but the AI web UI
-  still uses the earlier black/gold palette and the existing
-  `docs/screenshots/xyai-web-*.png` images predate the XYLDARA OS visual
-  identity. OS-level AI integration is planned for 0.8.0.
+- Xyldara AI: 90/90 unit tests pass after the rename. The AI web UI now uses
+  the XYLDARA palette (graphite, titanium, crimson) with the geometric X
+  emblem, and the five `XyldaraAI/docs/screenshots/xyai-web-*.png` images were
+  recaptured on 2026-12-31 from the live local backend. OS-level AI
+  integration is planned for 0.8.0.
 - The default image omits `linux-firmware-amd` (non-GPU AMD firmware) to fit
   the build disk.
 - Bluetooth (no BlueZ service), a user management UI, password change, and

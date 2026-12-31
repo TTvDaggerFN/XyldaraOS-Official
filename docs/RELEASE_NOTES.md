@@ -64,6 +64,7 @@ the multi-user session picker, and per-user settings.
 
 - Legacy binaries: `/usr/local/bin/yee-shell`, `yee-settings`
   (→ `xyldara-control`), `yee-files`, `yee-store` (→ `xyldara-store`),
+  `yee-browser` (→ `xyldara-browser`),
   `yee-hwd`, `yee-lockscreen`, `yee-login`, `yee-session`, `yee-welcome`,
   `yee-release`, `yee-wifi-sim`, and `yee-hw-report` are symlinks to the new
   binaries.
@@ -168,24 +169,73 @@ the multi-user session picker, and per-user settings.
   permission prompt UI, and the catalog list does not scroll (three live
   packages). Details: [STORE.md](STORE.md).
 
+### Xyldara Browser 0.1 preview (0.8.0 roadmap item)
+
+- `xyldara-browser` (Qt 6/QML + Qt WebEngine 6.140.1 / Chromium 140,
+  `/usr/local/bin`, `yee-browser` alias, Super+B shortcut,
+  `xyldara-browser.desktop` desktop entry): a private web browser that renders
+  real pages with the Chromium-based Qt WebEngine engine.
+- Private profile: off-the-record (no history, cookies, or cache on disk);
+  **Clear** deletes all cookies and clears the HTTP cache.
+- Built-in `xyldara://` scheme pages: `xyldara://start` (private start page
+  with a green "Private session ready" badge and cards for the dashboard and
+  about page), `xyldara://privacy` (privacy dashboard with the blocked
+  request count, blocklist path/domains, and privacy facts), and
+  `xyldara://about` (version, Qt WebEngine/Chromium versions, private
+  profile, start page, blocklist, blocked count).
+- Tracker blocking: a URL request interceptor blocks `http`, `https`, `ws`,
+  and `wss` requests to the 16 domains in
+  `/etc/xyldara/browser/blocklist.conf` and their subdomains, counts them,
+  and logs `XYLDARA_BROWSER_BLOCKED`; the window shows `Blocked: N`.
+  `XYLDARA_BROWSER_BLOCKLIST` overrides the blocklist file.
+- Browser window (Qt Quick, 1000×560, labwc): header with **Clear** and
+  **Privacy**; toolbar with **Back**, **Forward**, **Reload**, **Home**, an
+  address field (a click selects the whole address), and **Go**; the page
+  view; a green/red status footer; a `Blocked: N` counter.
+- CLI: `xyldara-browser [URL]` / `--url URL`, `version`, `info [--json]`, and
+  `check <URL>` (headless engine load, JavaScript read of title and text,
+  blocked count; exit codes 0 ok, 2 usage/refused address, 3 load failed,
+  4 check failed). Address input accepts `http`, `https`, `xyldara`, `about`,
+  `data`, and `file`; other schemes are refused before any load.
+- Limits: one window and one page (no tabs, bookmarks, history, downloads,
+  find-in-page, or password manager); always off-the-record; static domain
+  blocklist only (no filter lists, URL rules, element hiding, per-site
+  exceptions, or fingerprinting protection); no proxy UI, extensions, or DRM;
+  the Chromium sandbox is disabled in the root session; no Start launcher
+  row. Details: [BROWSER.md](BROWSER.md).
+
 ### Tests
 
 See [BUILD.md](BUILD.md) for the detailed 0.7.0 test record. The build with
-the XYR 0.1 preview, the Xyldara Store 0.1 preview, and the QEMU/OVMF test run
-(**80/80 checks in 1183.32 s**) are recorded in
+the XYR 0.1 preview, the Xyldara Store 0.1 preview, the Xyldara Browser 0.1
+preview, and the QEMU/OVMF test run
+(**82/82 checks in 1230.15 s**) are recorded in
 `docs/test-evidence/linux-iso-boot-0.7.0.json` and
 `docs/test-evidence/linux-iso-boot-0.7.0-serial.log` (ISO SHA-256
-`c0c8f8bfdb391195320da755727998ed8e270696e37cee9dcca9ffe9b9c5b83c`). The run
+`bfa82215c4bf8faa820bc179af3754e8cebe4b57ca4c1203dd69ca10ef52b69d`). The run
 includes the XYR checks (verification, sandbox, permissions, non-root,
 desktop sample, authoring CLI) and the two Store checks: the Store CLI
 (signed live and temporary repositories, text/JSON catalog, non-root
 refusal, install/update/remove with sandboxed runs, tampered index, unsigned
 index, same-size package tamper, unsigned package in `build-index`,
 untrusted package signer, cleanup) and the Store window (open, row 0 Install
-of `org.xyldara.xyr-probe`, Refresh, row 0 Remove, Alt+F4). Store
+of `org.xyldara.xyr-probe`, Refresh, row 0 Remove, Alt+F4), and the two
+Browser checks: the Browser `check` CLI (version/info, built-in pages,
+JavaScript in a `data:` page, blocked tracker domain and subdomain, unlisted
+host not blocked, refused addresses) and the Browser window (tracker page,
+Home to the start page, Privacy dashboard, Back/Forward, typed
+`xyldara://about` in the address bar, Clear, Alt+F4). Store
 screenshots: `docs/screenshots/xyldara-store-0.7.0.png`,
 `xyldara-store-installed-0.7.0.png`, `xyldara-store-refreshed-0.7.0.png`,
-and `xyldara-store-removed-0.7.0.png`; the XYR sample screenshots are
+and `xyldara-store-removed-0.7.0.png`; Browser screenshots:
+`docs/screenshots/xyldara-browser-0.7.0.png`,
+`xyldara-browser-tracker-0.7.0.png`,
+`xyldara-browser-privacy-0.7.0.png`,
+`xyldara-browser-about-0.7.0.png`,
+`xyldara-browser-back-0.7.0.png`,
+`xyldara-browser-forward-0.7.0.png`,
+`xyldara-browser-cleared-0.7.0.png`, and
+`xyldara-browser-desktop-back-0.7.0.png`; the XYR sample screenshots are
 `docs/screenshots/xyldara-xyr-sample-0.7.0.png` (root desktop) and
 `docs/screenshots/xyldara-xyr-sample-xyldara-0.7.0.png` (xyldara desktop).
 
@@ -198,6 +248,15 @@ and `xyldara-store-removed-0.7.0.png`; the XYR sample screenshots are
   dependency resolution or rollback, no key rotation or revocation list, and
   no permission prompt UI. The QEMU run covers the window's install, refresh,
   and remove paths; the CLI covers update. The window does not scroll.
+- Xyldara Browser 0.1: one window and one page (no tabs, bookmarks, history,
+  downloads, find-in-page, or password manager), always off-the-record (Clear
+  removes cookies and the HTTP cache only), static domain blocklist only (no
+  filter lists, URL rules, element hiding, per-site exceptions, or
+  fingerprinting protection), no custom user agent, proxy UI, extensions, or
+  DRM, the Chromium sandbox is disabled in the root session, and there is no
+  Start launcher row (shell, desktop entry, or Super+B). Real network
+  browsing, HTTPS certificate errors, media playback, downloads, and
+  non-root browser sessions are not tested in QEMU.
 - Real hardware validation (Lenovo B50): not done; only QEMU/OVMF with KVM
   has run this ISO.
 - Xyldara AI: 90/90 unit tests pass after the rename. The AI web UI now uses

@@ -50,6 +50,9 @@
     <keybind key="W-e">
       <action name="Execute" command="/usr/local/bin/xyldara-files" />
     </keybind>
+    <keybind key="W-b">
+      <action name="Execute" command="/usr/local/bin/xyldara-browser" />
+    </keybind>
     <!-- Lock the session (ext-session-lock lock screen). -->
     <keybind key="W-l">
       <action name="Execute" command="/usr/local/bin/xyldara-lockscreen" />

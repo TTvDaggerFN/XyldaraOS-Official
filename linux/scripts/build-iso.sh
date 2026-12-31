@@ -31,7 +31,7 @@ if [ ! -x "$PROOT" ] || [ ! -x "$ROOTS/usr/bin/pacman" ]; then
     echo "Arch build environment is missing; run linux/scripts/setup-arch-env.sh first." >&2
     exit 1
 fi
-if [ ! -x "$ROOTS/usr/bin/g++" ] || [ ! -x "$ROOTS/usr/bin/cmake" ] || [ ! -d "$ROOTS/usr/lib/cmake/Qt6Quick" ] || [ ! -d "$ROOTS/usr/lib/cmake/LayerShellQt" ] \
+if [ ! -x "$ROOTS/usr/bin/g++" ] || [ ! -x "$ROOTS/usr/bin/cmake" ] || [ ! -d "$ROOTS/usr/lib/cmake/Qt6Quick" ] || [ ! -d "$ROOTS/usr/lib/cmake/Qt6WebEngineQuick" ] || [ ! -d "$ROOTS/usr/lib/cmake/LayerShellQt" ] \
     || [ ! -x "$ROOTS/usr/bin/wayland-scanner" ] || [ ! -f "$ROOTS/usr/include/security/pam_appl.h" ] \
     || [ ! -f "$ROOTS/usr/share/wayland-protocols/staging/ext-session-lock/ext-session-lock-v1.xml" ]; then
     echo "Qt 6 / layer-shell-qt / Wayland / PAM build tools are missing; run linux/scripts/setup-arch-env.sh to update the build environment." >&2
@@ -137,6 +137,7 @@ build_component linux/hwd xyldara-hwd ""
 build_component linux/settings xyldara-control settings
 build_component linux/files xyldara-files files
 build_component linux/store xyldara-store store
+build_component linux/browser xyldara-browser browser
 build_component linux/login xyldara-lockscreen ""
 build_component linux/xyr xyldara-xyr ""
 build_component linux/xyr-sample xyldara-xyr-sample ""
@@ -144,7 +145,7 @@ build_component linux/xyr-sample xyldara-xyr-sample ""
 # Compatibility aliases: scripts and existing YeeYeeOS development
 # installations that call the old /usr/local/bin/yee-* names keep working.
 for pair in             "yee-shell:xyldara-shell" "yee-settings:xyldara-control" \
-            "yee-files:xyldara-files" "yee-store:xyldara-store" \
+            "yee-files:xyldara-files" "yee-store:xyldara-store" "yee-browser:xyldara-browser" \
             "yee-hwd:xyldara-hwd" \
             "yee-lockscreen:xyldara-lockscreen" "yee-login:xyldara-login" \
             "yee-session:xyldara-session" "yee-welcome:xyldara-welcome" \
@@ -182,6 +183,7 @@ for unit in \
     "$AIROOT/usr/share/applications/xyldara-control.desktop" \
     "$AIROOT/usr/share/applications/xyldara-files.desktop" \
     "$AIROOT/usr/share/applications/xyldara-store.desktop" \
+    "$AIROOT/usr/share/applications/xyldara-browser.desktop" \
     "$AIROOT/usr/share/xyldara/branding/xyldara-emblem.svg" \
     "$AIROOT/usr/share/xyldara/branding/xyldara-boot-splash.svg" \
     "$AIROOT/usr/share/icons/hicolor/scalable/apps/xyldara-app-icon.svg" \
@@ -215,6 +217,14 @@ for unit in \
     "$AIROOT/usr/share/xyldara/store/main.qml" \
     "$AIROOT/usr/share/xyldara/store/StoreButton.qml" \
     "$AIROOT/usr/share/xyldara/store/XyldaraEmblem.qml" \
+    "$AIROOT/usr/share/xyldara/browser/main.qml" \
+    "$AIROOT/usr/share/xyldara/browser/BrowserButton.qml" \
+    "$AIROOT/usr/share/xyldara/browser/XyldaraEmblem.qml" \
+    "$AIROOT/etc/xyldara/browser/blocklist.conf" \
+    "$AIROOT/usr/local/bin/xyldara-browser" \
+    "$AIROOT/usr/lib/libQt6WebEngineCore.so.6" \
+    "$AIROOT/usr/lib/libQt6WebEngineQuick.so.6" \
+    "$AIROOT/usr/lib/qt6/QtWebEngineProcess" \
     "$AIROOT/usr/bin/labwc" \
     "$AIROOT/usr/bin/seatd" \
     "$AIROOT/usr/bin/runuser" \

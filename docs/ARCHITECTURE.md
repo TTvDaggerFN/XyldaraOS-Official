@@ -22,7 +22,7 @@ builds the experience, services, runtime, and ecosystem.
 | Display protocol | Wayland | Active on tty1 |
 | Compositor / window management | `labwc` 0.20.3 (wlroots stacking compositor) | Runs on tty1 with SSD titlebars, default labwc key/mouse bindings, 4 virtual desktops; Xyldara theme in `/usr/share/themes/Xyldara/openbox-3/`. Drag-to-edge snapping (left/right half of the usable area), corner snapping (a quarter), top-edge maximize, and corner resizing (width and height together) are exercised by the boot test with the mouse |
 | Desktop technology | Qt 6 and QML | `xyldara-shell` (Qt Quick software rendering, Qt LayerShellQt) draws the desktop, top bar, and dock as layer-shell surfaces |
-| Applications | Qt 6 / QML | `xyldara-control`, `xyldara-files`, `xyldara-hwd` (Qt 6 Core), `xyldara-store` (Xyldara Store 0.1 preview), `xyldara-xyr` (Xyldara Runtime 0.1 preview), and the Qt Quick sample `xyldara-xyr-sample` installed in `/usr/local/bin` (see `docs/XYR.md` and `docs/STORE.md`) |
+| Applications | Qt 6 / QML | `xyldara-control`, `xyldara-files`, `xyldara-hwd` (Qt 6 Core), `xyldara-store` (Xyldara Store 0.1 preview), `xyldara-browser` (Xyldara Browser 0.1 preview, Qt WebEngine), `xyldara-xyr` (Xyldara Runtime 0.1 preview), and the Qt Quick sample `xyldara-xyr-sample` installed in `/usr/local/bin` (see `docs/XYR.md`, `docs/STORE.md`, and `docs/BROWSER.md`) |
 | Graphics | virtio-gpu/DRM with wlroots pixman renderer and Mesa included; hardware GL/Vulkan not exercised | Software rendering only in tests |
 | CPU microcode / firmware | `intel-ucode`, `amd-ucode`, `linux-firmware` default set without `linux-firmware-amd` (1.5 GiB non-GPU AMD) | Installed in the live root (402 MiB of firmware) |
 | Hardware detection | `xyldara-hwd` + enabled oneshot `xyldara-hwd.service`; `/usr/local/bin/xyldara-hw-report` | Writes `/run/xyldara/hardware.json` at boot; `--json` and `--summary` for tools and consoles. `xyldara-hw-report` writes a hardware test bundle (`report.md`, `hardware.json`, `logs/`) for physical-machine runs; `getty@tty2.service` gives a text console next to the tty1 desktop |
@@ -35,12 +35,13 @@ builds the experience, services, runtime, and ecosystem.
 
 - Sources: `linux/shell/` (`src/main.cpp`, `qml/main.qml`, `qml/XyldaraButton.qml`,
   `qml/XyldaraChip.qml`), `linux/settings/`, `linux/files/`, `linux/store/`,
+  `linux/browser/`,
   `linux/hwd/`, and `linux/login/` (`xyldara-lockscreen`). `build-iso.sh`
   compiles each component with CMake in the Arch build environment and
   installs
-  `/usr/local/bin/xyldara-shell|xyldara-control|xyldara-files|xyldara-store|xyldara-hwd|xyldara-lockscreen`
+  `/usr/local/bin/xyldara-shell|xyldara-control|xyldara-files|xyldara-store|xyldara-browser|xyldara-hwd|xyldara-lockscreen`
   (plus `xyldara-xyr` and `xyldara-xyr-sample`) and QML files under
-  `/usr/share/xyldara/{shell,settings,files,store}/`
+  `/usr/share/xyldara/{shell,settings,files,store,browser}/`
   (including the shared `XyldaraEmblem.qml` brand component) and the
   `xyldara-login` shell script. Original SVG brand assets are installed in
   `/usr/share/xyldara/branding/` and as `/usr/share/icons/hicolor/scalable/apps/xyldara-app-icon.svg`.
@@ -306,7 +307,15 @@ builds the experience, services, runtime, and ecosystem.
   `XYR_STORE_REMOVED`, and `XYR_STORE_INDEX` markers for the catalog and
   package actions (errors go to stderr as `xyldara-store: <message>` with
   exit codes 2 usage, 3 invalid repository/index or package mismatch, 4
-  untrusted signature, 5 operation failed).
+  untrusted signature, 5 operation failed). `xyldara-browser` prints
+  `XYLDARA_BROWSER_INFO` lines for `info`, `XYLDARA_BROWSER_READY
+  version=0.1.0 engine=QtWebEngine webengine=... chromium=... profile=private`,
+  `XYLDARA_BROWSER_LOAD ok=<0|1> url=... title=... blocked=N`,
+  `XYLDARA_BROWSER_BLOCKED host=... url=... count=N`,
+  `XYLDARA_BROWSER_CLEAR ok=1`, and `XYLDARA_BROWSER_CHECK ok=<0|1> ...` for
+  the headless `check` command (errors go to stderr as `xyldara-browser:
+  <message>`; exit codes 2 usage or refused address, 3 load failed, 4 check
+  failed).
 
 ## Planned layers (later releases)
 
@@ -344,8 +353,31 @@ builds the experience, services, runtime, and ecosystem.
 - **Xyldara AI:** optional assistant. The existing `XyldaraAI/` 0.2.0 Python
   core is preserved for later integration. The OS must work offline and
   without AI; privileged changes require explicit approval.
-- **Xyldara Browser:** original Qt-based privacy browser. Not started; do not
-  claim completion without real engine integration and tests.
+- **Xyldara Browser:** original Qt-based privacy browser. 0.1 preview (done
+  in QEMU): `xyldara-browser` (`linux/browser/`, Qt 6/QML + Qt WebEngine
+  6.140.1 / Chromium 140) runs an off-the-record `QQuickWebEngineProfile`
+  (no history, cookies, or cache on disk). A custom `xyldara://` scheme
+  handler serves the built-in start page, privacy dashboard, and about page;
+  a `QWebEngineUrlRequestInterceptor` blocks `http`/`https`/`ws`/`wss`
+  requests whose host matches the 16 tracker domains in
+  `/etc/xyldara/browser/blocklist.conf` (subdomains match;
+  `XYLDARA_BROWSER_BLOCKLIST` overrides the file) and counts them. The
+  1000×560 Qt Quick window has header **Clear**/**Privacy** buttons and a
+  `Blocked: N` counter, a toolbar with **Back**, **Forward**, **Reload**,
+  **Home**, an address field, and **Go**, a `WebEngineView` page area, and a
+  green/red status footer; Super+B opens it and the desktop entry
+  `xyldara-browser.desktop` is installed. CLI `version`, `info [--json]`,
+  `check <URL>` (headless engine load, JavaScript read, blocked count), and
+  window URL arguments. QEMU tests: CLI check (version/info, built-in pages,
+  data: page with JavaScript and blocked tracker domain plus subdomain,
+  unlisted host not blocked, refused addresses exit 2) and window check
+  (tracker page, Home, Privacy dashboard, Back/Forward, address bar typed
+  `xyldara://about`, Clear, Alt+F4 back to the desktop). Limits: one window
+  and one page (no tabs, bookmarks, history, or downloads), always
+  off-the-record, static domain blocklist only (no filter lists, URL rules,
+  element hiding, or per-site exceptions), no proxy UI, extensions, or DRM,
+  Chromium sandbox disabled in the root session, no Start launcher row. See
+  `docs/BROWSER.md`.
 - **Xyldara Defender:** integrity, signature, scanning, firewall UI,
   quarantine, logs, and update verification inside established Linux security
   mechanisms. Not started.

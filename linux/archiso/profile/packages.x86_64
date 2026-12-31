@@ -62,6 +62,8 @@ qt6-base
 qt6-declarative
 qt6-wayland
 qt6-svg
+# 0.8.0 Xyldara Browser: Chromium-based Qt WebEngine for the built-in browser.
+qt6-webengine
 pipewire
 pipewire-pulse
 pipewire-alsa

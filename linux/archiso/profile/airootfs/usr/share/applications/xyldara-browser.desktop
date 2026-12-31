@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Xyldara Browser
+Name[de]=Xyldara Browser
+Comment=Private web browser with tracker blocking
+Comment[de]=Privater Webbrowser mit Tracker-Blockierung
+Exec=/usr/local/bin/xyldara-browser
+Icon=xyldara-app-icon
+Terminal=false
+Categories=Network;WebBrowser;
+Keywords=xyldara;browser;web;internet;private;
+StartupNotify=true

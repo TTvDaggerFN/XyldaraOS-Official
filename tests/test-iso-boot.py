@@ -19,7 +19,8 @@ point (xyldara-wifi-sim), the hardware test kit command `xyldara-hw-report` (wit
 `--tone`) and the getty on tty2, the Super+L lock screen, and Restart and
 Power off from the Power panel. Xyldara Store 0.1 covers signed repositories,
 catalog listing, and install, update, and remove through the CLI and the
-Store window.
+Store window. Xyldara Browser 0.1 covers a private Qt WebEngine (Chromium)
+browser with tracker blocking, tested headlessly (`check`) and as a labwc window.
 """
 from __future__ import annotations
 
@@ -35,6 +36,7 @@ import subprocess
 import sys
 import threading
 import time
+import urllib.parse
 import zlib
 from pathlib import Path
 
@@ -205,6 +207,8 @@ def color_pixels(src: Path, x0: int, y0: int, x1: int, y1: int, kind: str) -> in
             if kind == "green" and g > 130 and g > r + 50 and g > b + 25:
                 total += 1
             elif kind == "red" and r > 170 and r > g + 80 and r > b + 80:
+                total += 1
+            elif kind == "blue" and b > 170 and b > r + 60 and b > g + 30:
                 total += 1
     return total
 
@@ -391,6 +395,8 @@ def run_test(args: argparse.Namespace) -> int:
         "XYR pack and keygen author .xyldara packages (signed and unsigned), reject unsafe source trees, and verify signed packages with a trusted key, as root and as xyldara",
         "Xyldara Store installs, updates, and removes signed packages from signed repositories (CLI): signer trust, tamper rejection, and root-only changes",
         "Xyldara Store window lists the signed catalog and installs, refreshes, and removes the no-permission probe package with mouse clicks",
+        "Xyldara Browser check loads pages with the Qt WebEngine (Chromium) engine, runs JavaScript, and blocks tracker domains (headless engine)",
+        "Xyldara Browser window shows the private start page, blocks a tracker request, navigates with the address bar and Back/Forward/Home buttons, opens the privacy dashboard, clears data, and returns to the desktop",
     ]
 
     def fail_rest(reason: str) -> None:
@@ -684,7 +690,7 @@ def run_test(args: argparse.Namespace) -> int:
             check(names[3], kern_ok, "uname Linux x86_64 + /proc/version" if kern_ok else "kernel evidence missing")
 
             tools_list = ("xyldara-welcome", "xyldara-release", "xyldara-splash", "xyldara-login", "xyldara-session", "xyldara-shell",
-                          "xyldara-hwd", "xyldara-hw-report", "xyldara-control", "xyldara-files", "xyldara-store", "xyldara-lockscreen")
+                          "xyldara-hwd", "xyldara-hw-report", "xyldara-control", "xyldara-files", "xyldara-store", "xyldara-browser", "xyldara-lockscreen")
             ident = run_cmd(
                 "hostname; cat /proc/cmdline; for t in " + " ".join(tools_list) + "; do command -v $t; done; echo XYLDARA_END",
                 "XYLDARA_END")
@@ -710,15 +716,17 @@ def run_test(args: argparse.Namespace) -> int:
                 "for s in systemd-networkd iwd; do "
                 "systemctl is-enabled $s >/dev/null 2>&1 && echo \"$s=still_enabled\" || echo \"$s=retired\"; done; "
                 "test ! -e /etc/systemd/network/20-wired.network && echo netprofiles=removed || echo netprofiles=present; "
-                "for b in labwc xyldara-shell xyldara-hwd xyldara-control xyldara-files xyldara-store xyldara-lockscreen xyldara-login "
+                "for b in labwc xyldara-shell xyldara-hwd xyldara-control xyldara-files xyldara-store xyldara-browser xyldara-lockscreen xyldara-login "
                 "NetworkManager nmcli wpa_supplicant pipewire wireplumber wpctl; do "
                 "command -v $b >/dev/null && echo \"bin_$b=yes\" || echo \"bin_$b=no\"; done; "
                 "test -f /etc/pam.d/xyldara-login && echo pam_config=yes || echo pam_config=no; "
                 "test -f /etc/pam.d/yee-login && echo legacy_pam=yes || echo legacy_pam=no; "
-                "test -L /usr/local/bin/yee-shell && test -L /usr/local/bin/yee-settings && test -L /usr/local/bin/yee-store && echo legacy_aliases=yes || echo legacy_aliases=no; "
+                "test -L /usr/local/bin/yee-shell && test -L /usr/local/bin/yee-settings && test -L /usr/local/bin/yee-store && test -L /usr/local/bin/yee-browser && echo legacy_aliases=yes || echo legacy_aliases=no; "
                 "test -f /usr/share/xyldara/branding/xyldara-emblem.svg && test -f /usr/share/xyldara/branding/xyldara-boot-splash.svg && test -f /usr/share/icons/hicolor/scalable/apps/xyldara-app-icon.svg && echo brand_assets=yes || echo brand_assets=no; "
-                "test -f /usr/share/applications/xyldara-control.desktop && test -f /usr/share/applications/xyldara-files.desktop && test -f /usr/share/applications/xyldara-store.desktop && echo desktop_entries=yes || echo desktop_entries=no; "
+                "test -f /usr/share/applications/xyldara-control.desktop && test -f /usr/share/applications/xyldara-files.desktop && test -f /usr/share/applications/xyldara-store.desktop && test -f /usr/share/applications/xyldara-browser.desktop && echo desktop_entries=yes || echo desktop_entries=no; "
                 "test -f /usr/share/xyldara/store/repo/index.json && test -f /usr/share/xyldara/store/repo/index.json.sig && test -f /etc/xyldara/store/trusted/xyldara-live.pem && grep -qx '/usr/share/xyldara/store/repo' /etc/xyldara/store/sources.conf && echo store_repo=yes || echo store_repo=no; "
+                "test -f /etc/xyldara/browser/blocklist.conf && test -f /usr/lib/qt6/QtWebEngineProcess && echo browser_engine=yes || echo browser_engine=no; "
+                "ldconfig -p | grep -q libQt6WebEngineCore && echo webengine_lib=yes || echo webengine_lib=no; "
                 "test -f /etc/xyldara-login/labwc/rc.xml && echo login_config=yes || echo login_config=no; "
                 "nmcli --version 2>/dev/null | grep -q 'nmcli tool' && echo nmcli_version=yes || echo nmcli_version=no; "
                 "ldconfig -p | grep -q libLayerShellQtInterface && echo layershell=yes || echo layershell=no; "
@@ -730,7 +738,7 @@ def run_test(args: argparse.Namespace) -> int:
             m_fw = re.search(r"^fw_mb=(\d+)", fw, re.M)
             fw_mb = int(m_fw.group(1)) if m_fw else 0
             bins_list = ("labwc", "xyldara-shell", "xyldara-hwd", "xyldara-control", "xyldara-files",
-                         "xyldara-store", "xyldara-lockscreen", "xyldara-login", "NetworkManager", "nmcli",
+                         "xyldara-store", "xyldara-browser", "xyldara-lockscreen", "xyldara-login", "NetworkManager", "nmcli",
                          "wpa_supplicant", "pipewire", "wireplumber", "wpctl")
             bins_ok = all(has_output_line(fw, f"bin_{b}=yes") for b in bins_list)
             fw_ok = (
@@ -754,6 +762,8 @@ def run_test(args: argparse.Namespace) -> int:
                 and has_output_line(fw, "brand_assets=yes")
                 and has_output_line(fw, "desktop_entries=yes")
                 and has_output_line(fw, "store_repo=yes")
+                and has_output_line(fw, "browser_engine=yes")
+                and has_output_line(fw, "webengine_lib=yes")
             )
             check(names[5], fw_ok,
                   f"firmware {fw_mb} MiB, {fw_hits}/9 vendor sets, ucode, NetworkManager+resolved+xyldara-hwd enabled, "
@@ -2712,6 +2722,363 @@ def run_test(args: argparse.Namespace) -> int:
                 f"frame_ok={store_frame_ok} install={store_inst_ok} refresh={store_ref_ok} remove={store_rm_ok} "
                 f"closed={store_closed} back_diff={store_back_diff:.1%}")
             check(names[79], store_gui_ok, store_gui_detail)
+
+            # ---- Xyldara Browser 0.1: headless Qt WebEngine (Chromium) engine
+            # check. `check` loads a page offscreen, waits for loadFinished,
+            # runs JavaScript in the page, reports tracker requests blocked by
+            # the domain blocklist, and exits (0 ok, 2 usage, 3 load failed).
+            browser_cli_setup = strip_ansi(run_cmd(
+                "echo; printf '# test blocklist\\ntracker.xyldara.test\\n' > /tmp/xyldara-browser-test.conf; "
+                "echo blocklist_domains=$(grep -Evc '^[[:space:]]*(#|$)' /etc/xyldara/browser/blocklist.conf); "
+                "xyldara-browser version; echo version_rc=$?; "
+                "xyldara-browser info; echo info_rc=$?; "
+                "test -x /usr/local/bin/xyldara-browser && test -L /usr/local/bin/yee-browser && "
+                "test -f /usr/share/applications/xyldara-browser.desktop && test -f /usr/share/xyldara/browser/main.qml && "
+                "test -f /etc/xyldara/browser/blocklist.conf && test -f /usr/lib/qt6/QtWebEngineProcess && "
+                "echo browser_files=yes || echo browser_files=no; "
+                "echo XYLDARA_END", "XYLDARA_END", timeout=15.0))
+            browser_info_out = strip_ansi(run_cmd(
+                "echo; xyldara-browser info --json; echo; echo BROWSER_INFO_END", "BROWSER_INFO_END", timeout=15.0))
+            browser_info = extract_json(browser_info_out)
+            browser_start_out = strip_ansi(run_cmd(
+                "echo; timeout 40 xyldara-browser check xyldara://start; echo start_rc=$?; echo BROWSER_START_END",
+                "BROWSER_START_END", timeout=50.0))
+            browser_privacy_out = strip_ansi(run_cmd(
+                "echo; timeout 40 xyldara-browser check xyldara://privacy; echo privacy_rc=$?; echo BROWSER_PRIVACY_END",
+                "BROWSER_PRIVACY_END", timeout=50.0))
+            browser_track_html = ('<html><head><title>Tracker Test</title></head><body><h1 id="h">before</h1>'
+                                  '<img src="http://tracker.xyldara.test/pixel.png">'
+                                  '<script>document.getElementById("h").textContent="JS_OK";</script>'
+                                  '<script src="http://sub.tracker.xyldara.test/a.js"></script></body></html>')
+            browser_plain_html = ('<html><head><title>Normal Page</title></head><body>'
+                                  '<img src="http://other.xyldara.test/x.png">plain</body></html>')
+            browser_track_url = "data:text/html," + urllib.parse.quote(browser_track_html, safe="")
+            browser_plain_url = "data:text/html," + urllib.parse.quote(browser_plain_html, safe="")
+            browser_track_out = strip_ansi(run_cmd(
+                "echo; XYLDARA_BROWSER_BLOCKLIST=/tmp/xyldara-browser-test.conf timeout 40 xyldara-browser check '"
+                + browser_track_url + "'; echo track_rc=$?; echo BROWSER_TRACK_END",
+                "BROWSER_TRACK_END", timeout=50.0))
+            browser_plain_out = strip_ansi(run_cmd(
+                "echo; XYLDARA_BROWSER_BLOCKLIST=/tmp/xyldara-browser-test.conf timeout 40 xyldara-browser check '"
+                + browser_plain_url + "'; echo plain_rc=$?; echo BROWSER_PLAIN_END",
+                "BROWSER_PLAIN_END", timeout=50.0))
+            browser_bad_out = strip_ansi(run_cmd(
+                "echo; xyldara-browser check 'ftp://example.com/x'; echo ftp_rc=$?; "
+                "xyldara-browser check 'javascript:alert(1)'; echo js_rc=$?; "
+                "xyldara-browser check; echo nolink_rc=$?; "
+                "xyldara-browser --bogus; echo bogus_rc=$?; echo BROWSER_BAD_END",
+                "BROWSER_BAD_END", timeout=15.0))
+            browser_files_ok = (
+                has_output_line(browser_cli_setup, "blocklist_domains=16")
+                and has_output_line(browser_cli_setup, "xyldara-browser 0.1.0 (Xyldara Browser, XYLDARA OS)")
+                and has_output_line(browser_cli_setup, "version_rc=0")
+                and has_output_line(browser_cli_setup, "info_rc=0")
+                and has_output_line(browser_cli_setup, "browser_files=yes")
+            )
+            browser_info_ok = False
+            if isinstance(browser_info, dict):
+                browser_info_ok = (
+                    browser_info.get("name") == "Xyldara Browser"
+                    and browser_info.get("version") == "0.1.0"
+                    and browser_info.get("engine") == "QtWebEngine"
+                    and browser_info.get("profile") == "private"
+                    and browser_info.get("home") == "xyldara://start"
+                    and browser_info.get("blocklist") == "/etc/xyldara/browser/blocklist.conf"
+                    and browser_info.get("blockedDomains") == 16
+                    and bool(re.fullmatch(r"\d+\.\d+\.\d+", str(browser_info.get("webengine", ""))))
+                    and bool(re.match(r"^\d+\.", str(browser_info.get("chromium", ""))))
+                    and has_output_line(browser_cli_setup, "XYLDARA_BROWSER_INFO name=Xyldara Browser version=0.1.0")
+                    and has_output_line(browser_cli_setup, "XYLDARA_BROWSER_INFO engine=QtWebEngine webengine=" + str(browser_info.get("webengine")) + " chromium=" + str(browser_info.get("chromium")))
+                    and has_output_line(browser_cli_setup, "XYLDARA_BROWSER_INFO profile=private home=xyldara://start")
+                    and has_output_line(browser_cli_setup, "XYLDARA_BROWSER_INFO blocklist=/etc/xyldara/browser/blocklist.conf domains=16")
+                )
+            browser_start_ok = (
+                re.search(r"^XYLDARA_BROWSER_CHECK ok=1 url=xyldara://start title=Xyldara Start blocked=0 text=Xyldara Start Private start page - no history saved - tracker requests blocked Private session ready Privacy dashboard Blocked requests and the tracker blocklist\. About Xyldara Browser",
+                          browser_start_out, re.M) is not None
+                and has_output_line(browser_start_out, "start_rc=0")
+            )
+            browser_privacy_ok = (
+                re.search(r"^XYLDARA_BROWSER_CHECK ok=1 url=xyldara://privacy title=Privacy Dashboard blocked=0 text=Privacy dashboard Private profile: off-the-record .*Tracker blocklist /etc/xyldara/browser/blocklist\.conf \(16 domains\)\.",
+                          browser_privacy_out, re.M) is not None
+                and has_output_line(browser_privacy_out, "privacy_rc=0")
+            )
+            browser_track_ok_cli = (
+                re.search(r"^XYLDARA_BROWSER_CHECK ok=1 url=data:text/html,.* title=Tracker Test blocked=2 text=JS_OK\r?$",
+                          browser_track_out, re.M) is not None
+                and re.search(r"^XYLDARA_BROWSER_BLOCKED host=tracker\.xyldara\.test url=http://tracker\.xyldara\.test/pixel\.png count=[12]\r?$",
+                              browser_track_out, re.M) is not None
+                and re.search(r"^XYLDARA_BROWSER_BLOCKED host=sub\.tracker\.xyldara\.test url=http://sub\.tracker\.xyldara\.test/a\.js count=[12]\r?$",
+                              browser_track_out, re.M) is not None
+                and has_output_line(browser_track_out, "track_rc=0")
+            )
+            browser_plain_ok = (
+                re.search(r"^XYLDARA_BROWSER_CHECK ok=1 url=data:text/html,.* title=Normal Page blocked=0 text=plain\r?$",
+                          browser_plain_out, re.M) is not None
+                and "XYLDARA_BROWSER_BLOCKED" not in browser_plain_out
+                and has_output_line(browser_plain_out, "plain_rc=0")
+            )
+            browser_bad_ok = (
+                has_output_line(browser_bad_out, "xyldara-browser: Only http, https, and xyldara:// addresses are allowed.")
+                and has_output_line(browser_bad_out, "ftp_rc=2")
+                and has_output_line(browser_bad_out, "js_rc=2")
+                and has_output_line(browser_bad_out, "nolink_rc=2")
+                and has_output_line(browser_bad_out, "bogus_rc=2")
+            )
+            browser_cli_ok = (browser_files_ok and browser_info_ok and browser_start_ok
+                              and browser_privacy_ok and browser_track_ok_cli and browser_plain_ok and browser_bad_ok)
+            browser_cli_detail = (
+                "Xyldara Browser check: version/info (Qt WebEngine " + str(browser_info.get("webengine") if isinstance(browser_info, dict) else "?")
+                + ", Chromium " + str(browser_info.get("chromium") if isinstance(browser_info, dict) else "?")
+                + ", private profile, 16-domain blocklist); headless engine loaded xyldara://start and xyldara://privacy "
+                "(built-in pages); a data: page ran JavaScript (text JS_OK) and its requests to tracker.xyldara.test and "
+                "sub.tracker.xyldara.test were blocked (blocked=2, XYLDARA_BROWSER_BLOCKED markers) while an unlisted host was "
+                "not blocked; ftp/javascript/unknown options exited 2"
+                if browser_cli_ok else
+                f"Browser check mismatch: files={browser_files_ok} info={browser_info_ok} start={browser_start_ok} "
+                f"privacy={browser_privacy_ok} track={browser_track_ok_cli} plain={browser_plain_ok} bad={browser_bad_ok}")
+            check(names[80], browser_cli_ok, browser_cli_detail)
+
+            # ---- Xyldara Browser window: Qt WebEngine (Chromium) page view in
+            # a 1000x560 labwc window. Content origin screen (140,108); header
+            # 58 px; toolbar y 58..106 -> buttons at content y=82 (screen
+            # y=190): Back (192,190), Forward (262,190), Reload (339,190),
+            # Home (409,190), address field (740,190), Go (1082,190); Privacy
+            # button (1068,137), Clear (964,137); page view content y 106..516
+            # -> screen y 214..624; footer status text screen (164..940,
+            # 624..668).
+            browser_gui_html = ('<html><head><title>Tracker Test</title></head><body style="background:#4CC38A">'
+                                '<h1>Tracker Test</h1><img src="http://tracker.xyldara.test/pixel.png"></body></html>')
+            browser_gui_url = "data:text/html," + urllib.parse.quote(browser_gui_html, safe="")
+            send("echo; printf 'tracker.xyldara.test\\n' > /tmp/xyldara-browser-test.conf; "
+                 f"XDG_RUNTIME_DIR={sess_rt} WAYLAND_DISPLAY={sess_wd} XYLDARA_BROWSER_BLOCKLIST=/tmp/xyldara-browser-test.conf "
+                 f"/usr/local/bin/xyldara-browser --url '{browser_gui_url}' >/tmp/xyldara-browser-gui.log 2>&1 & echo XYLDARA_BROWSER_BG")
+            browser_proc = wait_proc("xyldara-browser", 15.0)
+
+            def browser_log() -> str:
+                return strip_ansi(run_cmd(
+                    "echo; cat /tmp/xyldara-browser-gui.log 2>/dev/null; echo; echo BROWSER_LOG_END",
+                    "BROWSER_LOG_END", timeout=8.0))
+
+            def browser_wait_log(predicate, timeout: float = 25.0) -> str:
+                deadline = time.monotonic() + timeout
+                log = ""
+                while time.monotonic() < deadline:
+                    log = browser_log()
+                    if predicate(log):
+                        return log
+                    time.sleep(0.8)
+                return log
+
+            browser_track_load_re = re.compile(
+                r"^XYLDARA_BROWSER_LOAD ok=1 url=data:.* title=Tracker Test blocked=1\r?$", re.M)
+            browser_log_track = (browser_wait_log(lambda t: browser_track_load_re.search(t) is not None, 40.0)
+                                 if browser_proc else "")
+            time.sleep(1.0)
+            browser_track_ppm = artifacts / "xyldara-browser-tracker.ppm"
+            browser_track_png = artifacts / "xyldara-browser-tracker.png"
+            browser_track_shot = qmp_screendump(str(browser_track_ppm)) and browser_track_ppm.is_file()
+            browser_track_diff = 0.0
+            browser_frame = None
+            browser_frame_ok = False
+            browser_track_green = -1
+            if browser_track_shot:
+                ppm_to_png(browser_track_ppm, browser_track_png)
+                browser_track_diff = ppm_diff_ratio(ppm, browser_track_ppm)
+                browser_frame = window_frame(browser_track_ppm)
+                browser_track_green = color_pixels(browser_track_ppm, 150, 225, 1130, 615, "green")
+                browser_frame_ok = (
+                    browser_frame is not None
+                    and 995 <= browser_frame[2] - browser_frame[0] <= 1005
+                    and 580 <= browser_frame[3] - browser_frame[1] <= 590
+                )
+            browser_log_track_ok = (
+                "XYLDARA_BROWSER_READY version=0.1.0 engine=QtWebEngine" in browser_log_track
+                and "profile=private" in browser_log_track
+                and "blockedDomains=1" in browser_log_track
+                and browser_track_load_re.search(browser_log_track) is not None
+                and re.search(r"^XYLDARA_BROWSER_BLOCKED host=tracker\.xyldara\.test url=http://tracker\.xyldara\.test/pixel\.png count=1\r?$",
+                              browser_log_track, re.M) is not None
+            )
+            browser_gui_track_ok = (
+                browser_proc and browser_track_shot and browser_track_png.is_file()
+                and browser_track_png.stat().st_size > 8000 and browser_track_diff >= 0.05
+                and browser_frame_ok and browser_track_green > 150000 and browser_log_track_ok
+            )
+
+            browser_start2_ppm = artifacts / "xyldara-browser.ppm"
+            browser_start2_png = artifacts / "xyldara-browser.png"
+            browser_start2_load_re = re.compile(
+                r"^XYLDARA_BROWSER_LOAD ok=1 url=xyldara://start title=Xyldara Start blocked=1\r?$", re.M)
+            qmp_mouse(409, 190)
+            browser_log_start = (browser_wait_log(lambda t: browser_start2_load_re.search(t) is not None, 25.0)
+                                 if browser_gui_track_ok else "")
+            time.sleep(1.0)
+            browser_start_shot = (qmp_screendump(str(browser_start2_ppm)) and browser_start2_ppm.is_file()
+                                  if browser_gui_track_ok else False)
+            browser_start_diff = 0.0
+            browser_start_red = browser_start_badge = browser_start_addr = -1
+            if browser_start_shot:
+                ppm_to_png(browser_start2_ppm, browser_start2_png)
+                browser_start_diff = ppm_diff_ratio(ppm, browser_start2_ppm)
+                browser_start_red = color_pixels(browser_start2_ppm, 300, 214, 1000, 222, "red")
+                browser_start_badge = color_pixels(browser_start2_ppm, 180, 320, 520, 400, "green")
+                browser_start_addr = bright_pixels(browser_start2_ppm, 460, 178, 1020, 202)
+            browser_gui_start_ok = (
+                browser_start_shot and browser_start2_png.is_file() and browser_start2_png.stat().st_size > 8000
+                and browser_start_diff >= 0.05 and browser_start_red > 3000 and browser_start_badge > 400
+                and browser_start_addr > 50 and browser_start2_load_re.search(browser_log_start) is not None
+            )
+
+            browser_priv_ppm = artifacts / "xyldara-browser-privacy.ppm"
+            browser_priv_png = artifacts / "xyldara-browser-privacy.png"
+            browser_priv_load_re = re.compile(
+                r"^XYLDARA_BROWSER_LOAD ok=1 url=xyldara://privacy title=Privacy Dashboard blocked=1\r?$", re.M)
+            qmp_mouse(1068, 137)
+            browser_log_priv = (browser_wait_log(lambda t: browser_priv_load_re.search(t) is not None, 25.0)
+                                if browser_gui_start_ok else "")
+            time.sleep(1.0)
+            browser_priv_shot = (qmp_screendump(str(browser_priv_ppm)) and browser_priv_ppm.is_file()
+                                 if browser_gui_start_ok else False)
+            browser_priv_blue = -1
+            browser_priv_diff = 0.0
+            if browser_priv_shot:
+                ppm_to_png(browser_priv_ppm, browser_priv_png)
+                browser_priv_blue = color_pixels(browser_priv_ppm, 300, 214, 1000, 222, "blue")
+                browser_priv_diff = ppm_diff_ratio(browser_start2_ppm, browser_priv_ppm)
+            browser_gui_priv_ok = (
+                browser_priv_shot and browser_priv_png.is_file() and browser_priv_png.stat().st_size > 8000
+                and browser_priv_blue > 3000 and browser_priv_diff >= 0.01
+                and browser_priv_load_re.search(browser_log_priv) is not None
+            )
+
+            browser_backbtn_ppm = artifacts / "xyldara-browser-back.ppm"
+            browser_backbtn_png = artifacts / "xyldara-browser-back.png"
+            qmp_mouse(192, 190)
+            browser_log_back = (browser_wait_log(lambda t: len(browser_start2_load_re.findall(t)) >= 2, 25.0)
+                                if browser_gui_priv_ok else "")
+            time.sleep(1.0)
+            browser_backbtn_shot = (qmp_screendump(str(browser_backbtn_ppm)) and browser_backbtn_ppm.is_file()
+                                    if browser_gui_priv_ok else False)
+            browser_backbtn_red = browser_backbtn_green = -1
+            if browser_backbtn_shot:
+                ppm_to_png(browser_backbtn_ppm, browser_backbtn_png)
+                browser_backbtn_red = color_pixels(browser_backbtn_ppm, 300, 214, 1000, 222, "red")
+                browser_backbtn_green = color_pixels(browser_backbtn_ppm, 180, 320, 520, 400, "green")
+            browser_gui_back_ok = (
+                browser_backbtn_shot and browser_backbtn_png.is_file() and browser_backbtn_png.stat().st_size > 8000
+                and browser_backbtn_red > 3000 and browser_backbtn_green > 400
+                and len(browser_start2_load_re.findall(browser_log_back)) >= 2
+            )
+
+            browser_fwd_ppm = artifacts / "xyldara-browser-forward.ppm"
+            browser_fwd_png = artifacts / "xyldara-browser-forward.png"
+            qmp_mouse(262, 190)
+            browser_log_fwd = (browser_wait_log(lambda t: len(browser_priv_load_re.findall(t)) >= 2, 25.0)
+                               if browser_gui_back_ok else "")
+            time.sleep(1.0)
+            browser_fwd_shot = (qmp_screendump(str(browser_fwd_ppm)) and browser_fwd_ppm.is_file()
+                                if browser_gui_back_ok else False)
+            browser_fwd_blue = -1
+            if browser_fwd_shot:
+                ppm_to_png(browser_fwd_ppm, browser_fwd_png)
+                browser_fwd_blue = color_pixels(browser_fwd_ppm, 300, 214, 1000, 222, "blue")
+            browser_gui_fwd_ok = (
+                browser_fwd_shot and browser_fwd_png.is_file() and browser_fwd_png.stat().st_size > 8000
+                and browser_fwd_blue > 3000 and len(browser_priv_load_re.findall(browser_log_fwd)) >= 2
+            )
+
+            browser_about_ppm = artifacts / "xyldara-browser-about.ppm"
+            browser_about_png = artifacts / "xyldara-browser-about.png"
+            browser_about_load_re = re.compile(
+                r"^XYLDARA_BROWSER_LOAD ok=1 url=xyldara://about title=About Xyldara Browser blocked=1\r?$", re.M)
+            browser_log_about = ""
+            browser_about_shot = False
+            browser_about_bright = -1
+            browser_about_diff = 0.0
+            if browser_gui_fwd_ok:
+                qmp_mouse(740, 190)
+                time.sleep(0.6)
+                qmp_type("xyldara://about")
+                time.sleep(0.4)
+                qmp_key("ret")
+                browser_log_about = browser_wait_log(lambda t: browser_about_load_re.search(t) is not None, 30.0)
+                time.sleep(1.0)
+                browser_about_shot = qmp_screendump(str(browser_about_ppm)) and browser_about_ppm.is_file()
+                if browser_about_shot:
+                    ppm_to_png(browser_about_ppm, browser_about_png)
+                    browser_about_bright = bright_pixels(browser_about_ppm, 300, 214, 1000, 222)
+                    browser_about_diff = ppm_diff_ratio(browser_priv_ppm, browser_about_ppm)
+            browser_gui_about_ok = (
+                browser_about_shot and browser_about_png.is_file() and browser_about_png.stat().st_size > 8000
+                and browser_about_bright > 3000 and browser_about_diff >= 0.01
+                and browser_about_load_re.search(browser_log_about) is not None
+            )
+
+            browser_clear_ppm = artifacts / "xyldara-browser-cleared.ppm"
+            browser_clear_png = artifacts / "xyldara-browser-cleared.png"
+            qmp_mouse(964, 137)
+            browser_log_clear = (browser_wait_log(lambda t: "XYLDARA_BROWSER_CLEAR ok=1" in t, 12.0)
+                                 if browser_gui_about_ok else "")
+            time.sleep(0.8)
+            browser_clear_shot = (qmp_screendump(str(browser_clear_ppm)) and browser_clear_ppm.is_file()
+                                  if browser_gui_about_ok else False)
+            browser_clear_green = -1
+            if browser_clear_shot:
+                ppm_to_png(browser_clear_ppm, browser_clear_png)
+                browser_clear_green = color_pixels(browser_clear_ppm, 164, 626, 940, 666, "green")
+            browser_gui_clear_ok = (
+                browser_clear_shot and browser_clear_green > 20 and "XYLDARA_BROWSER_CLEAR ok=1" in browser_log_clear
+            )
+
+            qmp_mouse(409, 190)
+            browser_log_home = (browser_wait_log(lambda t: len(browser_start2_load_re.findall(t)) >= 3, 25.0)
+                                if browser_gui_clear_ok else "")
+            browser_gui_home_ok = len(browser_start2_load_re.findall(browser_log_home)) >= 3
+
+            browser_closed = False
+            browser_back_diff = 1.0
+            browser_back_ppm = artifacts / "xyldara-browser-desktop-back.ppm"
+            browser_back_png = artifacts / "xyldara-browser-desktop-back.png"
+            if browser_proc:
+                qmp_key("alt", "f4")
+                browser_closed = wait_gone("xyldara-browser", 12.0)
+                if not browser_closed:
+                    run_cmd("echo; pkill -x xyldara-browser; pkill -f QtWebEngineProcess; sleep 1; echo XYLDARA_END",
+                            "XYLDARA_END", timeout=8.0)
+                time.sleep(1.2)
+                if qmp_screendump(str(browser_back_ppm)) and browser_back_ppm.is_file():
+                    ppm_to_png(browser_back_ppm, browser_back_png)
+                    browser_back_diff = ppm_diff_ratio(ppm, browser_back_ppm)
+            run_cmd("echo; rm -f /tmp/xyldara-browser-test.conf; echo XYLDARA_END", "XYLDARA_END", timeout=6.0)
+
+            browser_gui_ok = (
+                browser_gui_track_ok and browser_gui_start_ok and browser_gui_priv_ok
+                and browser_gui_back_ok and browser_gui_fwd_ok and browser_gui_about_ok
+                and browser_gui_clear_ok and browser_gui_home_ok and browser_closed
+                and browser_back_diff < 0.02
+            )
+            browser_gui_detail = (
+                f"Xyldara Browser window (frame {browser_frame}, Qt WebEngine): a data: page with a blocked tracker request "
+                f"loaded (blocked=1, XYLDARA_BROWSER_BLOCKED marker, page green pixels {browser_track_green}, diff "
+                f"{browser_track_diff:.1%} vs desktop); Home (screen 409,190) opened xyldara://start (red bar "
+                f"{browser_start_red}, green badge {browser_start_badge}, address text {browser_start_addr}, diff "
+                f"{browser_start_diff:.1%}); Privacy (1068,137) opened the privacy dashboard (blue bar {browser_priv_blue}, "
+                f"diff {browser_priv_diff:.1%}); Back (192,190) and Forward (262,190) reloaded start and privacy; a click in "
+                f"the address bar with the typed address xyldara://about and Enter opened the about page (amber bar brightness "
+                f"{browser_about_bright}, diff {browser_about_diff:.1%}); Clear (964,137) printed XYLDARA_BROWSER_CLEAR and the "
+                f"status line stayed green ({browser_clear_green}); Alt+F4 closed the window and returned to the desktop "
+                f"(diff {browser_back_diff:.1%})"
+                if browser_gui_ok else
+                f"Browser window mismatch: proc={browser_proc} track={browser_gui_track_ok} (shot={browser_track_shot}, "
+                f"diff={browser_track_diff:.1%}, frame={browser_frame}, green={browser_track_green}, log={browser_log_track_ok}) "
+                f"start={browser_gui_start_ok} (red={browser_start_red}, badge={browser_start_badge}, addr={browser_start_addr}, diff={browser_start_diff:.1%}) "
+                f"privacy={browser_gui_priv_ok} (blue={browser_priv_blue}, diff={browser_priv_diff:.1%}) back={browser_gui_back_ok} "
+                f"(red={browser_backbtn_red}, green={browser_backbtn_green}) forward={browser_gui_fwd_ok} (blue={browser_fwd_blue}) "
+                f"about={browser_gui_about_ok} (bright={browser_about_bright}, diff={browser_about_diff:.1%}) "
+                f"clear={browser_gui_clear_ok} (green={browser_clear_green}) home={browser_gui_home_ok} "
+                f"closed={browser_closed} back_diff={browser_back_diff:.1%}"
+            )
+            check(names[81], browser_gui_ok, browser_gui_detail)
 
             # Start launcher search box: F10 opens the launcher with the search
             # field focused (screen box 342..937, 628..659). Typing "fil"

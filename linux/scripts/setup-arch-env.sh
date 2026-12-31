@@ -47,7 +47,7 @@ if [ ! -x "$ROOTS/usr/bin/mkarchiso" ]; then
         pacman-key --populate archlinux
         pacman -Sy --noconfirm archlinux-keyring
         pacman -S --noconfirm --needed archiso mkinitcpio \
-            gcc cmake make pkgconf qt6-base qt6-declarative qt6-wayland layer-shell-qt \
+            gcc cmake make pkgconf qt6-base qt6-declarative qt6-wayland qt6-webengine layer-shell-qt \
             wayland wayland-protocols libxkbcommon pam
         gpgconf --kill gpg-agent 2>/dev/null || true
         gpgconf --kill dirmngr 2>/dev/null || true
@@ -56,14 +56,14 @@ fi
 
 # Older environments created before 0.7.0 lack Qt 6 / layer-shell-qt build tools;
 # the lock screen also needs wayland-protocols, libxkbcommon and PAM headers.
-if [ ! -d "$ROOTS/usr/lib/cmake/Qt6Quick" ] || [ ! -d "$ROOTS/usr/lib/cmake/LayerShellQt" ] || [ ! -x "$ROOTS/usr/bin/cmake" ] \
+if [ ! -d "$ROOTS/usr/lib/cmake/Qt6Quick" ] || [ ! -d "$ROOTS/usr/lib/cmake/Qt6WebEngineQuick" ] || [ ! -d "$ROOTS/usr/lib/cmake/LayerShellQt" ] || [ ! -x "$ROOTS/usr/bin/cmake" ] \
     || [ ! -x "$ROOTS/usr/bin/wayland-scanner" ] || [ ! -f "$ROOTS/usr/include/security/pam_appl.h" ] \
     || [ ! -f "$ROOTS/usr/share/wayland-protocols/staging/ext-session-lock/ext-session-lock-v1.xml" ]; then
     echo "[setup] installing Qt 6 / QML, layer-shell-qt, Wayland and PAM build tools (network required)"
     "$PROOT" -0 -r "$ROOTS" -b /proc -b /dev -b /sys -w /root /bin/bash -c '
         set -e
         pacman -Sy --noconfirm archlinux-keyring
-        pacman -S --noconfirm --needed gcc cmake make pkgconf qt6-base qt6-declarative qt6-wayland layer-shell-qt \
+        pacman -S --noconfirm --needed gcc cmake make pkgconf qt6-base qt6-declarative qt6-wayland qt6-webengine layer-shell-qt \
             wayland wayland-protocols libxkbcommon pam
         gpgconf --kill gpg-agent 2>/dev/null || true
         gpgconf --kill dirmngr 2>/dev/null || true

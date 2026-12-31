@@ -881,9 +881,9 @@ not used:
 Artifacts go to `build/iso-test-artifacts/` (serial log, JSON results, PPM/PNG
 screenshots).
 
-### Recorded result (2026-12-31, 0.7.0 with Xyldara Runtime and Xyldara Store previews)
+### Recorded result (2026-12-31, 0.7.0 with Xyldara Runtime, Xyldara Store, and Xyldara Browser previews)
 
-- `tests/test-iso-boot.py`: **80/80 checks passed in 1183.32 s** with KVM and
+- `tests/test-iso-boot.py`: **82/82 checks passed in 1230.15 s** with KVM and
   OVMF, Linux 7.3.11-arch1-2 x86_64, hostname `xyldara-live`, ISO label/UUID
   `2026-01-01-00-00-00-00`, desktop 1280x800, `compositor=labwc`,
   `shell=xyldara-shell`, `platform=wayland`, Qt Quick software backend.
@@ -1446,12 +1446,51 @@ screenshots).
   absent, `status=available installed_version=none`, diff 1.1%, saved as
   `xyldara-store-removed.png`); Alt+F4 closed the window and returned to the
   desktop (diff 0.0%).
+- Xyldara Browser 0.1 (two checks, CLI `check` and window): the build log
+  builds `xyldara-browser`; the image ships `qt6-webengine` (Qt WebEngine
+  6.140.1, Chromium 140.0.7339.264), `/usr/lib/qt6/QtWebEngineProcess`,
+  `/etc/xyldara/browser/blocklist.conf` (16 domains),
+  `/usr/share/applications/xyldara-browser.desktop`, the QML under
+  `/usr/share/xyldara/browser/`, and the `yee-browser` alias (the
+  firmware/tools check includes `xyldara-browser`, `browser_engine=yes`, and
+  `webengine_lib=yes`). CLI: `version` and `info`/`info --json` (private
+  profile, `xyldara://start`, 16 blocked domains, WebEngine/Chromium
+  versions); `check xyldara://start` and `check xyldara://privacy` loaded the
+  built-in pages; a `data:` page with JavaScript and requests to
+  `tracker.xyldara.test` and `sub.tracker.xyldara.test` (temporary blocklist
+  `/tmp/xyldara-browser-test.conf`) printed `blocked=2`, `text=JS_OK`, and
+  two `XYLDARA_BROWSER_BLOCKED` markers (`count=1`, `count=2`), while a
+  `data:` page with an unlisted host printed `blocked=0` with no blocked
+  marker; `ftp://`, `javascript:`, `check` without a URL, and an unknown
+  option exited 2. Window: started on the root desktop with a `data:` page
+  that has a green background and a blocked tracker request (frame
+  `(139, 82, 1140, 667)`, green page pixels 381387, diff 47.5% vs desktop,
+  log `XYLDARA_BROWSER_READY ... profile=private ... blockedDomains=1`,
+  `XYLDARA_BROWSER_BLOCKED host=tracker.xyldara.test ... count=1`, and
+  `XYLDARA_BROWSER_LOAD ok=1 ... title=Tracker Test blocked=1`, saved as
+  `xyldara-browser-tracker.png`); Home (screen 409,190) opened
+  `xyldara://start` (crimson bar 4907 red pixels, green badge 6664, address
+  text 261 bright pixels, diff 20.2%, saved as `xyldara-browser.png`);
+  Privacy (1068,137) opened `xyldara://privacy` (blue bar 4907, diff 4.5%,
+  saved as `xyldara-browser-privacy.png`); Back (192,190) and Forward
+  (262,190) loaded start and privacy again (saved as
+  `xyldara-browser-back.png` and `xyldara-browser-forward.png`); a click in
+  the address field (740,190) selected the address, the typed
+  `xyldara://about` plus Enter opened the about page (amber bar brightness
+  4907, diff 4.1%, saved as `xyldara-browser-about.png`); Clear (964,137)
+  printed `XYLDARA_BROWSER_CLEAR ok=1` and the status line stayed green (693
+  pixels, saved as `xyldara-browser-cleared.png`); Home reloaded the start
+  page and Alt+F4 closed the window and returned to the desktop (diff 0.0%,
+  saved as `xyldara-browser-desktop-back.png`). The window tests use the
+  temporary blocklist `/tmp/xyldara-browser-test.conf` (one domain), so the
+  privacy and about screenshots show that path and `(1 domains)`; the
+  shipped blocklist has 16 domains.
 - Desktop: `xyldara-desktop.png` lit=30.60%, accent=0.30%, bright=2.27%; F10
   Start launcher lit 30.60% → 46.17%; Enter opens Settings (diff 31.7% vs
   desktop); Down, Down switches to the Network pane (diff 17.8% vs System);
   Alt+F4 restores the desktop (diff 0.0%); Super+E opens Files (diff 14.0%).
-- ISO: `xyldaraos-0.7.0-dev-x86_64.iso`, 1,147,318,272 bytes (1.07 GiB),
-  SHA-256 `c0c8f8bfdb391195320da755727998ed8e270696e37cee9dcca9ffe9b9c5b83c`.
+- ISO: `xyldaraos-0.7.0-dev-x86_64.iso`, 1,356,910,592 bytes (1.26 GiB),
+  SHA-256 `bfa82215c4bf8faa820bc179af3754e8cebe4b57ca4c1203dd69ca10ef52b69d`.
 - Viewed screenshots: `docs/screenshots/xyldara-login-0.7.0.png`,
   `xyldara-login-unfocused-0.7.0.png` (grey field ring), `xyldara-login-focused-0.7.0.png`
   (red focus ring), `xyldara-login-error-0.7.0.png`, `xyldara-login-xyldara-0.7.0.png`
@@ -1648,6 +1687,23 @@ screenshots).
   `docs/screenshots/xyldara-store-removed-0.7.0.png` (first row back to
   `Available` and the crimson `Install` button, green `Removed
   org.xyldara.xyr-probe.`).
+- Xyldara Browser screenshots: `docs/screenshots/xyldara-browser-0.7.0.png`
+  (private start page: crimson bar, "Xyldara Start", green "Private session
+  ready" badge, Privacy dashboard and About cards, `Blocked: 1`, address
+  `xyldara://start`, green `Loaded "Xyldara Start" - private session`),
+  `docs/screenshots/xyldara-browser-tracker-0.7.0.png` (green tracker test
+  page with the blocked image icon and `Blocked: 1`),
+  `docs/screenshots/xyldara-browser-privacy-0.7.0.png` (privacy dashboard:
+  blue bar, `1 requests blocked this session`, temporary blocklist path,
+  `Loaded "Privacy Dashboard"`), `docs/screenshots/xyldara-browser-about-0.7.0.png`
+  (about page: amber bar, `Qt WebEngine 6.140.1 (Chromium 140.0.7339.264)`,
+  `Private (off-the-record)`, `xyldara://start`, `Blocked this session 1`),
+  `docs/screenshots/xyldara-browser-back-0.7.0.png`,
+  `docs/screenshots/xyldara-browser-forward-0.7.0.png`,
+  `docs/screenshots/xyldara-browser-cleared-0.7.0.png` (green
+  `Browsing data cleared. The profile stays private.`), and
+  `docs/screenshots/xyldara-browser-desktop-back-0.7.0.png` (desktop after
+  Alt+F4).
 - Evidence: `docs/test-evidence/linux-iso-boot-0.7.0.json`,
   `docs/test-evidence/linux-iso-boot-0.7.0-serial.log`, and the screenshots
   above. Earlier 0.6.0 and 0.5.0 evidence remains in `docs/test-evidence/`
@@ -1656,8 +1712,8 @@ screenshots).
 ## Notes and limits
 
 - The host must allow `ptrace` for proot (normal on Linux desktops).
-- The build needs about 6 GB of free disk space for the Arch + Qt 6 build
-  environment, package cache, live rootfs, work directory, and ISO.
+- The build needs about 9 GB of free disk space for the Arch + Qt 6/WebEngine
+  build environment, package cache, live rootfs, work directory, and ISO.
 - The image contains the `linux-firmware` default set **without**
   `linux-firmware-amd` (1.5 GiB of non-GPU AMD firmware) because the build
   disk was too small. Replace the vendor list in `packages.x86_64` with
@@ -1727,6 +1783,19 @@ screenshots).
   unsigned package in `build-index`, untrusted package signer, cleanup) and
   the window (open, row 0 Install, Refresh, row 0 Remove, Alt+F4); the
   window's Update button and non-root clicks are not exercised in QEMU.
+- Xyldara Browser 0.1 limits: one window and one page at a time (no tabs,
+  bookmarks, history, downloads manager, find-in-page, or password manager);
+  the profile is always off-the-record (Clear removes cookies and the HTTP
+  cache only); the blocklist is a static domain list (no filter lists, URL
+  path rules, element hiding, per-site exceptions, or fingerprinting
+  protection); no custom user agent, proxy UI, extensions, or DRM; the
+  Chromium sandbox is disabled in the root session (normal accounts keep the
+  default setting, not tested); no Start launcher row or dock button (shell,
+  desktop entry, or Super+B). The QEMU run covers the headless `check`
+  command and the root desktop window navigation (Home, Privacy, Back,
+  Forward, address bar, Clear, Alt+F4); real network browsing, HTTPS
+  certificate errors, media playback, downloads, and non-root browser
+  sessions are not tested.
 - There is no installer yet. The live image signs in through PAM as `root`
   (`xyldara`) or `xyldara` (`xyldarauser`) from the login screen's session picker;
   the login screen shows both passwords as a developer preview hint. Xyldara

@@ -28,7 +28,8 @@ compatibility aliases (see [docs/MIGRATION.md](docs/MIGRATION.md)).
   NetworkManager with network controls, time zone, language, keyboard
   layout, and network proxy controls in Xyldara Control, the `xyldara-hwd`
   hardware report, PipeWire audio, Xyldara Runtime (XYR) sandboxed `.xyldara`
-  packages, and Xyldara Store (signed repositories, install/update/remove).
+  packages, Xyldara Store (signed repositories, install/update/remove), and
+  Xyldara Browser (a private Qt WebEngine browser with tracker blocking).
   No installer yet.
 
 ![XYLDARA OS 0.7.0 login screen](docs/screenshots/xyldara-login-0.7.0.png)
@@ -48,6 +49,8 @@ compatibility aliases (see [docs/MIGRATION.md](docs/MIGRATION.md)).
 ![Xyldara Files window over labwc](docs/screenshots/xyldara-files-0.7.0.png)
 
 ![Xyldara Store window with the signed catalog](docs/screenshots/xyldara-store-0.7.0.png)
+
+![Xyldara Browser private start page](docs/screenshots/xyldara-browser-0.7.0.png)
 
 ![XYR Sample app running in the Xyldara Runtime sandbox](docs/screenshots/xyldara-xyr-sample-0.7.0.png)
 
@@ -300,6 +303,17 @@ compatibility aliases (see [docs/MIGRATION.md](docs/MIGRATION.md)).
   with state badges (`Available`, `Installed`, `Update`), **Install**,
   **Update**, and **Remove** row buttons, a **Refresh** button, a green/red
   status line, and a summary bar. See [docs/STORE.md](docs/STORE.md).
+- **Xyldara Browser (`xyldara-browser`)**: a 0.1 preview of a private web
+  browser built on Qt WebEngine (Chromium 140). It runs an off-the-record
+  profile (no history, cookies, or cache on disk), serves the built-in
+  `xyldara://start`, `xyldara://privacy`, and `xyldara://about` pages, and
+  blocks `http`, `https`, `ws`, and `wss` requests to tracker domains in
+  `/etc/xyldara/browser/blocklist.conf` (16 domains; subdomains match). The
+  window (Qt Quick, 1000×560) has **Back**, **Forward**, **Reload**, **Home**,
+  an address field, **Go**, **Clear** (cookies and HTTP cache), and
+  **Privacy**; Super+B opens it. CLI: `version`, `info [--json]`, and
+  `check <URL>` (a headless engine check that loads a page, runs JavaScript,
+  and reports blocked requests). See [docs/BROWSER.md](docs/BROWSER.md).
 - **Hardware detection (`xyldara-hwd`)**: a Qt 6 Core tool and enabled oneshot
   service (`xyldara-hwd.service`) that writes `/run/xyldara/hardware.json`. It
   reports system identity, CPU, memory, GPUs, storage, network PCI devices and
@@ -336,8 +350,8 @@ compatibility aliases (see [docs/MIGRATION.md](docs/MIGRATION.md)).
   `xyldara-release.service`, `xyldara-welcome` banner, `xyldara-session`; tty1 runs
   `xyldara-login` (login screen → desktop session), ttyS0 auto-logs in root, and
   tty2 (`Ctrl+Alt+F2`) has a text login for the hardware test kit command.
-- **QEMU/OVMF boot and desktop test**: `tests/test-iso-boot.py` passes **80/80**
-  checks in 1183.32 s with KVM: boot + serial shell, os-release/kernel/tools,
+- **QEMU/OVMF boot and desktop test**: `tests/test-iso-boot.py` passes **82/82**
+  checks in 1230.15 s with KVM: boot + serial shell, os-release/kernel/tools,
   firmware/microcode/NetworkManager/resolved/login tools, `xyldara-hwd --json`,
   `xyldara-files --list`, XYR 0.1 package verification (signed, unsigned,
   tampered payload and manifest), XYR sandbox isolation and permissions, the
@@ -350,7 +364,11 @@ compatibility aliases (see [docs/MIGRATION.md](docs/MIGRATION.md)).
   install/update/remove with sandboxed runs, tampered index and package
   rejection, untrusted package signature rejection, and root cleanup; the
   Store window lists the catalog and installs, refreshes, and removes the
-  probe package with mouse clicks, then Alt+F4 returns to the desktop), login screen (labwc + ext-session-lock, PAM, session
+  probe package with mouse clicks, then Alt+F4 returns to the desktop),
+  Xyldara Browser 0.1 (headless `check` of the built-in pages, page
+  JavaScript, and tracker blocking; the browser window loads a tracker page,
+  opens the start, privacy, and about pages, navigates with Home, Back,
+  Forward, the address bar, and Clear, and closes with Alt+F4), login screen (labwc + ext-session-lock, PAM, session
   picker with `root` and `xyldara`), typing ignored while the field is unfocused,
   wrong password rejected, clicking the `xyldara` chip and xyldara's password starting
   the desktop as `xyldara` (root's password rejected for xyldara; labwc, xyldara-shell,
@@ -511,6 +529,7 @@ linux/shell/             xyldara-shell: layer-shell desktop, top bar, dock, Star
 linux/settings/          xyldara-control: Xyldara Control window, NetworkManager backend, CLI
 linux/files/             xyldara-files: Xyldara Files browser, file operations, and --list backend
 linux/store/             xyldara-store: Xyldara Store (signed repositories, catalog, install/update/remove, window)
+linux/browser/           xyldara-browser: Xyldara Browser (Qt WebEngine private browser, tracker blocklist, window)
 linux/hwd/               xyldara-hwd: hardware detection tool and --json report
 linux/login/             xyldara-lockscreen: login greeter and session lock screen (Wayland client)
 linux/xyr/               xyldara-xyr: Xyldara Runtime (XYR) package verifier and bubblewrap sandbox
@@ -542,7 +561,7 @@ The same commands work on a normal Linux host with `qemu-system-x86_64`, OVMF,
 
 ## Live image at a glance
 
-- UEFI El Torito ISO (about 1.07 GiB) with an attached FAT EFI system
+- UEFI El Torito ISO (about 1.26 GiB) with an attached FAT EFI system
   partition, systemd-boot, Linux 7.3.11, squashfs live root.
 - tty1 starts `xyldara-login`: labwc + the `xyldara-lockscreen` login screen with
   the session picker (`root` and `xyldara`). Sign in as `root` / `xyldara` or
@@ -642,7 +661,15 @@ for this ISO yet. The kit and the evidence template are ready.
   install/update/remove and trust checks are tested; the window is tested
   for install, refresh, and remove of the probe package. See
   [docs/STORE.md](docs/STORE.md).
-- Xyldara Setup, Xyldara Browser, Xyldara Defender, Xyldara AI
+- Xyldara Browser 0.1 limits: one window and one page at a time (no tabs,
+  bookmarks, history, downloads manager, find-in-page, or password manager);
+  always off-the-record (Clear removes cookies and the HTTP cache only); a
+  static domain blocklist (no filter lists, URL rules, element hiding,
+  per-site exceptions, or fingerprinting protection); no custom user agent,
+  proxy UI, extensions, DRM, or Start launcher row (start it from a shell,
+  the desktop entry, or Super+B); the Chromium sandbox is disabled in the
+  root session. See [docs/BROWSER.md](docs/BROWSER.md).
+- Xyldara Setup, Xyldara Defender, and Xyldara AI
   integration into the OS.
 - Bluetooth (no BlueZ service) and a user management UI: the live image has
   two fixed accounts, `root` and `xyldara`, chosen in the login screen's session
@@ -675,7 +702,9 @@ See [docs/ROADMAP.md](docs/ROADMAP.md):
   in QEMU (signed packages, bubblewrap sandbox with graphics/network/storage
   permissions, Qt Quick sample app); Xyldara Store 0.1 preview done in QEMU
   (signed repositories, catalog, CLI and window install/update/remove);
-  Browser, Defender, and AI OS integration are not started.
+  Xyldara Browser 0.1 preview done in QEMU (Qt WebEngine window, private
+  profile, built-in pages, tracker blocking); Defender and AI OS integration
+  are not started.
 - **0.9.0 Installation and Testing** — graphical installer, recovery, hardware
   compatibility, performance and security testing.
 - **1.0.0 Initial Public Release** — stable ISO, complete desktop, docs,
@@ -699,6 +728,7 @@ from 0.5.0 onward. See [docs/MIGRATION.md](docs/MIGRATION.md).
 - [Release notes](docs/RELEASE_NOTES.md)
 - [Xyldara Runtime (XYR) and `.xyldara` packages](docs/XYR.md)
 - [Xyldara Store 0.1](docs/STORE.md)
+- [Xyldara Browser 0.1](docs/BROWSER.md)
 - [Hardware compatibility](docs/HARDWARE_COMPATIBILITY.md)
 - [Licensing](docs/LICENSING.md)
 - [Xyldara AI 0.2.0](XyldaraAI/README.md)

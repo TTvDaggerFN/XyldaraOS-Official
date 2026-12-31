@@ -883,7 +883,7 @@ screenshots).
 
 ### Recorded result (2026-12-31, 0.7.0 with Xyldara Runtime preview)
 
-- `tests/test-iso-boot.py`: **77/77 checks passed in 1167.46 s** with KVM and
+- `tests/test-iso-boot.py`: **78/78 checks passed in 1170.47 s** with KVM and
   OVMF, Linux 7.3.11-arch1-2 x86_64, hostname `xyldara-live`, ISO label/UUID
   `2026-01-01-00-00-00-00`, desktop 1280x800, `compositor=labwc`,
   `shell=xyldara-shell`, `platform=wayland`, Qt Quick software backend.
@@ -1329,7 +1329,7 @@ screenshots).
   `enp0s2` (virtio_net), storage `/dev/sr0` (rom), 1 audio card (HDA Intel),
   microcode `intel` + `amd`, `linux_firmware: true`.
 - `xyldara-files --list /usr/share/xyldara`: `shell`, `settings`, `files`.
-- Xyldara Runtime (XYR) 0.1 (checks 71 to 76): `xyldara-xyr version` reports
+- Xyldara Runtime (XYR) 0.1 (checks 71 to 77): `xyldara-xyr version` reports
   0.1.0, `bwrap` 0.13.1 and `openssl` 4.1.1 are in the image, and
   `xyldara-xyr-sample.xyldara`, `xyldara-xyr-probe.xyldara`,
   `xyldara-xyr-probe-open.xyldara`, and the trusted key
@@ -1366,13 +1366,27 @@ screenshots).
   `xyldara-xyr-sample-xyldara.png`), its sandbox environment has
   `HOME=/home/app`, `WAYLAND_DISPLAY=/run/xyr/wayland-0`, `QT_QUICK_BACKEND=software`,
   `XYR_PERMISSIONS=graphics`, and `XYR_SIGNED=trusted`, and Alt+F4 returns to
-  the xyldara desktop (diff 0.0%).
+  the xyldara desktop (diff 0.0%). Authoring CLI (check 77): `keygen` made an
+  Ed25519 key pair (private `root:root 600`, public `root:root 644`, refused
+  to overwrite the existing key, exit 2); `pack --sign` built
+  `org.xyldara.xyr-authortest` 1.2.3 (`storage`, entries `app/`, `app/bin/`,
+  `app/bin/hello`, `files.sha256`, `manifest.sig`, `xyldara.json`,
+  `signature=signed:author.pem`); after copying the public key to
+  `/etc/xyldara/xyr/trusted/`, `verify` reported
+  `trusted:author.pub.pem` and `run` started it in the sandbox (note
+  persisted in the `root:root` 700 data dir, `/etc/shadow` blocked); an
+  unsigned package was rejected (exit 4) and ran with `--allow-unsigned`;
+  `pack` rejected an unknown permission (exit 2), a missing entry, a missing
+  `app/` directory, a symlink in `app/`, and an invalid id (exit 3); removing
+  the trusted key made `verify` fail (exit 4); as `xyldara`, `keygen` (key
+  600) and `pack` built an unsigned package (644) that verified with
+  `--allow-unsigned` and ran in the sandbox.
 - Desktop: `xyldara-desktop.png` lit=30.60%, accent=0.30%, bright=2.27%; F10
   Start launcher lit 30.60% → 46.17%; Enter opens Settings (diff 31.7% vs
   desktop); Down, Down switches to the Network pane (diff 17.8% vs System);
   Alt+F4 restores the desktop (diff 0.0%); Super+E opens Files (diff 14.0%).
-- ISO: `xyldaraos-0.7.0-dev-x86_64.iso`, 1,147,219,968 bytes (1.07 GiB),
-  SHA-256 `7be411dd033545766c3ac3d74ef7fd1c6d08a695b2fc2b131c1285520849a0de`.
+- ISO: `xyldaraos-0.7.0-dev-x86_64.iso`, 1,147,240,448 bytes (1.07 GiB),
+  SHA-256 `bfa9721a02dc82417743d77d32bd8e19bd5c4f375c12451716c14acd4271d656`.
 - Viewed screenshots: `docs/screenshots/xyldara-login-0.7.0.png`,
   `xyldara-login-unfocused-0.7.0.png` (grey field ring), `xyldara-login-focused-0.7.0.png`
   (red focus ring), `xyldara-login-error-0.7.0.png`, `xyldara-login-xyldara-0.7.0.png`

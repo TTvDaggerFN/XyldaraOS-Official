@@ -315,14 +315,16 @@ compatibility aliases (see [docs/MIGRATION.md](docs/MIGRATION.md)).
   `xyldara-release.service`, `xyldara-welcome` banner, `xyldara-session`; tty1 runs
   `xyldara-login` (login screen → desktop session), ttyS0 auto-logs in root, and
   tty2 (`Ctrl+Alt+F2`) has a text login for the hardware test kit command.
-- **QEMU/OVMF boot and desktop test**: `tests/test-iso-boot.py` passes **77/77**
-  checks in 1167.46 s with KVM: boot + serial shell, os-release/kernel/tools,
+- **QEMU/OVMF boot and desktop test**: `tests/test-iso-boot.py` passes **78/78**
+  checks in 1170.47 s with KVM: boot + serial shell, os-release/kernel/tools,
   firmware/microcode/NetworkManager/resolved/login tools, `xyldara-hwd --json`,
   `xyldara-files --list`, XYR 0.1 package verification (signed, unsigned,
   tampered payload and manifest), XYR sandbox isolation and permissions, the
   sandboxed Qt Quick sample window, XYR as the non-root `xyldara` user (uid
   1000 in the sandbox, storage directory owned by `xyldara`), the sandboxed
-  sample window on the `xyldara` desktop session, login screen (labwc + ext-session-lock, PAM, session
+  sample window on the `xyldara` desktop session, XYR package authoring with
+  `keygen` and `pack` (signed and unsigned packages, rejected unsafe source
+  trees, trusted-key check), login screen (labwc + ext-session-lock, PAM, session
   picker with `root` and `xyldara`), typing ignored while the field is unfocused,
   wrong password rejected, clicking the `xyldara` chip and xyldara's password starting
   the desktop as `xyldara` (root's password rejected for xyldara; labwc, xyldara-shell,
@@ -427,9 +429,16 @@ compatibility aliases (see [docs/MIGRATION.md](docs/MIGRATION.md)).
     `xyldara:xyldara`, mode 0700), and the sample runs on the `xyldara`
     desktop session as a xyldara-owned window through the
     `/run/user/1000/wayland-0` socket.
-  - Limits: preview only; no package authoring tool, no Store or permission
-    prompt UI, no revocation or key rotation, no fine-grained
-    filesystem/network filtering, and no Windows compatibility layer.
+  - Authoring: `xyldara-xyr keygen <private.pem>` makes an Ed25519 key pair
+    for local signing, and `xyldara-xyr pack --id ID --name NAME --version V
+    --entry app/... [--permissions graphics,network,storage] [--sign
+    key.pem] [--out FILE] <source-dir>` builds a package from
+    `<source-dir>/app` with the same checks as `verify`. A package signed
+    with a key whose public half is copied to `/etc/xyldara/xyr/trusted/`
+    verifies as trusted. Both commands work as root and as `xyldara`.
+  - Limits: preview only; no Store or permission prompt UI, no revocation or
+    key rotation, no fine-grained filesystem/network filtering, and no
+    Windows compatibility layer.
 
 ## Repository layout
 
@@ -554,10 +563,10 @@ for this ISO yet. The kit and the evidence template are ready.
 - Wi-Fi on real wireless hardware: Scan, the join form, and joining a WPA2
   network are tested against a simulated access point (`xyldara-wifi-sim`) in
   QEMU, but no real Wi-Fi adapter or access point has been tested.
-- XYR 0.1 limits: no package authoring tool or permission prompt UI, no
-  revocation store or key rotation (the ISO build key is ephemeral per build,
-  so packages signed by an older build do not verify in a newer ISO), no
-  fine-grained filesystem or network filtering, and no Store. XYR sandbox
+- XYR 0.1 limits: no permission prompt UI, no Store, no package repository,
+  no revocation store or key rotation (the ISO build key is ephemeral per
+  build, so packages signed by an older build do not verify in a newer ISO),
+  and no fine-grained filesystem or network filtering. XYR sandbox
   runs are tested as root (serial console and root desktop) and as the
   non-root `xyldara` account (serial console and xyldara desktop session).
   There is no Windows compatibility backend ([docs/XYR.md](docs/XYR.md)).

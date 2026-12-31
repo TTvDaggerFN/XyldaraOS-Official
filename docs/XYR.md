@@ -5,14 +5,15 @@ runtime for `.xyldara` packages. It reads a package, validates its format,
 verifies its Ed25519 signature and file checksums, and runs the entry point
 inside a `bubblewrap` sandbox with only the permissions the manifest declares.
 
-XYR 0.1 has no installer, no store, and no authoring tool; packages are
-built by the OS build (`linux/scripts/build-xyr-packages.sh`) or with `tar`
-and `openssl`. It is not a Windows compatibility layer and does not claim to
-be one.
+XYR 0.1 has no installer and no store. Packages are authored with
+`xyldara-xyr pack` (keys with `xyldara-xyr keygen`) or built by the OS build
+(`linux/scripts/build-xyr-packages.sh`). It is not a Windows compatibility
+layer and does not claim to be one.
 
 ## Sources
 
-- `linux/xyr/` — `xyldara-xyr` (Qt 6 Core): verify, info, and run.
+- `linux/xyr/` — `xyldara-xyr` (Qt 6 Core): verify, info, run, keygen, and
+  pack.
 - `linux/xyr-sample/` — `xyldara-xyr-sample` (Qt 6 Quick): the signed GUI
   sample application.
 - `linux/xyr/packages/` — manifests and the console sandbox probe.
@@ -72,8 +73,9 @@ that key (`signature=trusted:<file>`).
 
 The ISO build generates one ephemeral Ed25519 key, signs the sample packages
 with it, installs only the public key as `xyldara-live.pem`, and discards
-the private key. There is no key rotation, revocation list, or user key
-management yet.
+the private key. For local packages, `xyldara-xyr keygen` makes an Ed25519
+key pair and `xyldara-xyr pack --sign` signs the manifest with the private
+key. There is no key rotation, revocation list, or user key management yet.
 
 ## Sandbox
 
@@ -121,12 +123,17 @@ xyldara-xyr version
 xyldara-xyr info [--allow-unsigned] <package.xyldara>
 xyldara-xyr verify [--allow-unsigned] <package.xyldara>
 xyldara-xyr run [--allow-unsigned] <package.xyldara> [-- <app args>...]
+xyldara-xyr keygen <private-key.pem> [--public <public-key.pem>]
+xyldara-xyr pack --id ID --name NAME --version VERSION --entry PATH
+                 [--description TEXT] [--permissions LIST] [--sign KEY.pem]
+                 [--out FILE.xyldara] <source-dir>
 ```
 
 Exit codes: `0` ok, `2` usage error, `3` invalid package (layout, manifest,
-checksum), `4` untrusted (unsigned without `--allow-unsigned`, bad signature,
-no trusted key), `5` sandbox could not start. The sandboxed process's own
-exit code is returned by `run` when it exits normally.
+checksum) or invalid source tree, `4` untrusted (unsigned without
+`--allow-unsigned`, bad signature, no trusted key), `5` sandbox could not
+start, `6` pack or keygen failed (tar, openssl, or file I/O). The sandboxed
+process's own exit code is returned by `run` when it exits normally.
 
 Output lines (stdout): `XYR_VERIFY_OK id=<id> version=<version>
 permissions=<csv|none> signature=<trusted:key|unsigned>`, `XYR_INFO
@@ -136,6 +143,43 @@ sandbox=bwrap pid=<bwrap pid>`. Errors go to stderr as `xyldara-xyr: <message>`.
 
 `xyldara-xyr` needs no root privileges: bubblewrap uses unprivileged user
 namespaces (or setuid `bwrap` when installed setuid).
+
+## Authoring packages
+
+`keygen` and `pack` build packages with the same rules that `verify` and `run`
+enforce. They use `openssl` for Ed25519 keys and signatures and `tar` for
+the archive.
+
+```
+xyldara-xyr keygen <private-key.pem> [--public <public-key.pem>]
+```
+
+`keygen` writes an Ed25519 private key (mode 0600) and its public key (mode
+0644; default `<name>.pub.pem`) and refuses to overwrite an existing key.
+To trust packages signed with that key, copy the public key into
+`/etc/xyldara/xyr/trusted/` as root. Output: `XYR_KEYGEN private=<path>
+public=<path>`.
+
+```
+xyldara-xyr pack --id ID --name NAME --version VERSION --entry PATH
+                 [--description TEXT] [--permissions LIST] [--sign KEY.pem]
+                 [--out FILE.xyldara] <source-dir>
+```
+
+`pack` reads `<source-dir>/app/` only; other entries in `<source-dir>` are
+ignored. Symbolic links and special files in `app/` are rejected (exit code
+3), file permission bits are kept, and the entry must be an executable
+regular file under `app/`. `--permissions` is a comma list of `graphics`,
+`network`, and `storage` (or empty/`none`); unknown or duplicate permissions
+are usage errors (exit code 2). `--out` defaults to `<id>-<version>.xyldara`
+in the current directory. `pack` writes `xyldara.json`, `files.sha256`
+(byte-sorted `sha256sum` lines), and, with `--sign KEY.pem`, `manifest.sig`
+(Ed25519 over the exact manifest bytes). The tar archive uses owner and
+group 0 and the mtime from `SOURCE_DATE_EPOCH` (default 0). Before the
+command ends, `pack` re-verifies the archive with the same layout, manifest,
+and checksum checks as `verify` and removes the file if they fail. Output:
+`XYR_PACK_OK id=<id> version=<version> permissions=<csv|none>
+signature=<unsigned|signed:key.pem> file=<path> sha256=<package hash>`.
 
 ## Sample packages in the live image
 
@@ -179,7 +223,7 @@ The ISO build (`linux/scripts/build-iso.sh`) compiles `xyldara-xyr` and
 that the binaries, `bwrap`, `openssl`, the three packages, and the trusted
 key are in the live root.
 
-`tests/test-iso-boot.py` checks (names 71 to 76):
+`tests/test-iso-boot.py` checks (names 71 to 77):
 
 1. `xyldara-xyr version`, `info`, and `verify` for the signed sample and
    probe; the unsigned `probe-open` rejected with exit code 4 and accepted
@@ -218,11 +262,22 @@ key are in the live root.
    `XYR_SIGNED=trusted`; Alt+F4 closes the app and `xyldara-xyr` and returns to
    the xyldara desktop. Screenshot:
    `docs/screenshots/xyldara-xyr-sample-xyldara-0.7.0.png`.
+7. The authoring CLI: `keygen` makes an Ed25519 key pair (private 600, public
+   644) and refuses to overwrite it; `pack` builds a signed package from a
+   source tree (tar entries, manifest, checksum list, signature), which
+   `verify` trusts after the public key is copied into
+   `/etc/xyldara/xyr/trusted/` (`trusted:author.pub.pem`), and `run` starts it
+   in the sandbox with `storage` (note persisted in the `root:root` 700 data
+   directory, `/etc/shadow` blocked); an unsigned package is rejected (exit
+   4) and runs with `--allow-unsigned`; `pack` rejects an unknown permission
+   (exit 2), a missing entry, a missing `app/` directory, a symlink in `app/`,
+   and an invalid id (exit 3); removing the trusted key makes `verify` fail
+   (exit 4); `keygen` and `pack` also work as the non-root `xyldara` user.
 
-Recorded result (2026-12-31): **77/77 checks passed in 1167.46 s** with the
-XYR checks above (checks 71 to 76 in the run order), ISO
+Recorded result (2026-12-31): **78/78 checks passed in 1170.47 s** with the
+XYR checks above (checks 71 to 77 in the run order), ISO
 `xyldaraos-0.7.0-dev-x86_64.iso` SHA-256
-`7be411dd033545766c3ac3d74ef7fd1c6d08a695b2fc2b131c1285520849a0de`; evidence in
+`bfa9721a02dc82417743d77d32bd8e19bd5c4f375c12451716c14acd4271d656`; evidence in
 `docs/test-evidence/linux-iso-boot-0.7.0.json` and
 `docs/test-evidence/linux-iso-boot-0.7.0-serial.log`. In that run the
 root no-permission probe reported `shadow=blocked`, `hostname=blocked`,
@@ -238,8 +293,20 @@ with uid 1000 and `ifaces=lo` (5 processes, no data dir); the `xyldara`
 (`xyldara:xyldara`, mode 700). The sample started as `xyldara` on the xyldara
 desktop differed 14.8% from that desktop; the sample and `xyldara-xyr`
 processes were owned by `xyldara`, and Alt+F4 restored the desktop (diff
-0.0%).
+0.0%). The authoring CLI made an Ed25519 key pair (private 600, public 644)
+and did not overwrite the existing key; `pack --sign` built a six-entry
+signed package (`signature=signed:author.pem`) that verified as
+`trusted:author.pub.pem` after the public key was copied into
+`/etc/xyldara/xyr/trusted/` and ran in the sandbox with `storage` (the note
+persisted in the `root:root` 700 data directory, `/etc/shadow` blocked); an
+unsigned package was rejected (exit 4) and ran with `--allow-unsigned`;
+`pack` rejected an unknown permission (exit 2), a missing entry, a missing
+`app/` directory, a symlink in `app/`, and an invalid id (exit 3); removing
+the trusted key made `verify` fail (exit 4); as `xyldara`, `keygen` and
+`pack` built an unsigned package (key 600, package 644) that verified with
+`--allow-unsigned` and ran in the sandbox.
 
-Not tested: packages larger than a few KiB, malformed archives beyond the
-tamper cases above (for example symlink/hardlink entries, path traversal,
+Not tested: the Store, package distribution or repositories, key rotation
+and revocation lists, packages larger than a few KiB, malformed archives
+beyond the tamper cases above (for example hardlink entries, path traversal,
 oversized manifests), concurrent runs, and real hardware.

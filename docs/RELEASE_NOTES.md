@@ -116,15 +116,23 @@ the multi-user session picker, and per-user settings.
   `/home/xyldara/.local/share/xyldara/data/<id>` owned by `xyldara` (mode
   0700). The signed sample also runs on the `xyldara` desktop session as a
   xyldara-owned labwc window through the `/run/user/1000` Wayland socket.
-- Not in 0.1: package authoring tool, Store, permission prompt UI, key
-  rotation or revocation, fine-grained filesystem/network filtering, Windows
+- Authoring CLI: `xyldara-xyr keygen` makes an Ed25519 key pair (private
+  0600, public 0644) and `xyldara-xyr pack` builds a signed or unsigned
+  package from `<source-dir>/app` with a generated manifest and SHA-256 list,
+  deterministic tar, and the same checks as `verify`. Unsafe source trees
+  (symlinks, special files, missing or non-executable entries, bad ids) and
+  unknown permissions are rejected. A signed package is trusted after its
+  public key is copied to `/etc/xyldara/xyr/trusted/`. Both commands work as
+  root and as `xyldara`.
+- Not in 0.1: Store, package repository, permission prompt UI, key rotation
+  or revocation, fine-grained filesystem/network filtering, Windows
   compatibility. Details: [XYR.md](XYR.md).
 
 ### Tests
 
 See [BUILD.md](BUILD.md) for the detailed 0.7.0 test record. The build with
-the XYR 0.1 preview and the QEMU/OVMF test run (**77/77 checks in 1167.46 s**,
-including XYR checks 71 to 76) are recorded in
+the XYR 0.1 preview and the QEMU/OVMF test run (**78/78 checks in 1170.47 s**,
+including XYR checks 71 to 77) are recorded in
 `docs/test-evidence/linux-iso-boot-0.7.0.json` and
 `docs/test-evidence/linux-iso-boot-0.7.0-serial.log`; the XYR sample
 screenshots are `docs/screenshots/xyldara-xyr-sample-0.7.0.png` (root desktop)

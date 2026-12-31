@@ -386,6 +386,7 @@ def run_test(args: argparse.Namespace) -> int:
         "XYR runs the signed Qt Quick sample package in the sandbox as a labwc window (Wayland)",
         "XYR runs as the non-root xyldara user: the no-permission probe is isolated and the network/storage probe uses /home/xyldara/.local/share/xyldara/data/org.xyldara.xyr-probe-open owned by xyldara (bubblewrap user namespaces)",
         "XYR runs the signed Qt Quick sample package from the xyldara desktop session as a xyldara-owned labwc window (Wayland socket /run/user/1000, no root)",
+        "XYR pack and keygen author .xyldara packages (signed and unsigned), reject unsafe source trees, and verify signed packages with a trusted key, as root and as xyldara",
     ]
 
     def fail_rest(reason: str) -> None:
@@ -1030,6 +1031,157 @@ def run_test(args: argparse.Namespace) -> int:
                 f"dir700={has_output_line(xyr_user_open, 'user_dir=xyldara:xyldara 700')}, "
                 f"note_owner={has_output_line(xyr_user_open, 'user_note=xyldara:xyldara')}, procs={xyr_user_procs}")
             check(names[75], xyr_user_ok, xyr_user_detail)
+
+            # Xyldara Runtime (XYR) authoring CLI: keygen makes an Ed25519 key
+            # pair; pack builds a .xyldara package from <source-dir>/app
+            # (manifest, files.sha256, optional signature) and refuses unsafe
+            # source trees; a package signed with a key copied into
+            # /etc/xyldara/xyr/trusted verifies as trusted; an unsigned package
+            # runs only with --allow-unsigned.
+            xyr_author = strip_ansi(run_cmd(
+                "echo; rm -rf /tmp/xyr-author; mkdir -p /tmp/xyr-author/src/app/bin; "
+                "printf '#!/bin/sh\\necho \"XYR_AUTHOR_APP id=$XYR_APP_ID version=$XYR_APP_VERSION perms=$XYR_PERMISSIONS signed=$XYR_SIGNED home=$HOME\"\\n' > /tmp/xyr-author/src/app/bin/hello; "
+                "printf '[ -e /etc/shadow ] && echo shadow=visible || echo shadow=blocked\\necho \"$XYR_APP_ID\" > \"$HOME/author-note\" && echo note=written\\n' >> /tmp/xyr-author/src/app/bin/hello; "
+                "chmod 755 /tmp/xyr-author/src/app/bin/hello; "
+                "xyldara-xyr keygen /tmp/xyr-author/author.pem; echo keygen_rc=$?; "
+                "stat -c 'author_key=%U:%G %a' /tmp/xyr-author/author.pem; "
+                "stat -c 'author_pub=%U:%G %a' /tmp/xyr-author/author.pub.pem; "
+                "xyldara-xyr keygen /tmp/xyr-author/author.pem; echo keygen_again_rc=$?; "
+                "cp /tmp/xyr-author/author.pub.pem /etc/xyldara/xyr/trusted/author.pub.pem; "
+                "xyldara-xyr pack --id org.xyldara.xyr-authortest --name 'XYR Author Test' --version 1.2.3 "
+                "--description 'Package built by the XYR authoring CLI' --entry app/bin/hello --permissions storage "
+                "--sign /tmp/xyr-author/author.pem --out /tmp/xyr-author/author-test.xyldara /tmp/xyr-author/src; echo pack_rc=$?; "
+                "echo \"entries=$(tar -tf /tmp/xyr-author/author-test.xyldara | LC_ALL=C sort | paste -sd, -)\"; "
+                "xyldara-xyr verify /tmp/xyr-author/author-test.xyldara; echo verify_rc=$?; "
+                "xyldara-xyr info /tmp/xyr-author/author-test.xyldara; "
+                "xyldara-xyr run /tmp/xyr-author/author-test.xyldara; echo run_rc=$?; "
+                "stat -c 'author_datadir=%U:%G %a' /root/.local/share/xyldara/data/org.xyldara.xyr-authortest 2>/dev/null || echo author_datadir=missing; "
+                "echo \"author_note=$(cat /root/.local/share/xyldara/data/org.xyldara.xyr-authortest/author-note 2>/dev/null)\"; "
+                "xyldara-xyr pack --id org.xyldara.xyr-authoropen --name 'XYR Author Open' --version 0.9.0 --entry app/bin/hello "
+                "--permissions network,storage --out /tmp/xyr-author/open.xyldara /tmp/xyr-author/src; echo open_pack_rc=$?; "
+                "xyldara-xyr verify /tmp/xyr-author/open.xyldara; echo open_untrusted_rc=$?; "
+                "xyldara-xyr verify --allow-unsigned /tmp/xyr-author/open.xyldara; echo open_verify_rc=$?; "
+                "xyldara-xyr run --allow-unsigned /tmp/xyr-author/open.xyldara; echo open_run_rc=$?; "
+                "echo XYLDARA_END", "XYLDARA_END", timeout=45.0))
+            xyr_author_bad = strip_ansi(run_cmd(
+                "echo; "
+                "xyldara-xyr pack --id org.xyldara.xyr-badperm --name 'XYR Bad' --version 1.0 --entry app/bin/hello "
+                "--permissions root --out /tmp/xyr-author/bad.xyldara /tmp/xyr-author/src; echo badperm_rc=$?; "
+                "test -e /tmp/xyr-author/bad.xyldara && echo badperm_file=present || echo badperm_file=absent; "
+                "xyldara-xyr pack --id org.xyldara.xyr-missing --name 'XYR Missing' --version 1.0 --entry app/bin/missing "
+                "--out /tmp/xyr-author/missing.xyldara /tmp/xyr-author/src; echo missing_rc=$?; "
+                "test -e /tmp/xyr-author/missing.xyldara && echo missing_file=present || echo missing_file=absent; "
+                "xyldara-xyr pack --id org.xyldara.xyr-nosrc --name 'XYR No Src' --version 1.0 --entry app/bin/hello "
+                "--out /tmp/xyr-author/nosrc.xyldara /tmp/xyr-author/empty; echo nosrc_rc=$?; "
+                "test -e /tmp/xyr-author/nosrc.xyldara && echo nosrc_file=present || echo nosrc_file=absent; "
+                "ln -s /etc/shadow /tmp/xyr-author/src/app/bin/link; "
+                "xyldara-xyr pack --id org.xyldara.xyr-link --name 'XYR Link' --version 1.0 --entry app/bin/hello "
+                "--out /tmp/xyr-author/link.xyldara /tmp/xyr-author/src; echo link_rc=$?; "
+                "test -e /tmp/xyr-author/link.xyldara && echo link_file=present || echo link_file=absent; "
+                "rm -f /tmp/xyr-author/src/app/bin/link; "
+                "xyldara-xyr pack --id BAD --name 'XYR BadId' --version 1.0 --entry app/bin/hello "
+                "--out /tmp/xyr-author/badid.xyldara /tmp/xyr-author/src; echo badid_rc=$?; "
+                "rm -f /etc/xyldara/xyr/trusted/author.pub.pem; "
+                "xyldara-xyr verify /tmp/xyr-author/author-test.xyldara; echo revoked_key_rc=$?; "
+                "rm -rf /tmp/xyr-author /root/.local/share/xyldara/data/org.xyldara.xyr-authortest /root/.local/share/xyldara/data/org.xyldara.xyr-authoropen; "
+                "echo XYLDARA_END", "XYLDARA_END", timeout=30.0))
+            xyr_author_user = strip_ansi(run_cmd(
+                "echo; runuser -l xyldara -c 'rm -rf /tmp/xyldara-author; mkdir -p /tmp/xyldara-author/src/app/bin; "
+                "printf \"#!/bin/sh\\necho XYR_USER_PACK id=\\$XYR_APP_ID signed=\\$XYR_SIGNED\\n\" > /tmp/xyldara-author/src/app/bin/hello; "
+                "chmod 755 /tmp/xyldara-author/src/app/bin/hello; "
+                "xyldara-xyr keygen /tmp/xyldara-author/user.pem; echo user_keygen_rc=$?; "
+                "xyldara-xyr pack --id org.xyldara.xyr-userpack --name \"XYR User Pack\" --version 0.1.0 --entry app/bin/hello "
+                "--out /tmp/xyldara-author/user.xyldara /tmp/xyldara-author/src; echo user_pack_rc=$?; "
+                "xyldara-xyr verify --allow-unsigned /tmp/xyldara-author/user.xyldara; echo user_verify_rc=$?; "
+                "xyldara-xyr run --allow-unsigned /tmp/xyldara-author/user.xyldara; echo user_run_rc=$?'; "
+                "stat -c 'user_key=%U:%G %a' /tmp/xyldara-author/user.pem; "
+                "stat -c 'user_pub=%U:%G %a' /tmp/xyldara-author/user.pub.pem; "
+                "stat -c 'user_pkg=%U:%G %a' /tmp/xyldara-author/user.xyldara; "
+                "rm -rf /tmp/xyldara-author; "
+                "echo XYLDARA_END", "XYLDARA_END", timeout=30.0))
+            xyr_author_ok = (
+                has_output_line(xyr_author, "XYR_KEYGEN private=/tmp/xyr-author/author.pem public=/tmp/xyr-author/author.pub.pem")
+                and has_output_line(xyr_author, "keygen_rc=0")
+                and has_output_line(xyr_author, "author_key=root:root 600")
+                and has_output_line(xyr_author, "author_pub=root:root 644")
+                and has_output_line(xyr_author, "xyldara-xyr: refusing to overwrite existing key: /tmp/xyr-author/author.pem")
+                and has_output_line(xyr_author, "keygen_again_rc=2")
+                and re.search(r"^XYR_PACK_OK id=org\.xyldara\.xyr-authortest version=1\.2\.3 permissions=storage signature=signed:author\.pem file=/tmp/xyr-author/author-test\.xyldara sha256=[0-9a-f]{64}\r?$", xyr_author, re.M) is not None
+                and has_output_line(xyr_author, "pack_rc=0")
+                and has_output_line(xyr_author, "entries=app/,app/bin/,app/bin/hello,files.sha256,manifest.sig,xyldara.json")
+                and has_output_line(xyr_author, "XYR_VERIFY_OK id=org.xyldara.xyr-authortest version=1.2.3 permissions=storage signature=trusted:author.pub.pem")
+                and has_output_line(xyr_author, "verify_rc=0")
+                and has_output_line(xyr_author, "XYR_INFO id=org.xyldara.xyr-authortest")
+                and has_output_line(xyr_author, "XYR_INFO name=XYR Author Test")
+                and has_output_line(xyr_author, "XYR_INFO version=1.2.3")
+                and has_output_line(xyr_author, "XYR_INFO description=Package built by the XYR authoring CLI")
+                and has_output_line(xyr_author, "XYR_INFO entry=app/bin/hello")
+                and has_output_line(xyr_author, "XYR_INFO permissions=storage")
+                and has_output_line(xyr_author, "XYR_INFO signature=trusted:author.pub.pem")
+                and re.search(r"^XYR_RUN_READY id=org\.xyldara\.xyr-authortest version=1\.2\.3 permissions=storage signature=trusted:author\.pub\.pem sandbox=bwrap pid=\d+\r?$", xyr_author, re.M) is not None
+                and has_output_line(xyr_author, "XYR_AUTHOR_APP id=org.xyldara.xyr-authortest version=1.2.3 perms=storage signed=trusted home=/home/app")
+                and has_output_line(xyr_author, "shadow=blocked")
+                and has_output_line(xyr_author, "note=written")
+                and has_output_line(xyr_author, "run_rc=0")
+                and has_output_line(xyr_author, "author_datadir=root:root 700")
+                and has_output_line(xyr_author, "author_note=org.xyldara.xyr-authortest")
+                and re.search(r"^XYR_PACK_OK id=org\.xyldara\.xyr-authoropen version=0\.9\.0 permissions=network,storage signature=unsigned file=/tmp/xyr-author/open\.xyldara sha256=[0-9a-f]{64}\r?$", xyr_author, re.M) is not None
+                and has_output_line(xyr_author, "open_pack_rc=0")
+                and has_output_line(xyr_author, "xyldara-xyr: package org.xyldara.xyr-authoropen is unsigned; pass --allow-unsigned for a local development package")
+                and has_output_line(xyr_author, "open_untrusted_rc=4")
+                and has_output_line(xyr_author, "XYR_VERIFY_OK id=org.xyldara.xyr-authoropen version=0.9.0 permissions=network,storage signature=unsigned")
+                and has_output_line(xyr_author, "open_verify_rc=0")
+                and re.search(r"^XYR_RUN_READY id=org\.xyldara\.xyr-authoropen version=0\.9\.0 permissions=network,storage signature=unsigned sandbox=bwrap pid=\d+\r?$", xyr_author, re.M) is not None
+                and has_output_line(xyr_author, "XYR_AUTHOR_APP id=org.xyldara.xyr-authoropen version=0.9.0 perms=network,storage signed=unsigned home=/home/app")
+                and has_output_line(xyr_author, "open_run_rc=0")
+            )
+            xyr_author_bad_ok = (
+                has_output_line(xyr_author_bad, "xyldara-xyr: unknown permission: root")
+                and has_output_line(xyr_author_bad, "badperm_rc=2")
+                and has_output_line(xyr_author_bad, "badperm_file=absent")
+                and has_output_line(xyr_author_bad, "xyldara-xyr: entry point is missing or not a regular file")
+                and has_output_line(xyr_author_bad, "missing_rc=3")
+                and has_output_line(xyr_author_bad, "missing_file=absent")
+                and has_output_line(xyr_author_bad, "xyldara-xyr: source directory has no plain app/ directory: /tmp/xyr-author/empty/app")
+                and has_output_line(xyr_author_bad, "nosrc_rc=3")
+                and has_output_line(xyr_author_bad, "nosrc_file=absent")
+                and has_output_line(xyr_author_bad, "xyldara-xyr: symbolic links are not allowed in packages: app/bin/link")
+                and has_output_line(xyr_author_bad, "link_rc=3")
+                and has_output_line(xyr_author_bad, "link_file=absent")
+                and has_output_line(xyr_author_bad, "xyldara-xyr: invalid package id")
+                and has_output_line(xyr_author_bad, "badid_rc=3")
+                and has_output_line(xyr_author_bad, "xyldara-xyr: package signature is not valid for any trusted key")
+                and has_output_line(xyr_author_bad, "revoked_key_rc=4")
+            )
+            xyr_author_user_ok = (
+                has_output_line(xyr_author_user, "XYR_KEYGEN private=/tmp/xyldara-author/user.pem public=/tmp/xyldara-author/user.pub.pem")
+                and has_output_line(xyr_author_user, "user_keygen_rc=0")
+                and has_output_line(xyr_author_user, "user_pack_rc=0")
+                and re.search(r"^XYR_PACK_OK id=org\.xyldara\.xyr-userpack version=0\.1\.0 permissions=none signature=unsigned file=/tmp/xyldara-author/user\.xyldara sha256=[0-9a-f]{64}\r?$", xyr_author_user, re.M) is not None
+                and has_output_line(xyr_author_user, "XYR_VERIFY_OK id=org.xyldara.xyr-userpack version=0.1.0 permissions=none signature=unsigned")
+                and has_output_line(xyr_author_user, "user_verify_rc=0")
+                and re.search(r"^XYR_RUN_READY id=org\.xyldara\.xyr-userpack version=0\.1\.0 permissions=none signature=unsigned sandbox=bwrap pid=\d+\r?$", xyr_author_user, re.M) is not None
+                and has_output_line(xyr_author_user, "XYR_USER_PACK id=org.xyldara.xyr-userpack signed=unsigned")
+                and has_output_line(xyr_author_user, "user_run_rc=0")
+                and has_output_line(xyr_author_user, "user_key=xyldara:xyldara 600")
+                and has_output_line(xyr_author_user, "user_pub=xyldara:xyldara 644")
+                and has_output_line(xyr_author_user, "user_pkg=xyldara:xyldara 644")
+            )
+            xyr_author_all_ok = xyr_author_ok and xyr_author_bad_ok and xyr_author_user_ok
+            xyr_author_detail = (
+                "XYR authoring CLI: keygen made an Ed25519 key pair (private 600, public 644, existing key not overwritten); "
+                "pack built a signed package (6 entries: app/, app/bin/, app/bin/hello, files.sha256, manifest.sig, xyldara.json), "
+                "verify trusted:author.pub.pem, run in the sandbox with storage (shadow=blocked, note persisted in the "
+                "root:root 700 data dir); an unsigned package was rejected (exit 4) and ran with --allow-unsigned; pack rejected "
+                "an unknown permission (exit 2), a missing entry, a missing app/ directory, a symlink in app/, and an invalid id "
+                "(exit 3); removing the trusted key made verify fail (exit 4); xyldara packed and ran an unsigned package "
+                "(user key 600, public key and package 644)"
+                if xyr_author_all_ok else
+                f"XYR authoring mismatch: root={xyr_author_ok} bad={xyr_author_bad_ok} user={xyr_author_user_ok}; "
+                f"pack={has_output_line(xyr_author, 'pack_rc=0')} verify={has_output_line(xyr_author, 'verify_rc=0')} "
+                f"run={has_output_line(xyr_author, 'run_rc=0')} open_verify={has_output_line(xyr_author, 'open_verify_rc=0')} "
+                f"user_pack={has_output_line(xyr_author_user, 'user_pack_rc=0')}")
+            check(names[77], xyr_author_all_ok, xyr_author_detail)
 
             # ---- Login manager: login screen on tty1 (labwc + ext-session-lock). ----
             login_ppm = artifacts / "xyldara-login.ppm"

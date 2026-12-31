@@ -24,6 +24,7 @@
 #include <QStandardPaths>
 #include <QUuid>
 
+#include <algorithm>
 #include <cstdio>
 
 namespace {
@@ -37,6 +38,7 @@ enum ExitCode {
     InvalidPackage = 3,
     Untrusted = 4,
     SandboxFailed = 5,
+    PackFailed = 6,
 };
 
 struct XyrError {
@@ -79,6 +81,10 @@ void printUsage()
     printOut(QStringLiteral("  xyldara-xyr info [--allow-unsigned] <package.xyldara>"));
     printOut(QStringLiteral("  xyldara-xyr verify [--allow-unsigned] <package.xyldara>"));
     printOut(QStringLiteral("  xyldara-xyr run [--allow-unsigned] <package.xyldara> [-- <app args>...]"));
+    printOut(QStringLiteral("  xyldara-xyr keygen <private-key.pem> [--public <public-key.pem>]"));
+    printOut(QStringLiteral("  xyldara-xyr pack --id ID --name NAME --version VERSION --entry PATH"));
+    printOut(QStringLiteral("                  [--description TEXT] [--permissions LIST] [--sign KEY.pem]"));
+    printOut(QStringLiteral("                  [--out FILE.xyldara] <source-dir>"));
 }
 
 // Runs a helper program (tar, openssl, ...) and collects its output. Returns
@@ -526,7 +532,9 @@ bool verifySignature(const QString &staging, bool allowUnsigned, Package *pkg, X
     return false;
 }
 
-bool verifyPackage(const QString &file, bool allowUnsigned, Package *pkg, XyrError *err)
+// Layout, manifest, and payload checks (no signature trust check). Used by
+// verifyPackage and by pack, which re-verifies the archive it just built.
+bool verifyLocalPackage(const QString &file, Package *pkg, XyrError *err)
 {
     pkg->file = QFileInfo(file).absoluteFilePath();
     const QFileInfo fi(pkg->file);
@@ -550,6 +558,13 @@ bool verifyPackage(const QString &file, bool allowUnsigned, Package *pkg, XyrErr
     if (!readManifest(pkg->staging, pkg, err))
         return false;
     if (!verifyPayload(pkg->staging, err))
+        return false;
+    return true;
+}
+
+bool verifyPackage(const QString &file, bool allowUnsigned, Package *pkg, XyrError *err)
+{
+    if (!verifyLocalPackage(file, pkg, err))
         return false;
     if (!verifySignature(pkg->staging, allowUnsigned, pkg, err))
         return false;
@@ -688,6 +703,385 @@ int runPackage(const QString &file, bool allowUnsigned, const QStringList &appAr
     return exitCode;
 }
 
+// Copies the payload tree <source-dir>/app into staging: only plain
+// directories and regular files are allowed (no symbolic links, devices, or
+// other special files); file permission bits are kept.
+bool copyPayloadTree(const QString &srcApp, const QString &dstApp, QString *error)
+{
+    const QFileInfo srcInfo(srcApp);
+    if (srcInfo.isSymLink() || !srcInfo.isDir()) {
+        *error = QStringLiteral("source directory has no plain app/ directory: %1").arg(srcApp);
+        return false;
+    }
+    if (!QDir().mkpath(dstApp)) {
+        *error = QStringLiteral("cannot create the staging app directory");
+        return false;
+    }
+    const QDir srcRoot(srcApp);
+    QDirIterator it(srcApp, QDir::AllEntries | QDir::NoDotAndDotDot | QDir::Hidden | QDir::System,
+                    QDirIterator::Subdirectories);
+    while (it.hasNext()) {
+        it.next();
+        const QFileInfo fi = it.fileInfo();
+        const QString rel = srcRoot.relativeFilePath(fi.absoluteFilePath());
+        if (fi.isSymLink()) {
+            *error = QStringLiteral("symbolic links are not allowed in packages: app/%1").arg(rel);
+            return false;
+        }
+        const QString dst = dstApp + QLatin1Char('/') + rel;
+        if (fi.isDir()) {
+            if (!QDir().mkpath(dst)) {
+                *error = QStringLiteral("cannot create directory: app/%1").arg(rel);
+                return false;
+            }
+            continue;
+        }
+        if (!fi.isFile()) {
+            *error = QStringLiteral("unsupported file type in package: app/%1").arg(rel);
+            return false;
+        }
+        if (!QFile::copy(fi.absoluteFilePath(), dst)) {
+            *error = QStringLiteral("cannot copy payload file: app/%1").arg(rel);
+            return false;
+        }
+        const QFileDevice::Permissions perms = fi.permissions()
+            & (QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ExeOwner
+               | QFileDevice::ReadGroup | QFileDevice::ExeGroup
+               | QFileDevice::ReadOther | QFileDevice::ExeOther);
+        QFile::setPermissions(dst, perms);
+    }
+    return true;
+}
+
+// Writes files.sha256 ("<sha256>  app/...") for every regular file under
+// app/, sorted in byte order.
+bool writeFileList(const QString &staging, QString *error)
+{
+    const QDir stagingDir(staging);
+    QStringList rels;
+    QDirIterator it(staging + QStringLiteral("/app"),
+                    QDir::AllEntries | QDir::NoDotAndDotDot | QDir::Hidden | QDir::System,
+                    QDirIterator::Subdirectories);
+    while (it.hasNext()) {
+        it.next();
+        const QFileInfo fi = it.fileInfo();
+        const QString rel = stagingDir.relativeFilePath(fi.absoluteFilePath());
+        if (fi.isSymLink()) {
+            *error = QStringLiteral("symbolic links are not allowed in packages: %1").arg(rel);
+            return false;
+        }
+        if (fi.isDir())
+            continue;
+        if (!fi.isFile()) {
+            *error = QStringLiteral("unsupported file type in package: %1").arg(rel);
+            return false;
+        }
+        rels << rel;
+    }
+    std::sort(rels.begin(), rels.end(), [](const QString &a, const QString &b) {
+        return a.toUtf8() < b.toUtf8();
+    });
+    QFile list(staging + QStringLiteral("/files.sha256"));
+    if (!list.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+        *error = QStringLiteral("cannot write files.sha256");
+        return false;
+    }
+    for (const QString &rel : rels) {
+        QString hex;
+        if (!sha256File(staging + QLatin1Char('/') + rel, &hex)) {
+            *error = QStringLiteral("cannot read payload file: %1").arg(rel);
+            return false;
+        }
+        const QByteArray line = hex.toLatin1() + "  " + rel.toUtf8() + "\n";
+        if (list.write(line) != line.size()) {
+            *error = QStringLiteral("cannot write files.sha256");
+            return false;
+        }
+    }
+    return true;
+}
+
+// keygen: creates an Ed25519 key pair with openssl for local package signing.
+int keygenKey(const QStringList &args)
+{
+    QString priv;
+    QString pub;
+    for (int i = 2; i < args.size(); ++i) {
+        const QString arg = args.at(i);
+        if (arg == QLatin1String("--public")) {
+            if (i + 1 >= args.size()) {
+                printErr(QStringLiteral("--public needs a value"));
+                return Usage;
+            }
+            pub = args.at(++i);
+        } else if (arg.startsWith(QLatin1String("--"))) {
+            printErr(QStringLiteral("unknown option: %1").arg(arg));
+            return Usage;
+        } else if (priv.isEmpty()) {
+            priv = arg;
+        } else {
+            printErr(QStringLiteral("unexpected argument: %1").arg(arg));
+            return Usage;
+        }
+    }
+    if (priv.isEmpty()) {
+        printErr(QStringLiteral("keygen needs a private key path"));
+        return Usage;
+    }
+    const QString privAbs = QFileInfo(priv).absoluteFilePath();
+    if (pub.isEmpty()) {
+        pub = privAbs.endsWith(QLatin1String(".pem"))
+            ? privAbs.left(privAbs.size() - 4) + QStringLiteral(".pub.pem")
+            : privAbs + QStringLiteral(".pub.pem");
+    }
+    const QString pubAbs = QFileInfo(pub).absoluteFilePath();
+    if (privAbs == pubAbs) {
+        printErr(QStringLiteral("the public key path must differ from the private key path"));
+        return Usage;
+    }
+    if (QFileInfo::exists(privAbs)) {
+        printErr(QStringLiteral("refusing to overwrite existing key: %1").arg(privAbs));
+        return Usage;
+    }
+    if (QFileInfo::exists(pubAbs)) {
+        printErr(QStringLiteral("refusing to overwrite existing key: %1").arg(pubAbs));
+        return Usage;
+    }
+    if (!QDir().mkpath(QFileInfo(privAbs).absolutePath()) || !QDir().mkpath(QFileInfo(pubAbs).absolutePath())) {
+        printErr(QStringLiteral("cannot create the key directory"));
+        return PackFailed;
+    }
+    int rc = 0;
+    QByteArray errOut;
+    if (!runProcess(QStringLiteral("openssl"),
+                    {QStringLiteral("genpkey"), QStringLiteral("-algorithm"), QStringLiteral("ED25519"),
+                     QStringLiteral("-out"), privAbs},
+                    nullptr, &errOut, &rc, 10000)
+        || rc != 0) {
+        const QString reason = QString::fromUtf8(errOut).trimmed();
+        printErr(QStringLiteral("cannot generate the Ed25519 key: %1")
+                     .arg(reason.isEmpty() ? QStringLiteral("openssl failed") : reason));
+        return PackFailed;
+    }
+    QFile::setPermissions(privAbs, QFileDevice::ReadOwner | QFileDevice::WriteOwner);
+    if (!runProcess(QStringLiteral("openssl"),
+                    {QStringLiteral("pkey"), QStringLiteral("-in"), privAbs, QStringLiteral("-pubout"),
+                     QStringLiteral("-out"), pubAbs},
+                    nullptr, &errOut, &rc, 10000)
+        || rc != 0) {
+        QFile::remove(privAbs);
+        const QString reason = QString::fromUtf8(errOut).trimmed();
+        printErr(QStringLiteral("cannot derive the public key: %1")
+                     .arg(reason.isEmpty() ? QStringLiteral("openssl failed") : reason));
+        return PackFailed;
+    }
+    QFile::setPermissions(pubAbs, QFileDevice::ReadOwner | QFileDevice::WriteOwner
+                                      | QFileDevice::ReadGroup | QFileDevice::ReadOther);
+    printOut(QStringLiteral("XYR_KEYGEN private=%1 public=%2").arg(privAbs, pubAbs));
+    return Ok;
+}
+
+// pack: builds a .xyldara package from <source-dir>/app, with a generated
+// manifest and SHA-256 file list and an optional Ed25519 signature.
+int packPackage(const QStringList &args)
+{
+    QString id;
+    QString name;
+    QString version;
+    QString description;
+    QString entry;
+    QString permsCsv;
+    QString signKey;
+    QString outPath;
+    QString sourceDir;
+    for (int i = 2; i < args.size(); ++i) {
+        const QString arg = args.at(i);
+        auto takeValue = [&](QString *dst) -> bool {
+            if (i + 1 >= args.size()) {
+                printErr(QStringLiteral("%1 needs a value").arg(arg));
+                return false;
+            }
+            *dst = args.at(++i);
+            return true;
+        };
+        if (arg == QLatin1String("--id")) {
+            if (!takeValue(&id))
+                return Usage;
+        } else if (arg == QLatin1String("--name")) {
+            if (!takeValue(&name))
+                return Usage;
+        } else if (arg == QLatin1String("--version")) {
+            if (!takeValue(&version))
+                return Usage;
+        } else if (arg == QLatin1String("--description")) {
+            if (!takeValue(&description))
+                return Usage;
+        } else if (arg == QLatin1String("--entry")) {
+            if (!takeValue(&entry))
+                return Usage;
+        } else if (arg == QLatin1String("--permissions")) {
+            if (!takeValue(&permsCsv))
+                return Usage;
+        } else if (arg == QLatin1String("--sign")) {
+            if (!takeValue(&signKey))
+                return Usage;
+        } else if (arg == QLatin1String("--out")) {
+            if (!takeValue(&outPath))
+                return Usage;
+        } else if (arg.startsWith(QLatin1String("--"))) {
+            printErr(QStringLiteral("unknown option: %1").arg(arg));
+            return Usage;
+        } else if (sourceDir.isEmpty()) {
+            sourceDir = arg;
+        } else {
+            printErr(QStringLiteral("unexpected argument: %1").arg(arg));
+            return Usage;
+        }
+    }
+    if (sourceDir.isEmpty() || id.isEmpty() || name.isEmpty() || version.isEmpty() || entry.isEmpty()) {
+        printErr(QStringLiteral("pack needs --id, --name, --version, --entry, and a source directory"));
+        return Usage;
+    }
+    QStringList perms;
+    if (!permsCsv.trimmed().isEmpty() && permsCsv.trimmed() != QLatin1String("none")) {
+        const QStringList parts = permsCsv.split(QLatin1Char(','));
+        for (QString part : parts) {
+            part = part.trimmed();
+            if (part.isEmpty())
+                continue;
+            if (part != QLatin1String("graphics") && part != QLatin1String("network")
+                && part != QLatin1String("storage")) {
+                printErr(QStringLiteral("unknown permission: %1").arg(part));
+                return Usage;
+            }
+            if (perms.contains(part)) {
+                printErr(QStringLiteral("duplicate permission: %1").arg(part));
+                return Usage;
+            }
+            perms.append(part);
+        }
+    }
+    QString epoch = QString::fromLatin1(qgetenv("SOURCE_DATE_EPOCH"));
+    if (epoch.isEmpty())
+        epoch = QStringLiteral("0");
+    bool epochOk = false;
+    epoch.toLongLong(&epochOk);
+    if (!epochOk || !QRegularExpression(QStringLiteral("^[0-9]+$")).match(epoch).hasMatch()) {
+        printErr(QStringLiteral("SOURCE_DATE_EPOCH must be a non-negative integer"));
+        return PackFailed;
+    }
+
+    const QString sourceApp = QDir(sourceDir).absoluteFilePath(QStringLiteral("app"));
+    const QString staging = QDir::tempPath() + QStringLiteral("/xyr-pack-")
+        + QString::number(QCoreApplication::applicationPid()) + QLatin1Char('-')
+        + QUuid::createUuid().toString(QUuid::Id128).left(8);
+    if (!QDir().mkpath(staging)) {
+        printErr(QStringLiteral("cannot create the pack staging directory"));
+        return PackFailed;
+    }
+    QFile::setPermissions(staging, QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ExeOwner);
+    auto fail = [&](int code, const QString &message) {
+        printErr(message);
+        QDir(staging).removeRecursively();
+        return code;
+    };
+
+    QString error;
+    if (!copyPayloadTree(sourceApp, staging + QStringLiteral("/app"), &error))
+        return fail(InvalidPackage, error);
+
+    QJsonObject manifest;
+    manifest.insert(QStringLiteral("format"), 1);
+    manifest.insert(QStringLiteral("id"), id);
+    manifest.insert(QStringLiteral("name"), name.trimmed());
+    manifest.insert(QStringLiteral("version"), version);
+    if (!description.isEmpty())
+        manifest.insert(QStringLiteral("description"), description);
+    manifest.insert(QStringLiteral("entry"), entry);
+    manifest.insert(QStringLiteral("permissions"), QJsonArray::fromStringList(perms));
+    const QByteArray manifestBytes = QJsonDocument(manifest).toJson(QJsonDocument::Indented);
+    {
+        QFile manifestFile(staging + QStringLiteral("/xyldara.json"));
+        if (!manifestFile.open(QIODevice::WriteOnly | QIODevice::Truncate)
+            || manifestFile.write(manifestBytes) != manifestBytes.size()) {
+            return fail(PackFailed, QStringLiteral("cannot write xyldara.json"));
+        }
+    }
+    Package staged;
+    XyrError stagedErr;
+    if (!readManifest(staging, &staged, &stagedErr))
+        return fail(stagedErr.code, stagedErr.message);
+    if (!writeFileList(staging, &error))
+        return fail(InvalidPackage, error);
+    if (!verifyPayload(staging, &stagedErr))
+        return fail(stagedErr.code, stagedErr.message);
+
+    bool signedPkg = false;
+    if (!signKey.isEmpty()) {
+        const QFileInfo keyInfo(signKey);
+        if (!keyInfo.exists() || !keyInfo.isFile())
+            return fail(Usage, QStringLiteral("signing key not found: %1").arg(signKey));
+        int rc = 0;
+        QByteArray errOut;
+        const bool ran = runProcess(QStringLiteral("openssl"),
+                                    {QStringLiteral("pkeyutl"), QStringLiteral("-sign"),
+                                     QStringLiteral("-inkey"), keyInfo.absoluteFilePath(),
+                                     QStringLiteral("-rawin"), QStringLiteral("-in"), staging + QStringLiteral("/xyldara.json"),
+                                     QStringLiteral("-out"), staging + QStringLiteral("/manifest.sig")},
+                                    nullptr, &errOut, &rc, 10000);
+        if (!ran || rc != 0) {
+            const QString reason = QString::fromUtf8(errOut).trimmed();
+            return fail(PackFailed, QStringLiteral("cannot sign the package with %1: %2")
+                                        .arg(signKey, reason.isEmpty() ? QStringLiteral("openssl failed") : reason));
+        }
+        signedPkg = true;
+    }
+
+    if (outPath.isEmpty())
+        outPath = id + QLatin1Char('-') + version + QStringLiteral(".xyldara");
+    const QString outAbs = QFileInfo(outPath).absoluteFilePath();
+    if (!QDir().mkpath(QFileInfo(outAbs).absolutePath()))
+        return fail(PackFailed, QStringLiteral("cannot create the output directory for %1").arg(outAbs));
+    QStringList tarArgs = {QStringLiteral("--sort=name"), QStringLiteral("--owner=0"), QStringLiteral("--group=0"),
+                           QStringLiteral("--numeric-owner"), QStringLiteral("--mtime=@") + epoch,
+                           QStringLiteral("-C"), staging, QStringLiteral("-cf"), outAbs,
+                           QStringLiteral("xyldara.json"), QStringLiteral("files.sha256")};
+    if (signedPkg)
+        tarArgs << QStringLiteral("manifest.sig");
+    tarArgs << QStringLiteral("app");
+    {
+        int rc = 0;
+        QByteArray errOut;
+        if (!runProcess(QStringLiteral("tar"), tarArgs, nullptr, &errOut, &rc, 60000) || rc != 0) {
+            const QString reason = QString::fromUtf8(errOut).trimmed();
+            return fail(PackFailed, QStringLiteral("cannot create the package archive: %1")
+                                        .arg(reason.isEmpty() ? QStringLiteral("tar failed") : reason));
+        }
+    }
+    QFile::setPermissions(outAbs, QFileDevice::ReadOwner | QFileDevice::WriteOwner
+                                      | QFileDevice::ReadGroup | QFileDevice::ReadOther);
+
+    Package built;
+    XyrError builtErr;
+    if (!verifyLocalPackage(outAbs, &built, &builtErr)) {
+        cleanupStaging(built);
+        QFile::remove(outAbs);
+        return fail(PackFailed, QStringLiteral("built package failed verification: %1").arg(builtErr.message));
+    }
+    cleanupStaging(built);
+    QString pkgHash;
+    if (!sha256File(outAbs, &pkgHash)) {
+        QFile::remove(outAbs);
+        return fail(PackFailed, QStringLiteral("cannot hash the package: %1").arg(outAbs));
+    }
+    QDir(staging).removeRecursively();
+    printOut(QStringLiteral("XYR_PACK_OK id=%1 version=%2 permissions=%3 signature=%4 file=%5 sha256=%6")
+                 .arg(built.id, built.version, permissionsText(built),
+                      signedPkg ? QStringLiteral("signed:") + QFileInfo(signKey).fileName() : QStringLiteral("unsigned"),
+                      outAbs, pkgHash));
+    return Ok;
+}
+
 } // namespace
 
 int main(int argc, char **argv)
@@ -710,6 +1104,10 @@ int main(int argc, char **argv)
         printUsage();
         return Ok;
     }
+    if (cmd == QLatin1String("keygen"))
+        return keygenKey(args);
+    if (cmd == QLatin1String("pack"))
+        return packPackage(args);
     if (cmd == QLatin1String("info") || cmd == QLatin1String("verify")) {
         QString file;
         bool allowUnsigned = cmd == QLatin1String("info");

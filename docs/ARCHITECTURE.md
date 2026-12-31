@@ -22,7 +22,7 @@ builds the experience, services, runtime, and ecosystem.
 | Display protocol | Wayland | Active on tty1 |
 | Compositor / window management | `labwc` 0.20.3 (wlroots stacking compositor) | Runs on tty1 with SSD titlebars, default labwc key/mouse bindings, 4 virtual desktops; Xyldara theme in `/usr/share/themes/Xyldara/openbox-3/`. Drag-to-edge snapping (left/right half of the usable area), corner snapping (a quarter), top-edge maximize, and corner resizing (width and height together) are exercised by the boot test with the mouse |
 | Desktop technology | Qt 6 and QML | `xyldara-shell` (Qt Quick software rendering, Qt LayerShellQt) draws the desktop, top bar, and dock as layer-shell surfaces |
-| Applications | Qt 6 / QML | `xyldara-control`, `xyldara-files`, `xyldara-hwd` (Qt 6 Core), `xyldara-store` (Xyldara Store 0.1 preview), `xyldara-browser` (Xyldara Browser 0.1 preview, Qt WebEngine), `xyldara-xyr` (Xyldara Runtime 0.1 preview), and the Qt Quick sample `xyldara-xyr-sample` installed in `/usr/local/bin` (see `docs/XYR.md`, `docs/STORE.md`, and `docs/BROWSER.md`) |
+| Applications | Qt 6 / QML | `xyldara-control`, `xyldara-files`, `xyldara-hwd` (Qt 6 Core), `xyldara-store` (Xyldara Store 0.1 preview), `xyldara-browser` (Xyldara Browser 0.1 preview, Qt WebEngine), `xyldara-defender` (Xyldara Defender 0.1 preview), `xyldara-xyr` (Xyldara Runtime 0.1 preview), and the Qt Quick sample `xyldara-xyr-sample` installed in `/usr/local/bin` (see `docs/XYR.md`, `docs/STORE.md`, `docs/BROWSER.md`, and `docs/DEFENDER.md`) |
 | Graphics | virtio-gpu/DRM with wlroots pixman renderer and Mesa included; hardware GL/Vulkan not exercised | Software rendering only in tests |
 | CPU microcode / firmware | `intel-ucode`, `amd-ucode`, `linux-firmware` default set without `linux-firmware-amd` (1.5 GiB non-GPU AMD) | Installed in the live root (402 MiB of firmware) |
 | Hardware detection | `xyldara-hwd` + enabled oneshot `xyldara-hwd.service`; `/usr/local/bin/xyldara-hw-report` | Writes `/run/xyldara/hardware.json` at boot; `--json` and `--summary` for tools and consoles. `xyldara-hw-report` writes a hardware test bundle (`report.md`, `hardware.json`, `logs/`) for physical-machine runs; `getty@tty2.service` gives a text console next to the tty1 desktop |
@@ -35,13 +35,13 @@ builds the experience, services, runtime, and ecosystem.
 
 - Sources: `linux/shell/` (`src/main.cpp`, `qml/main.qml`, `qml/XyldaraButton.qml`,
   `qml/XyldaraChip.qml`), `linux/settings/`, `linux/files/`, `linux/store/`,
-  `linux/browser/`,
+  `linux/browser/`, `linux/defender/`,
   `linux/hwd/`, and `linux/login/` (`xyldara-lockscreen`). `build-iso.sh`
   compiles each component with CMake in the Arch build environment and
   installs
-  `/usr/local/bin/xyldara-shell|xyldara-control|xyldara-files|xyldara-store|xyldara-browser|xyldara-hwd|xyldara-lockscreen`
+  `/usr/local/bin/xyldara-shell|xyldara-control|xyldara-files|xyldara-store|xyldara-browser|xyldara-defender|xyldara-hwd|xyldara-lockscreen`
   (plus `xyldara-xyr` and `xyldara-xyr-sample`) and QML files under
-  `/usr/share/xyldara/{shell,settings,files,store,browser}/`
+  `/usr/share/xyldara/{shell,settings,files,store,browser,defender}/`
   (including the shared `XyldaraEmblem.qml` brand component) and the
   `xyldara-login` shell script. Original SVG brand assets are installed in
   `/usr/share/xyldara/branding/` and as `/usr/share/icons/hicolor/scalable/apps/xyldara-app-icon.svg`.
@@ -315,7 +315,16 @@ builds the experience, services, runtime, and ecosystem.
   `XYLDARA_BROWSER_CLEAR ok=1`, and `XYLDARA_BROWSER_CHECK ok=<0|1> ...` for
   the headless `check` command (errors go to stderr as `xyldara-browser:
   <message>`; exit codes 2 usage or refused address, 3 load failed, 4 check
-  failed).
+  failed). `xyldara-defender` prints `XYLDARA_DEFENDER_INFO` lines for
+  `info`, `XYLDARA_DEFENDER_SIGNATURES`/`XYLDARA_DEFENDER_RULE` for
+  `signatures`, `XYLDARA_DEFENDER_THREAT`/`XYLDARA_DEFENDER_SCAN` for
+  `scan`, `XYLDARA_DEFENDER_QUARANTINE`/`XYLDARA_DEFENDER_QUARANTINE_LIST`
+  for quarantine entries, `XYLDARA_DEFENDER_RESTORE`/`XYLDARA_DEFENDER_DELETE`,
+  `XYLDARA_DEFENDER_MISMATCH`/`XYLDARA_DEFENDER_MISSING`/
+  `XYLDARA_DEFENDER_INTEGRITY` for the baseline check, `XYLDARA_DEFENDER_LOG`
+  for the audit log, and (window) `XYLDARA_DEFENDER_READY` (errors go to
+  stderr as `xyldara-defender: <message>`; exit codes 2 usage, 3 operation
+  failed or untrusted signature, 4 detection found).
 
 ## Planned layers (later releases)
 
@@ -378,9 +387,35 @@ builds the experience, services, runtime, and ecosystem.
   element hiding, or per-site exceptions), no proxy UI, extensions, or DRM,
   Chromium sandbox disabled in the root session, no Start launcher row. See
   `docs/BROWSER.md`.
-- **Xyldara Defender:** integrity, signature, scanning, firewall UI,
-  quarantine, logs, and update verification inside established Linux security
-  mechanisms. Not started.
+- **Xyldara Defender:** integrity, signature, scanning, quarantine, logs, and
+  update verification inside established Linux security mechanisms. 0.1
+  preview (done in QEMU): `xyldara-defender` (`linux/defender/`, Qt 6/QML)
+  verifies a signed Ed25519 signature database
+  (`/etc/xyldara/defender/signatures.json` + `.sig`, 3 test rules: one ASCII
+  pattern and two SHA-256 hashes) and a signed integrity baseline
+  (`/usr/share/xyldara/defender/integrity.sha256` + `.sig`, 20 key XYLDARA OS
+  files) against `/etc/xyldara/defender/trusted/*.pem` with `openssl`. `scan
+  [--json] [--quarantine] <path>...` hashes regular files and reads files up
+  to 4 MiB for pattern rules; `--quarantine` moves detected files to
+  `/var/lib/xyldara/defender/quarantine` (folder 0700, `<id>.bin` and
+  `<id>.json` mode 0600). `quarantine list|restore|delete`, `integrity
+  [--json]`, `signatures [--json]`, `info [--json]`, and `log [--json]
+  [count]` (JSON Lines audit log). The 1000×560 Qt Quick window has
+  **Integrity check** and **Scan** buttons, a Detections list with
+  **Quarantine** buttons, a Quarantine list with **Restore** buttons, and a
+  green/red status footer; the desktop entry `xyldara-defender.desktop` is
+  installed and `yee-defender` is an alias. The build script signs the test
+  signature database and the baseline with a per-build key discarded after
+  the build. QEMU tests: CLI check (version/info/signatures, clean scan as
+  root and as `xyldara`, two-threat scan text and JSON, non-root quarantine
+  refusal, quarantine with mode 600 files in a 0700 folder, restore, delete,
+  baseline ok and tamper detection of `/usr/lib/os-release`, untrusted
+  `signatures.json` refusal, audit log, usage errors) and window check (Scan,
+  Quarantine row 0, Restore, Integrity check, Alt+F4). Limits: 3-rule test
+  signature database (no malware feed or update service), ASCII pattern
+  matching in files up to 4 MiB, 20-file baseline, RAM-only state, no
+  firewall UI, real-time protection, scheduled scan, delete button in the
+  window, or Start launcher row. See `docs/DEFENDER.md`.
 - **Xyldara Store:** signed repositories, discovery, install/update/remove.
   0.1 preview (done in QEMU): `xyldara-store` (`linux/store/`) reads local
   repository directories from `/etc/xyldara/store/sources.conf`, accepts only

@@ -64,7 +64,7 @@ the multi-user session picker, and per-user settings.
 
 - Legacy binaries: `/usr/local/bin/yee-shell`, `yee-settings`
   (→ `xyldara-control`), `yee-files`, `yee-store` (→ `xyldara-store`),
-  `yee-browser` (→ `xyldara-browser`),
+  `yee-browser` (→ `xyldara-browser`), `yee-defender` (→ `xyldara-defender`),
   `yee-hwd`, `yee-lockscreen`, `yee-login`, `yee-session`, `yee-welcome`,
   `yee-release`, `yee-wifi-sim`, and `yee-hw-report` are symlinks to the new
   binaries.
@@ -204,15 +204,58 @@ the multi-user session picker, and per-user settings.
   the Chromium sandbox is disabled in the root session; no Start launcher
   row. Details: [BROWSER.md](BROWSER.md).
 
+### Xyldara Defender 0.1 preview (0.8.0 roadmap item)
+
+- `xyldara-defender` (Qt 6/QML, `/usr/local/bin`, `yee-defender` alias,
+  `xyldara-defender.desktop` desktop entry): a local security tool for
+  signature scans, an integrity baseline check, quarantine, and an audit
+  log.
+- Signed signature database: `/etc/xyldara/defender/signatures.json` with a
+  detached Ed25519 signature (`signatures.json.sig`) checked against
+  `/etc/xyldara/defender/trusted/*.pem` with `openssl`. The live ISO ships 3
+  test rules (`XYD-TEST-MARKER` pattern, `XYD-TEST-HASH` SHA-256, `XYD-EICAR`
+  SHA-256). A rule-less or tampered database is refused (exit 3).
+- Signed integrity baseline: `/usr/share/xyldara/defender/integrity.sha256`
+  (+ `.sig`) lists SHA-256 hashes for 20 key XYLDARA OS files (main
+  binaries, `/usr/lib/os-release`, browser/Defender config, store repo
+  index and keys, Defender QML). `integrity` reports `ok`, `checked`,
+  `mismatches`, and `missing` (exit 4 on a mismatch or missing file).
+- Scanning: `scan [--json] [--quarantine] <path>...` hashes regular files
+  (SHA-256 rules) and reads files up to 4 MiB for ASCII pattern rules;
+  skipped symlinks; exit 4 when threats are found.
+- Quarantine: `scan --quarantine` moves detected files to
+  `/var/lib/xyldara/defender/quarantine` (folder mode 0700, `<id>.bin` and
+  `<id>.json` mode 0600). `quarantine list [--json]`, `quarantine restore
+  <id>` (refuses an existing target), and `quarantine delete <id>`; changes
+  need root.
+- Audit log: `/var/lib/xyldara/defender/defender.jsonl` (JSON Lines) for
+  scans with threats, integrity failures, and quarantine, restore, and
+  delete actions; `log [--json] [count]`.
+- Defender window (Qt Quick, 1000×560, labwc): **Integrity check** and
+  **Scan** buttons, Detections list with **Quarantine** buttons, Quarantine
+  list with **Restore** buttons, detection/quarantine counters, and a
+  green/red status footer. `XYLDARA_DEFENDER_SCAN_PATH` sets the scan folder
+  (default `/home/xyldara`).
+- CLI: `version`, `info [--json]`, `signatures [--json]`, `integrity
+  [--json]`, `scan [--json] [--quarantine] <path>...`, `quarantine
+  list|restore|delete`, and `log [--json] [count]`. Exit codes: 0 ok, 2
+  usage, 3 operation failed or untrusted signature, 4 detection found.
+- Limits: 3-rule test signature database (not a malware feed, no update
+  service), plain ASCII pattern matching in files up to 4 MiB, 20-file
+  baseline, RAM-only quarantine/log/state on the live ISO, root needed for
+  quarantine changes, no firewall UI, real-time protection, scheduled or
+  boot-time scan, delete button in the window, or Start launcher row.
+  Details: [DEFENDER.md](DEFENDER.md).
+
 ### Tests
 
 See [BUILD.md](BUILD.md) for the detailed 0.7.0 test record. The build with
 the XYR 0.1 preview, the Xyldara Store 0.1 preview, the Xyldara Browser 0.1
-preview, and the QEMU/OVMF test run
-(**82/82 checks in 1230.15 s**) are recorded in
+preview, the Xyldara Defender 0.1 preview, and the QEMU/OVMF test run
+(**84/84 checks in 1296.26 s**) are recorded in
 `docs/test-evidence/linux-iso-boot-0.7.0.json` and
 `docs/test-evidence/linux-iso-boot-0.7.0-serial.log` (ISO SHA-256
-`bfa82215c4bf8faa820bc179af3754e8cebe4b57ca4c1203dd69ca10ef52b69d`). The run
+`48559f472f57ea5150489afc1b02e14f445ed5fe9fbfb8c15b7eb7fda9536cbb`). The run
 includes the XYR checks (verification, sandbox, permissions, non-root,
 desktop sample, authoring CLI) and the two Store checks: the Store CLI
 (signed live and temporary repositories, text/JSON catalog, non-root
@@ -224,7 +267,14 @@ Browser checks: the Browser `check` CLI (version/info, built-in pages,
 JavaScript in a `data:` page, blocked tracker domain and subdomain, unlisted
 host not blocked, refused addresses) and the Browser window (tracker page,
 Home to the start page, Privacy dashboard, Back/Forward, typed
-`xyldara://about` in the address bar, Clear, Alt+F4). Store
+`xyldara://about` in the address bar, Clear, Alt+F4), and the two Defender
+checks: the Defender CLI (version/info/signatures, signed database and
+baseline, clean and two-threat scans as root and the non-root scan path,
+non-root quarantine refusal, quarantine with mode 600 files in a 0700
+folder, restore, delete, baseline tamper detection of
+`/usr/lib/os-release`, untrusted signature database refusal, audit log, and
+usage errors) and the Defender window (Scan, Quarantine row 0, Restore,
+Integrity check, Alt+F4). Store
 screenshots: `docs/screenshots/xyldara-store-0.7.0.png`,
 `xyldara-store-installed-0.7.0.png`, `xyldara-store-refreshed-0.7.0.png`,
 and `xyldara-store-removed-0.7.0.png`; Browser screenshots:
@@ -234,8 +284,14 @@ and `xyldara-store-removed-0.7.0.png`; Browser screenshots:
 `xyldara-browser-about-0.7.0.png`,
 `xyldara-browser-back-0.7.0.png`,
 `xyldara-browser-forward-0.7.0.png`,
-`xyldara-browser-cleared-0.7.0.png`, and
-`xyldara-browser-desktop-back-0.7.0.png`; the XYR sample screenshots are
+`xyldara-browser-cleared-0.7.0.png`,
+`xyldara-browser-desktop-back-0.7.0.png`; Defender screenshots:
+`docs/screenshots/xyldara-defender-0.7.0.png`,
+`xyldara-defender-scan-0.7.0.png`,
+`xyldara-defender-quarantined-0.7.0.png`,
+`xyldara-defender-restored-0.7.0.png`,
+`xyldara-defender-integrity-0.7.0.png`, and
+`xyldara-defender-desktop-back-0.7.0.png`; the XYR sample screenshots are
 `docs/screenshots/xyldara-xyr-sample-0.7.0.png` (root desktop) and
 `docs/screenshots/xyldara-xyr-sample-xyldara-0.7.0.png` (xyldara desktop).
 
@@ -257,6 +313,15 @@ and `xyldara-store-removed-0.7.0.png`; Browser screenshots:
   Start launcher row (shell, desktop entry, or Super+B). Real network
   browsing, HTTPS certificate errors, media playback, downloads, and
   non-root browser sessions are not tested in QEMU.
+- Xyldara Defender 0.1: the live signature database is a 3-rule test set
+  (no malware feed or update service); pattern rules are plain ASCII
+  substrings in files up to 4 MiB; the integrity baseline covers 20 files;
+  quarantine, log, and state are RAM-only on the live ISO; quarantine changes
+  need root; there is no firewall UI, real-time protection, scheduled or
+  boot-time scan, delete button in the window, or Start launcher row. The
+  QEMU run covers the CLI (root and non-root scan/refusal paths) and the root
+  desktop window; the untrusted baseline signature path, missing baseline
+  files, and a non-root window session are not tested.
 - Real hardware validation (Lenovo B50): not done; only QEMU/OVMF with KVM
   has run this ISO.
 - Xyldara AI: 90/90 unit tests pass after the rename. The AI web UI now uses

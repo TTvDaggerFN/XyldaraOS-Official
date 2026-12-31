@@ -21,6 +21,9 @@ Power off from the Power panel. Xyldara Store 0.1 covers signed repositories,
 catalog listing, and install, update, and remove through the CLI and the
 Store window. Xyldara Browser 0.1 covers a private Qt WebEngine (Chromium)
 browser with tracker blocking, tested headlessly (`check`) and as a labwc window.
+Xyldara Defender 0.1 covers a signed signature database, a signed integrity
+baseline, signature scanning, quarantine, and an audit log, tested through the
+CLI and as a labwc window.
 """
 from __future__ import annotations
 
@@ -397,6 +400,8 @@ def run_test(args: argparse.Namespace) -> int:
         "Xyldara Store window lists the signed catalog and installs, refreshes, and removes the no-permission probe package with mouse clicks",
         "Xyldara Browser check loads pages with the Qt WebEngine (Chromium) engine, runs JavaScript, and blocks tracker domains (headless engine)",
         "Xyldara Browser window shows the private start page, blocks a tracker request, navigates with the address bar and Back/Forward/Home buttons, opens the privacy dashboard, clears data, and returns to the desktop",
+        "Xyldara Defender scans files with a signed signature database, verifies the signed integrity baseline, quarantines, restores, and deletes files, and keeps an audit log (CLI)",
+        "Xyldara Defender window scans a folder, quarantines and restores a detected file, runs the integrity check, and returns to the desktop",
     ]
 
     def fail_rest(reason: str) -> None:
@@ -690,7 +695,7 @@ def run_test(args: argparse.Namespace) -> int:
             check(names[3], kern_ok, "uname Linux x86_64 + /proc/version" if kern_ok else "kernel evidence missing")
 
             tools_list = ("xyldara-welcome", "xyldara-release", "xyldara-splash", "xyldara-login", "xyldara-session", "xyldara-shell",
-                          "xyldara-hwd", "xyldara-hw-report", "xyldara-control", "xyldara-files", "xyldara-store", "xyldara-browser", "xyldara-lockscreen")
+                          "xyldara-hwd", "xyldara-hw-report", "xyldara-control", "xyldara-files", "xyldara-store", "xyldara-browser", "xyldara-defender", "xyldara-lockscreen")
             ident = run_cmd(
                 "hostname; cat /proc/cmdline; for t in " + " ".join(tools_list) + "; do command -v $t; done; echo XYLDARA_END",
                 "XYLDARA_END")
@@ -716,17 +721,18 @@ def run_test(args: argparse.Namespace) -> int:
                 "for s in systemd-networkd iwd; do "
                 "systemctl is-enabled $s >/dev/null 2>&1 && echo \"$s=still_enabled\" || echo \"$s=retired\"; done; "
                 "test ! -e /etc/systemd/network/20-wired.network && echo netprofiles=removed || echo netprofiles=present; "
-                "for b in labwc xyldara-shell xyldara-hwd xyldara-control xyldara-files xyldara-store xyldara-browser xyldara-lockscreen xyldara-login "
+                "for b in labwc xyldara-shell xyldara-hwd xyldara-control xyldara-files xyldara-store xyldara-browser xyldara-defender xyldara-lockscreen xyldara-login "
                 "NetworkManager nmcli wpa_supplicant pipewire wireplumber wpctl; do "
                 "command -v $b >/dev/null && echo \"bin_$b=yes\" || echo \"bin_$b=no\"; done; "
                 "test -f /etc/pam.d/xyldara-login && echo pam_config=yes || echo pam_config=no; "
                 "test -f /etc/pam.d/yee-login && echo legacy_pam=yes || echo legacy_pam=no; "
-                "test -L /usr/local/bin/yee-shell && test -L /usr/local/bin/yee-settings && test -L /usr/local/bin/yee-store && test -L /usr/local/bin/yee-browser && echo legacy_aliases=yes || echo legacy_aliases=no; "
+                "test -L /usr/local/bin/yee-shell && test -L /usr/local/bin/yee-settings && test -L /usr/local/bin/yee-store && test -L /usr/local/bin/yee-browser && test -L /usr/local/bin/yee-defender && echo legacy_aliases=yes || echo legacy_aliases=no; "
                 "test -f /usr/share/xyldara/branding/xyldara-emblem.svg && test -f /usr/share/xyldara/branding/xyldara-boot-splash.svg && test -f /usr/share/icons/hicolor/scalable/apps/xyldara-app-icon.svg && echo brand_assets=yes || echo brand_assets=no; "
-                "test -f /usr/share/applications/xyldara-control.desktop && test -f /usr/share/applications/xyldara-files.desktop && test -f /usr/share/applications/xyldara-store.desktop && test -f /usr/share/applications/xyldara-browser.desktop && echo desktop_entries=yes || echo desktop_entries=no; "
+                "test -f /usr/share/applications/xyldara-control.desktop && test -f /usr/share/applications/xyldara-files.desktop && test -f /usr/share/applications/xyldara-store.desktop && test -f /usr/share/applications/xyldara-browser.desktop && test -f /usr/share/applications/xyldara-defender.desktop && echo desktop_entries=yes || echo desktop_entries=no; "
                 "test -f /usr/share/xyldara/store/repo/index.json && test -f /usr/share/xyldara/store/repo/index.json.sig && test -f /etc/xyldara/store/trusted/xyldara-live.pem && grep -qx '/usr/share/xyldara/store/repo' /etc/xyldara/store/sources.conf && echo store_repo=yes || echo store_repo=no; "
                 "test -f /etc/xyldara/browser/blocklist.conf && test -f /usr/lib/qt6/QtWebEngineProcess && echo browser_engine=yes || echo browser_engine=no; "
                 "ldconfig -p | grep -q libQt6WebEngineCore && echo webengine_lib=yes || echo webengine_lib=no; "
+                "test -f /etc/xyldara/defender/signatures.json && test -f /etc/xyldara/defender/signatures.json.sig && test -f /etc/xyldara/defender/trusted/xyldara-defender-live.pem && test -f /usr/share/xyldara/defender/integrity.sha256 && test -f /usr/share/xyldara/defender/integrity.sha256.sig && echo defender_db=yes || echo defender_db=no; "
                 "test -f /etc/xyldara-login/labwc/rc.xml && echo login_config=yes || echo login_config=no; "
                 "nmcli --version 2>/dev/null | grep -q 'nmcli tool' && echo nmcli_version=yes || echo nmcli_version=no; "
                 "ldconfig -p | grep -q libLayerShellQtInterface && echo layershell=yes || echo layershell=no; "
@@ -738,7 +744,7 @@ def run_test(args: argparse.Namespace) -> int:
             m_fw = re.search(r"^fw_mb=(\d+)", fw, re.M)
             fw_mb = int(m_fw.group(1)) if m_fw else 0
             bins_list = ("labwc", "xyldara-shell", "xyldara-hwd", "xyldara-control", "xyldara-files",
-                         "xyldara-store", "xyldara-browser", "xyldara-lockscreen", "xyldara-login", "NetworkManager", "nmcli",
+                         "xyldara-store", "xyldara-browser", "xyldara-defender", "xyldara-lockscreen", "xyldara-login", "NetworkManager", "nmcli",
                          "wpa_supplicant", "pipewire", "wireplumber", "wpctl")
             bins_ok = all(has_output_line(fw, f"bin_{b}=yes") for b in bins_list)
             fw_ok = (
@@ -764,6 +770,7 @@ def run_test(args: argparse.Namespace) -> int:
                 and has_output_line(fw, "store_repo=yes")
                 and has_output_line(fw, "browser_engine=yes")
                 and has_output_line(fw, "webengine_lib=yes")
+                and has_output_line(fw, "defender_db=yes")
             )
             check(names[5], fw_ok,
                   f"firmware {fw_mb} MiB, {fw_hits}/9 vendor sets, ucode, NetworkManager+resolved+xyldara-hwd enabled, "
@@ -3079,6 +3086,436 @@ def run_test(args: argparse.Namespace) -> int:
                 f"closed={browser_closed} back_diff={browser_back_diff:.1%}"
             )
             check(names[81], browser_gui_ok, browser_gui_detail)
+
+            # ---- Xyldara Defender 0.1 CLI check: signed signature database
+            # and signed integrity baseline, clean and bad scans, non-root
+            # quarantine refusal, quarantine/restore/delete, tamper detection,
+            # audit log, and usage errors.
+            defender_files_out = strip_ansi(run_cmd(
+                "echo; xyldara-defender version; echo version_rc=$?; "
+                "xyldara-defender info; echo info_rc=$?; "
+                "xyldara-defender signatures; echo signatures_rc=$?; "
+                "test -x /usr/local/bin/xyldara-defender && test -L /usr/local/bin/yee-defender && "
+                "test -f /usr/share/applications/xyldara-defender.desktop && "
+                "test -f /usr/share/xyldara/defender/main.qml && "
+                "test -f /etc/xyldara/defender/signatures.json && "
+                "test -f /etc/xyldara/defender/signatures.json.sig && "
+                "test -f /etc/xyldara/defender/trusted/xyldara-defender-live.pem && "
+                "test -f /usr/share/xyldara/defender/integrity.sha256 && "
+                "test -f /usr/share/xyldara/defender/integrity.sha256.sig && "
+                "echo defender_files=yes || echo defender_files=no; echo DEFENDER_FILES_END",
+                "DEFENDER_FILES_END", timeout=20.0))
+            defender_info_out = strip_ansi(run_cmd(
+                "echo; xyldara-defender info --json; echo; echo DEFENDER_INFO_END",
+                "DEFENDER_INFO_END", timeout=15.0))
+            defender_info = extract_json(defender_info_out)
+            run_cmd(
+                "echo; rm -rf /tmp/xyldara-defender-test /var/lib/xyldara/defender; "
+                "mkdir -p /tmp/xyldara-defender-test/clean /tmp/xyldara-defender-test/bad; "
+                "printf 'hello clean\\n' > /tmp/xyldara-defender-test/clean/note.txt; "
+                "printf 'XYLDARA_DEFENDER_TEST_MARKER payload\\n' > /tmp/xyldara-defender-test/bad/marker.txt; "
+                "printf 'XYLDARA_DEFENDER_HASH_TEST_FILE\\n' > /tmp/xyldara-defender-test/bad/hash.txt; "
+                "echo DEFENDER_SETUP_END", "DEFENDER_SETUP_END", timeout=10.0)
+            defender_clean_out = strip_ansi(run_cmd(
+                "echo; xyldara-defender scan /tmp/xyldara-defender-test/clean; echo clean_rc=$?; "
+                "runuser -l xyldara -c 'xyldara-defender scan /tmp/xyldara-defender-test/clean'; echo user_scan_rc=$?; "
+                "echo DEFENDER_CLEAN_END", "DEFENDER_CLEAN_END", timeout=20.0))
+            defender_bad_out = strip_ansi(run_cmd(
+                "echo; xyldara-defender scan /tmp/xyldara-defender-test/bad; echo bad_rc=$?; echo DEFENDER_BAD_END",
+                "DEFENDER_BAD_END", timeout=20.0))
+            defender_json_out = strip_ansi(run_cmd(
+                "echo; xyldara-defender scan --json /tmp/xyldara-defender-test/bad; echo json_rc=$?; echo DEFENDER_JSON_END",
+                "DEFENDER_JSON_END", timeout=20.0))
+            defender_json = extract_json(defender_json_out)
+            defender_user_q_out = strip_ansi(run_cmd(
+                "echo; runuser -l xyldara -c 'xyldara-defender scan --quarantine /tmp/xyldara-defender-test/bad'; "
+                "echo user_q_rc=$?; "
+                "test -f /tmp/xyldara-defender-test/bad/marker.txt && test -f /tmp/xyldara-defender-test/bad/hash.txt "
+                "&& echo files_kept=yes || echo files_kept=no; echo DEFENDER_USERQ_END",
+                "DEFENDER_USERQ_END", timeout=20.0))
+            defender_q_out = strip_ansi(run_cmd(
+                "echo; xyldara-defender scan --quarantine /tmp/xyldara-defender-test/bad; echo quarantine_rc=$?; "
+                "test ! -e /tmp/xyldara-defender-test/bad/marker.txt && test ! -e /tmp/xyldara-defender-test/bad/hash.txt "
+                "&& echo files_gone=yes || echo files_gone=no; "
+                "stat -c 'mode=%a' /var/lib/xyldara/defender/quarantine/*.bin | sort | uniq -c; "
+                "stat -c 'dirmode=%a' /var/lib/xyldara/defender/quarantine; "
+                "xyldara-defender quarantine list; echo qlist_rc=$?; echo DEFENDER_Q_END",
+                "DEFENDER_Q_END", timeout=20.0))
+            defender_ids = {m.group(2): m.group(1) for m in re.finditer(
+                r"^XYLDARA_DEFENDER_QUARANTINE id=(\S+) original=/tmp/xyldara-defender-test/bad/(\S+) rule=(\S+)",
+                defender_q_out, re.M)}
+            marker_qid = defender_ids.get("marker.txt", "")
+            hash_qid = defender_ids.get("hash.txt", "")
+            defender_restore_out = strip_ansi(run_cmd(
+                "echo; xyldara-defender quarantine restore " + marker_qid + "; echo restore_rc=$?; "
+                "test -f /tmp/xyldara-defender-test/bad/marker.txt && grep -q XYLDARA_DEFENDER_TEST_MARKER "
+                "/tmp/xyldara-defender-test/bad/marker.txt && echo marker_back=yes || echo marker_back=no; "
+                "xyldara-defender quarantine restore " + marker_qid + "; echo restore_again_rc=$?; "
+                "echo DEFENDER_RESTORE_END", "DEFENDER_RESTORE_END", timeout=15.0))
+            defender_delete_out = strip_ansi(run_cmd(
+                "echo; xyldara-defender quarantine delete " + hash_qid + "; echo delete_rc=$?; "
+                "test ! -e /var/lib/xyldara/defender/quarantine/" + hash_qid + ".bin && echo bin_gone=yes || echo bin_gone=no; "
+                "xyldara-defender quarantine list; echo qlist2_rc=$?; echo DEFENDER_DELETE_END",
+                "DEFENDER_DELETE_END", timeout=15.0))
+            defender_int_out = strip_ansi(run_cmd(
+                "echo; xyldara-defender integrity; echo integrity_rc=$?; "
+                "cp /etc/os-release /tmp/xyldara-defender-test/os-release.bak; "
+                "echo '# defender tamper' >> /etc/os-release; "
+                "xyldara-defender integrity; echo tamper_rc=$?; "
+                "cp /tmp/xyldara-defender-test/os-release.bak /etc/os-release; "
+                "xyldara-defender integrity; echo fixed_rc=$?; "
+                "cp /etc/xyldara/defender/signatures.json /tmp/xyldara-defender-test/sig.bak; "
+                "echo ' ' >> /etc/xyldara/defender/signatures.json; "
+                "xyldara-defender scan /tmp/xyldara-defender-test/clean; echo badsig_rc=$?; "
+                "cp /tmp/xyldara-defender-test/sig.bak /etc/xyldara/defender/signatures.json; "
+                "xyldara-defender scan /tmp/xyldara-defender-test/clean; echo fixedscan_rc=$?; "
+                "echo DEFENDER_INT_END", "DEFENDER_INT_END", timeout=25.0))
+            defender_log_out = strip_ansi(run_cmd(
+                "echo; xyldara-defender log; echo log_rc=$?; "
+                "xyldara-defender bogus; echo bogus_rc=$?; "
+                "xyldara-defender scan; echo nopath_rc=$?; "
+                "xyldara-defender quarantine restore q-does-not-exist; echo missing_rc=$?; "
+                "rm -rf /tmp/xyldara-defender-test /var/lib/xyldara/defender; echo DEFENDER_LOG_END",
+                "DEFENDER_LOG_END", timeout=20.0))
+
+            defender_files_ok = (
+                has_output_line(defender_files_out, "xyldara-defender 0.1.0 (Xyldara Defender, XYLDARA OS)")
+                and has_output_line(defender_files_out, "version_rc=0")
+                and has_output_line(defender_files_out, "info_rc=0")
+                and has_output_line(defender_files_out, "signatures_rc=0")
+                and has_output_line(defender_files_out, "defender_files=yes")
+                and has_output_line(defender_files_out, "XYLDARA_DEFENDER_INFO name=Xyldara Defender version=0.1.0")
+                and has_output_line(defender_files_out, "XYLDARA_DEFENDER_INFO signatures=/etc/xyldara/defender/signatures.json name=\"XYLDARA Defender Test Signatures\" rules=3 key=xyldara-defender-live.pem")
+                and has_output_line(defender_files_out, "XYLDARA_DEFENDER_INFO integrity=/usr/share/xyldara/defender/integrity.sha256 files=20 key=xyldara-defender-live.pem")
+                and has_output_line(defender_files_out, "XYLDARA_DEFENDER_INFO quarantine=/var/lib/xyldara/defender/quarantine entries=0")
+                and has_output_line(defender_files_out, "XYLDARA_DEFENDER_SIGNATURES file=/etc/xyldara/defender/signatures.json name=\"XYLDARA Defender Test Signatures\" rules=3 key=xyldara-defender-live.pem")
+                and has_output_line(defender_files_out, "XYLDARA_DEFENDER_RULE id=XYD-TEST-MARKER kind=pattern name=\"XYLDARA Defender test marker\"")
+                and has_output_line(defender_files_out, "XYLDARA_DEFENDER_RULE id=XYD-TEST-HASH kind=sha256 name=\"XYLDARA Defender test file (hash)\"")
+                and has_output_line(defender_files_out, "XYLDARA_DEFENDER_RULE id=XYD-EICAR kind=sha256 name=\"EICAR antivirus test file\"")
+            )
+            defender_info_ok = False
+            if isinstance(defender_info, dict):
+                sig = defender_info.get("signatures") if isinstance(defender_info.get("signatures"), dict) else {}
+                integ = defender_info.get("integrity") if isinstance(defender_info.get("integrity"), dict) else {}
+                quar = defender_info.get("quarantine") if isinstance(defender_info.get("quarantine"), dict) else {}
+                defender_info_ok = (
+                    defender_info.get("name") == "Xyldara Defender"
+                    and defender_info.get("version") == "0.1.0"
+                    and sig.get("name") == "XYLDARA Defender Test Signatures"
+                    and sig.get("rules") == 3
+                    and sig.get("trustedKey") == "xyldara-defender-live.pem"
+                    and integ.get("files") == 20
+                    and integ.get("trustedKey") == "xyldara-defender-live.pem"
+                    and quar.get("entries") == 0
+                )
+            defender_clean_ok = (
+                has_output_line(defender_clean_out, "XYLDARA_DEFENDER_SCAN files=1 threats=0 clean=1 path=/tmp/xyldara-defender-test/clean")
+                and has_output_line(defender_clean_out, "clean_rc=0")
+                and "XYLDARA_DEFENDER_THREAT" not in defender_clean_out
+                and has_output_line(defender_clean_out, "user_scan_rc=0")
+            )
+            defender_bad_ok = (
+                re.search(r'^XYLDARA_DEFENDER_THREAT path=/tmp/xyldara-defender-test/bad/hash\.txt rule=XYD-TEST-HASH kind=sha256 name="XYLDARA Defender test file \(hash\)" sha256=[0-9a-f]{64}\r?$',
+                          defender_bad_out, re.M) is not None
+                and re.search(r'^XYLDARA_DEFENDER_THREAT path=/tmp/xyldara-defender-test/bad/marker\.txt rule=XYD-TEST-MARKER kind=pattern name="XYLDARA Defender test marker" sha256=[0-9a-f]{64}\r?$',
+                              defender_bad_out, re.M) is not None
+                and has_output_line(defender_bad_out, "XYLDARA_DEFENDER_SCAN files=2 threats=2 clean=0 path=/tmp/xyldara-defender-test/bad")
+                and has_output_line(defender_bad_out, "bad_rc=4")
+            )
+            defender_json_ok = (
+                isinstance(defender_json, dict)
+                and defender_json.get("clean") is False
+                and defender_json.get("files") == 2
+                and isinstance(defender_json.get("threats"), list)
+                and len(defender_json["threats"]) == 2
+                and {t.get("rule") for t in defender_json["threats"]} == {"XYD-TEST-HASH", "XYD-TEST-MARKER"}
+                and has_output_line(defender_json_out, "json_rc=4")
+            )
+            defender_userq_ok = (
+                has_output_line(defender_user_q_out, "user_q_rc=3")
+                and has_output_line(defender_user_q_out, "files_kept=yes")
+                and "xyldara-defender: cannot" in defender_user_q_out
+                and "XYLDARA_DEFENDER_QUARANTINE id=" not in defender_user_q_out
+            )
+            defender_q_ok = (
+                bool(marker_qid) and bool(hash_qid) and marker_qid != hash_qid
+                and has_output_line(defender_q_out, "quarantine_rc=4")
+                and has_output_line(defender_q_out, "files_gone=yes")
+                and "2 mode=600" in defender_q_out
+                and has_output_line(defender_q_out, "dirmode=700")
+                and has_output_line(defender_q_out, "XYLDARA_DEFENDER_QUARANTINE_LIST entries=2")
+                and has_output_line(defender_q_out, "qlist_rc=0")
+                and ("XYLDARA_DEFENDER_QUARANTINE id=" + marker_qid + " original=/tmp/xyldara-defender-test/bad/marker.txt rule=XYD-TEST-MARKER ") in defender_q_out
+                and ("XYLDARA_DEFENDER_QUARANTINE id=" + hash_qid + " original=/tmp/xyldara-defender-test/bad/hash.txt rule=XYD-TEST-HASH ") in defender_q_out
+            )
+            defender_restore_ok = (
+                bool(marker_qid)
+                and has_output_line(defender_restore_out, "restore_rc=0")
+                and has_output_line(defender_restore_out, "XYLDARA_DEFENDER_RESTORE ok=1 id=" + marker_qid + " path=/tmp/xyldara-defender-test/bad/marker.txt")
+                and has_output_line(defender_restore_out, "marker_back=yes")
+                and has_output_line(defender_restore_out, "restore_again_rc=3")
+                and "quarantine entry not found" in defender_restore_out
+            )
+            defender_delete_ok = (
+                bool(hash_qid)
+                and has_output_line(defender_delete_out, "delete_rc=0")
+                and has_output_line(defender_delete_out, "XYLDARA_DEFENDER_DELETE ok=1 id=" + hash_qid + " path=/tmp/xyldara-defender-test/bad/hash.txt")
+                and has_output_line(defender_delete_out, "bin_gone=yes")
+                and has_output_line(defender_delete_out, "XYLDARA_DEFENDER_QUARANTINE_LIST entries=0")
+                and has_output_line(defender_delete_out, "qlist2_rc=0")
+            )
+            defender_integrity_ok = (
+                has_output_line(defender_int_out, "XYLDARA_DEFENDER_INTEGRITY ok=1 checked=20 mismatches=0 missing=0")
+                and has_output_line(defender_int_out, "integrity_rc=0")
+                and re.search(r"^XYLDARA_DEFENDER_MISMATCH path=/usr/lib/os-release expected=[0-9a-f]{64} actual=[0-9a-f]{64}\r?$",
+                              defender_int_out, re.M) is not None
+                and has_output_line(defender_int_out, "XYLDARA_DEFENDER_INTEGRITY ok=0 checked=20 mismatches=1 missing=0")
+                and has_output_line(defender_int_out, "tamper_rc=4")
+                and has_output_line(defender_int_out, "fixed_rc=0")
+                and "signature database is not trusted" in defender_int_out
+                and has_output_line(defender_int_out, "badsig_rc=3")
+                and has_output_line(defender_int_out, "fixedscan_rc=0")
+            )
+            defender_log_ok = (
+                has_output_line(defender_log_out, "log_rc=0")
+                and '"action":"quarantine"' in defender_log_out
+                and '"action":"restore"' in defender_log_out
+                and '"action":"delete"' in defender_log_out
+                and '"action":"integrity"' in defender_log_out
+                and "unknown command: bogus" in defender_log_out
+                and has_output_line(defender_log_out, "bogus_rc=2")
+                and has_output_line(defender_log_out, "nopath_rc=2")
+                and has_output_line(defender_log_out, "missing_rc=3")
+                and "quarantine entry not found" in defender_log_out
+            )
+            defender_cli_ok = (
+                defender_files_ok and defender_info_ok and defender_clean_ok and defender_bad_ok
+                and defender_json_ok and defender_userq_ok and defender_q_ok and defender_restore_ok
+                and defender_delete_ok and defender_integrity_ok and defender_log_ok
+            )
+            defender_cli_detail = (
+                "Xyldara Defender CLI: signed signature database (3 rules: pattern, test-file hash, EICAR "
+                "hash) and signed integrity baseline (20 files) verified; clean scan 1 file (rc 0) as root "
+                "and as xyldara; bad scan found 2 threats (XYD-TEST-HASH, XYD-TEST-MARKER; rc 4, JSON scan "
+                "too); non-root scan --quarantine refused (rc 3, files kept); root scan --quarantine moved "
+                "both files (mode 600 in a 0700 directory); restore returned marker.txt (rc 0, second "
+                "restore rc 3); delete removed hash.txt; tampered /usr/lib/os-release detected (ok=0 "
+                "checked=20 mismatches=1, rc 4) and the restored file verified again; a tampered "
+                "signatures.json was refused (rc 3); the audit log records scan, quarantine, restore, "
+                "delete, and integrity events; unknown command and missing scan path exited 2, missing "
+                "quarantine id exited 3"
+                if defender_cli_ok else
+                f"Defender CLI mismatch: files={defender_files_ok} info={defender_info_ok} "
+                f"clean={defender_clean_ok} bad={defender_bad_ok} json={defender_json_ok} "
+                f"userq={defender_userq_ok} q={defender_q_ok} restore={defender_restore_ok} "
+                f"delete={defender_delete_ok} integrity={defender_integrity_ok} log={defender_log_ok}"
+            )
+            check(names[82], defender_cli_ok, defender_cli_detail)
+
+            # ---- Xyldara Defender window: 1000x560 Qt Quick window on the
+            # root desktop. Content origin screen (140,108); header 58 px;
+            # action bar y 58..106 -> Integrity check (screen 936,190), Scan
+            # (screen 1068,190); detections panel x 16..616, rows at window
+            # y 158+64i -> row 0 Quarantine (screen 676,294), row 1
+            # (676,358); quarantine panel x 632..984, row 0 Restore (screen
+            # 1054,294); footer status text screen (164..900, 626..666).
+            send("echo; rm -rf /var/lib/xyldara/defender /home/xyldara/defender-demo; "
+                 "mkdir -p /home/xyldara/defender-demo/clean; "
+                 "printf 'clean note\\n' > /home/xyldara/defender-demo/clean/note.txt; "
+                 "printf 'XYLDARA_DEFENDER_TEST_MARKER payload\\n' > /home/xyldara/defender-demo/marker.txt; "
+                 "printf 'XYLDARA_DEFENDER_HASH_TEST_FILE\\n' > /home/xyldara/defender-demo/hash.txt; "
+                 f"XDG_RUNTIME_DIR={sess_rt} WAYLAND_DISPLAY={sess_wd} QT_QUICK_BACKEND=software "
+                 "XYLDARA_DEFENDER_SCAN_PATH=/home/xyldara/defender-demo "
+                 "/usr/local/bin/xyldara-defender >/tmp/xyldara-defender-gui.log 2>&1 & echo XYLDARA_DEFENDER_BG")
+            defender_proc = wait_proc("xyldara-defender", 15.0)
+
+            def defender_log() -> str:
+                return strip_ansi(run_cmd(
+                    "echo; cat /tmp/xyldara-defender-gui.log 2>/dev/null; echo; echo DEFENDER_LOG_END",
+                    "DEFENDER_LOG_END", timeout=8.0))
+
+            def defender_wait_log(predicate, timeout: float = 25.0) -> str:
+                deadline = time.monotonic() + timeout
+                log = ""
+                while time.monotonic() < deadline:
+                    log = defender_log()
+                    if predicate(log):
+                        return log
+                    time.sleep(0.8)
+                return log
+
+            defender_ready_re = re.compile(
+                r"^XYLDARA_DEFENDER_READY version=0\.1\.0 signatureRules=3 integrityFiles=20 "
+                r"scanPath=/home/xyldara/defender-demo\r?$", re.M)
+            defender_log_ready = (defender_wait_log(lambda t: defender_ready_re.search(t) is not None, 25.0)
+                                  if defender_proc else "")
+            time.sleep(1.0)
+            defender_init_ppm = artifacts / "xyldara-defender.ppm"
+            defender_init_png = artifacts / "xyldara-defender.png"
+            defender_init_shot = (qmp_screendump(str(defender_init_ppm)) and defender_init_ppm.is_file()
+                                  if defender_proc else False)
+            defender_init_diff = 0.0
+            defender_frame = None
+            defender_frame_ok = False
+            if defender_init_shot:
+                ppm_to_png(defender_init_ppm, defender_init_png)
+                defender_init_diff = ppm_diff_ratio(ppm, defender_init_ppm)
+                defender_frame = window_frame(defender_init_ppm)
+                defender_frame_ok = (
+                    defender_frame is not None
+                    and 995 <= defender_frame[2] - defender_frame[0] <= 1005
+                    and 580 <= defender_frame[3] - defender_frame[1] <= 590
+                )
+            defender_ready_ok = (
+                defender_proc and defender_ready_re.search(defender_log_ready) is not None
+                and defender_init_shot and defender_init_png.is_file()
+                and defender_init_png.stat().st_size > 8000 and defender_init_diff >= 0.05
+                and defender_frame_ok
+            )
+
+            defender_scan_ppm = artifacts / "xyldara-defender-scan.ppm"
+            defender_scan_png = artifacts / "xyldara-defender-scan.png"
+            defender_scan_re = re.compile(
+                r"^XYLDARA_DEFENDER_SCAN files=3 threats=2 clean=0 path=/home/xyldara/defender-demo\r?$", re.M)
+            qmp_mouse(1068, 190)
+            defender_log_scan = (defender_wait_log(lambda t: defender_scan_re.search(t) is not None, 20.0)
+                                 if defender_ready_ok else "")
+            time.sleep(1.0)
+            defender_scan_shot = (qmp_screendump(str(defender_scan_ppm)) and defender_scan_ppm.is_file()
+                                  if defender_ready_ok else False)
+            defender_scan_diff = 0.0
+            defender_scan_red0 = defender_scan_red1 = -1
+            if defender_scan_shot:
+                ppm_to_png(defender_scan_ppm, defender_scan_png)
+                defender_scan_diff = ppm_diff_ratio(defender_init_ppm, defender_scan_ppm)
+                defender_scan_red0 = color_pixels(defender_scan_ppm, 620, 278, 732, 310, "red")
+                defender_scan_red1 = color_pixels(defender_scan_ppm, 620, 342, 732, 374, "red")
+            defender_gui_scan_ok = (
+                defender_scan_shot and defender_scan_png.is_file() and defender_scan_png.stat().st_size > 8000
+                and defender_scan_diff >= 0.01
+                and defender_scan_red0 > 300 and defender_scan_red1 > 300
+                and defender_scan_re.search(defender_log_scan) is not None
+            )
+
+            defender_q_ppm = artifacts / "xyldara-defender-quarantined.ppm"
+            defender_q_png = artifacts / "xyldara-defender-quarantined.png"
+            defender_q_re = re.compile(
+                r"^XYLDARA_DEFENDER_QUARANTINE id=(\S+) original=/home/xyldara/defender-demo/hash\.txt rule=XYD-TEST-HASH\r?$", re.M)
+            qmp_mouse(676, 294)
+            defender_log_q = (defender_wait_log(lambda t: defender_q_re.search(t) is not None, 20.0)
+                              if defender_gui_scan_ok else "")
+            m_def_q = defender_q_re.search(defender_log_q)
+            defender_qid = m_def_q.group(1) if m_def_q else ""
+            time.sleep(0.8)
+            defender_q_shot = (qmp_screendump(str(defender_q_ppm)) and defender_q_ppm.is_file()
+                               if defender_gui_scan_ok else False)
+            defender_q_red1 = -1
+            defender_q_green = -1
+            defender_q_diff = 0.0
+            if defender_q_shot:
+                ppm_to_png(defender_q_ppm, defender_q_png)
+                defender_q_diff = ppm_diff_ratio(defender_scan_ppm, defender_q_ppm)
+                defender_q_red1 = color_pixels(defender_q_ppm, 620, 342, 732, 374, "red")
+                defender_q_green = color_pixels(defender_q_ppm, 164, 626, 900, 666, "green")
+            defender_gui_q_ok = (
+                defender_q_shot and defender_q_png.is_file() and defender_q_png.stat().st_size > 8000
+                and bool(defender_qid) and defender_q_red1 < 60 and defender_q_green > 20
+                and defender_q_diff >= 0.002
+            )
+
+            defender_r_ppm = artifacts / "xyldara-defender-restored.ppm"
+            defender_r_png = artifacts / "xyldara-defender-restored.png"
+            defender_r_re = (re.compile(
+                r"^XYLDARA_DEFENDER_RESTORE ok=1 id=" + re.escape(defender_qid)
+                + r" path=/home/xyldara/defender-demo/hash\.txt\r?$", re.M) if defender_qid else None)
+            qmp_mouse(1054, 294)
+            defender_log_r = (defender_wait_log(lambda t: defender_r_re.search(t) is not None, 20.0)
+                              if defender_gui_q_ok and defender_r_re else "")
+            time.sleep(0.8)
+            defender_r_shot = (qmp_screendump(str(defender_r_ppm)) and defender_r_ppm.is_file()
+                               if defender_gui_q_ok else False)
+            defender_r_green = -1
+            defender_r_diff = 0.0
+            defender_restored_file = False
+            if defender_r_shot:
+                ppm_to_png(defender_r_ppm, defender_r_png)
+                defender_r_diff = ppm_diff_ratio(defender_q_ppm, defender_r_ppm)
+                defender_r_green = color_pixels(defender_r_ppm, 164, 626, 900, 666, "green")
+                defender_restored_file = has_output_line(strip_ansi(run_cmd(
+                    "echo; test -f /home/xyldara/defender-demo/hash.txt && echo returned=yes || echo returned=no; "
+                    "echo DEF_R_END", "DEF_R_END", timeout=8.0)), "returned=yes")
+            defender_gui_r_ok = (
+                defender_r_shot and defender_r_png.is_file() and defender_r_png.stat().st_size > 8000
+                and defender_restored_file and defender_r_green > 20 and defender_r_diff >= 0.002
+                and defender_r_re is not None and defender_r_re.search(defender_log_r) is not None
+            )
+
+            defender_i_ppm = artifacts / "xyldara-defender-integrity.ppm"
+            defender_i_png = artifacts / "xyldara-defender-integrity.png"
+            defender_i_re = re.compile(
+                r"^XYLDARA_DEFENDER_INTEGRITY ok=1 checked=20 mismatches=0 missing=0\r?$", re.M)
+            qmp_mouse(936, 190)
+            defender_log_i = (defender_wait_log(lambda t: defender_i_re.search(t) is not None, 20.0)
+                              if defender_gui_r_ok else "")
+            time.sleep(0.8)
+            defender_i_shot = (qmp_screendump(str(defender_i_ppm)) and defender_i_ppm.is_file()
+                               if defender_gui_r_ok else False)
+            defender_i_green = -1
+            defender_i_changed = -1
+            if defender_i_shot:
+                ppm_to_png(defender_i_ppm, defender_i_png)
+                defender_i_green = color_pixels(defender_i_ppm, 164, 626, 900, 666, "green")
+                defender_i_changed = changed_pixels(defender_r_ppm, defender_i_ppm, 164, 626, 900, 666)
+            defender_gui_i_ok = (
+                defender_i_shot and defender_i_png.is_file() and defender_i_png.stat().st_size > 8000
+                and defender_i_green > 20 and defender_i_changed > 10
+                and defender_i_re.search(defender_log_i) is not None
+            )
+
+            defender_closed = False
+            defender_back_diff = 1.0
+            defender_back_ppm = artifacts / "xyldara-defender-desktop-back.ppm"
+            defender_back_png = artifacts / "xyldara-defender-desktop-back.png"
+            if defender_proc:
+                qmp_key("alt", "f4")
+                defender_closed = wait_gone("xyldara-defender", 12.0)
+                if not defender_closed:
+                    run_cmd("echo; pkill -x xyldara-defender; sleep 1; echo XYLDARA_END",
+                            "XYLDARA_END", timeout=8.0)
+                time.sleep(1.2)
+                if qmp_screendump(str(defender_back_ppm)) and defender_back_ppm.is_file():
+                    ppm_to_png(defender_back_ppm, defender_back_png)
+                    defender_back_diff = ppm_diff_ratio(ppm, defender_back_ppm)
+            run_cmd("echo; rm -rf /home/xyldara/defender-demo /var/lib/xyldara/defender "
+                    "/tmp/xyldara-defender-gui.log; echo XYLDARA_END", "XYLDARA_END", timeout=8.0)
+
+            defender_gui_ok = (
+                defender_ready_ok and defender_gui_scan_ok and defender_gui_q_ok
+                and defender_gui_r_ok and defender_gui_i_ok and defender_closed
+                and defender_back_diff < 0.02
+            )
+            defender_gui_detail = (
+                f"Xyldara Defender window (frame {defender_frame}, Qt Quick): ready; Scan (screen 1068,190) "
+                f"checked 3 files and listed 2 detections (red Quarantine buttons {defender_scan_red0}/"
+                f"{defender_scan_red1}, diff {defender_scan_diff:.1%} vs initial); Quarantine (676,294) moved "
+                f"hash.txt to quarantine (id {defender_qid}, row 1 button red {defender_q_red1}, green status "
+                f"{defender_q_green}, diff {defender_q_diff:.1%}); Restore (1054,294) returned hash.txt to the scan "
+                f"folder (green status {defender_r_green}, diff {defender_r_diff:.1%}); Integrity check (936,190) "
+                f"printed ok=1 checked=20 (green status {defender_i_green}, footer changed pixels "
+                f"{defender_i_changed}); Alt+F4 closed the window and returned to the desktop "
+                f"(diff {defender_back_diff:.1%})"
+                if defender_gui_ok else
+                f"Defender window mismatch: proc={defender_proc} ready={defender_ready_ok} "
+                f"(log={defender_ready_re.search(defender_log_ready) is not None}, shot={defender_init_shot}, "
+                f"diff={defender_init_diff:.1%}, frame={defender_frame}) scan={defender_gui_scan_ok} "
+                f"(red0={defender_scan_red0}, red1={defender_scan_red1}, diff={defender_scan_diff:.1%}) "
+                f"q={defender_gui_q_ok} (id={defender_qid}, red1={defender_q_red1}, green={defender_q_green}, "
+                f"diff={defender_q_diff:.1%}) r={defender_gui_r_ok} (file={defender_restored_file}, "
+                f"green={defender_r_green}, diff={defender_r_diff:.1%}) i={defender_gui_i_ok} "
+                f"(green={defender_i_green}, changed={defender_i_changed}) closed={defender_closed} "
+                f"back_diff={defender_back_diff:.1%}"
+            )
+            check(names[83], defender_gui_ok, defender_gui_detail)
 
             # Start launcher search box: F10 opens the launcher with the search
             # field focused (screen box 342..937, 628..659). Typing "fil"

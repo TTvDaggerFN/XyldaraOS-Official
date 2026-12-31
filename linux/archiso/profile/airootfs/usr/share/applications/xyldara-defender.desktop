@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Xyldara Defender
+Name[de]=Xyldara Defender
+Comment=Local integrity check, signature scan, and quarantine
+Comment[de]=Lokale Integritätsprüfung, Signaturscan und Quarantäne
+Exec=/usr/local/bin/xyldara-defender
+Icon=xyldara-app-icon
+Terminal=false
+Categories=System;Security;
+Keywords=xyldara;defender;security;scan;integrity;quarantine;
+StartupNotify=true

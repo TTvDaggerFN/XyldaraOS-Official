@@ -138,6 +138,7 @@ build_component linux/settings xyldara-control settings
 build_component linux/files xyldara-files files
 build_component linux/store xyldara-store store
 build_component linux/browser xyldara-browser browser
+build_component linux/defender xyldara-defender defender
 build_component linux/login xyldara-lockscreen ""
 build_component linux/xyr xyldara-xyr ""
 build_component linux/xyr-sample xyldara-xyr-sample ""
@@ -146,6 +147,7 @@ build_component linux/xyr-sample xyldara-xyr-sample ""
 # installations that call the old /usr/local/bin/yee-* names keep working.
 for pair in             "yee-shell:xyldara-shell" "yee-settings:xyldara-control" \
             "yee-files:xyldara-files" "yee-store:xyldara-store" "yee-browser:xyldara-browser" \
+            "yee-defender:xyldara-defender" \
             "yee-hwd:xyldara-hwd" \
             "yee-lockscreen:xyldara-lockscreen" "yee-login:xyldara-login" \
             "yee-session:xyldara-session" "yee-welcome:xyldara-welcome" \
@@ -166,6 +168,9 @@ cp "$ROOT_DIR/branding/xyldara-app-icon.svg" "$AIROOT/usr/share/icons/hicolor/sc
 # the signed Xyldara Store repository for the live image.
 XYLDARA_PROOT="$PROOT" XYLDARA_ROOTFS="$AIROOT" \
     bash "$ROOT_DIR/linux/scripts/build-xyr-packages.sh" "$AIROOT" "$ROOT_DIR" "$EPOCH"
+# Xyldara Defender: sign the test signature database and the integrity
+# baseline of the key XYLDARA OS files, and install the Defender trusted key.
+bash "$ROOT_DIR/linux/scripts/build-defender-db.sh" "$AIROOT" "$ROOT_DIR" "$EPOCH"
 
 for unit in \
     "$AIROOT/usr/lib/systemd/system/NetworkManager.service" \
@@ -184,6 +189,7 @@ for unit in \
     "$AIROOT/usr/share/applications/xyldara-files.desktop" \
     "$AIROOT/usr/share/applications/xyldara-store.desktop" \
     "$AIROOT/usr/share/applications/xyldara-browser.desktop" \
+    "$AIROOT/usr/share/applications/xyldara-defender.desktop" \
     "$AIROOT/usr/share/xyldara/branding/xyldara-emblem.svg" \
     "$AIROOT/usr/share/xyldara/branding/xyldara-boot-splash.svg" \
     "$AIROOT/usr/share/icons/hicolor/scalable/apps/xyldara-app-icon.svg" \
@@ -194,6 +200,7 @@ for unit in \
     "$AIROOT/usr/local/bin/xyldara-control" \
     "$AIROOT/usr/local/bin/xyldara-files" \
     "$AIROOT/usr/local/bin/xyldara-store" \
+    "$AIROOT/usr/local/bin/xyldara-defender" \
     "$AIROOT/usr/local/bin/xyldara-xyr" \
     "$AIROOT/usr/local/bin/xyldara-xyr-sample" \
     "$AIROOT/usr/bin/bwrap" \
@@ -221,6 +228,14 @@ for unit in \
     "$AIROOT/usr/share/xyldara/browser/BrowserButton.qml" \
     "$AIROOT/usr/share/xyldara/browser/XyldaraEmblem.qml" \
     "$AIROOT/etc/xyldara/browser/blocklist.conf" \
+    "$AIROOT/etc/xyldara/defender/signatures.json" \
+    "$AIROOT/etc/xyldara/defender/signatures.json.sig" \
+    "$AIROOT/etc/xyldara/defender/trusted/xyldara-defender-live.pem" \
+    "$AIROOT/usr/share/xyldara/defender/integrity.sha256" \
+    "$AIROOT/usr/share/xyldara/defender/integrity.sha256.sig" \
+    "$AIROOT/usr/share/xyldara/defender/main.qml" \
+    "$AIROOT/usr/share/xyldara/defender/DefenderButton.qml" \
+    "$AIROOT/usr/share/xyldara/defender/XyldaraEmblem.qml" \
     "$AIROOT/usr/local/bin/xyldara-browser" \
     "$AIROOT/usr/lib/libQt6WebEngineCore.so.6" \
     "$AIROOT/usr/lib/libQt6WebEngineQuick.so.6" \

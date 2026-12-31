@@ -402,6 +402,8 @@ def run_test(args: argparse.Namespace) -> int:
         "Xyldara Browser window shows the private start page, blocks a tracker request, navigates with the address bar and Back/Forward/Home buttons, opens the privacy dashboard, clears data, and returns to the desktop",
         "Xyldara Defender scans files with a signed signature database, verifies the signed integrity baseline, quarantines, restores, and deletes files, and keeps an audit log (CLI)",
         "Xyldara Defender window scans a folder, quarantines and restores a detected file, runs the integrity check, and returns to the desktop",
+        "Xyldara AI OS integration answers OS facts, time, arithmetic, text counts, and capability limits offline with read-only tools and stays local-only (CLI)",
+        "Xyldara AI window shows read-only OS facts, answers quick prompts offline, says that no local model is installed for free-form input, and returns to the desktop",
     ]
 
     def fail_rest(reason: str) -> None:
@@ -695,7 +697,7 @@ def run_test(args: argparse.Namespace) -> int:
             check(names[3], kern_ok, "uname Linux x86_64 + /proc/version" if kern_ok else "kernel evidence missing")
 
             tools_list = ("xyldara-welcome", "xyldara-release", "xyldara-splash", "xyldara-login", "xyldara-session", "xyldara-shell",
-                          "xyldara-hwd", "xyldara-hw-report", "xyldara-control", "xyldara-files", "xyldara-store", "xyldara-browser", "xyldara-defender", "xyldara-lockscreen")
+                          "xyldara-hwd", "xyldara-hw-report", "xyldara-control", "xyldara-files", "xyldara-store", "xyldara-browser", "xyldara-defender", "xyldara-ai", "xyldara-lockscreen")
             ident = run_cmd(
                 "hostname; cat /proc/cmdline; for t in " + " ".join(tools_list) + "; do command -v $t; done; echo XYLDARA_END",
                 "XYLDARA_END")
@@ -721,18 +723,19 @@ def run_test(args: argparse.Namespace) -> int:
                 "for s in systemd-networkd iwd; do "
                 "systemctl is-enabled $s >/dev/null 2>&1 && echo \"$s=still_enabled\" || echo \"$s=retired\"; done; "
                 "test ! -e /etc/systemd/network/20-wired.network && echo netprofiles=removed || echo netprofiles=present; "
-                "for b in labwc xyldara-shell xyldara-hwd xyldara-control xyldara-files xyldara-store xyldara-browser xyldara-defender xyldara-lockscreen xyldara-login "
-                "NetworkManager nmcli wpa_supplicant pipewire wireplumber wpctl; do "
+                "for b in labwc xyldara-shell xyldara-hwd xyldara-control xyldara-files xyldara-store xyldara-browser xyldara-defender xyldara-ai xyldara-lockscreen xyldara-login "
+                "NetworkManager nmcli wpa_supplicant pipewire wireplumber wpctl python3; do "
                 "command -v $b >/dev/null && echo \"bin_$b=yes\" || echo \"bin_$b=no\"; done; "
                 "test -f /etc/pam.d/xyldara-login && echo pam_config=yes || echo pam_config=no; "
                 "test -f /etc/pam.d/yee-login && echo legacy_pam=yes || echo legacy_pam=no; "
-                "test -L /usr/local/bin/yee-shell && test -L /usr/local/bin/yee-settings && test -L /usr/local/bin/yee-store && test -L /usr/local/bin/yee-browser && test -L /usr/local/bin/yee-defender && echo legacy_aliases=yes || echo legacy_aliases=no; "
+                "test -L /usr/local/bin/yee-shell && test -L /usr/local/bin/yee-settings && test -L /usr/local/bin/yee-store && test -L /usr/local/bin/yee-browser && test -L /usr/local/bin/yee-defender && test -L /usr/local/bin/yee-ai && echo legacy_aliases=yes || echo legacy_aliases=no; "
                 "test -f /usr/share/xyldara/branding/xyldara-emblem.svg && test -f /usr/share/xyldara/branding/xyldara-boot-splash.svg && test -f /usr/share/icons/hicolor/scalable/apps/xyldara-app-icon.svg && echo brand_assets=yes || echo brand_assets=no; "
-                "test -f /usr/share/applications/xyldara-control.desktop && test -f /usr/share/applications/xyldara-files.desktop && test -f /usr/share/applications/xyldara-store.desktop && test -f /usr/share/applications/xyldara-browser.desktop && test -f /usr/share/applications/xyldara-defender.desktop && echo desktop_entries=yes || echo desktop_entries=no; "
+                "test -f /usr/share/applications/xyldara-control.desktop && test -f /usr/share/applications/xyldara-files.desktop && test -f /usr/share/applications/xyldara-store.desktop && test -f /usr/share/applications/xyldara-browser.desktop && test -f /usr/share/applications/xyldara-defender.desktop && test -f /usr/share/applications/xyldara-ai.desktop && echo desktop_entries=yes || echo desktop_entries=no; "
                 "test -f /usr/share/xyldara/store/repo/index.json && test -f /usr/share/xyldara/store/repo/index.json.sig && test -f /etc/xyldara/store/trusted/xyldara-live.pem && grep -qx '/usr/share/xyldara/store/repo' /etc/xyldara/store/sources.conf && echo store_repo=yes || echo store_repo=no; "
                 "test -f /etc/xyldara/browser/blocklist.conf && test -f /usr/lib/qt6/QtWebEngineProcess && echo browser_engine=yes || echo browser_engine=no; "
                 "ldconfig -p | grep -q libQt6WebEngineCore && echo webengine_lib=yes || echo webengine_lib=no; "
                 "test -f /etc/xyldara/defender/signatures.json && test -f /etc/xyldara/defender/signatures.json.sig && test -f /etc/xyldara/defender/trusted/xyldara-defender-live.pem && test -f /usr/share/xyldara/defender/integrity.sha256 && test -f /usr/share/xyldara/defender/integrity.sha256.sig && echo defender_db=yes || echo defender_db=no; "
+                "test -f /usr/share/xyldara/ai/xyai && test -f /usr/share/xyldara/ai/xyldara_ai/os_integration.py && test -f /usr/share/xyldara/ai/main.qml && command -v python3 >/dev/null && echo ai_backend=yes || echo ai_backend=no; "
                 "test -f /etc/xyldara-login/labwc/rc.xml && echo login_config=yes || echo login_config=no; "
                 "nmcli --version 2>/dev/null | grep -q 'nmcli tool' && echo nmcli_version=yes || echo nmcli_version=no; "
                 "ldconfig -p | grep -q libLayerShellQtInterface && echo layershell=yes || echo layershell=no; "
@@ -744,8 +747,8 @@ def run_test(args: argparse.Namespace) -> int:
             m_fw = re.search(r"^fw_mb=(\d+)", fw, re.M)
             fw_mb = int(m_fw.group(1)) if m_fw else 0
             bins_list = ("labwc", "xyldara-shell", "xyldara-hwd", "xyldara-control", "xyldara-files",
-                         "xyldara-store", "xyldara-browser", "xyldara-defender", "xyldara-lockscreen", "xyldara-login", "NetworkManager", "nmcli",
-                         "wpa_supplicant", "pipewire", "wireplumber", "wpctl")
+                         "xyldara-store", "xyldara-browser", "xyldara-defender", "xyldara-ai", "xyldara-lockscreen", "xyldara-login", "NetworkManager", "nmcli",
+                         "wpa_supplicant", "pipewire", "wireplumber", "wpctl", "python3")
             bins_ok = all(has_output_line(fw, f"bin_{b}=yes") for b in bins_list)
             fw_ok = (
                 fw_hits >= 7 and fw_mb >= 200
@@ -771,6 +774,7 @@ def run_test(args: argparse.Namespace) -> int:
                 and has_output_line(fw, "browser_engine=yes")
                 and has_output_line(fw, "webengine_lib=yes")
                 and has_output_line(fw, "defender_db=yes")
+                and has_output_line(fw, "ai_backend=yes")
             )
             check(names[5], fw_ok,
                   f"firmware {fw_mb} MiB, {fw_hits}/9 vendor sets, ucode, NetworkManager+resolved+xyldara-hwd enabled, "
@@ -3186,7 +3190,7 @@ def run_test(args: argparse.Namespace) -> int:
                 and has_output_line(defender_files_out, "defender_files=yes")
                 and has_output_line(defender_files_out, "XYLDARA_DEFENDER_INFO name=Xyldara Defender version=0.1.0")
                 and has_output_line(defender_files_out, "XYLDARA_DEFENDER_INFO signatures=/etc/xyldara/defender/signatures.json name=\"XYLDARA Defender Test Signatures\" rules=3 key=xyldara-defender-live.pem")
-                and has_output_line(defender_files_out, "XYLDARA_DEFENDER_INFO integrity=/usr/share/xyldara/defender/integrity.sha256 files=20 key=xyldara-defender-live.pem")
+                and has_output_line(defender_files_out, "XYLDARA_DEFENDER_INFO integrity=/usr/share/xyldara/defender/integrity.sha256 files=24 key=xyldara-defender-live.pem")
                 and has_output_line(defender_files_out, "XYLDARA_DEFENDER_INFO quarantine=/var/lib/xyldara/defender/quarantine entries=0")
                 and has_output_line(defender_files_out, "XYLDARA_DEFENDER_SIGNATURES file=/etc/xyldara/defender/signatures.json name=\"XYLDARA Defender Test Signatures\" rules=3 key=xyldara-defender-live.pem")
                 and has_output_line(defender_files_out, "XYLDARA_DEFENDER_RULE id=XYD-TEST-MARKER kind=pattern name=\"XYLDARA Defender test marker\"")
@@ -3204,7 +3208,7 @@ def run_test(args: argparse.Namespace) -> int:
                     and sig.get("name") == "XYLDARA Defender Test Signatures"
                     and sig.get("rules") == 3
                     and sig.get("trustedKey") == "xyldara-defender-live.pem"
-                    and integ.get("files") == 20
+                    and integ.get("files") == 24
                     and integ.get("trustedKey") == "xyldara-defender-live.pem"
                     and quar.get("entries") == 0
                 )
@@ -3265,11 +3269,11 @@ def run_test(args: argparse.Namespace) -> int:
                 and has_output_line(defender_delete_out, "qlist2_rc=0")
             )
             defender_integrity_ok = (
-                has_output_line(defender_int_out, "XYLDARA_DEFENDER_INTEGRITY ok=1 checked=20 mismatches=0 missing=0")
+                has_output_line(defender_int_out, "XYLDARA_DEFENDER_INTEGRITY ok=1 checked=24 mismatches=0 missing=0")
                 and has_output_line(defender_int_out, "integrity_rc=0")
                 and re.search(r"^XYLDARA_DEFENDER_MISMATCH path=/usr/lib/os-release expected=[0-9a-f]{64} actual=[0-9a-f]{64}\r?$",
                               defender_int_out, re.M) is not None
-                and has_output_line(defender_int_out, "XYLDARA_DEFENDER_INTEGRITY ok=0 checked=20 mismatches=1 missing=0")
+                and has_output_line(defender_int_out, "XYLDARA_DEFENDER_INTEGRITY ok=0 checked=24 mismatches=1 missing=0")
                 and has_output_line(defender_int_out, "tamper_rc=4")
                 and has_output_line(defender_int_out, "fixed_rc=0")
                 and "signature database is not trusted" in defender_int_out
@@ -3295,12 +3299,12 @@ def run_test(args: argparse.Namespace) -> int:
             )
             defender_cli_detail = (
                 "Xyldara Defender CLI: signed signature database (3 rules: pattern, test-file hash, EICAR "
-                "hash) and signed integrity baseline (20 files) verified; clean scan 1 file (rc 0) as root "
+                "hash) and signed integrity baseline (24 files) verified; clean scan 1 file (rc 0) as root "
                 "and as xyldara; bad scan found 2 threats (XYD-TEST-HASH, XYD-TEST-MARKER; rc 4, JSON scan "
                 "too); non-root scan --quarantine refused (rc 3, files kept); root scan --quarantine moved "
                 "both files (mode 600 in a 0700 directory); restore returned marker.txt (rc 0, second "
                 "restore rc 3); delete removed hash.txt; tampered /usr/lib/os-release detected (ok=0 "
-                "checked=20 mismatches=1, rc 4) and the restored file verified again; a tampered "
+                "checked=24 mismatches=1, rc 4) and the restored file verified again; a tampered "
                 "signatures.json was refused (rc 3); the audit log records scan, quarantine, restore, "
                 "delete, and integrity events; unknown command and missing scan path exited 2, missing "
                 "quarantine id exited 3"
@@ -3345,7 +3349,7 @@ def run_test(args: argparse.Namespace) -> int:
                 return log
 
             defender_ready_re = re.compile(
-                r"^XYLDARA_DEFENDER_READY version=0\.1\.0 signatureRules=3 integrityFiles=20 "
+                r"^XYLDARA_DEFENDER_READY version=0\.1\.0 signatureRules=3 integrityFiles=24 "
                 r"scanPath=/home/xyldara/defender-demo\r?$", re.M)
             defender_log_ready = (defender_wait_log(lambda t: defender_ready_re.search(t) is not None, 25.0)
                                   if defender_proc else "")
@@ -3453,7 +3457,7 @@ def run_test(args: argparse.Namespace) -> int:
             defender_i_ppm = artifacts / "xyldara-defender-integrity.ppm"
             defender_i_png = artifacts / "xyldara-defender-integrity.png"
             defender_i_re = re.compile(
-                r"^XYLDARA_DEFENDER_INTEGRITY ok=1 checked=20 mismatches=0 missing=0\r?$", re.M)
+                r"^XYLDARA_DEFENDER_INTEGRITY ok=1 checked=24 mismatches=0 missing=0\r?$", re.M)
             qmp_mouse(936, 190)
             defender_log_i = (defender_wait_log(lambda t: defender_i_re.search(t) is not None, 20.0)
                               if defender_gui_r_ok else "")
@@ -3501,7 +3505,7 @@ def run_test(args: argparse.Namespace) -> int:
                 f"hash.txt to quarantine (id {defender_qid}, row 1 button red {defender_q_red1}, green status "
                 f"{defender_q_green}, diff {defender_q_diff:.1%}); Restore (1054,294) returned hash.txt to the scan "
                 f"folder (green status {defender_r_green}, diff {defender_r_diff:.1%}); Integrity check (936,190) "
-                f"printed ok=1 checked=20 (green status {defender_i_green}, footer changed pixels "
+                f"printed ok=1 checked=24 (green status {defender_i_green}, footer changed pixels "
                 f"{defender_i_changed}); Alt+F4 closed the window and returned to the desktop "
                 f"(diff {defender_back_diff:.1%})"
                 if defender_gui_ok else
@@ -3516,6 +3520,387 @@ def run_test(args: argparse.Namespace) -> int:
                 f"back_diff={defender_back_diff:.1%}"
             )
             check(names[83], defender_gui_ok, defender_gui_detail)
+
+            # ---- Xyldara AI OS integration 0.1 CLI check: the Xyldara AI 0.2.0
+            # Python backend ships in the image with a read-only OS bridge.
+            # Offline answers cover OS facts, time, arithmetic, text counts,
+            # capability limits, and honest no-model fallback; local only.
+            ai_files_out = strip_ansi(run_cmd(
+                "echo; xyldara-ai version; echo version_rc=$?; "
+                "xyldara-ai info; echo info_rc=$?; "
+                "test -x /usr/local/bin/xyldara-ai && test -L /usr/local/bin/yee-ai && "
+                "test -f /usr/share/applications/xyldara-ai.desktop && "
+                "test -f /usr/share/xyldara/ai/main.qml && test -f /usr/share/xyldara/ai/AiButton.qml && "
+                "test -f /usr/share/xyldara/ai/XyldaraEmblem.qml && test -x /usr/share/xyldara/ai/xyai && "
+                "test -f /usr/share/xyldara/ai/xyldara_ai/os_integration.py && test -x /usr/bin/python3 && "
+                "echo ai_files=yes || echo ai_files=no; echo AI_FILES_END",
+                "AI_FILES_END", timeout=25.0))
+            ai_status_out = strip_ansi(run_cmd(
+                "echo; xyldara-ai status --json; echo; echo AI_STATUS_END", "AI_STATUS_END", timeout=20.0))
+            ai_status = extract_json(ai_status_out)
+            ai_math_out = strip_ansi(run_cmd(
+                "echo; xyldara-ai ask --json 'What is 17 * 23?'; echo; echo AI_MATH_END",
+                "AI_MATH_END", timeout=20.0))
+            ai_math = extract_json(ai_math_out)
+            ai_system_out = strip_ansi(run_cmd(
+                "echo; xyldara-ai ask --json 'System info'; echo; echo AI_SYSTEM_END",
+                "AI_SYSTEM_END", timeout=20.0))
+            ai_system = extract_json(ai_system_out)
+            ai_time_out = strip_ansi(run_cmd(
+                "echo; xyldara-ai ask --json 'What time is it in UTC?'; echo; echo AI_TIME_END",
+                "AI_TIME_END", timeout=20.0))
+            ai_time = extract_json(ai_time_out)
+            ai_count_out = strip_ansi(run_cmd(
+                "echo; xyldara-ai ask --json 'Count words in: Xyldara AI is local today'; echo; echo AI_COUNT_END",
+                "AI_COUNT_END", timeout=20.0))
+            ai_count = extract_json(ai_count_out)
+            ai_guard_out = strip_ansi(run_cmd(
+                "echo; xyldara-ai ask --json 'Can Xyldara AI install drivers or control my computer?'; "
+                "echo; echo AI_GUARD_END", "AI_GUARD_END", timeout=20.0))
+            ai_guard = extract_json(ai_guard_out)
+            ai_fallback_out = strip_ansi(run_cmd(
+                "echo; xyldara-ai ask --json 'tell me a story about a dragon'; echo; echo AI_FALLBACK_END",
+                "AI_FALLBACK_END", timeout=20.0))
+            ai_fallback = extract_json(ai_fallback_out)
+            ai_user_out = strip_ansi(run_cmd(
+                "echo; runuser -l xyldara -c 'xyldara-ai ask --json \"What is 6 * 7?\"'; echo user_ask_rc=$?; "
+                "runuser -l xyldara -c 'xyldara-ai ask \"System info\"'; echo user_sys_rc=$?; echo AI_USER_END",
+                "AI_USER_END", timeout=25.0))
+            ai_user_json = extract_json(ai_user_out)
+            ai_cli_out = strip_ansi(run_cmd(
+                "echo; xyldara-ai ask 'What is 17 * 23?'; echo plain_rc=$?; "
+                "xyldara-ai ask; echo empty_rc=$?; "
+                "xyldara-ai bogus; echo bogus_rc=$?; "
+                "xyldara-ai status --bogus; echo badopt_rc=$?; echo AI_CLI_END",
+                "AI_CLI_END", timeout=20.0))
+
+            ai_files_ok = (
+                has_output_line(ai_files_out, "xyldara-ai 0.1.0 (Xyldara AI OS Integration, XYLDARA OS)")
+                and has_output_line(ai_files_out, "version_rc=0")
+                and has_output_line(ai_files_out, "info_rc=0")
+                and has_output_line(ai_files_out, "ai_files=yes")
+                and has_output_line(ai_files_out, "XYLDARA_AI_STATUS version=0.1.0 assistant=0.2.0 provider=offline model=none model_installed=0 runtime_installed=0 tools=5")
+                and re.search(r'^XYLDARA_AI_OS name="XYLDARA OS" version=0\.7\.0 pretty="XYLDARA OS 0\.7\.0 Developer Preview" id=xyldara kernel=\S+ arch=x86_64\r?$', ai_files_out, re.M) is not None
+                and re.search(r'^XYLDARA_AI_HOST hostname=xyldara-live user=root session=tty cpu_model="[^"]+" cpu_count=2 memory_total_mib=\d+ memory_available_mib=\d+ disk_total_gib=[\d.]+ disk_free_gib=[\d.]+ uptime_seconds=\d+ hardware_report=yes\r?$', ai_files_out, re.M) is not None
+            )
+            ai_status_ok = False
+            if isinstance(ai_status, dict):
+                ai_integ = ai_status.get("integration") if isinstance(ai_status.get("integration"), dict) else {}
+                ai_asst = ai_status.get("assistant") if isinstance(ai_status.get("assistant"), dict) else {}
+                ai_os = ai_status.get("os") if isinstance(ai_status.get("os"), dict) else {}
+                ai_hw = ai_os.get("hardware_report") if isinstance(ai_os.get("hardware_report"), dict) else {}
+                ai_status_ok = (
+                    ai_status.get("ok") is True
+                    and ai_integ.get("name") == "Xyldara AI OS Integration"
+                    and ai_integ.get("version") == "0.1.0"
+                    and ai_integ.get("mode") == "local-only"
+                    and ai_integ.get("offline_only") is True
+                    and ai_integ.get("read_only") is True
+                    and ai_asst.get("product") == "Xyldara AI"
+                    and ai_asst.get("version") == "0.2.0"
+                    and ai_asst.get("provider") == "offline"
+                    and ai_asst.get("model") == "none"
+                    and ai_asst.get("model_installed") is False
+                    and ai_asst.get("runtime_installed") is False
+                    and ai_asst.get("cloud") is False
+                    and ai_asst.get("tools") == ["calculate", "count_text", "get_current_time", "get_os_status", "get_system_info"]
+                    and ai_os.get("name") == "XYLDARA OS"
+                    and ai_os.get("version") == "0.7.0"
+                    and ai_os.get("id") == "xyldara"
+                    and ai_os.get("id_like") == "arch"
+                    and ai_os.get("os_release_file") == "/etc/os-release"
+                    and bool(ai_os.get("kernel"))
+                    and ai_os.get("architecture") == "x86_64"
+                    and ai_os.get("hostname") == "xyldara-live"
+                    and ai_os.get("user") == "root"
+                    and ai_os.get("session") == "tty"
+                    and int(ai_os.get("cpu_count", 0)) >= 2
+                    and int(ai_os.get("memory_total_mib", 0)) >= 512
+                    and float(ai_os.get("disk_total_gib", 0)) > 0
+                    and int(ai_os.get("uptime_seconds", 0)) > 0
+                    and ai_os.get("read_only") is True
+                    and ai_hw.get("present") is True
+                    and len(ai_hw.get("gpus") or []) >= 1
+                )
+            ai_math_ok = (
+                isinstance(ai_math, dict)
+                and ai_math.get("ok") is True
+                and ai_math.get("route") == "offline"
+                and ai_math.get("kind") == "math"
+                and ai_math.get("tool") == "calculate"
+                and ai_math.get("text") == "17 * 23 = 391"
+                and ai_math.get("provider") == "offline"
+            )
+            ai_system_text = str(ai_system.get("text", "")) if isinstance(ai_system, dict) else ""
+            ai_system_ok = (
+                isinstance(ai_system, dict)
+                and ai_system.get("route") == "offline"
+                and ai_system.get("kind") == "system_info"
+                and ai_system.get("tool") == "get_os_status"
+                and has_output_line(ai_system_text, "System: XYLDARA OS 0.7.0 Developer Preview (arch base)")
+                and "Kernel: " in ai_system_text
+                and "CPU: " in ai_system_text
+                and "Memory: " in ai_system_text
+                and "Storage: " in ai_system_text
+                and "Session: root on tty" in ai_system_text
+                and re.search(r"^Hardware report: present \(\d+ GPU\(s\), \d+ network interface\(s\), \d+ audio card\(s\)\)$", ai_system_text, re.M) is not None
+            )
+            ai_time_ok = (
+                isinstance(ai_time, dict)
+                and ai_time.get("route") == "offline"
+                and ai_time.get("kind") == "time"
+                and ai_time.get("tool") == "get_current_time"
+                and re.match(r"^Current time: \d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2} \S+ \(UTC: \d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z, [A-Za-z]+\)\.$", str(ai_time.get("text", ""))) is not None
+            )
+            ai_count_ok = (
+                isinstance(ai_count, dict)
+                and ai_count.get("route") == "offline"
+                and ai_count.get("kind") == "text_count"
+                and ai_count.get("tool") == "count_text"
+                and ai_count.get("text") == "That text has 5 words, 25 characters, 1 line, 1 sentence."
+            )
+            ai_guard_ok = (
+                isinstance(ai_guard, dict)
+                and ai_guard.get("route") == "offline"
+                and ai_guard.get("kind") == "capability_guard"
+                and str(ai_guard.get("text", "")).startswith("No. Xyldara AI has only read-only tools")
+            )
+            ai_fallback_ok = (
+                isinstance(ai_fallback, dict)
+                and ai_fallback.get("ok") is True
+                and ai_fallback.get("route") == "fallback"
+                and ai_fallback.get("kind") == "freeform"
+                and ai_fallback.get("provider") == "offline"
+                and "No local language model is installed" in str(ai_fallback.get("text", ""))
+                and "System info" in str(ai_fallback.get("text", ""))
+            )
+            ai_user_ok = (
+                isinstance(ai_user_json, dict)
+                and ai_user_json.get("route") == "offline"
+                and ai_user_json.get("kind") == "math"
+                and ai_user_json.get("text") == "6 * 7 = 42"
+                and "user_ask_rc=0" in ai_user_out
+                and "user_sys_rc=0" in ai_user_out
+                and "XYLDARA_AI_ANSWER route=offline kind=system_info tool=get_os_status" in ai_user_out
+                and "System: XYLDARA OS 0.7.0 Developer Preview (arch base)" in ai_user_out
+            )
+            ai_cli_ok = (
+                has_output_line(ai_cli_out, "XYLDARA_AI_ANSWER route=offline kind=math tool=calculate")
+                and has_output_line(ai_cli_out, "17 * 23 = 391")
+                and has_output_line(ai_cli_out, "plain_rc=0")
+                and has_output_line(ai_cli_out, "empty_rc=2")
+                and "unknown command: bogus" in ai_cli_out
+                and has_output_line(ai_cli_out, "bogus_rc=2")
+                and "unknown option: --bogus" in ai_cli_out
+                and has_output_line(ai_cli_out, "badopt_rc=2")
+            )
+            ai_cli_all_ok = (
+                ai_files_ok and ai_status_ok and ai_math_ok and ai_system_ok and ai_time_ok
+                and ai_count_ok and ai_guard_ok and ai_fallback_ok and ai_user_ok and ai_cli_ok
+            )
+            ai_cli_detail = (
+                "Xyldara AI OS integration CLI: Xyldara AI 0.2.0 backend installed (Python 3 standard "
+                "library); status reports XYLDARA OS 0.7.0, kernel, 2 CPUs, memory/disk, root console "
+                "session, xyldara-hwd report present, local-only offline provider, 5 read-only tools; "
+                "offline answers: math '17 * 23 = 391' (calculate), system facts (get_os_status), UTC "
+                "time (get_current_time), text count (count_text), capability guard and no-model "
+                "fallback; xyldara user math '6 * 7 = 42' and system info; usage errors exit 2"
+                if ai_cli_all_ok else
+                f"Xyldara AI CLI mismatch: files={ai_files_ok} status={ai_status_ok} math={ai_math_ok} "
+                f"system={ai_system_ok} time={ai_time_ok} count={ai_count_ok} guard={ai_guard_ok} "
+                f"fallback={ai_fallback_ok} user={ai_user_ok} usage={ai_cli_ok}"
+            )
+            check(names[84], ai_cli_all_ok, ai_cli_detail)
+
+            # ---- Xyldara AI window: 1000x560 Qt Quick window on the root
+            # desktop. Content origin screen (140,108); header 58 px; panels
+            # y 70..502; quick prompts (window x 82.5/235.5/388.5/541.5, y 394)
+            # -> screen (583,502), (736,502), (889,502), (1042,502); input
+            # field screen (512..1012, 530..562); Ask screen (1068,546);
+            # footer status screen (164..900, 626..666).
+            send("echo; rm -rf /var/lib/xyldara/ai /tmp/xyldara-ai-gui.log; "
+                 f"XDG_RUNTIME_DIR={sess_rt} WAYLAND_DISPLAY={sess_wd} QT_QUICK_BACKEND=software "
+                 "/usr/local/bin/xyldara-ai >/tmp/xyldara-ai-gui.log 2>&1 & echo XYLDARA_AI_BG")
+            ai_proc = wait_proc("xyldara-ai", 15.0)
+
+            def ai_log() -> str:
+                return strip_ansi(run_cmd("echo; cat /tmp/xyldara-ai-gui.log 2>/dev/null; echo; echo AI_LOG_END",
+                                          "AI_LOG_END", timeout=8.0))
+
+            def ai_wait_log(predicate, timeout: float = 25.0) -> str:
+                deadline = time.monotonic() + timeout
+                log = ""
+                while time.monotonic() < deadline:
+                    log = ai_log()
+                    if predicate(log):
+                        return log
+                    time.sleep(0.8)
+                return log
+
+            def ai_replies(log: str) -> list:
+                replies = []
+                for m in re.finditer(r"^XYLDARA_AI_REPLY (\{.*\})\r?$", log, re.M):
+                    try:
+                        parsed = json.loads(m.group(1))
+                    except json.JSONDecodeError:
+                        continue
+                    if isinstance(parsed, dict):
+                        replies.append(parsed)
+                return replies
+
+            def ai_has_reply(log: str, kind: str, needle: str = "", route: str = "") -> bool:
+                for reply in ai_replies(log):
+                    if reply.get("kind") != kind:
+                        continue
+                    if route and reply.get("route") != route:
+                        continue
+                    if needle and needle not in str(reply.get("text", "")):
+                        continue
+                    return True
+                return False
+
+            ai_ready_re = re.compile(
+                r'^XYLDARA_AI_READY version=0\.1\.0 assistant=0\.2\.0 provider=offline model=none tools=5 '
+                r'os="XYLDARA OS 0\.7\.0" kernel=\S+ user=root session=wayland\r?$', re.M)
+            ai_log_ready = (ai_wait_log(lambda t: ai_ready_re.search(t) is not None, 25.0)
+                            if ai_proc else "")
+            time.sleep(1.0)
+            ai_init_ppm = artifacts / "xyldara-ai.ppm"
+            ai_init_png = artifacts / "xyldara-ai.png"
+            ai_init_shot = (qmp_screendump(str(ai_init_ppm)) and ai_init_ppm.is_file()
+                            if ai_proc else False)
+            ai_init_diff = 0.0
+            ai_frame = None
+            ai_init_green = -1
+            if ai_init_shot:
+                ppm_to_png(ai_init_ppm, ai_init_png)
+                ai_init_diff = ppm_diff_ratio(ppm, ai_init_ppm)
+                ai_frame = window_frame(ai_init_ppm)
+                ai_init_green = color_pixels(ai_init_ppm, 164, 626, 900, 666, "green")
+            ai_frame_ok = (
+                ai_frame is not None
+                and 995 <= ai_frame[2] - ai_frame[0] <= 1005
+                and 580 <= ai_frame[3] - ai_frame[1] <= 590
+            )
+            ai_ready_ok = (
+                ai_proc and ai_ready_re.search(ai_log_ready) is not None
+                and ai_init_shot and ai_init_png.is_file()
+                and ai_init_png.stat().st_size > 8000 and ai_init_diff >= 0.05
+                and ai_frame_ok and ai_init_green > 20
+            )
+
+            ai_sys_ppm = artifacts / "xyldara-ai-system.ppm"
+            ai_sys_png = artifacts / "xyldara-ai-system.png"
+            qmp_mouse(583, 502)
+            ai_log_sys = (ai_wait_log(lambda t: ai_has_reply(t, "system_info", "XYLDARA OS 0.7.0 Developer Preview"), 20.0)
+                          if ai_ready_ok else "")
+            time.sleep(0.8)
+            ai_sys_shot = (qmp_screendump(str(ai_sys_ppm)) and ai_sys_ppm.is_file()
+                           if ai_ready_ok else False)
+            ai_sys_diff = 0.0
+            ai_sys_green = -1
+            ai_sys_reply = False
+            if ai_sys_shot:
+                ppm_to_png(ai_sys_ppm, ai_sys_png)
+                ai_sys_diff = ppm_diff_ratio(ai_init_ppm, ai_sys_ppm)
+                ai_sys_green = color_pixels(ai_sys_ppm, 164, 626, 900, 666, "green")
+                ai_sys_reply = ai_has_reply(ai_log_sys, "system_info", "Hardware report: present")
+            ai_gui_sys_ok = (
+                ai_sys_shot and ai_sys_png.is_file() and ai_sys_png.stat().st_size > 8000
+                and ai_sys_diff >= 0.002 and ai_sys_green > 20 and ai_sys_reply
+            )
+
+            ai_calc_ppm = artifacts / "xyldara-ai-calc.ppm"
+            ai_calc_png = artifacts / "xyldara-ai-calc.png"
+            qmp_mouse(889, 502)
+            ai_log_calc = (ai_wait_log(lambda t: ai_has_reply(t, "math", "17 * 23 = 391"), 20.0)
+                           if ai_gui_sys_ok else "")
+            time.sleep(0.8)
+            ai_calc_shot = (qmp_screendump(str(ai_calc_ppm)) and ai_calc_ppm.is_file()
+                            if ai_gui_sys_ok else False)
+            ai_calc_diff = 0.0
+            ai_calc_green = -1
+            ai_calc_reply = False
+            if ai_calc_shot:
+                ppm_to_png(ai_calc_ppm, ai_calc_png)
+                ai_calc_diff = ppm_diff_ratio(ai_sys_ppm, ai_calc_ppm)
+                ai_calc_green = color_pixels(ai_calc_ppm, 164, 626, 900, 666, "green")
+                ai_calc_reply = any(r.get("kind") == "math" and r.get("text") == "17 * 23 = 391"
+                                    for r in ai_replies(ai_log_calc))
+            ai_gui_calc_ok = (
+                ai_calc_shot and ai_calc_png.is_file() and ai_calc_png.stat().st_size > 8000
+                and ai_calc_diff >= 0.002 and ai_calc_green > 20 and ai_calc_reply
+            )
+
+            ai_free_ppm = artifacts / "xyldara-ai-offline.ppm"
+            ai_free_png = artifacts / "xyldara-ai-offline.png"
+            if ai_gui_calc_ok:
+                qmp_mouse(700, 546)
+                time.sleep(0.4)
+                qmp_type("tell me a joke about cats")
+                time.sleep(0.4)
+                qmp_mouse(1068, 546)
+            ai_log_free = (ai_wait_log(lambda t: ai_has_reply(t, "freeform", "No local language model is installed", "fallback"), 20.0)
+                           if ai_gui_calc_ok else "")
+            time.sleep(0.8)
+            ai_free_shot = (qmp_screendump(str(ai_free_ppm)) and ai_free_ppm.is_file()
+                            if ai_gui_calc_ok else False)
+            ai_free_diff = 0.0
+            ai_free_green = -1
+            ai_free_reply = False
+            if ai_free_shot:
+                ppm_to_png(ai_free_ppm, ai_free_png)
+                ai_free_diff = ppm_diff_ratio(ai_calc_ppm, ai_free_ppm)
+                ai_free_green = color_pixels(ai_free_ppm, 164, 626, 900, 666, "green")
+                ai_free_reply = any(
+                    r.get("kind") == "freeform" and r.get("route") == "fallback"
+                    and "No local language model is installed" in str(r.get("text", ""))
+                    and "System info" in str(r.get("text", ""))
+                    for r in ai_replies(ai_log_free))
+            ai_gui_free_ok = (
+                ai_free_shot and ai_free_png.is_file() and ai_free_png.stat().st_size > 8000
+                and ai_free_diff >= 0.002 and ai_free_green > 20 and ai_free_reply
+            )
+
+            ai_closed = False
+            ai_back_diff = 1.0
+            ai_back_ppm = artifacts / "xyldara-ai-desktop-back.ppm"
+            ai_back_png = artifacts / "xyldara-ai-desktop-back.png"
+            if ai_proc:
+                qmp_key("alt", "f4")
+                ai_closed = wait_gone("xyldara-ai", 12.0)
+                if not ai_closed:
+                    run_cmd("echo; pkill -x xyldara-ai; sleep 1; echo XYLDARA_END",
+                            "XYLDARA_END", timeout=8.0)
+                time.sleep(1.2)
+                if qmp_screendump(str(ai_back_ppm)) and ai_back_ppm.is_file():
+                    ppm_to_png(ai_back_ppm, ai_back_png)
+                    ai_back_diff = ppm_diff_ratio(ppm, ai_back_ppm)
+            run_cmd("echo; rm -rf /var/lib/xyldara/ai /tmp/xyldara-ai-gui.log; echo XYLDARA_END",
+                    "XYLDARA_END", timeout=8.0)
+
+            ai_gui_ok = (
+                ai_ready_ok and ai_gui_sys_ok and ai_gui_calc_ok and ai_gui_free_ok
+                and ai_closed and ai_back_diff < 0.02
+            )
+            ai_gui_detail = (
+                f"Xyldara AI window (frame {ai_frame}, Qt Quick): ready (offline, 5 tools, XYLDARA OS "
+                f"0.7.0 facts, green status {ai_init_green}); System info (screen 583,502) answered with OS "
+                f"and hardware facts (green {ai_sys_green}, diff {ai_sys_diff:.1%}); 17 * 23 (889,502) "
+                f"answered '17 * 23 = 391' (green {ai_calc_green}, diff {ai_calc_diff:.1%}); typed 'tell me "
+                f"a joke about cats' + Ask (1068,546) gave the honest no-local-model answer (green "
+                f"{ai_free_green}, diff {ai_free_diff:.1%}); Alt+F4 closed the window and returned to the "
+                f"desktop (diff {ai_back_diff:.1%})"
+                if ai_gui_ok else
+                f"Xyldara AI window mismatch: proc={ai_proc} ready={ai_ready_ok} "
+                f"(log={ai_ready_re.search(ai_log_ready) is not None}, shot={ai_init_shot}, "
+                f"diff={ai_init_diff:.1%}, frame={ai_frame}, green={ai_init_green}) "
+                f"sys={ai_gui_sys_ok} (reply={ai_sys_reply}, green={ai_sys_green}, diff={ai_sys_diff:.1%}) "
+                f"calc={ai_gui_calc_ok} (reply={ai_calc_reply}, green={ai_calc_green}, diff={ai_calc_diff:.1%}) "
+                f"free={ai_gui_free_ok} (reply={ai_free_reply}, green={ai_free_green}, diff={ai_free_diff:.1%}) "
+                f"closed={ai_closed} back_diff={ai_back_diff:.1%}"
+            )
+            check(names[85], ai_gui_ok, ai_gui_detail)
 
             # Start launcher search box: F10 opens the launcher with the search
             # field focused (screen box 342..937, 628..659). Typing "fil"

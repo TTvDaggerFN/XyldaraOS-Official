@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Xyldara AI
+Name[de]=Xyldara AI
+Comment=Local AI OS assistant: OS facts, time, arithmetic, and text tools
+Comment[de]=Lokaler KI-Systemassistent: Systemdaten, Zeit, Rechnen und Textwerkzeuge
+Exec=/usr/local/bin/xyldara-ai
+Icon=xyldara-app-icon
+Terminal=false
+Categories=Utility;System;
+Keywords=xyldara;ai;assistant;local;offline;
+StartupNotify=true

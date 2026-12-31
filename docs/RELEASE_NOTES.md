@@ -216,10 +216,11 @@ the multi-user session picker, and per-user settings.
   test rules (`XYD-TEST-MARKER` pattern, `XYD-TEST-HASH` SHA-256, `XYD-EICAR`
   SHA-256). A rule-less or tampered database is refused (exit 3).
 - Signed integrity baseline: `/usr/share/xyldara/defender/integrity.sha256`
-  (+ `.sig`) lists SHA-256 hashes for 20 key XYLDARA OS files (main
+  (+ `.sig`) lists SHA-256 hashes for 24 key XYLDARA OS files (main
   binaries, `/usr/lib/os-release`, browser/Defender config, store repo
-  index and keys, Defender QML). `integrity` reports `ok`, `checked`,
-  `mismatches`, and `missing` (exit 4 on a mismatch or missing file).
+  index and keys, Defender QML, AI CLI/backend/QML). `integrity` reports
+  `ok`, `checked`, `mismatches`, and `missing` (exit 4 on a mismatch or
+  missing file).
 - Scanning: `scan [--json] [--quarantine] <path>...` hashes regular files
   (SHA-256 rules) and reads files up to 4 MiB for ASCII pattern rules;
   skipped symlinks; exit 4 when threats are found.
@@ -241,21 +242,61 @@ the multi-user session picker, and per-user settings.
   list|restore|delete`, and `log [--json] [count]`. Exit codes: 0 ok, 2
   usage, 3 operation failed or untrusted signature, 4 detection found.
 - Limits: 3-rule test signature database (not a malware feed, no update
-  service), plain ASCII pattern matching in files up to 4 MiB, 20-file
+  service), plain ASCII pattern matching in files up to 4 MiB, 24-file
   baseline, RAM-only quarantine/log/state on the live ISO, root needed for
   quarantine changes, no firewall UI, real-time protection, scheduled or
   boot-time scan, delete button in the window, or Start launcher row.
   Details: [DEFENDER.md](DEFENDER.md).
 
+### Xyldara AI OS integration 0.1 preview (0.8.0 roadmap item)
+
+- `xyldara-ai` (Qt 6/QML, `/usr/local/bin`, `yee-ai` alias,
+  `xyldara-ai.desktop` desktop entry) and the Xyldara AI 0.2.0 Python backend
+  (standard library only, `/usr/share/xyldara/ai`) with the new read-only OS
+  bridge `os_integration.py`. No language model is bundled.
+- Read-only OS facts: `/etc/os-release` (name, pretty name, version, id,
+  id_like, file), kernel, architecture, hostname, user, session, CPU model
+  and count, memory total/available, root disk total/free, uptime, and a
+  summary of the `/run/xyldara/hardware.json` report (machine, GPUs,
+  network interfaces, audio cards). No user files, commands, writes, or
+  network access.
+- Tools: the four core Xyldara AI 0.2.0 tools stay unchanged; the OS
+  registry adds one read-only tool, `get_os_status` (`system.read`), for
+  five tools in total.
+- Offline answers (`xyai os ask`, `xyldara-ai ask`): deterministic replies
+  for OS facts (`get_os_status`), time (`get_current_time`), arithmetic
+  (`calculate`), text counts (`count_text`), capability limits, the
+  capability list, identity, and greetings. Free-form input uses a local
+  model when `llama-server` and a GGUF model are installed; otherwise the
+  reply says that no local language model is installed. The integration
+  always runs `mode=local-only` and never uses cloud.
+- CLI: `xyldara-ai version`, `info|status [--json]`, `ask [--json]
+  <question>`; backend `xyai os status|ask`. Exit codes: 0 ok, 2 usage, 3
+  operation failed. Environment: `XYLDARA_AI_BACKEND`, `XYLDARA_AI_PYTHON`,
+  `XYLDARA_AI_QML`, `XYLDARA_AI_CACHE_DIR` (default `/var/lib/xyldara/ai`).
+- Xyldara AI window (Qt Quick, 1000×560, labwc): **This computer** facts,
+  provider pill, conversation bubbles, four quick prompts (**System info**,
+  **What time is it?**, **17 * 23**, **What can you do?**), an input field,
+  **Ask**, and a green/red status footer with `Local only · 5 read-only
+  tools`.
+- Limits: no bundled language model (free-form needs a local model
+  installed), deterministic offline answers only, read-only facts (no
+  user files, commands, settings, or app integration), RAM-only
+  conversation, blocking backend calls, no Start launcher row, and no
+  voice, memory, file analysis, image generation, or cloud mode. The model
+  path is tested with a stub provider, not in the ISO. Details:
+  [AI.md](AI.md).
+
 ### Tests
 
 See [BUILD.md](BUILD.md) for the detailed 0.7.0 test record. The build with
 the XYR 0.1 preview, the Xyldara Store 0.1 preview, the Xyldara Browser 0.1
-preview, the Xyldara Defender 0.1 preview, and the QEMU/OVMF test run
-(**84/84 checks in 1296.26 s**) are recorded in
+preview, the Xyldara Defender 0.1 preview, the Xyldara AI OS integration 0.1
+preview, and the QEMU/OVMF test run
+(**86/86 checks in 1309.9 s**) are recorded in
 `docs/test-evidence/linux-iso-boot-0.7.0.json` and
 `docs/test-evidence/linux-iso-boot-0.7.0-serial.log` (ISO SHA-256
-`48559f472f57ea5150489afc1b02e14f445ed5fe9fbfb8c15b7eb7fda9536cbb`). The run
+`de54d5ef061018e7530925d9d4821927067ea54bd93e6738e7450988bd7e57b6`). The run
 includes the XYR checks (verification, sandbox, permissions, non-root,
 desktop sample, authoring CLI) and the two Store checks: the Store CLI
 (signed live and temporary repositories, text/JSON catalog, non-root
@@ -274,7 +315,16 @@ non-root quarantine refusal, quarantine with mode 600 files in a 0700
 folder, restore, delete, baseline tamper detection of
 `/usr/lib/os-release`, untrusted signature database refusal, audit log, and
 usage errors) and the Defender window (Scan, Quarantine row 0, Restore,
-Integrity check, Alt+F4). Store
+Integrity check, Alt+F4), and the two AI checks: the AI CLI (version/info,
+read-only OS facts, offline math, time, system facts, text counts,
+capability guard, honest no-model fallback, non-root `xyldara` answers, and
+usage errors) and the AI window (quick prompts, typed free-form question
+with the honest no-model reply, Alt+F4). AI screenshots:
+`docs/screenshots/xyldara-ai-0.7.0.png`,
+`docs/screenshots/xyldara-ai-system-0.7.0.png`,
+`docs/screenshots/xyldara-ai-calc-0.7.0.png`,
+`docs/screenshots/xyldara-ai-offline-0.7.0.png`, and
+`docs/screenshots/xyldara-ai-desktop-back-0.7.0.png`; Store
 screenshots: `docs/screenshots/xyldara-store-0.7.0.png`,
 `xyldara-store-installed-0.7.0.png`, `xyldara-store-refreshed-0.7.0.png`,
 and `xyldara-store-removed-0.7.0.png`; Browser screenshots:
@@ -315,7 +365,7 @@ and `xyldara-store-removed-0.7.0.png`; Browser screenshots:
   non-root browser sessions are not tested in QEMU.
 - Xyldara Defender 0.1: the live signature database is a 3-rule test set
   (no malware feed or update service); pattern rules are plain ASCII
-  substrings in files up to 4 MiB; the integrity baseline covers 20 files;
+  substrings in files up to 4 MiB; the integrity baseline covers 24 files;
   quarantine, log, and state are RAM-only on the live ISO; quarantine changes
   need root; there is no firewall UI, real-time protection, scheduled or
   boot-time scan, delete button in the window, or Start launcher row. The
@@ -324,11 +374,16 @@ and `xyldara-store-removed-0.7.0.png`; Browser screenshots:
   files, and a non-root window session are not tested.
 - Real hardware validation (Lenovo B50): not done; only QEMU/OVMF with KVM
   has run this ISO.
-- Xyldara AI: 90/90 unit tests pass after the rename. The AI web UI now uses
-  the XYLDARA palette (graphite, titanium, crimson) with the geometric X
-  emblem, and the five `XyldaraAI/docs/screenshots/xyai-web-*.png` images were
-  recaptured on 2026-12-31 from the live local backend. OS-level AI
-  integration is planned for 0.8.0.
+- Xyldara AI: 108/108 unit tests pass (90 core tests and 18 OS integration
+  tests). The Xyldara AI OS integration 0.1 preview (`xyldara-ai` window and
+  CLI, read-only OS bridge, offline deterministic answers, local-only
+  routing, `xyldara-ai.desktop`, `yee-ai` alias) is done in QEMU; see
+  [AI.md](AI.md). No language model is bundled: free-form input gets the
+  honest no-model reply, and the local-model path is tested with a stub
+  provider only. The AI web UI uses the XYLDARA palette (graphite,
+  titanium, crimson) with the geometric X emblem, and the five
+  `XyldaraAI/docs/screenshots/xyai-web-*.png` images were recaptured on
+  2026-12-31 from the live local backend.
 - The default image omits `linux-firmware-amd` (non-GPU AMD firmware) to fit
   the build disk.
 - Bluetooth (no BlueZ service), a user management UI, password change, and

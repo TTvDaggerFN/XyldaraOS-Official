@@ -91,6 +91,10 @@ files=(
     usr/share/xyldara/defender/main.qml
     usr/share/xyldara/defender/DefenderButton.qml
     usr/share/xyldara/defender/XyldaraEmblem.qml
+    usr/local/bin/xyldara-ai
+    usr/share/xyldara/ai/xyai
+    usr/share/xyldara/ai/xyldara_ai/os_integration.py
+    usr/share/xyldara/ai/main.qml
 )
 for f in "${files[@]}"; do
     if [ ! -f "$AIROOT/$f" ]; then

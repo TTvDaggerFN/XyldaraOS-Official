@@ -12,6 +12,15 @@ Python 3.10+ standard-library core, four read-only/compute tools, advisory
 planning, CLI, and local web interface, now in the XYLDARA OS palette:
 **graphite, titanium, and crimson**.
 
+XYLDARA OS 0.7.0 ships this backend with an **OS integration 0.1.0 preview**
+(`xyldara-ai`, see `../docs/AI.md`): `xyai os status` reads read-only OS facts
+(OS release, kernel, CPU, memory, disk, uptime, session, and the xyldara-hwd
+hardware report summary), and `xyai os ask` answers OS, time, arithmetic, text
+count, and capability questions deterministically offline. The OS route adds
+one read-only tool, `get_os_status`, to the four core tools. No language model
+is bundled in the OS image; free-form answers need a local model installed,
+and the OS integration is always local-only (no cloud).
+
 Version 0.2.0 is a partial implementation of the cloud/routing milestone, not
 the finished assistant. See the [implementation checklist](docs/IMPLEMENTATION_CHECKLIST.md)
 for completed, partial, and unimplemented requirements and the
@@ -19,9 +28,11 @@ for completed, partial, and unimplemented requirements and the
 
 ## Verified state at a glance
 
-- **90 unit tests pass** (`make test`, `Ran 90 tests ... OK`), including
+- **108 unit tests pass** (`make test`, `Ran 108 tests ... OK`), including
   OpenAI-compatible cloud provider tests against a local stub server, routing
-  mode/fallback tests, and two deterministic capability-guard tests.
+  mode/fallback tests, two deterministic capability-guard tests, and 18
+  XYLDARA OS integration tests (read-only OS facts, offline answers, no-model
+  fallback, local-model wiring, local-only config).
 - **7/7 live local tests pass** on 2026-12-27 (45.9 s, exit 0) with a freshly
   started managed `llama-server` and the pinned Qwen2.5-0.5B-Instruct Q4_K_M
   GGUF. Evidence:
@@ -108,6 +119,11 @@ Exactly four bundled tools exist, all read-only or pure compute:
 | `calculate` | `compute` | Safe arithmetic through an AST allow-list |
 | `count_text` | `text.read` | Character, word, line, and sentence counts |
 
+The XYLDARA OS integration adds one more read-only tool, `get_os_status`
+(permission `system.read`), in a separate OS registry: it reads XYLDARA OS
+facts and the xyldara-hwd hardware summary. The core registry stays at four
+tools.
+
 `PermissionManager` auto-allows those four low-risk scopes, requires an explicit
 approval callback for anything else, applies a deny list before approval, and
 always requires approval for a destructive tool. No tool can write files,
@@ -116,7 +132,8 @@ tools and invalid arguments are rejected and returned to the model as errors.
 
 **Interfaces**
 
-- CLI: `xyai chat`, `ask [--json]`, `doctor`, `models`, `web`, `version`.
+- CLI: `xyai chat`, `ask [--json]`, `doctor`, `models`, `web`, `os status|ask [--json]`,
+  `version`.
 - Local web server (`xyai web`) bound to `127.0.0.1:3000` by default, serving an
   original graphite / titanium / crimson interface with the geometric X emblem
   and Chat, Models, and Diagnostics views (refreshed 2026-12-31). It has no
@@ -147,7 +164,8 @@ No placeholder buttons or simulated features are included for these:
 - Image generation
 - Coding assistant workflows, sandboxed code execution, repository editing
 - Xyldara AutoPilot, Driver Scout, hardware diagnosis, or driver installation
-- Any XYLDARA OS system API, file access, app launching, or computer control
+- XYLDARA OS system control, file access, app launching, or computer control
+  (the 0.1.0 OS integration preview reads OS facts read-only only)
 - Qt 6/QML desktop shell or Rust core
 
 ## Quick start
@@ -221,7 +239,7 @@ xyai [--config FILE] [--provider {auto,llama.cpp,ollama,cloud}]
      [--mode {local-only,auto,cloud-preferred}] [--model PATH]
      [--base-url URL] [--no-managed-server] [--max-tokens N]
      [--temperature T]
-     {chat,ask,doctor,models,web,version}
+     {chat,ask,doctor,models,web,os,version}
 ```
 
 - `chat` is interactive. Slash commands: `/help`, `/new`, `/status`, `/tools`,
@@ -231,6 +249,12 @@ xyai [--config FILE] [--provider {auto,llama.cpp,ollama,cloud}]
   model, provider selection, model listing, live inference, and web assets.
 - `models` lists local GGUF files and the active provider's models.
 - `web` serves the local interface; `--host` / `--port` override the config.
+- `os status [--json]` prints read-only XYLDARA OS facts and the assistant
+  status (offline or local model, tools, local-only mode).
+- `os ask [--json] <question>` answers offline first (OS facts, time, arithmetic,
+  text counts, capability limits) and uses a local model only for free-form
+  questions when one is installed; otherwise it says no local model is
+  installed. The `os` commands always run in `local-only` mode.
 - `version` prints the developer identity block.
 
 ## Configuration and environment
@@ -292,7 +316,7 @@ single-session and has no user accounts.
 ## Tests
 
 ```bash
-make test        # 90 unit tests (five non-live modules; Ran 90 tests, OK)
+make test        # 108 unit tests (six non-live modules; Ran 108 tests, OK)
 make test-live CACHE_DIR=/path/to/cache   # 7 live local tests against the pinned model
 make test-all CACHE_DIR=/path/to/cache
 make doctor CACHE_DIR=/path/to/cache
@@ -320,12 +344,13 @@ XyldaraAI/
     conversation.py        Session history, bounded context, JSON import/export
     prompts.py             System prompt and personality
     types.py, errors.py    Shared data types and error hierarchy
+    os_integration.py      XYLDARA OS 0.1 preview: read-only OS facts, get_os_status, offline answers
     reasoning/             Deterministic NLU, JSON extraction, verifier, extractive summary
     orchestration/         Planner and task tracker
     providers/             Provider base, llama.cpp client/manager, Ollama, cloud, discovery, router
     tools/                 Tool registry, permissions, bundled read-only tools
     web/                   Local HTTP/SSE server and self-contained graphite/titanium/crimson UI
-  tests/                   90 unit tests + 7 live local tests
+  tests/                   108 unit tests + 7 live local tests
   docs/                    Architecture, security, roadmap, checklist, test evidence, screenshots
   LICENSE                  Xyldara AI proprietary development license
   THIRD_PARTY.md           Runtime, model, and tool license inventory

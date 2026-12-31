@@ -176,7 +176,7 @@ security certification.
 
 ## What tests exercise
 
-The 90 unit tests and 7 live local tests include:
+The 90 unit tests and 7 live local tests include (the 2026-12-31 XYLDARA OS integration 0.1.0 preview adds 18 unit tests, 108 in total, and one read-only `get_os_status` tool in the separate OS registry):
 
 - static asset and security-header checks, 404/405 handling, wrong content type,
   malformed JSON, oversized body, empty/oversized message, bad origin, explicit

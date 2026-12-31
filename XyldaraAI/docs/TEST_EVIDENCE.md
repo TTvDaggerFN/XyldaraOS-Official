@@ -10,7 +10,10 @@ QEMU/cloud sandbox. No third-party Python packages were installed.
 SHA-256 `74a4da8c9fdbcd15bd1f6d01d621410d31c6fc00986f5eb687824e7b93d7a9db`.
 Cache used for verification: `/tmp/xyai-cache` (not committed).
 
-This page reports observed results for **0.2.0**. Timings are for this VM only.
+This page reports observed results for **0.2.0** (2026-12-27: 90 unit tests).
+On 2026-12-31 the XYLDARA OS integration layer added 18 unit tests (108 total,
+`tests/test_os_integration.py`), verified on Python 3.12.3 and 3.14.10; the
+live local evidence and the 0.2.0 numbers below are unchanged. Timings are for this VM only.
 A passing suite here does not prove general model quality, other platforms,
 real external cloud interoperability, or security against an adversary. The
 0.1.0 evidence file [live-local-0.1.0.json](test-evidence/live-local-0.1.0.json)

@@ -7,7 +7,7 @@ CACHE_DIR ?= $(CURDIR)/.cache
 .PHONY: test test-live test-all doctor models web setup-local
 
 test:
-	$(PYTHON) -m unittest -v tests.test_core tests.test_engine tests.test_providers tests.test_tools tests.test_web
+	$(PYTHON) -m unittest -v tests.test_core tests.test_engine tests.test_providers tests.test_tools tests.test_web tests.test_os_integration
 
 test-live:
 	XYLDARA_AI_CACHE_DIR="$(CACHE_DIR)" XYLDARA_AI_LIVE_TESTS=1 \

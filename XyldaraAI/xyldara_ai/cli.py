@@ -414,6 +414,41 @@ def cmd_web(args: argparse.Namespace, config: AppConfig) -> int:
     return run_web(config)
 
 
+def cmd_os(args: argparse.Namespace, config: AppConfig) -> int:
+    """XYLDARA OS integration preview: read-only OS facts and offline answers."""
+    from .os_integration import format_status_text, integration_status, os_ask
+
+    sub = getattr(args, "os_command", None)
+    if sub == "status":
+        status = integration_status(config)
+        if args.json:
+            print(json.dumps(status, indent=2, ensure_ascii=False))
+        else:
+            print(format_status_text(status))
+        return 0
+    if sub == "ask":
+        prompt = " ".join(args.text).strip()
+        if not prompt:
+            if not sys.stdin.isatty():
+                prompt = sys.stdin.read().strip()
+            if not prompt:
+                print('xyai: no prompt given. Example: xyai os ask "System info"', file=sys.stderr)
+                return 2
+        try:
+            result = os_ask(prompt, config=config)
+        except ValueError as exc:
+            print(f"xyai: {exc}", file=sys.stderr)
+            return 2
+        if args.json:
+            print(json.dumps(result, indent=2, ensure_ascii=False))
+        else:
+            print(f"XYLDARA_AI_ANSWER route={result['route']} kind={result['kind']} tool={result['tool'] or 'none'}")
+            print(result["text"])
+        return 0 if result.get("ok") else 3
+    print("xyai: usage: xyai os {status,ask} ...", file=sys.stderr)
+    return 2
+
+
 # ---------------------------------------------------------------------- parser
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
@@ -443,6 +478,13 @@ def build_parser() -> argparse.ArgumentParser:
     web = sub.add_parser("web", help="Run the local Xyldara AI web interface")
     web.add_argument("--host", help="Bind address (default 127.0.0.1)")
     web.add_argument("--port", type=int, help="Port (default 3000)")
+    os_parser = sub.add_parser("os", help="XYLDARA OS integration: read-only OS facts and offline answers")
+    os_sub = os_parser.add_subparsers(dest="os_command")
+    os_status = os_sub.add_parser("status", help="Show read-only OS facts and assistant status")
+    os_status.add_argument("--json", action="store_true", help="Print JSON")
+    os_ask = os_sub.add_parser("ask", help="Ask a question (offline answers first; local model when installed)")
+    os_ask.add_argument("--json", action="store_true", help="Print JSON")
+    os_ask.add_argument("text", nargs="*", help="Prompt text; reads stdin when omitted")
     sub.add_parser("version", help="Show version and developer identity")
     return parser
 
@@ -488,6 +530,8 @@ def main(argv: list[str] | None = None) -> int:
         return cmd_models(config)
     if args.command == "web":
         return cmd_web(args, config)
+    if args.command == "os":
+        return cmd_os(args, config)
     parser.print_help()
     return 2
 

@@ -30,8 +30,9 @@ compatibility aliases (see [docs/MIGRATION.md](docs/MIGRATION.md)).
   hardware report, PipeWire audio, Xyldara Runtime (XYR) sandboxed `.xyldara`
   packages, Xyldara Store (signed repositories, install/update/remove),
   Xyldara Browser (a private Qt WebEngine browser with tracker blocking),
-  and Xyldara Defender (signature scan, integrity check, quarantine, and
-  audit log). No installer yet.
+  Xyldara Defender (signature scan, integrity check, quarantine, and
+  audit log), and Xyldara AI (a local read-only OS assistant; no language
+  model is bundled). No installer yet.
 
 ![XYLDARA OS 0.7.0 login screen](docs/screenshots/xyldara-login-0.7.0.png)
 
@@ -54,6 +55,8 @@ compatibility aliases (see [docs/MIGRATION.md](docs/MIGRATION.md)).
 ![Xyldara Browser private start page](docs/screenshots/xyldara-browser-0.7.0.png)
 
 ![Xyldara Defender window after a scan](docs/screenshots/xyldara-defender-scan-0.7.0.png)
+
+![Xyldara AI window with read-only OS facts and offline answers](docs/screenshots/xyldara-ai-system-0.7.0.png)
 
 ![XYR Sample app running in the Xyldara Runtime sandbox](docs/screenshots/xyldara-xyr-sample-0.7.0.png)
 
@@ -320,7 +323,7 @@ compatibility aliases (see [docs/MIGRATION.md](docs/MIGRATION.md)).
 - **Xyldara Defender (`xyldara-defender`)**: a 0.1 preview of a local
   security tool. It verifies a signed signature database (Ed25519, 3 test
   rules: one ASCII pattern and two SHA-256 hashes) and a signed integrity
-  baseline (20 key XYLDARA OS files), scans files and folders for threats,
+  baseline (24 key XYLDARA OS files), scans files and folders for threats,
   moves detected files into a root-only quarantine (mode 0700 folder, 0600
   stored bytes and metadata), restores or deletes quarantine entries, and
   writes an audit log (JSON Lines). The window (Qt Quick, 1000×560) has
@@ -330,6 +333,23 @@ compatibility aliases (see [docs/MIGRATION.md](docs/MIGRATION.md)).
   `signatures [--json]`, `integrity [--json]`, `scan [--json]
   [--quarantine] <path>...`, `quarantine list|restore|delete`, and `log
   [--json] [count]`. See [docs/DEFENDER.md](docs/DEFENDER.md).
+- **Xyldara AI (`xyldara-ai`)**: a 0.1 preview of the Xyldara AI OS
+  integration. The ISO ships the Xyldara AI 0.2.0 Python backend (standard
+  library only) at `/usr/share/xyldara/ai` with a read-only OS bridge: OS
+  release, kernel, hostname, CPU, memory, root disk, uptime, session, and the
+  `xyldara-hwd` hardware report summary. `xyai os status [--json]` and
+  `xyai os ask [--json] <question>` answer OS facts, time, arithmetic, text
+  counts, and capability questions offline with read-only tools
+  (`calculate`, `count_text`, `get_current_time`, `get_os_status`,
+  `get_system_info`); the integration always runs local-only and never uses
+  the cloud. No language model is bundled: free-form questions get an honest
+  "No local language model is installed" reply, and a local GGUF model plus
+  `llama-server` under `/var/lib/xyldara/ai` (or `XYLDARA_AI_CACHE_DIR`)
+  enables free-form answers. The **Xyldara AI** window (Qt Quick, 1000×560)
+  shows read-only OS facts, quick prompts (`System info`, `What time is it?`,
+  `17 * 23`, `What can you do?`), an input field, and **Ask**, with a
+  green/red status line. CLI: `xyldara-ai version`, `info [--json]`,
+  `status [--json]`, `ask [--json] <question>`. See [docs/AI.md](docs/AI.md).
 - **Hardware detection (`xyldara-hwd`)**: a Qt 6 Core tool and enabled oneshot
   service (`xyldara-hwd.service`) that writes `/run/xyldara/hardware.json`. It
   reports system identity, CPU, memory, GPUs, storage, network PCI devices and
@@ -366,8 +386,8 @@ compatibility aliases (see [docs/MIGRATION.md](docs/MIGRATION.md)).
   `xyldara-release.service`, `xyldara-welcome` banner, `xyldara-session`; tty1 runs
   `xyldara-login` (login screen → desktop session), ttyS0 auto-logs in root, and
   tty2 (`Ctrl+Alt+F2`) has a text login for the hardware test kit command.
-- **QEMU/OVMF boot and desktop test**: `tests/test-iso-boot.py` passes **84/84**
-  checks in 1296.26 s with KVM: boot + serial shell, os-release/kernel/tools,
+- **QEMU/OVMF boot and desktop test**: `tests/test-iso-boot.py` passes **86/86**
+  checks in 1309.9 s with KVM: boot + serial shell, os-release/kernel/tools,
   firmware/microcode/NetworkManager/resolved/login tools, `xyldara-hwd --json`,
   `xyldara-files --list`, XYR 0.1 package verification (signed, unsigned,
   tampered payload and manifest), XYR sandbox isolation and permissions, the
@@ -388,7 +408,12 @@ compatibility aliases (see [docs/MIGRATION.md](docs/MIGRATION.md)).
   Xyldara Defender 0.1 (signed signature database and integrity baseline,
   clean and bad scans, non-root quarantine refusal, quarantine/restore/delete
   with file modes, tamper detection, audit log, and the window scan,
-  quarantine, restore, and integrity check with mouse clicks), login screen (labwc + ext-session-lock, PAM, session
+  quarantine, restore, and integrity check with mouse clicks), Xyldara AI OS
+  integration 0.1 (offline CLI answers for math, time, OS facts, text
+  counts, capability limits, and honest no-model fallback, plus non-root
+  answers; the AI window shows read-only OS facts, answers quick prompts,
+  gives the no-model reply to typed free-form input, and closes with Alt+F4),
+  login screen (labwc + ext-session-lock, PAM, session
   picker with `root` and `xyldara`), typing ignored while the field is unfocused,
   wrong password rejected, clicking the `xyldara` chip and xyldara's password starting
   the desktop as `xyldara` (root's password rejected for xyldara; labwc, xyldara-shell,
@@ -551,6 +576,7 @@ linux/files/             xyldara-files: Xyldara Files browser, file operations, 
 linux/store/             xyldara-store: Xyldara Store (signed repositories, catalog, install/update/remove, window)
 linux/browser/           xyldara-browser: Xyldara Browser (Qt WebEngine private browser, tracker blocklist, window)
 linux/defender/          xyldara-defender: Xyldara Defender (signature scan, integrity check, quarantine, audit log, window)
+linux/ai/                xyldara-ai: Xyldara AI OS integration (Qt Quick window; CLI wrapper for the Python backend)
 linux/hwd/               xyldara-hwd: hardware detection tool and --json report
 linux/login/             xyldara-lockscreen: login greeter and session lock screen (Wayland client)
 linux/xyr/               xyldara-xyr: Xyldara Runtime (XYR) package verifier and bubblewrap sandbox
@@ -559,7 +585,7 @@ linux/scripts/           setup-arch-env.sh (Arch + Qt 6 toolchain), build-iso.sh
                          build-xyr-packages.sh (packs and signs the sample .xyldara packages)
 tests/test-iso-boot.py   QEMU/OVMF boot + desktop test for the ISO
 docs/                    architecture, migration, roadmap, build, branding, licensing, hardware, evidence
-XyldaraAI/                existing Xyldara AI 0.2.0 project (preserved for later OS integration)
+XyldaraAI/                Xyldara AI 0.2.0 backend (installed at /usr/share/xyldara/ai; os_integration.py is the OS 0.1 preview)
 ```
 
 ## Quick start
@@ -692,13 +718,20 @@ for this ISO yet. The kit and the evidence template are ready.
   root session. See [docs/BROWSER.md](docs/BROWSER.md).
 - Xyldara Defender 0.1 limits: the live signature database is a 3-rule test
   set (not a malware feed) with no update service; pattern rules are plain
-  ASCII substrings in files up to 4 MiB; the integrity baseline covers 20
+  ASCII substrings in files up to 4 MiB; the integrity baseline covers 24
   files, not the whole system; quarantine, log, and state live in RAM for the
   live session; quarantine changes need root; there is no firewall UI,
   real-time or scheduled scan, delete button in the window, or Start launcher
   row. See [docs/DEFENDER.md](docs/DEFENDER.md).
-- Xyldara Setup and Xyldara AI
-  integration into the OS.
+- Xyldara AI OS integration 0.1 limits: no language model is bundled, so
+  free-form answers work only after a local GGUF model and `llama-server` are
+  installed; the offline answers cover OS facts, time, arithmetic, text
+  counts, capability questions, and greetings only; OS access is read-only
+  (no files, app launching, commands, or settings changes); the window blocks
+  while the backend runs and has no conversation history; no cloud, voice,
+  memory, or Start launcher row (start it from a shell or the desktop entry).
+  See [docs/AI.md](docs/AI.md).
+- Xyldara Setup is not started.
 - Bluetooth (no BlueZ service) and a user management UI: the live image has
   two fixed accounts, `root` and `xyldara`, chosen in the login screen's session
   picker; accounts, passwords, and `/home/xyldara` (owned by `xyldara`) live in RAM
@@ -733,8 +766,10 @@ See [docs/ROADMAP.md](docs/ROADMAP.md):
   Xyldara Browser 0.1 preview done in QEMU (Qt WebEngine window, private
   profile, built-in pages, tracker blocking); Xyldara Defender 0.1 preview
   done in QEMU (signed signature database and integrity baseline, scan,
-  quarantine, restore, delete, audit log, window); AI OS integration is not
-  started.
+  quarantine, restore, delete, audit log, window); Xyldara AI OS integration
+  0.1 preview done in QEMU (read-only OS facts and `get_os_status` tool,
+  offline answers, honest no-model fallback, local-only routing, window and
+  CLI; no model bundled).
 - **0.9.0 Installation and Testing** — graphical installer, recovery, hardware
   compatibility, performance and security testing.
 - **1.0.0 Initial Public Release** — stable ISO, complete desktop, docs,
@@ -760,6 +795,7 @@ from 0.5.0 onward. See [docs/MIGRATION.md](docs/MIGRATION.md).
 - [Xyldara Store 0.1](docs/STORE.md)
 - [Xyldara Browser 0.1](docs/BROWSER.md)
 - [Xyldara Defender 0.1](docs/DEFENDER.md)
+- [Xyldara AI OS integration 0.1](docs/AI.md)
 - [Hardware compatibility](docs/HARDWARE_COMPATIBILITY.md)
 - [Licensing](docs/LICENSING.md)
 - [Xyldara AI 0.2.0](XyldaraAI/README.md)

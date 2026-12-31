@@ -14,7 +14,7 @@ Unbuilt features are listed as future work, not as promises or partial claims.
 | 0.6.0 | Voice assistant | **Not started.** |
 | 0.7.0 | Coding and file intelligence | **Not started.** |
 | 0.8.0 | Image generation and plugins | **Not started.** No simulated backend. |
-| 0.9.0 | Complete XYLDARA OS integration | **Not started.** No XYLDARA OS service/API boundary exists yet. |
+| 0.9.0 | Complete XYLDARA OS integration | **Partial (2026-12-31):** OS integration 0.1.0 preview in XYLDARA OS: `xyai os status` / `xyai os ask` read-only OS facts, a `get_os_status` tool, deterministic offline answers, local-only routing, and the Qt/QML `xyldara-ai` window/CLI. No OS service API, app launching, files, or system control yet. |
 | 1.0.0 | Production-ready Xyldara AI | **Not started.** |
 
 ## 0.1.0 — Delivered scope (historical)
@@ -141,6 +141,18 @@ Unbuilt features are listed as future work, not as promises or partial claims.
 - A plugin boundary with permissions, manifests, and isolation.
 
 ## 0.9.0 — Complete XYLDARA OS integration
+
+**0.1.0 preview delivered in the XYLDARA OS repository (2026-12-31):**
+`xyldara_ai/os_integration.py` reads /proc, /proc/sys, os-release, statvfs, and
+/run/xyldara/hardware.json (read-only), registers the read-only `get_os_status`
+tool in the OS registry (the core registry stays at four tools), and answers
+OS facts, time, arithmetic, text counts, capability limits, capabilities,
+identity, and greetings offline. Free-form questions use a local model only
+when one is installed; otherwise the answer says that no local model is
+installed. The OS commands force `local-only` mode and never use cloud. The
+XYLDARA OS image installs the backend at `/usr/share/xyldara/ai` with the
+`xyldara-ai` Qt 6/QML window and CLI (see `../docs/AI.md`). No OS service/API
+clients, app launching, file access, or system control exist yet.
 
 - Native XYLDARA OS service/API clients for system services, app launcher, file
   manager, notifications, software manager, security center, hardware manager,

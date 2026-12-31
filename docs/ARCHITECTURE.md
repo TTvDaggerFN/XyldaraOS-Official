@@ -393,7 +393,7 @@ builds the experience, services, runtime, and ecosystem.
   verifies a signed Ed25519 signature database
   (`/etc/xyldara/defender/signatures.json` + `.sig`, 3 test rules: one ASCII
   pattern and two SHA-256 hashes) and a signed integrity baseline
-  (`/usr/share/xyldara/defender/integrity.sha256` + `.sig`, 20 key XYLDARA OS
+  (`/usr/share/xyldara/defender/integrity.sha256` + `.sig`, 24 key XYLDARA OS
   files) against `/etc/xyldara/defender/trusted/*.pem` with `openssl`. `scan
   [--json] [--quarantine] <path>...` hashes regular files and reads files up
   to 4 MiB for pattern rules; `--quarantine` moves detected files to
@@ -413,9 +413,27 @@ builds the experience, services, runtime, and ecosystem.
   `signatures.json` refusal, audit log, usage errors) and window check (Scan,
   Quarantine row 0, Restore, Integrity check, Alt+F4). Limits: 3-rule test
   signature database (no malware feed or update service), ASCII pattern
-  matching in files up to 4 MiB, 20-file baseline, RAM-only state, no
+  matching in files up to 4 MiB, 24-file baseline, RAM-only state, no
   firewall UI, real-time protection, scheduled scan, delete button in the
   window, or Start launcher row. See `docs/DEFENDER.md`.
+- **Xyldara AI (OS integration):** 0.1 preview (done in QEMU): `xyldara-ai`
+  (`linux/ai/`, Qt 6/QML) and the Xyldara AI 0.2.0 Python backend
+  (standard library only, `/usr/share/xyldara/ai`). `os_integration.py`
+  reads read-only OS facts (`/etc/os-release`, kernel, hostname, CPU, memory,
+  root disk, uptime, session, and a `xyldara-hwd` report summary) and adds a
+  fifth read-only tool, `get_os_status`, to the OS registry (the four core
+  tools stay unchanged). `xyldara-ai info|status [--json]` and `ask [--json]
+  <question>` (also `xyai os status|ask`) answer OS facts, time, arithmetic,
+  text counts, capability limits, capabilities, identity, and greetings
+  offline; free-form input uses a local model only when installed and
+  otherwise gives an honest no-model reply. The integration runs
+  `local-only` and never uses cloud. No model is bundled. The 1000×560 window
+  shows read-only OS facts, quick prompts, an input field, **Ask**, and a
+  green/red status footer; desktop entry `xyldara-ai.desktop`; alias
+  `yee-ai`. QEMU tests: CLI check and window check. Limits: offline
+  deterministic answers only (no bundled model), read-only facts (no user
+  files, commands, or settings), RAM-only conversation, no Start launcher
+  row or keybind. See `docs/AI.md`.
 - **Xyldara Store:** signed repositories, discovery, install/update/remove.
   0.1 preview (done in QEMU): `xyldara-store` (`linux/store/`) reads local
   repository directories from `/etc/xyldara/store/sources.conf`, accepts only

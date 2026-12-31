@@ -142,12 +142,26 @@ build_component linux/defender xyldara-defender defender
 build_component linux/login xyldara-lockscreen ""
 build_component linux/xyr xyldara-xyr ""
 build_component linux/xyr-sample xyldara-xyr-sample ""
+build_component linux/ai xyldara-ai ai
+
+# Xyldara AI OS integration: install the Xyldara AI 0.2.0 Python backend
+# (standard library only) at /usr/share/xyldara/ai for the xyldara-ai window
+# and CLI. No language model is bundled; the integration answers offline with
+# read-only OS tools until a local GGUF model and llama-server are installed.
+mkdir -p "$AIROOT/usr/share/xyldara/ai"
+cp -a "$ROOT_DIR/XyldaraAI/xyldara_ai" "$AIROOT/usr/share/xyldara/ai/"
+cp -a "$ROOT_DIR/XyldaraAI/xyai" "$ROOT_DIR/XyldaraAI/LICENSE" "$ROOT_DIR/XyldaraAI/THIRD_PARTY.md" \
+    "$ROOT_DIR/XyldaraAI/VERSION" "$AIROOT/usr/share/xyldara/ai/"
+find "$AIROOT/usr/share/xyldara/ai" -name '__pycache__' -type d -prune -exec rm -rf {} +
+find "$AIROOT/usr/share/xyldara/ai" -name '*.pyc' -delete
+chmod -R a+rX "$AIROOT/usr/share/xyldara/ai"
+chmod 755 "$AIROOT/usr/share/xyldara/ai/xyai"
 
 # Compatibility aliases: scripts and existing YeeYeeOS development
 # installations that call the old /usr/local/bin/yee-* names keep working.
 for pair in             "yee-shell:xyldara-shell" "yee-settings:xyldara-control" \
             "yee-files:xyldara-files" "yee-store:xyldara-store" "yee-browser:xyldara-browser" \
-            "yee-defender:xyldara-defender" \
+            "yee-defender:xyldara-defender" "yee-ai:xyldara-ai" \
             "yee-hwd:xyldara-hwd" \
             "yee-lockscreen:xyldara-lockscreen" "yee-login:xyldara-login" \
             "yee-session:xyldara-session" "yee-welcome:xyldara-welcome" \
@@ -236,6 +250,14 @@ for unit in \
     "$AIROOT/usr/share/xyldara/defender/main.qml" \
     "$AIROOT/usr/share/xyldara/defender/DefenderButton.qml" \
     "$AIROOT/usr/share/xyldara/defender/XyldaraEmblem.qml" \
+    "$AIROOT/usr/local/bin/xyldara-ai" \
+    "$AIROOT/usr/share/applications/xyldara-ai.desktop" \
+    "$AIROOT/usr/share/xyldara/ai/main.qml" \
+    "$AIROOT/usr/share/xyldara/ai/AiButton.qml" \
+    "$AIROOT/usr/share/xyldara/ai/XyldaraEmblem.qml" \
+    "$AIROOT/usr/share/xyldara/ai/xyai" \
+    "$AIROOT/usr/share/xyldara/ai/xyldara_ai/os_integration.py" \
+    "$AIROOT/usr/bin/python3" \
     "$AIROOT/usr/local/bin/xyldara-browser" \
     "$AIROOT/usr/lib/libQt6WebEngineCore.so.6" \
     "$AIROOT/usr/lib/libQt6WebEngineQuick.so.6" \

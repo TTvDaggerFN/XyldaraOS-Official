@@ -85,3 +85,7 @@ dnsmasq
 # Runtime (.xyldara) packages; openssl verifies the Ed25519 package signatures.
 bubblewrap
 openssl
+
+# 0.8.0 Xyldara AI OS integration: Python 3 standard-library backend for the
+# local Xyldara AI assistant window and CLI (no third-party Python packages).
+python

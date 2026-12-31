@@ -1,62 +1,145 @@
-# Migration from the custom kernel to YeeYeeOS Linux
+# Migration and rebrand history
+
+## XYLDARA OS rebrand (2026-12-31)
+
+The project was renamed from **YeeYeeOS** to **XYLDARA OS** (short name
+**Xyldara**, developer **YeeYeeDevelopment**, tagline **Beyond the Expected.**).
+This was a rebrand and migration of the existing Linux-based 0.7.0 project,
+not a rebuild: all features, architecture, QML desktop components, services,
+and the Arch Linux foundation are preserved.
+
+### Name map
+
+| Previous | Current |
+| --- | --- |
+| YeeYeeOS | XYLDARA OS |
+| YeeYee Launcher | Xyldara Launcher |
+| YeeYee Control / YeeYee Settings | Xyldara Control |
+| YeeYee Files | Xyldara Files |
+| YeeYee Browser | Xyldara Browser |
+| YeeYee AI | Xyldara AI |
+| YeeYee Runtime (YYR) | Xyldara Runtime (XYR) |
+| YeeYee Store | Xyldara Store |
+| YeeYeeDevelopment | YeeYeeDevelopment (unchanged) |
+
+### Identifiers migrated
+
+- OS release: `NAME="XYLDARA OS"`, `ID=xyldara`, `ID_LIKE=arch`,
+  `LOGO=xyldara`, `PRETTY_NAME="XYLDARA OS 0.7.0 Developer Preview"`; project
+  URLs point to `https://github.com/TTvDaggerFN/XyldaraOS-Official`.
+- Hostname `xyldara-live`, install dir `xyldara`, boot entry `xyldara-linux`,
+  ISO `xyldaraos-0.7.0-dev-x86_64.iso`.
+- Live accounts: `root` (password `xyldara`) and `xyldara` (uid 1000,
+  `/home/xyldara`, password `xyldarauser`).
+- Binaries: `xyldara-shell`, `xyldara-control`, `xyldara-files`,
+  `xyldara-hwd`, `xyldara-lockscreen`, `xyldara-login`, `xyldara-session`,
+  `xyldara-welcome`, `xyldara-release`, `xyldara-splash`, `xyldara-wifi-sim`,
+  `xyldara-hw-report`.
+- Paths: `/etc/xyldara`, `/run/xyldara`, `/usr/share/xyldara`,
+  `~/.config/xyldara`, `/etc/xyldara-login`, window theme
+  `/usr/share/themes/Xyldara`.
+- systemd units: `xyldara-hwd.service`, `xyldara-release.service`,
+  `xyldara-splash.service`; PAM service `xyldara-login`.
+- C++/QML: `Xyldara*` classes (`XyldaraButton`, `XyldaraChip`), types
+  `XyldaraEmblem`; environment variables `XYLDARA_*`; markers
+  `XYLDARA_LINUX_BOOT_OK`, `XYLDARA_LOGIN_READY`, `XYLDARA_LOGIN_SUCCESS`,
+  `XYLDARA_LOGIN_FAILED`, `XYLDARA_SESSION_USER`, `XYLDARA_SERIAL_SHELL_OK`.
+- Xyldara AI: directory `XyldaraAI/`, Python package `xyldara_ai`,
+  executable `xyai` (package `xyldara_ai`), `XYAI` prefix, `XYR` (runtime).
+- License identifier: `LicenseRef-XyldaraOS-Proprietary` replaces
+  `LicenseRef-YeeYeeOS-Proprietary`.
+- Repository: `TTvDaggerFN/YeeYeeOS-Official` renamed to
+  `TTvDaggerFN/XyldaraOS-Official` (Git history preserved).
+
+### Compatibility measures
+
+- **Old binary names**: `build-iso.sh` installs `/usr/local/bin/yee-shell`,
+  `yee-settings` (→ `xyldara-control`), `yee-files`, `yee-hwd`,
+  `yee-lockscreen`, `yee-login`, `yee-session`, `yee-welcome`,
+  `yee-release`, `yee-wifi-sim`, and `yee-hw-report` as symlinks to the
+  current `xyldara-*` binaries.
+- **Legacy PAM service**: `/etc/pam.d/yee-login` is an alias copy of
+  `/etc/pam.d/xyldara-login`; the lock/login screen uses `xyldara-login` when
+  present and falls back to `yee-login`.
+- **Legacy config directories**: the shell, Xyldara Control, and Xyldara
+  Files read the old `~/.config/yeeyee` (and `/etc/yeeyee` for system
+  defaults) as fallbacks. `xyldara-session` copies `~/.config/yeeyee` to
+  `~/.config/xyldara` when the new directory does not exist; the old
+  directory is not deleted. Xyldara Control's Clear proxy action removes the
+  proxy file in both locations.
+- **Legacy environment variables**: `XYLDARA_*` variables are read first,
+  then the old `YEE_*` names (`YEE_FILES_QML`, `YEE_LOGIN_RESULT`, shell
+  env fallbacks); `XYLDARA_KEEP_WORK` falls back to `YEE_KEEP_WORK`.
+- **Historical records**: `docs/test-evidence/linux-iso-boot-0.5.0*` and
+  `0.6.0*` and their screenshots are retained unchanged as pre-rebrand
+  YeeYeeOS release records.
+
+The remaining `yee-*` names in source code are compatibility aliases and
+fallback paths only; user-facing branding uses XYLDARA OS / Xyldara
+everywhere.
+
+## Migration from the custom kernel to the Linux-based XYLDARA OS
 
 Date: 2026-12-28
-Branch: `linux-foundation` (development branch for YeeYeeOS Linux)
+Branch: `linux-foundation` (development branch for the Linux-based XYLDARA OS)
 
-## Decision
+### Decision
 
-YeeYeeOS is now a Linux-based desktop operating system. Arch Linux is the
+XYLDARA OS became a Linux-based desktop operating system. Arch Linux is the
 foundation: the Linux kernel handles hardware, memory, scheduling, and device
-drivers; systemd is the init system; Wayland, Qt 6, and QML are the planned
-desktop stack. The earlier custom kernel is no longer the primary OS kernel.
+drivers; systemd is the init system; Wayland, Qt 6, and QML are the desktop
+stack. The earlier custom kernel is no longer the primary OS kernel.
 
-## Where the old kernel is preserved
+### Where the old custom-kernel project is preserved
+
+The custom-kernel work (0.3.0 and 0.4.0 developer previews) is kept in the
+original `TTvDaggerFN/YeeYeeOS` repository, not in this tree:
 
 | Ref | Content |
 | --- | --- |
 | `main` (commit `99d51f3` at migration time) | 0.3.0 developer preview: custom x86-64 kernel, SMP/scheduler/hardening work, 0.4.0 kernel-mode desktop preview, evidence, screenshots, docs |
 | tag `kernel-0.4.0-preview` | Points at the same `99d51f3` commit |
 | `kernel-vfs-wip` (commit `8ee210d`) | Paused, unbuilt work from the 0.4.0 development package: RAM VFS copied into `kernel/fs`, shell commands, boot init, host and QEMU tests |
-| `freebuff/8207515a5ea64b463d6ad46a` | Pointer-depth increment history and the same VFS WIP commit |
 
-The new Linux tree does not include the old kernel sources at the root. Use
-`git show main:<path>` or `git switch main` to inspect the old kernel project.
+This repository (`TTvDaggerFN/XyldaraOS-Official`) holds the Linux-based
+XYLDARA OS from 0.5.0 onward. Its `main` branch is the current 0.7.0
+development tree; the repository history from the original YeeYeeOS project
+is preserved.
 
-## Reused work
+### Reused work
 
-| Old work | Where it is now / how it is reused |
+| Earlier work | Where it is now / how it is reused |
 | --- | --- |
-| YeeYee AI 0.2.0 (`YeeYeeAI/`, 90 unit tests) | Kept unchanged at `YeeYeeAI/`; planned as the basis of YeeYee AI in the OS |
-| Desktop look and visual direction | Captured as design tokens in `docs/BRANDING.md` (graphite/black, silver/metal, red accent, glass, industrial styling) |
-| Desktop preview behavior concepts | Used as requirements for the 0.6.0 QML shell: Start Menu, dock, window management, Control Center, widgets, notifications |
-| Hardware inventory approach | Replaced by Linux drivers and a new detection service; compatibility notes in `docs/HARDWARE_COMPATIBILITY.md` |
+| Xyldara AI 0.2.0 (`XyldaraAI/`, 90 unit tests; formerly YeeYee AI) | Kept at `XyldaraAI/`; planned as the basis of Xyldara AI in the OS |
+| Desktop look and visual direction | Captured as design tokens in `docs/BRANDING.md` (graphite/black, silver/metal, crimson accent, glass, industrial styling) and now the XYLDARA OS brand system |
+| Desktop preview behavior concepts | Used as requirements for the 0.6.0 QML shell and the 0.7.0 Start launcher, dock, window management, Xyldara Control, widgets, notifications |
+| Hardware inventory approach | Replaced by Linux drivers and the `xyldara-hwd` detection service; compatibility notes in `docs/HARDWARE_COMPATIBILITY.md` |
 | Documentation style and evidence discipline | Reused: every claim in docs matches a build, test result, or explicit "not built" note |
-| Screenshots and demo images | Remain on the old-kernel branch; new screenshots will come from the live ISO and desktop |
+| Screenshots and demo images | Remain in the original custom-kernel repository; current screenshots come from the live ISO and desktop |
 
-## New layout
+### New layout
 
 ```
 linux/archiso/profile/   archiso profile: packages, branding, boot config, live root overlay
 linux/scripts/           build environment and ISO build scripts
+linux/shell/             Qt 6/QML desktop shell (xyldara-shell)
+linux/settings/          Xyldara Control application
+linux/files/             Xyldara Files application
+linux/login/             xyldara-lockscreen (login greeter and lock screen)
+branding/                original SVG brand assets
 tests/                   QEMU boot test for the built ISO (test-iso-boot.py)
-docs/                    architecture, migration, roadmap, build, branding, licensing, hardware
-YeeYeeAI/                existing YeeYee AI project (kept for later integration)
+docs/                    architecture, migration, roadmap, build, branding, release notes, licensing, hardware
+XyldaraAI/               existing Xyldara AI project (kept for later integration)
 ```
 
-## What is deliberately not done yet
+### Status notes
 
-- No full desktop environment, window management, login manager, Settings,
-  or installer yet (0.6.0 has a Wayland session and the first Qt 6/QML shell
-  screen).
-- No YeeYee Runtime (YYR), `.yee` packages, Store, Browser, or Defender.
-- No persistent installed system: the live image is RAM-only.
-- No claim of complete Windows compatibility; no Wine/Proton backend yet.
-
-## Milestones
-
-See [ROADMAP.md](ROADMAP.md). The 0.5.0 milestone covers the build
-environment, bootable development ISO, Linux kernel/boot configuration, and
-repository migration. 0.6.0 adds the desktop foundation (Wayland session,
-Qt 6/QML shell screen, firmware/microcode/network tools for real hardware).
-Later milestones add system integration, ecosystem applications, the
-installer, and the 1.0.0 release.
+- At migration time (0.5.0) there was no desktop environment, window
+  management, login manager, Settings, or installer. The 0.6.0 and 0.7.0
+  milestones added the Wayland desktop, labwc, login/lock screen, Xyldara
+  Control, Xyldara Files, hardware detection, NetworkManager, and PipeWire;
+  see [ROADMAP.md](ROADMAP.md).
+- Still not done: graphical installer, recovery environment, persistent
+  installed system (the live image is RAM-only), Xyldara Runtime (XYR),
+  `.xyldara` packages, Store, Browser, Defender, and Windows compatibility
+  (no Wine/Proton backend yet).

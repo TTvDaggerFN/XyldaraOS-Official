@@ -1,10 +1,16 @@
 # Licensing and third-party components
 
-## Proprietary YeeYeeOS code
+## Proprietary XYLDARA OS code
 
-Original YeeYeeOS Linux source, scripts, documentation, and branding in this
-repository are proprietary under `LicenseRef-YeeYeeOS-Proprietary` (see
-`LICENSE`). No open-source license is granted for YeeYee code.
+Original XYLDARA OS source, scripts, documentation, and branding in this
+repository are proprietary under `LicenseRef-XyldaraOS-Proprietary` (see
+`LICENSE`). No open-source license is granted for Xyldara code.
+
+The license identifier `LicenseRef-XyldaraOS-Proprietary` supersedes the
+earlier `LicenseRef-YeeYeeOS-Proprietary` identifier used before the
+XYLDARA OS rebrand. All XYLDARA OS brand assets (logos, emblem, boot splash,
+app icon, wallpaper) in `branding/` are original works of YeeYeeDevelopment
+under the same proprietary terms.
 
 ## Arch Linux foundation
 
@@ -20,16 +26,20 @@ root carry the per-package license files.
 
 ## Separation rules
 
-- Keep proprietary YeeYee components in their own directories/packages.
+- Keep proprietary Xyldara components in their own directories/packages.
 - Do not copy third-party code into proprietary files without recording the
   license and attribution.
 - Do not claim ownership of Arch Linux, Linux, systemd, Qt, Wayland,
   NetworkManager, PipeWire, or other third-party projects.
-- The old custom-kernel sources remain on `main` and related refs under the
-  same proprietary license; third-party components there keep their own terms.
+- The old custom-kernel sources remain in the original `TTvDaggerFN/YeeYeeOS`
+  repository under the same proprietary terms (earlier license reference
+  `LicenseRef-YeeYeeOS-Proprietary`); third-party components there keep their
+  own terms.
 
 ## Trademarks
 
-"YeeYeeOS", "YeeYeeDevelopment", "YeeYee Desktop", "YYR", and related names
-are project names of YeeYeeDevelopment. "Arch Linux", "Linux", "Qt", and other
+"XYLDARA OS", "Xyldara", "Beyond the Expected.", "YeeYeeDevelopment",
+"Xyldara Desktop", "Xyldara Launcher", "Xyldara Control", "Xyldara Files",
+"Xyldara Browser", "Xyldara AI", "Xyldara Runtime", "XYR", and "Xyldara Store"
+and related names and logos are project names of YeeYeeDevelopment. "Arch Linux", "Linux", "Qt", and other
 names belong to their respective owners.

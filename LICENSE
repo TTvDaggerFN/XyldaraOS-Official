@@ -1,10 +1,10 @@
-YeeYeeOS Linux Proprietary Development License
+XYLDARA OS Proprietary Development License
 Copyright (c) 2026 YeeYeeDevelopment / TTvDaggerFN. All rights reserved.
 
-SPDX-License-Identifier: LicenseRef-YeeYeeOS-Proprietary
+SPDX-License-Identifier: LicenseRef-XyldaraOS-Proprietary
 
 This repository contains proprietary source code, build scripts, documentation,
-and branding for YeeYeeOS Linux (the Linux-based YeeYeeOS operating system).
+and branding for XYLDARA OS (the Linux-based XYLDARA OS operating system).
 No license is granted to copy, modify, distribute, sublicense, publish, or use
 this software, in whole or in part, except by separate written permission from
 the copyright owner.
@@ -13,6 +13,6 @@ Third-party components included in this repository remain under their own
 licenses. See docs/LICENSING.md. Nothing in this license limits rights granted
 by the licenses of third-party components.
 
-The earlier custom-kernel YeeYeeOS work is preserved on the `main`,
+The earlier custom-kernel XYLDARA OS work is preserved on the `main`,
 `kernel-vfs-wip`, and `kernel-0.4.0-preview` refs of this repository under the
 same proprietary license.

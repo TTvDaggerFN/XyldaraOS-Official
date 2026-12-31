@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Xyldara Files
+Name[de]=Xyldara Dateien
+Comment=Browse folders and preview files in XYLDARA OS
+Comment[de]=Ordner durchsuchen und Dateien in XYLDARA OS ansehen
+Exec=/usr/local/bin/xyldara-files
+Icon=xyldara-app-icon
+Terminal=false
+Categories=System;FileTools;FileManager;
+Keywords=xyldara;files;folders;browse;
+StartupNotify=true

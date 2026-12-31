@@ -1,5 +1,5 @@
-// SPDX-License-Identifier: LicenseRef-YeeYeeOS-Proprietary
-// YeeYeeOS Shell 0.7.0: Qt 6 / QML desktop shell for the YeeYeeOS Linux
+// SPDX-License-Identifier: LicenseRef-XyldaraOS-Proprietary
+// XYLDARA OS Shell 0.7.0: Qt 6 / QML desktop shell for the XYLDARA OS
 // desktop. The desktop, top bar, and dock/launcher are wlr-layer-shell
 // surfaces on top of the labwc Wayland compositor; applications open as
 // normal windows managed by labwc.
@@ -25,10 +25,10 @@
 
 static const char *kVersion = "0.7.0";
 
-class YeeSystem final : public QObject {
+class XyldaraSystem final : public QObject {
     Q_OBJECT
 public:
-    explicit YeeSystem(QObject *parent = nullptr) : QObject(parent) {}
+    explicit XyldaraSystem(QObject *parent = nullptr) : QObject(parent) {}
 
     Q_INVOKABLE void powerOff()
     {
@@ -40,38 +40,40 @@ public:
         QProcess::startDetached(QStringLiteral("systemctl"), {QStringLiteral("reboot")});
     }
 
-    // Lock the running session with the YeeYeeOS lock screen
+    // Lock the running session with the XYLDARA OS lock screen
     // (ext-session-lock-v1). The lock screen checks the password with PAM.
     Q_INVOKABLE void lockScreen()
     {
-        if (!QProcess::startDetached(QStringLiteral("/usr/local/bin/yee-lockscreen"), {}))
-            qWarning() << "yee-shell: failed to launch yee-lockscreen";
+        if (!QProcess::startDetached(QStringLiteral("/usr/local/bin/xyldara-lockscreen"), {}))
+            qWarning() << "xyldara-shell: failed to launch xyldara-lockscreen";
     }
 
     Q_INVOKABLE void launchApp(const QString &app)
     {
         static const QHash<QString, QString> binaries = {
-            {QStringLiteral("settings"), QStringLiteral("/usr/local/bin/yee-settings")},
-            {QStringLiteral("files"), QStringLiteral("/usr/local/bin/yee-files")},
+            {QStringLiteral("settings"), QStringLiteral("/usr/local/bin/xyldara-control")},
+            {QStringLiteral("files"), QStringLiteral("/usr/local/bin/xyldara-files")},
         };
         const QString binary = binaries.value(app);
         if (binary.isEmpty()) {
-            qWarning() << "yee-shell: unknown application" << app;
+            qWarning() << "xyldara-shell: unknown application" << app;
             return;
         }
         if (!QProcess::startDetached(binary, {}))
-            qWarning() << "yee-shell: failed to launch" << binary;
+            qWarning() << "xyldara-shell: failed to launch" << binary;
     }
 
-    // Display settings written by the YeeYee Settings Display pane: lines
+    // Display settings written by the Xyldara Control Display pane: lines
     // "clock24=1|0" and "clock_seconds=1|0". Returns the file text, or an
     // empty string when the file is missing or unreadable.
-    // YEE_DISPLAY_CONF overrides the path (used by tests and harnesses).
-    // A per-user file ($XDG_CONFIG_HOME/yeeyee/display.conf, default
-    // ~/.config/yeeyee/display.conf) overrides /etc/yeeyee/display.conf.
+    // XYLDARA_DISPLAY_CONF overrides the path (used by tests and harnesses).
+    // A per-user file ($XDG_CONFIG_HOME/xyldara/display.conf, default
+    // ~/.config/xyldara/display.conf) overrides /etc/xyldara/display.conf.
     Q_INVOKABLE QString readDisplayConf() const
     {
-        const QString overridePath = qEnvironmentVariable("YEE_DISPLAY_CONF");
+        QString overridePath = qEnvironmentVariable("XYLDARA_DISPLAY_CONF");
+        if (overridePath.isEmpty())
+            overridePath = qEnvironmentVariable("YEE_DISPLAY_CONF"); // legacy name
         if (!overridePath.isEmpty()) {
             QFile file(overridePath);
             if (!file.open(QIODevice::ReadOnly | QIODevice::Text))
@@ -84,8 +86,10 @@ public:
             configBase = (home.isEmpty() ? QDir::homePath() : home) + QStringLiteral("/.config");
         }
         const QStringList paths = {
-            configBase + QStringLiteral("/yeeyee/display.conf"),
-            QStringLiteral("/etc/yeeyee/display.conf")};
+            configBase + QStringLiteral("/xyldara/display.conf"),
+            configBase + QStringLiteral("/yeeyee/display.conf"), // legacy config dir
+            QStringLiteral("/etc/xyldara/display.conf"),
+            QStringLiteral("/etc/yeeyee/display.conf")}; // legacy system path
         for (const QString &path : paths) {
             QFile file(path);
             if (file.open(QIODevice::ReadOnly | QIODevice::Text))
@@ -136,7 +140,7 @@ static void applyLayerShell(QQuickWindow *window, const QString &role)
     auto *layer = LayerShellQt::Window::get(window);
     if (!layer)
         return;
-    layer->setScope(QStringLiteral("yee-") + role);
+    layer->setScope(QStringLiteral("xyldara-") + role);
     layer->setActivateOnShow(false);
 
     if (role == QLatin1String("desktop")) {
@@ -162,7 +166,7 @@ static void applyLayerShell(QQuickWindow *window, const QString &role)
     }
 }
 
-// labwc keybinds (F10) run `pkill -USR1 -x yee-shell`. The handler turns
+// labwc keybinds (F10) run `pkill -USR1 -x xyldara-shell`. The handler turns
 // that signal into a QML call that toggles the Start launcher.
 static int g_signalFds[2] = {-1, -1};
 
@@ -178,7 +182,7 @@ static void usr1Handler(int)
 int main(int argc, char **argv)
 {
     QGuiApplication app(argc, argv);
-    app.setApplicationName(QStringLiteral("yee-shell"));
+    app.setApplicationName(QStringLiteral("xyldara-shell"));
     app.setApplicationVersion(QString::fromLatin1(kVersion));
     app.setOrganizationName(QStringLiteral("YeeYeeDevelopment"));
 
@@ -186,12 +190,15 @@ int main(int argc, char **argv)
     font.setPointSize(10);
     app.setFont(font);
 
-    const QString qmlDir = qEnvironmentVariable(
-        "YEE_SHELL_QML", QStringLiteral("/usr/share/yeeyee/shell"));
+    QString qmlDir = qEnvironmentVariable("XYLDARA_SHELL_QML");
+    if (qmlDir.isEmpty())
+        qmlDir = qEnvironmentVariable("YEE_SHELL_QML"); // legacy name
+    if (qmlDir.isEmpty())
+        qmlDir = QStringLiteral("/usr/share/xyldara/shell");
     const QUrl url = QUrl::fromLocalFile(QDir(qmlDir).filePath(QStringLiteral("main.qml")));
 
     QQmlApplicationEngine engine;
-    YeeSystem system;
+    XyldaraSystem system;
     engine.rootContext()->setContextProperty(QStringLiteral("systemActions"), &system);
     engine.rootContext()->setContextProperty(QStringLiteral("shellPlatform"), app.platformName());
 
@@ -199,7 +206,7 @@ int main(int argc, char **argv)
         &engine, &QQmlApplicationEngine::objectCreated, &app,
         [url](QObject *object, const QUrl &objectUrl) {
             if (!object && objectUrl == url) {
-                qCritical() << "yee-shell: failed to load" << url.toString();
+                qCritical() << "xyldara-shell: failed to load" << url.toString();
                 QCoreApplication::exit(2);
             }
         },
@@ -207,7 +214,7 @@ int main(int argc, char **argv)
 
     engine.load(url);
     if (engine.rootObjects().isEmpty()) {
-        qCritical() << "yee-shell: no root objects for" << url.toString();
+        qCritical() << "xyldara-shell: no root objects for" << url.toString();
         return 2;
     }
 
@@ -215,7 +222,7 @@ int main(int argc, char **argv)
     // the shell state object ("shellState") and the top bar and dock windows.
     auto *rootWindow = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
     if (!rootWindow) {
-        qCritical() << "yee-shell: root object is not a window in" << url.toString();
+        qCritical() << "xyldara-shell: root object is not a window in" << url.toString();
         return 2;
     }
     QObject *shellState = rootWindow->findChild<QObject *>(QStringLiteral("shellState"));
@@ -242,7 +249,7 @@ int main(int argc, char **argv)
             system.setDockWindow(window);
     }
     if (windows == 0) {
-        qCritical() << "yee-shell: no QML windows in" << url.toString();
+        qCritical() << "xyldara-shell: no QML windows in" << url.toString();
         return 2;
     }
 
@@ -267,8 +274,8 @@ int main(int argc, char **argv)
     // Announce the ready shell on stderr and in the kernel log so the boot
     // test and serial console can see that the QML shell came up over Wayland.
     QTimer::singleShot(1200, &app, [&app, windows]() {
-        const QByteArray line = QByteArray("YEEYEEOS_SHELL_READY version=") + kVersion
-            + " compositor=labwc shell=yee-shell qml=loaded platform=" + app.platformName().toUtf8()
+        const QByteArray line = QByteArray("XYLDARA_SHELL_READY version=") + kVersion
+            + " compositor=labwc shell=xyldara-shell qml=loaded platform=" + app.platformName().toUtf8()
             + " windows=" + QByteArray::number(windows);
         fprintf(stderr, "%s\n", line.constData());
         fflush(stderr);

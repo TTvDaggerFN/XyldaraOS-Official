@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# SPDX-License-Identifier: LicenseRef-YeeYeeOS-Proprietary
-# Build the YeeYeeOS Linux development ISO (x86_64, UEFI systemd-boot).
+# SPDX-License-Identifier: LicenseRef-XyldaraOS-Proprietary
+# Build the XYLDARA OS development ISO (x86_64, UEFI systemd-boot).
 #
 # The build uses the Arch Linux environment prepared by setup-arch-env.sh.
 # It runs in three proot phases so that no real root privileges, mounts, or
@@ -23,9 +23,9 @@ AIROOT="$WORK/airootfs"
 ISOF="$WORK/isofs"
 EPOCH="${SOURCE_DATE_EPOCH:-1767225600}"
 ISO_UUID="$(TZ=UTC date --date="@$EPOCH" +%Y-%m-%d-%H-%M-%S-00)"
-ISO_LABEL="YEEYEE_$(TZ=UTC date --date="@$EPOCH" +%Y%m)"
+ISO_LABEL="XYLDARA_$(TZ=UTC date --date="@$EPOCH" +%Y%m)"
 ISO_VERSION="$(TZ=UTC date --date="@$EPOCH" +%Y.%m.%d)"
-ISO_NAME="yeeyeeos-0.7.0-dev-x86_64.iso"
+ISO_NAME="xyldaraos-0.7.0-dev-x86_64.iso"
 
 if [ ! -x "$PROOT" ] || [ ! -x "$ROOTS/usr/bin/pacman" ]; then
     echo "Arch build environment is missing; run linux/scripts/setup-arch-env.sh first." >&2
@@ -78,20 +78,20 @@ ln -sfn ../run/systemd/resolve/stub-resolv.conf "$AIROOT/etc/resolv.conf"
     if [ -x /usr/bin/systemd-sysusers ]; then /usr/bin/systemd-sysusers; fi
     # Live image desktop passwords. The login manager checks them with PAM
     # and its session picker lists both accounts; docs/README and the login
-    # screen show them for this developer preview live image. root and yee
+    # screen show them for this developer preview live image. root and xyldara
     # have different passwords, so the PAM check differs per account.
-    printf "root:yeeyee\\n" | /usr/bin/chpasswd
-    if ! /usr/bin/id yee >/dev/null 2>&1; then
-        /usr/bin/useradd -m -s /bin/bash -G seat,audio,video,input,render yee
+    printf "root:xyldara\\n" | /usr/bin/chpasswd
+    if ! /usr/bin/id xyldara >/dev/null 2>&1; then
+        /usr/bin/useradd -m -s /bin/bash -G seat,audio,video,input,render xyldara
     fi
-    printf "yee:yeeuser\\n" | /usr/bin/chpasswd
+    printf "xyldara:xyldarauser\\n" | /usr/bin/chpasswd
     KVER=$(ls /usr/lib/modules | head -n 1)
     /usr/bin/depmod -a "$KVER"
     cp /usr/lib/modules/"$KVER"/vmlinuz /boot/vmlinuz-linux
     /usr/bin/mkinitcpio -g /boot/initramfs-linux.img -k /boot/vmlinuz-linux
     if [ -x /usr/bin/fc-cache ]; then /usr/bin/fc-cache -f >/dev/null 2>&1 || true; fi
     # Generate the locales listed in /etc/locale.gen (en_US.UTF-8 and
-    # de_DE.UTF-8) for the YeeYee Settings SYSTEM pane language choices.
+    # de_DE.UTF-8) for the Xyldara Control SYSTEM pane language choices.
     if [ -x /usr/bin/locale-gen ]; then /usr/bin/locale-gen; fi
     mkdir -p /var/lib/systemd/network
 '
@@ -111,7 +111,7 @@ if [ ! -s "$AIROOT/boot/initramfs-linux.img" ]; then
     exit 1
 fi
 
-echo "[build] phase 2b: building the YeeYeeOS components (Qt 6 / QML) and installing them into the live rootfs"
+echo "[build] phase 2b: building the XYLDARA OS components (Qt 6 / QML) and installing them into the live rootfs"
 build_component() {
     local src="$1" binary="$2" qml_dst="$3"
     local bdir="$BUILD/component-build"
@@ -127,33 +127,65 @@ build_component() {
         '
     install -Dm755 "$bdir/$binary" "$AIROOT/usr/local/bin/$binary"
     if [ -n "$qml_dst" ]; then
-        mkdir -p "$AIROOT/usr/share/yeeyee/$qml_dst"
-        cp -a "$ROOT_DIR/$src/qml/." "$AIROOT/usr/share/yeeyee/$qml_dst/"
+        mkdir -p "$AIROOT/usr/share/xyldara/$qml_dst"
+        cp -a "$ROOT_DIR/$src/qml/." "$AIROOT/usr/share/xyldara/$qml_dst/"
     fi
     rm -rf "$bdir"
 }
-build_component linux/shell yee-shell shell
-build_component linux/hwd yee-hwd ""
-build_component linux/settings yee-settings settings
-build_component linux/files yee-files files
-build_component linux/login yee-lockscreen ""
+build_component linux/shell xyldara-shell shell
+build_component linux/hwd xyldara-hwd ""
+build_component linux/settings xyldara-control settings
+build_component linux/files xyldara-files files
+build_component linux/login xyldara-lockscreen ""
+
+# Compatibility aliases: scripts and existing YeeYeeOS development
+# installations that call the old /usr/local/bin/yee-* names keep working.
+for pair in "yee-shell:xyldara-shell" "yee-settings:xyldara-control" \
+            "yee-files:xyldara-files" "yee-hwd:xyldara-hwd" \
+            "yee-lockscreen:xyldara-lockscreen" "yee-login:xyldara-login" \
+            "yee-session:xyldara-session" "yee-welcome:xyldara-welcome" \
+            "yee-release:xyldara-release" "yee-wifi-sim:xyldara-wifi-sim" \
+            "yee-hw-report:xyldara-hw-report"; do
+    old_alias="${pair%%:*}"
+    new_name="${pair##*:}"
+    ln -sfn "$new_name" "$AIROOT/usr/local/bin/$old_alias"
+done
+# Legacy PAM service name for older lock screens and login scripts.
+cp "$AIROOT/etc/pam.d/xyldara-login" "$AIROOT/etc/pam.d/yee-login"
+# XYLDARA brand assets (SVG) and the application icon.
+mkdir -p "$AIROOT/usr/share/xyldara/branding" "$AIROOT/usr/share/icons/hicolor/scalable/apps"
+cp -a "$ROOT_DIR"/branding/*.svg "$AIROOT/usr/share/xyldara/branding/"
+cp "$ROOT_DIR/branding/xyldara-app-icon.svg" "$AIROOT/usr/share/icons/hicolor/scalable/apps/xyldara-app-icon.svg"
 
 for unit in \
     "$AIROOT/usr/lib/systemd/system/NetworkManager.service" \
     "$AIROOT/usr/lib/systemd/system/systemd-resolved.service" \
-    "$AIROOT/usr/local/bin/yee-login" \
-    "$AIROOT/usr/local/bin/yee-lockscreen" \
+    "$AIROOT/usr/local/bin/xyldara-login" \
+    "$AIROOT/usr/local/bin/xyldara-lockscreen" \
+    "$AIROOT/usr/local/bin/xyldara-shell" \
+    "$AIROOT/usr/local/bin/xyldara-hwd" \
+    "$AIROOT/usr/local/bin/xyldara-hw-report" \
+    "$AIROOT/usr/local/bin/xyldara-splash" \
+    "$AIROOT/etc/systemd/system/xyldara-splash.service" \
     "$AIROOT/usr/local/bin/yee-shell" \
-    "$AIROOT/usr/local/bin/yee-hwd" \
-    "$AIROOT/usr/local/bin/yee-hw-report" \
-    "$AIROOT/usr/share/yeeyee/sounds/test-tone.wav" \
     "$AIROOT/usr/local/bin/yee-settings" \
-    "$AIROOT/usr/local/bin/yee-files" \
-    "$AIROOT/home/yee/.bashrc" \
-    "$AIROOT/usr/share/yeeyee/shell/main.qml" \
-    "$AIROOT/usr/share/yeeyee/settings/main.qml" \
-    "$AIROOT/usr/share/yeeyee/settings/NetButton.qml" \
-    "$AIROOT/usr/share/yeeyee/files/main.qml" \
+    "$AIROOT/etc/pam.d/yee-login" \
+    "$AIROOT/usr/share/applications/xyldara-control.desktop" \
+    "$AIROOT/usr/share/applications/xyldara-files.desktop" \
+    "$AIROOT/usr/share/xyldara/branding/xyldara-emblem.svg" \
+    "$AIROOT/usr/share/xyldara/branding/xyldara-boot-splash.svg" \
+    "$AIROOT/usr/share/icons/hicolor/scalable/apps/xyldara-app-icon.svg" \
+    "$AIROOT/usr/share/xyldara/shell/XyldaraEmblem.qml" \
+    "$AIROOT/usr/share/xyldara/settings/XyldaraEmblem.qml" \
+    "$AIROOT/usr/share/xyldara/files/XyldaraEmblem.qml" \
+    "$AIROOT/usr/share/xyldara/sounds/test-tone.wav" \
+    "$AIROOT/usr/local/bin/xyldara-control" \
+    "$AIROOT/usr/local/bin/xyldara-files" \
+    "$AIROOT/home/xyldara/.bashrc" \
+    "$AIROOT/usr/share/xyldara/shell/main.qml" \
+    "$AIROOT/usr/share/xyldara/settings/main.qml" \
+    "$AIROOT/usr/share/xyldara/settings/NetButton.qml" \
+    "$AIROOT/usr/share/xyldara/files/main.qml" \
     "$AIROOT/usr/bin/labwc" \
     "$AIROOT/usr/bin/seatd" \
     "$AIROOT/usr/bin/runuser" \
@@ -168,12 +200,12 @@ for unit in \
     "$AIROOT/usr/bin/pipewire" \
     "$AIROOT/usr/bin/wireplumber" \
     "$AIROOT/usr/lib/security/pam_unix.so" \
-    "$AIROOT/etc/pam.d/yee-login" \
-    "$AIROOT/etc/yee-login/labwc/rc.xml" \
+    "$AIROOT/etc/pam.d/xyldara-login" \
+    "$AIROOT/etc/xyldara-login/labwc/rc.xml" \
     "$AIROOT/etc/NetworkManager/NetworkManager.conf" \
     "$AIROOT/etc/xdg/labwc/rc.xml" \
     "$AIROOT/etc/xdg/labwc/autostart" \
-    "$AIROOT/usr/share/themes/YeeYee/openbox-3/themerc"; do
+    "$AIROOT/usr/share/themes/Xyldara/openbox-3/themerc"; do
     if [ ! -e "$unit" ]; then
         echo "[build] ERROR: expected file missing from live rootfs: $unit" >&2
         exit 1
@@ -185,6 +217,10 @@ if [ ! -L "$AIROOT/etc/systemd/system/multi-user.target.wants/seatd.service" ]; 
     echo "[build] ERROR: seatd.service is not enabled in the live rootfs" >&2
     exit 1
 fi
+if [ ! -L "$AIROOT/etc/systemd/system/multi-user.target.wants/xyldara-splash.service" ]; then
+    echo "[build] ERROR: xyldara-splash.service is not enabled in the live rootfs" >&2
+    exit 1
+fi
 
 # Directories created by build tools and tar extraction can carry mode 0700.
 # A live OS needs world-searchable system directories so non-root services
@@ -192,15 +228,15 @@ fi
 find "$AIROOT" -type d -exec chmod 755 {} +
 
 # The build runs through proot, so mksquashfs stores every file as root:root.
-# A pseudo-file modify list gives the yee account (uid 1000) its home
-# directory and skel files, so yee can save per-user settings (clock format,
-# keyboard layout, proxy) under /home/yee/.config.
-: > "$WORK/yee-home.pf"
-printf 'home/yee m 700 1000 1000\n' >> "$WORK/yee-home.pf"
-( cd "$AIROOT" && find home/yee -mindepth 1 -type d -printf '%p m 755 1000 1000\n' >> "$WORK/yee-home.pf" )
-( cd "$AIROOT" && find home/yee -mindepth 1 -type f -printf '%p m 644 1000 1000\n' >> "$WORK/yee-home.pf" )
-if [ "$(wc -l < "$WORK/yee-home.pf")" -lt 2 ]; then
-    echo "[build] ERROR: yee home pseudo-file list is empty" >&2
+# A pseudo-file modify list gives the xyldara account (uid 1000) its home
+# directory and skel files, so xyldara can save per-user settings (clock format,
+# keyboard layout, proxy) under /home/xyldara/.config.
+: > "$WORK/xyldara-home.pf"
+printf 'home/xyldara m 700 1000 1000\n' >> "$WORK/xyldara-home.pf"
+( cd "$AIROOT" && find home/xyldara -mindepth 1 -type d -printf '%p m 755 1000 1000\n' >> "$WORK/xyldara-home.pf" )
+( cd "$AIROOT" && find home/xyldara -mindepth 1 -type f -printf '%p m 644 1000 1000\n' >> "$WORK/xyldara-home.pf" )
+if [ "$(wc -l < "$WORK/xyldara-home.pf")" -lt 2 ]; then
+    echo "[build] ERROR: xyldara home pseudo-file list is empty" >&2
     exit 1
 fi
 
@@ -214,7 +250,7 @@ echo "[build] phase 3: creating squashfs, EFI system partition, and ISO"
 
     rm -rf \"\$ISOF\" \"\$BOOT\" /work/efiboot.img
     rm -f /out/$ISO_NAME
-    mkdir -p \"\$ISOF/yee/x86_64\" \"\$ISOF/yee/boot/x86_64\" \"\$ISOF/EFI/BOOT\" \"\$ISOF/loader/entries\" \"\$BOOT\"
+    mkdir -p \"\$ISOF/xyldara/x86_64\" \"\$ISOF/xyldara/boot/x86_64\" \"\$ISOF/EFI/BOOT\" \"\$ISOF/loader/entries\" \"\$BOOT\"
 
     # Clean live root before packing it.
     rm -rf \"\$AIROOT/var/cache/pacman/pkg\"/* \"\$AIROOT/var/lib/pacman/sync\"/*
@@ -223,10 +259,10 @@ echo "[build] phase 3: creating squashfs, EFI system partition, and ISO"
     cp -a \"\$AIROOT/boot/vmlinuz-linux\" \"\$AIROOT/boot/initramfs-linux.img\" \"\$BOOT/\"
     rm -f \"\$AIROOT/boot/vmlinuz-linux\" \"\$AIROOT/boot/initramfs-linux.img\"
 
-    mksquashfs \"\$AIROOT\" \"\$ISOF/yee/x86_64/airootfs.sfs\" -noappend -comp zstd -Xcompression-level 15 -b 1M -pf /work/yee-home.pf
-    (cd \"\$ISOF/yee/x86_64\" && sha512sum airootfs.sfs > airootfs.sha512)
+    mksquashfs \"\$AIROOT\" \"\$ISOF/xyldara/x86_64/airootfs.sfs\" -noappend -comp zstd -Xcompression-level 15 -b 1M -pf /work/xyldara-home.pf
+    (cd \"\$ISOF/xyldara/x86_64\" && sha512sum airootfs.sfs > airootfs.sha512)
 
-    cp \"\$BOOT/vmlinuz-linux\" \"\$BOOT/initramfs-linux.img\" \"\$ISOF/yee/boot/x86_64/\"
+    cp \"\$BOOT/vmlinuz-linux\" \"\$BOOT/initramfs-linux.img\" \"\$ISOF/xyldara/boot/x86_64/\"
     cp \"\$AIROOT/usr/lib/systemd/boot/efi/systemd-bootx64.efi\" \"\$ISOF/EFI/BOOT/BOOTX64.EFI\"
     # The live root is no longer needed once airootfs.sfs and the boot files
     # are copied out; remove it before ISO assembly to keep peak disk use low.
@@ -234,26 +270,26 @@ echo "[build] phase 3: creating squashfs, EFI system partition, and ISO"
 
     cp /profile/efiboot/loader/loader.conf \"\$ISOF/loader/loader.conf\"
     for conf in /profile/efiboot/loader/entries/*.conf; do
-        sed -e 's|%ARCHISO_UUID%|$ISO_UUID|g' -e 's|%INSTALL_DIR%|yee|g' -e 's|%ARCH%|x86_64|g' -e 's|%KERNEL_PARAMS%||g' \
+        sed -e 's|%ARCHISO_UUID%|$ISO_UUID|g' -e 's|%INSTALL_DIR%|xyldara|g' -e 's|%ARCH%|x86_64|g' -e 's|%KERNEL_PARAMS%||g' \
             \"\$conf\" > \"\$ISOF/loader/entries/\$(basename \"\$conf\")\"
     done
 
     # FAT EFI system partition image.
     SIZE_BYTES=\$(( \$(du -bc \"\$BOOT/vmlinuz-linux\" \"\$BOOT/initramfs-linux.img\" \"\$ISOF/EFI/BOOT/BOOTX64.EFI\" \"\$ISOF/loader/loader.conf\" \"\$ISOF/loader/entries\" | tail -1 | cut -f1) + 16*1024*1024 ))
     SIZE_KIB=\$(( (SIZE_BYTES / 1024 + 1023) / 1024 * 1024 ))
-    mkfs.fat -C -n YEEYEE_EFI /work/efiboot.img \"\$SIZE_KIB\" >/dev/null
-    mmd -i /work/efiboot.img ::/EFI ::/EFI/BOOT ::/loader ::/loader/entries ::/yee ::/yee/boot ::/yee/boot/x86_64
+    mkfs.fat -C -n XYLDARA_EFI /work/efiboot.img \"\$SIZE_KIB\" >/dev/null
+    mmd -i /work/efiboot.img ::/EFI ::/EFI/BOOT ::/loader ::/loader/entries ::/xyldara ::/xyldara/boot ::/xyldara/boot/x86_64
     mcopy -i /work/efiboot.img \"\$ISOF/EFI/BOOT/BOOTX64.EFI\" ::/EFI/BOOT/BOOTX64.EFI
     mcopy -i /work/efiboot.img \"\$ISOF/loader/loader.conf\" ::/loader/loader.conf
     mcopy -i /work/efiboot.img \"\$ISOF/loader/entries/\"*.conf ::/loader/entries/
-    mcopy -i /work/efiboot.img \"\$BOOT/vmlinuz-linux\" \"\$BOOT/initramfs-linux.img\" ::/yee/boot/x86_64/
+    mcopy -i /work/efiboot.img \"\$BOOT/vmlinuz-linux\" \"\$BOOT/initramfs-linux.img\" ::/xyldara/boot/x86_64/
 
     xorriso -no_rc -as mkisofs \
         -iso-level 3 -full-iso9660-filenames -joliet -joliet-long -rational-rock \
         -volid '$ISO_LABEL' \
-        -appid 'YeeYeeOS Linux Developer Preview' \
+        -appid 'XYLDARA OS Developer Preview' \
         -publisher 'YeeYeeDevelopment' \
-        -preparer 'prepared by YeeYeeOS build-iso.sh' \
+        -preparer 'prepared by XYLDARA OS build-iso.sh' \
         -partition_offset 16 \
         -append_partition 2 C12A7328-F81F-11D2-BA4B-00A0C93EC93B /work/efiboot.img \
         -appended_part_as_gpt \
@@ -266,7 +302,7 @@ echo "[build] phase 3: creating squashfs, EFI system partition, and ISO"
     cd "$OUT"
     sha256sum "$ISO_NAME" > "$ISO_NAME.sha256"
 )
-if [ "${YEE_KEEP_WORK:-0}" != "1" ]; then
+if [ "${XYLDARA_KEEP_WORK:-${YEE_KEEP_WORK:-0}}" != "1" ]; then
     rm -rf "$WORK" "$BUILD/component-build"
 fi
 echo "[build] wrote $OUT/$ISO_NAME"

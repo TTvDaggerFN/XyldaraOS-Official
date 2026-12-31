@@ -1,6 +1,6 @@
-# YeeYeeOS Linux architecture
+# XYLDARA OS architecture
 
-YeeYeeOS is a Linux-based desktop operating system developed by
+XYLDARA OS is a Linux-based desktop operating system developed by
 YeeYeeDevelopment. Linux provides the kernel and drivers; YeeYeeDevelopment
 builds the experience, services, runtime, and ecosystem.
 
@@ -11,7 +11,7 @@ builds the experience, services, runtime, and ecosystem.
 | Base distribution | Arch Linux (rolling) | Live rootfs built from official Arch packages |
 | Kernel | Linux (x86_64) | In the live ISO; boots under UEFI/OVMF |
 | Init | systemd | PID 1 in the live ISO; release marker service and serial/getty autologin |
-| Boot | UEFI, systemd-boot | El Torito UEFI boot with an attached FAT EFI system partition image |
+| Boot | UEFI, systemd-boot; XYLDARA OS console boot splash | El Torito UEFI boot with an attached FAT EFI system partition image; systemd-boot entry `XYLDARA OS 0.7.0 Developer Preview`; enabled oneshot `xyldara-splash.service` draws the X emblem, wordmark, and tagline on the console |
 | Live root | squashfs (zstd), archiso initramfs hooks | Built by `linux/scripts/build-iso.sh` |
 | Userland | Arch base + networking/disk tools + firmware/microcode | In the live ISO; tty1 desktop session, ttyS0 console shell |
 
@@ -20,55 +20,57 @@ builds the experience, services, runtime, and ecosystem.
 | Layer | Choice | State |
 | --- | --- | --- |
 | Display protocol | Wayland | Active on tty1 |
-| Compositor / window management | `labwc` 0.20.3 (wlroots stacking compositor) | Runs on tty1 with SSD titlebars, default labwc key/mouse bindings, 4 virtual desktops; YeeYee theme in `/usr/share/themes/YeeYee/openbox-3/`. Drag-to-edge snapping (left/right half of the usable area), corner snapping (a quarter), top-edge maximize, and corner resizing (width and height together) are exercised by the boot test with the mouse |
-| Desktop technology | Qt 6 and QML | `yee-shell` (Qt Quick software rendering, Qt LayerShellQt) draws the desktop, top bar, and dock as layer-shell surfaces |
-| Applications | Qt 6 / QML | `yee-settings`, `yee-files`, `yee-hwd` (Qt 6 Core) installed in `/usr/local/bin` |
+| Compositor / window management | `labwc` 0.20.3 (wlroots stacking compositor) | Runs on tty1 with SSD titlebars, default labwc key/mouse bindings, 4 virtual desktops; Xyldara theme in `/usr/share/themes/Xyldara/openbox-3/`. Drag-to-edge snapping (left/right half of the usable area), corner snapping (a quarter), top-edge maximize, and corner resizing (width and height together) are exercised by the boot test with the mouse |
+| Desktop technology | Qt 6 and QML | `xyldara-shell` (Qt Quick software rendering, Qt LayerShellQt) draws the desktop, top bar, and dock as layer-shell surfaces |
+| Applications | Qt 6 / QML | `xyldara-control`, `xyldara-files`, `xyldara-hwd` (Qt 6 Core) installed in `/usr/local/bin` |
 | Graphics | virtio-gpu/DRM with wlroots pixman renderer and Mesa included; hardware GL/Vulkan not exercised | Software rendering only in tests |
 | CPU microcode / firmware | `intel-ucode`, `amd-ucode`, `linux-firmware` default set without `linux-firmware-amd` (1.5 GiB non-GPU AMD) | Installed in the live root (402 MiB of firmware) |
-| Hardware detection | `yee-hwd` + enabled oneshot `yee-hwd.service`; `/usr/local/bin/yee-hw-report` | Writes `/run/yeeyee/hardware.json` at boot; `--json` and `--summary` for tools and consoles. `yee-hw-report` writes a hardware test bundle (`report.md`, `hardware.json`, `logs/`) for physical-machine runs; `getty@tty2.service` gives a text console next to the tty1 desktop |
-| Wi-Fi / network stack | `NetworkManager` 1.58 + `wpa_supplicant` + `systemd-resolved` (`dns=systemd-resolved`) | `NetworkManager` and `systemd-resolved` enabled; `iwd`, `systemd-networkd` (masked against the Arch preset), and `dhcpcd` removed. Wired DHCP, Wi-Fi radio control, and Wi-Fi scan/join verified in QEMU (scan and join against a simulated AP from `yee-wifi-sim`: `mac80211_hwsim` + `hostapd` + `dnsmasq`); real Wi-Fi hardware untested |
-| Audio | PipeWire 1.6 + WirePlumber 0.5 (`pipewire`, `pipewire-pulse`, `pipewire-alsa`, `wireplumber`) | Started by `yee-session`, which waits for the PipeWire socket before starting WirePlumber; XF86 volume/mute keys call `wpctl`; the YeeYee Settings Audio pane lists the output sinks, the default input source, and the playback streams (`pw-dump`, with `wpctl status` as fallback) and changes the default output (WirePlumber `wpctl set-default`), volume (5% steps), and mute (`wpctl`) for the output, the input, and each stream, with a 1.5 s hot-plug watch; `--audio-json` includes `outputs`, `input`, and `streams`, and `--audio-action` accepts `set-default <id>`, `input-volume-up`, `input-volume-down`, `toggle-input-mute`, `stream-volume-up <id>`, `stream-volume-down <id>`, `toggle-stream-mute <id>` |
-| Login manager / lock screen | YeeYee own: `yee-login` + `yee-lockscreen` | `yee-login` (tty1) runs labwc with `/etc/yee-login/labwc/rc.xml` and `yee-lockscreen --login`; PAM service `yee-login` (`pam_unix`) checks the account selected in the login screen's session picker (`root` and normal users from `/etc/passwd`; the live image has `root` and `yee`). `yee-login` starts `yee-session` as that account: `root` in the tty1 logind session, other accounts through `runuser -l` with their own `/run/user/<uid>` and the `seatd` seat backend (`seatd.service` enabled, group `seat`). Lock screen uses `ext-session-lock-v1` (Super+L / Power panel Lock) and stays bound to the user that runs it. Qt offscreen + wl_shm drawing, xkbcommon keyboard, wl_pointer focus for the password field and the user chips |
-| Settings | `yee-settings` | Panes over live data (System, Hardware, Network, Audio, Display); Network pane has NetworkManager controls (Disconnect/Connect of managed Ethernet/Wi-Fi devices, Wi-Fi radio, Scan, network list, join form; result message in a fixed bar above the scrolling list, join form, scrolled into view when a network is selected); the Audio pane has WirePlumber controls (output-device list with a green Default badge where a click makes that sink the default output, Volume down, Volume up, Mute/Unmute, level meter, live percentage, input volume and mute, per-stream Vol -/Vol +/Mute, hot-plug watch); the System pane has a COMPUTER NAME field with Apply (`hostnamectl set-hostname`, live session only) and a REGIONAL card with TIME ZONE chips (UTC, Europe/Berlin, America/New_York, America/Chicago, Asia/Tokyo) and LANGUAGE chips (C.UTF-8, English (US), Deutsch) that call `timedatectl set-timezone` and `localectl set-locale LANG=<locale>` (with fallbacks that write `/etc/localtime` and `/etc/locale.conf`), a KEYBOARD card with English (US) and Deutsch chips (`localectl set-keymap <layout>`, fallback writes `/etc/vconsole.conf`, plus `XKB_DEFAULT_LAYOUT=<layout>` in `/etc/xdg/labwc/environment` for new labwc sessions), and a NETWORK PROXY card with a proxy field and Apply/Clear buttons (`/etc/yeeyee/proxy.conf` holds `http_proxy=`/`https_proxy=` and `/etc/profile.d/yee-proxy.sh` exports them for new login shells; only `http://` and `https://` URLs are accepted, with an optional port 1-65535, and a typed value without a scheme gets `http://`; Clear removes both files); `--system-json` reports `timezone`, `locale`, `zones`, `locales`, `keyboard`, `keyboards`, `proxy`, and `--system-action` accepts `set-hostname`, `set-timezone`, `set-locale`, `set-keymap`, `set-proxy`, and `clear-proxy`); the Display pane has a SCREEN card (active labwc output, its modes, and the scale from `wlr-randr`; a click runs `wlr-randr --mode` or `--scale` for the live session only) and TOP BAR CLOCK buttons that write `/etc/yeeyee/display.conf` (24-hour clock, seconds; `--display-json`/`--display-action` covers `set-clock24`, `set-seconds`, `set-mode`, and `set-scale`) and the shell clock reads that file every second (a normal user's settings are saved under `~/.config/yeeyee` and override `/etc` for that user; see below); Hardware and the other Display facts are read-only. Clicks on the sidebar rows switch panes, and Refresh re-reads hardware, runtime, NetworkManager, and WirePlumber data |
+| Hardware detection | `xyldara-hwd` + enabled oneshot `xyldara-hwd.service`; `/usr/local/bin/xyldara-hw-report` | Writes `/run/xyldara/hardware.json` at boot; `--json` and `--summary` for tools and consoles. `xyldara-hw-report` writes a hardware test bundle (`report.md`, `hardware.json`, `logs/`) for physical-machine runs; `getty@tty2.service` gives a text console next to the tty1 desktop |
+| Wi-Fi / network stack | `NetworkManager` 1.58 + `wpa_supplicant` + `systemd-resolved` (`dns=systemd-resolved`) | `NetworkManager` and `systemd-resolved` enabled; `iwd`, `systemd-networkd` (masked against the Arch preset), and `dhcpcd` removed. Wired DHCP, Wi-Fi radio control, and Wi-Fi scan/join verified in QEMU (scan and join against a simulated AP from `xyldara-wifi-sim`: `mac80211_hwsim` + `hostapd` + `dnsmasq`); real Wi-Fi hardware untested |
+| Audio | PipeWire 1.6 + WirePlumber 0.5 (`pipewire`, `pipewire-pulse`, `pipewire-alsa`, `wireplumber`) | Started by `xyldara-session`, which waits for the PipeWire socket before starting WirePlumber; XF86 volume/mute keys call `wpctl`; the Xyldara Control Audio pane lists the output sinks, the default input source, and the playback streams (`pw-dump`, with `wpctl status` as fallback) and changes the default output (WirePlumber `wpctl set-default`), volume (5% steps), and mute (`wpctl`) for the output, the input, and each stream, with a 1.5 s hot-plug watch; `--audio-json` includes `outputs`, `input`, and `streams`, and `--audio-action` accepts `set-default <id>`, `input-volume-up`, `input-volume-down`, `toggle-input-mute`, `stream-volume-up <id>`, `stream-volume-down <id>`, `toggle-stream-mute <id>` |
+| Login manager / lock screen | Xyldara own: `xyldara-login` + `xyldara-lockscreen` | `xyldara-login` (tty1) runs labwc with `/etc/xyldara-login/labwc/rc.xml` and `xyldara-lockscreen --login`; PAM service `xyldara-login` (`pam_unix`) checks the account selected in the login screen's session picker (`root` and normal users from `/etc/passwd`; the live image has `root` and `xyldara`). `xyldara-login` starts `xyldara-session` as that account: `root` in the tty1 logind session, other accounts through `runuser -l` with their own `/run/user/<uid>` and the `seatd` seat backend (`seatd.service` enabled, group `seat`). Lock screen uses `ext-session-lock-v1` (Super+L / Power panel Lock) and stays bound to the user that runs it. Qt offscreen + wl_shm drawing, xkbcommon keyboard, wl_pointer focus for the password field and the user chips |
+| Settings | `xyldara-control` | Panes over live data (System, Hardware, Network, Audio, Display); Network pane has NetworkManager controls (Disconnect/Connect of managed Ethernet/Wi-Fi devices, Wi-Fi radio, Scan, network list, join form; result message in a fixed bar above the scrolling list, join form, scrolled into view when a network is selected); the Audio pane has WirePlumber controls (output-device list with a green Default badge where a click makes that sink the default output, Volume down, Volume up, Mute/Unmute, level meter, live percentage, input volume and mute, per-stream Vol -/Vol +/Mute, hot-plug watch); the System pane has a COMPUTER NAME field with Apply (`hostnamectl set-hostname`, live session only) and a REGIONAL card with TIME ZONE chips (UTC, Europe/Berlin, America/New_York, America/Chicago, Asia/Tokyo) and LANGUAGE chips (C.UTF-8, English (US), Deutsch) that call `timedatectl set-timezone` and `localectl set-locale LANG=<locale>` (with fallbacks that write `/etc/localtime` and `/etc/locale.conf`), a KEYBOARD card with English (US) and Deutsch chips (`localectl set-keymap <layout>`, fallback writes `/etc/vconsole.conf`, plus `XKB_DEFAULT_LAYOUT=<layout>` in `/etc/xdg/labwc/environment` for new labwc sessions), and a NETWORK PROXY card with a proxy field and Apply/Clear buttons (`/etc/xyldara/proxy.conf` holds `http_proxy=`/`https_proxy=` and `/etc/profile.d/xyldara-proxy.sh` exports them for new login shells; only `http://` and `https://` URLs are accepted, with an optional port 1-65535, and a typed value without a scheme gets `http://`; Clear removes both files); `--system-json` reports `timezone`, `locale`, `zones`, `locales`, `keyboard`, `keyboards`, `proxy`, and `--system-action` accepts `set-hostname`, `set-timezone`, `set-locale`, `set-keymap`, `set-proxy`, and `clear-proxy`); the Display pane has a SCREEN card (active labwc output, its modes, and the scale from `wlr-randr`; a click runs `wlr-randr --mode` or `--scale` for the live session only) and TOP BAR CLOCK buttons that write `/etc/xyldara/display.conf` (24-hour clock, seconds; `--display-json`/`--display-action` covers `set-clock24`, `set-seconds`, `set-mode`, and `set-scale`) and the shell clock reads that file every second (a normal user's settings are saved under `~/.config/xyldara` and override `/etc` for that user; see below); Hardware and the other Display facts are read-only. Clicks on the sidebar rows switch panes, and Refresh re-reads hardware, runtime, NetworkManager, and WirePlumber data |
 
 ## 0.7.0 desktop session
 
-- Sources: `linux/shell/` (`src/main.cpp`, `qml/main.qml`, `qml/YeeButton.qml`,
-  `qml/YeeChip.qml`), `linux/settings/`, `linux/files/`, `linux/hwd/`, and
-  `linux/login/` (`yee-lockscreen`). `build-iso.sh` compiles each component
+- Sources: `linux/shell/` (`src/main.cpp`, `qml/main.qml`, `qml/XyldaraButton.qml`,
+  `qml/XyldaraChip.qml`), `linux/settings/`, `linux/files/`, `linux/hwd/`, and
+  `linux/login/` (`xyldara-lockscreen`). `build-iso.sh` compiles each component
   with CMake in the Arch build environment and installs
-  `/usr/local/bin/yee-shell|yee-settings|yee-files|yee-hwd|yee-lockscreen`
-  plus QML files under `/usr/share/yeeyee/{shell,settings,files}/` and the
-  `yee-login` shell script.
-- Login manager: `/root/.bash_profile` runs `/usr/local/bin/yee-login` on
-  `/dev/tty1`. `yee-login` creates a result file path in `XDG_RUNTIME_DIR`,
-  then loops: it starts `labwc -C /etc/yee-login/labwc -S "yee-lockscreen
+  `/usr/local/bin/xyldara-shell|xyldara-control|xyldara-files|xyldara-hwd|xyldara-lockscreen`
+  plus QML files under `/usr/share/xyldara/{shell,settings,files}/`
+  (including the shared `XyldaraEmblem.qml` brand component) and the
+  `xyldara-login` shell script. Original SVG brand assets are installed in
+  `/usr/share/xyldara/branding/` and as `/usr/share/icons/hicolor/scalable/apps/xyldara-app-icon.svg`.
+- Login manager: `/root/.bash_profile` runs `/usr/local/bin/xyldara-login` on
+  `/dev/tty1`. `xyldara-login` creates a result file path in `XDG_RUNTIME_DIR`,
+  then loops: it starts `labwc -C /etc/xyldara-login/labwc -S "xyldara-lockscreen
   --login --result <path>"` (private config dir with no autostart; labwc
   exits when its primary client exits), reads `ok` and `user=<name>` from the
-  result file, and starts `yee-session` as that account. `root` runs directly
+  result file, and starts `xyldara-session` as that account. `root` runs directly
   in the tty1 logind session (runtime dir `/run/user/0`). A normal account
   runs through `runuser -l <user>` with its own runtime directory
-  `/run/user/<uid>` (created by `yee-login` with owner `<user>`, mode 0700,
+  `/run/user/<uid>` (created by `xyldara-login` with owner `<user>`, mode 0700,
   removed after the session), `LIBSEAT_BACKEND=seatd`, and its login
   environment (`HOME=/home/<user>`, `USER`, `LOGNAME`); `seatd.service`
   (enabled at boot, socket `/run/seatd.sock` root:seat 0660) opens the DRM and
   input devices for it because the tty1 logind session belongs to `root`.
-  `yee-login` logs `YEEYEEOS_SESSION_USER user=<name> uid=<uid>` and
-  `YEEYEEOS_SESSION_END user=<name>`. When the session ends it returns to the
+  `xyldara-login` logs `XYLDARA_SESSION_USER user=<name> uid=<uid>` and
+  `XYLDARA_SESSION_END user=<name>`. When the session ends it returns to the
   login screen; after three fast failures it falls back to a console. The
   live image creates two accounts during the build (`build-iso.sh` phase 2):
-  `root` with password `yeeyee`, and `yee` (uid 1000, `/home/yee`, bash,
-  groups `seat,audio,video,input,render`) with password `yeeuser`. The login
+  `root` with password `xyldara`, and `xyldara` (uid 1000, `/home/xyldara`, bash,
+  groups `seat,audio,video,input,render`) with password `xyldarauser`. The login
   screen lists both in the session picker and shows the passwords as a
   developer-preview hint; the lock screen does not.
-- Lock screen and login screen (`yee-lockscreen`): one Wayland client for
+- Lock screen and login screen (`xyldara-lockscreen`): one Wayland client for
   `ext-session-lock-v1` (generated with `wayland-scanner`). It runs under
   `QT_QPA_PLATFORM=offscreen`, binds `wl_compositor`, `wl_shm`, `wl_seat`
   (keyboard via xkbcommon), and each `wl_output`, then creates an
   `ext_session_lock_surface_v1` per output and paints the UI with QPainter
   into wl_shm buffers (double-buffered, redrawn on key events and timers).
-  Authentication is synchronous `pam_authenticate` with `pam_start("yee-login",
-  user, ...)` for the selected account; `/etc/pam.d/yee-login` uses
+  Authentication is synchronous `pam_authenticate` with `pam_start("xyldara-login",
+  user, ...)` for the selected account; `/etc/pam.d/xyldara-login` uses
   `pam_unix` only (a non-root session's lock screen uses `unix_chkpwd`, which
   is setuid root in the image). On success in login mode it writes `ok` and
   `user=<name>` to the result file; in lock mode it calls
@@ -89,7 +91,7 @@ builds the experience, services, runtime, and ecosystem.
   Backspace, and Enter are accepted only while the field is focused; Esc
   always clears the field. A failed sign-in sets the error text and tints
   the field.
-- Session start: after sign-in, `yee-login` runs `/usr/local/bin/yee-session`
+- Session start: after sign-in, `xyldara-login` runs `/usr/local/bin/xyldara-session`
   as the selected account (root directly, other accounts through
   `runuser -l`). The script sets the Wayland/Qt environment, starts a private
   session `dbus-daemon` in `$XDG_RUNTIME_DIR/bus` when no bus exists (normal
@@ -97,28 +99,28 @@ builds the experience, services, runtime, and ecosystem.
   starts `pipewire`, waits up to 5 s for the `$XDG_RUNTIME_DIR/pipewire-0`
   socket,   starts `wireplumber` (the Arch user units skip root, so it runs the
   daemons directly), applies the account's per-user settings when present
-  (`~/.config/yeeyee/proxy.conf` exports `http_proxy`, `https_proxy`,
+  (`~/.config/xyldara/proxy.conf` exports `http_proxy`, `https_proxy`,
   `HTTP_PROXY`, `HTTPS_PROXY`, and `no_proxy` to the session;
-  `~/.config/yeeyee/keyboard.conf` is merged into
+  `~/.config/xyldara/keyboard.conf` is merged into
   `~/.config/labwc/environment` as `XKB_DEFAULT_LAYOUT=<layout>` for labwc,
   keeping the lines of `/etc/xdg/labwc/environment`), and runs `labwc`, whose
-  autostart starts `yee-shell`.
-  When `labwc` exits, `yee-session` stops WirePlumber, PipeWire, and the
+  autostart starts `xyldara-shell`.
+  When `labwc` exits, `xyldara-session` stops WirePlumber, PipeWire, and the
   session bus it started so the next account starts clean. The serial
   console (`ttyS0`) remains a plain root shell.
 - labwc configuration: `/etc/xdg/labwc/rc.xml` enables the labwc default
   keybinds and mouse bindings (`<keyboard><default/></keyboard>`,
-  `<mouse><default/></mouse>`) and adds the YeeYee shortcuts: F10 and
-  Super+Space run `pkill -USR1 -x yee-shell` (toggle Start), Super+Return
-  opens `yee-settings`, Super+E opens `yee-files`, Super+L runs
-  `yee-lockscreen` (lock the session), Ctrl+Super+Left/Right switch virtual
+  `<mouse><default/></mouse>`) and adds the Xyldara shortcuts: F10 and
+  Super+Space run `pkill -USR1 -x xyldara-shell` (toggle Start), Super+Return
+  opens `xyldara-control`, Super+E opens `xyldara-files`, Super+L runs
+  `xyldara-lockscreen` (lock the session), Ctrl+Super+Left/Right switch virtual
   desktops, and XF86AudioLowerVolume/RaiseVolume/Mute call `wpctl`.
-  `/etc/xdg/labwc/autostart` runs `yee-shell`. Window placement is centered.
+  `/etc/xdg/labwc/autostart` runs `xyldara-shell`. Window placement is centered.
 - Rendering: `WLR_RENDERER=pixman` (wlroots software renderer) and
   `QT_QUICK_BACKEND=software` (Qt Quick software backend). No GPU driver or
   OpenGL is required for the shell or the apps to draw. Mesa is in the image
   for later hardware-accelerated work.
-- Shell surfaces: `yee-shell` loads one QML document whose root is the
+- Shell surfaces: `xyldara-shell` loads one QML document whose root is the
   desktop `Window` (background layer, anchored to all edges, exclusive zone
   -1). The document also owns the shell state `QtObject` (`shellState`) and two
   child windows: the top bar (top layer, 52 px exclusive zone) and the dock
@@ -126,7 +128,7 @@ builds the experience, services, runtime, and ecosystem.
   exclusive zone 102). C++ reads `layerWindows` and applies the LayerShellQt
   role to each window before `show()`.
   The top bar re-reads the display settings every second: the per-user
-  `~/.config/yeeyee/display.conf` first, then `/etc/yeeyee/display.conf`
+  `~/.config/xyldara/display.conf` first, then `/etc/xyldara/display.conf`
   (24-hour or 12-hour time, optional seconds); the Start launcher's search
   box filters the rows as you type.
 - Start launcher and focus: closed, the dock is `KeyboardInteractivityNone`
@@ -134,15 +136,15 @@ builds the experience, services, runtime, and ecosystem.
   switches to `KeyboardInteractivityExclusive` and calls `requestActivate()`,
   so QML receives Esc, Up/Down, Enter, F10, and typed search text. Closing the panel returns the
   dock to `None`, and labwc focuses the topmost window again.
-- Signals: labwc keybinds run `pkill -USR1 -x yee-shell`. A `sigaction`
+- Signals: labwc keybinds run `pkill -USR1 -x xyldara-shell`. A `sigaction`
   handler writes one byte to a `SOCK_DGRAM` socketpair; a `QSocketNotifier`
   reads it and calls `toggleStart()` on `shellState`. The datagram socket
   keeps the handler safe in signal context and the read never blocks.
 - Applications: the Start launcher's Enter action calls `QProcess::startDetached`
-  for `/usr/local/bin/yee-settings` or `/usr/local/bin/yee-files`. Both are
+  for `/usr/local/bin/xyldara-control` or `/usr/local/bin/xyldara-files`. Both are
   normal xdg-shell (Wayland) windows managed by labwc.
-- YeeYee Settings: `hardwareJson()` runs `yee-hwd --json` (falling back to
-  `/run/yeeyee/hardware.json`); `runtimeJson()` reports PipeWire process state,
+- Xyldara Control: `hardwareJson()` runs `xyldara-hwd --json` (falling back to
+  `/run/xyldara/hardware.json`); `runtimeJson()` reports PipeWire process state,
   the Qt screen geometry, Qt platform name, and `QT_QUICK_BACKEND`.
   `networkJson()` builds a snapshot with `nmcli` terse queries (`general`
   state/connectivity, version, `radio wifi`, `device status`, per-device
@@ -150,7 +152,7 @@ builds the experience, services, runtime, and ecosystem.
   returns JSON to QML. `networkAction(action, arg1, arg2)` runs one `nmcli`
   command asynchronously (scan, join, connect, disconnect, wifi-on, wifi-off)
   and emits `networkFinished(ok, message)`. The same argument builder is used
-  by `yee-settings --network-json` and `--network-action ...` for scripts.
+  by `xyldara-control --network-json` and `--network-action ...` for scripts.
   `audioJson()` lists the output sinks, the default input source, and the
   playback streams (`pw-dump` JSON, with `wpctl status` as fallback) and reads
   the default sink/source, volumes, and mute flags. `audioAction(action, arg)`
@@ -173,45 +175,45 @@ builds the experience, services, runtime, and ecosystem.
   and shows a green result line or a red error line. `systemJson()` also
   reports `keyboard` (the `KEYMAP=` line of `/etc/vconsole.conf`, default
   `us`), the keyboard list, and `proxy` (the `http_proxy=` line of
-  `/etc/yeeyee/proxy.conf`, empty when unset); `systemAction("set-keymap",
+  `/etc/xyldara/proxy.conf`, empty when unset); `systemAction("set-keymap",
   id)` runs `localectl set-keymap` (fallback: rewrite `/etc/vconsole.conf`)
   and writes `XKB_DEFAULT_LAYOUT=<id>` into `/etc/xdg/labwc/environment`
   (read by labwc at start, so the desktop layout applies to new sessions);
   `set-proxy` validates `http(s)://host[:port]` (a value without a scheme
-  gets `http://`, port 1-65535), writes `/etc/yeeyee/proxy.conf`
-  (`http_proxy=`, `https_proxy=`) and `/etc/profile.d/yee-proxy.sh`
+  gets `http://`, port 1-65535), writes `/etc/xyldara/proxy.conf`
+  (`http_proxy=`, `https_proxy=`) and `/etc/profile.d/xyldara-proxy.sh`
   (exports `http_proxy`, `https_proxy`, `HTTP_PROXY`, `HTTPS_PROXY`, and
   `no_proxy=localhost,127.0.0.1,::1`), and `clear-proxy` removes both
   files; the KEYBOARD and NETWORK PROXY cards sit below the REGIONAL card
   and each shows its own green result or red error line;
-  `displayJson()` reads `$YEE_DISPLAY_CONF` or `/etc/yeeyee/display.conf`
+  `displayJson()` reads `$XYLDARA_DISPLAY_CONF` or `/etc/xyldara/display.conf`
   (`clock24=1|0`, `clock_seconds=1|0`, defaults 24-hour without seconds) and
   `displayAction("set-clock24"|"set-seconds", "0"|"1")` writes it;
   `--system-json`, `--system-action`, `--display-json`, and
   `--display-action` expose the same code to scripts. Per-user settings:
-  when `yee-settings` runs as a normal user (`geteuid() != 0`),
+  when `xyldara-control` runs as a normal user (`geteuid() != 0`),
   `systemJson()`/`displayJson()` report `"perUser": true` and the personal
-  settings are saved under `$XDG_CONFIG_HOME/yeeyee` (default
-  `~/.config/yeeyee`) instead of `/etc`: the top-bar clock goes to
-  `display.conf` (the shell reads it before `/etc/yeeyee/display.conf`), the
+  settings are saved under `$XDG_CONFIG_HOME/xyldara` (default
+  `~/.config/xyldara`) instead of `/etc`: the top-bar clock goes to
+  `display.conf` (the shell reads it before `/etc/xyldara/display.conf`), the
   keyboard layout to `keyboard.conf` (the session script passes it to labwc
   on the next sign-in), and the network proxy to `proxy.conf` (no
-  `/etc/profile.d/yee-proxy.sh`; `yee-session` exports it to new sessions of
+  `/etc/profile.d/xyldara-proxy.sh`; `xyldara-session` exports it to new sessions of
   that user). `readKeyboard()`, `readProxy()`, and `readDisplayConf()` return
   the user file when present and fall back to the `/etc` default. The
   system-wide actions `set-hostname`, `set-timezone`, and `set-locale` return
   "System-wide changes need the root account." for a normal user and leave
   the system untouched; `root` keeps writing the `/etc` files above. Audio
   and display mode/scale actions run against the caller's own session
-  (`XDG_RUNTIME_DIR`, `WAYLAND_DISPLAY`), so they also work for `yee` in the
-  yee session. In QML a full-window
+  (`XDG_RUNTIME_DIR`, `WAYLAND_DISPLAY`), so they also work for `xyldara` in the
+  xyldara session. In QML a full-window
   `keyCatcher` item gets active focus to handle Up/Down/Left/Right pane
   switching and F5 refresh; the content item calls the same `handleKey()` for
   keys a focused child (the Wi-Fi password field or the computer name field)
   leaves unhandled, and a pane switch or a closing join form returns focus to
   `keyCatcher`. The Audio pane is a Flickable; scroll 0 shows the output
   card, the input card, the APPLICATIONS list, and the fact rows.
-- YeeYee Files: `list()`, `preview()`, `places()`, `copyInto()`, `moveInto()`,
+- Xyldara Files: `list()`, `preview()`, `places()`, `copyInto()`, `moveInto()`,
   `renameEntry()`, `removeEntry()`, `copyPaths()`, `movePaths()`,
   `trashPaths()`, `removePaths()`, `makeFolder()`, `search()`, `canUndo()`, and
   `undoLast()` return JSON strings to QML. `copyPaths()` and `movePaths()` work on files and folders
@@ -224,7 +226,7 @@ builds the experience, services, runtime, and ecosystem.
   `$HOME/.local/share/Trash/files/<name>` and writes
   `info/<name>.trashinfo` (`[Trash Info]`, `Path=`, `DeletionDate=`).
   `removePaths()` (Delete) moves each item into the session holding area
-  `$HOME/.local/share/yee-files/undo/` (unique names) and pushes a `delete`
+  `$HOME/.local/share/xyldara-files/undo/` (unique names) and pushes a `delete`
   step, so Undo moves it back; the undo stack keeps at most 50 records and
   drops the held copies of delete records that leave the stack, and the GUI
   backend removes the holding area when the app exits (`--list` CLI
@@ -257,38 +259,38 @@ builds the experience, services, runtime, and ecosystem.
   The header's search box runs `search()` on Enter: the list shows the
   matches with their folder in place of size and date, a click previews a
   result, Enter (or a double-click) opens a folder result or the containing
-  folder with the file selected, and Esc clears the search. `yee-files
+  folder with the file selected, and Esc clears the search. `xyldara-files
   --list PATH` runs the same backend under `QCoreApplication` and prints
   the listing without a display.
-- Hardware report: `yee-hwd` reads `/etc/os-release`, `uname`, DMI files,
+- Hardware report: `xyldara-hwd` reads `/etc/os-release`, `uname`, DMI files,
   `/proc/cpuinfo`, `/proc/meminfo`, `/sys/class/drm`, `/sys/block`,
   `/sys/class/net`, `/sys/bus/pci`, `/proc/asound/cards`, and firmware
-  directories, and prints JSON (schema 1). `yee-hwd.service` runs it once at
-  boot into `/run/yeeyee/hardware.json`.
-- Hardware test kit: `yee-hw-report [--tone] [BASE_DIR]` (shell script,
-  `/usr/local/bin/yee-hw-report`) runs `yee-hwd --summary`/`--json` plus
+  directories, and prints JSON (schema 1). `xyldara-hwd.service` runs it once at
+  boot into `/run/xyldara/hardware.json`.
+- Hardware test kit: `xyldara-hw-report [--tone] [BASE_DIR]` (shell script,
+  `/usr/local/bin/xyldara-hw-report`) runs `xyldara-hwd --summary`/`--json` plus
   `nmcli`, `ip`, `lspci`, `lsusb`, `wpctl`, `pw-play`, DRM sysfs, and journal
   probes, finds the PipeWire socket of the running desktop session from tty2
   or ttyS0, and writes `report.md`, `hardware.json`, and `logs/` into a
-  `yee-hw-report-<timestamp>/` bundle (docs/HARDWARE_TEST_KIT.md). `--tone`
-  plays the bundled `/usr/share/yeeyee/sounds/test-tone.wav` (2 s, 440 Hz
+  `xyldara-hw-report-<timestamp>/` bundle (docs/HARDWARE_TEST_KIT.md). `--tone`
+  plays the bundled `/usr/share/xyldara/sounds/test-tone.wav` (2 s, 440 Hz
   mono, 48 kHz) with `pw-play`. `getty@tty2.service` is enabled in the image;
   tty2 (`Ctrl+Alt+F2`) is a text login and tty1 stays the desktop.
-- Ready markers: `yee-session` prints `YEEYEEOS_SESSION_START version=0.7.0
-  compositor=labwc shell=yee-shell user=<name>` to `/dev/console` and the
+- Ready markers: `xyldara-session` prints `XYLDARA_SESSION_START version=0.7.0
+  compositor=labwc shell=xyldara-shell user=<name>` to `/dev/console` and the
   kernel log (root sessions; an unprivileged session cannot write those two
-  devices, so its start shows in the process owners, `yee-login`'s
-  `YEEYEEOS_SESSION_USER user=<name> uid=<uid>` journal line, and the shell
-  marker). `yee-shell` prints `YEEYEEOS_SHELL_READY version=0.7.0
-  compositor=labwc shell=yee-shell qml=loaded platform=wayland windows=3` to
+  devices, so its start shows in the process owners, `xyldara-login`'s
+  `XYLDARA_SESSION_USER user=<name> uid=<uid>` journal line, and the shell
+  marker). `xyldara-shell` prints `XYLDARA_SHELL_READY version=0.7.0
+  compositor=labwc shell=xyldara-shell qml=loaded platform=wayland windows=3` to
   stderr and the kernel log (stderr reaches the journal through `logger -t
-  yee-shell` for both accounts). `yee-lockscreen` prints
-  `YEEYEEOS_LOGIN_READY version=0.7.0 mode=login compositor=labwc user=root
-  accounts=root,yee` / `YEEYEEOS_LOGIN_FAILED ... user=<selected>` /
-  `YEEYEEOS_LOGIN_SUCCESS ... user=<selected>` in login mode and
-  `YEEYEEOS_LOCK_ACTIVE version=0.7.0 mode=lock compositor=labwc user=root` /
-  `YEEYEEOS_LOCK_FAILED` / `YEEYEEOS_LOCK_UNLOCKED` in lock mode (stderr and
-  kernel log; failures add `YEEYEEOS_LOGIN_ERROR`/`YEEYEEOS_LOCK_ERROR ...
+  xyldara-shell` for both accounts). `xyldara-lockscreen` prints
+  `XYLDARA_LOGIN_READY version=0.7.0 mode=login compositor=labwc user=root
+  accounts=root,xyldara` / `XYLDARA_LOGIN_FAILED ... user=<selected>` /
+  `XYLDARA_LOGIN_SUCCESS ... user=<selected>` in login mode and
+  `XYLDARA_LOCK_ACTIVE version=0.7.0 mode=lock compositor=labwc user=root` /
+  `XYLDARA_LOCK_FAILED` / `XYLDARA_LOCK_UNLOCKED` in lock mode (stderr and
+  kernel log; failures add `XYLDARA_LOGIN_ERROR`/`XYLDARA_LOCK_ERROR ...
   reason=`).
 
 ## Planned layers (later releases)
@@ -296,37 +298,37 @@ builds the experience, services, runtime, and ecosystem.
 | Layer | Choice | State |
 | --- | --- | --- |
 | More Settings change controls | Other system settings (locale, time zone, network proxy, and similar) | Done in 0.7.0: time zone, language, keyboard layout (console keymap and labwc layout for new sessions), and network proxy (saved config and profile script for new login shells) joined the resolution/scale controls with `wlr-randr`, the computer name field, clock format, network, and audio controls |
-| Per-user settings | Settings saved for the signed-in account instead of system-wide | Done in 0.7.0 (QEMU): as a normal user, the top-bar clock, keyboard layout, and network proxy are saved under `~/.config/yeeyee` (owner `yee:yee`) instead of `/etc`; the yee shell shows the user's clock, and `yee-session` applies the user's keyboard layout (user labwc environment file) and proxy (session environment) on the next sign-in of that account. `root` keeps writing the `/etc` system defaults; computer name, time zone, language, and console keymap stay system-wide and answer "System-wide changes need the root account." for a normal user |
-| Multi-user login | PAM accounts beyond `root`, session picker | Done in 0.7.0 (QEMU): the live image has `root` (`yeeyee`) and `yee` (`yeeuser`, uid 1000, `/home/yee`); the login screen has a session picker (click a chip or Left/Right), PAM checks the selected account, and `yee-login` starts `yee-session` as that account (`root` in the tty1 logind session, `yee` via `runuser -l` with `/run/user/1000` and `seatd`). Per-user clock format, keyboard layout, and proxy are done (see Per-user settings); not started: a user management UI, password change, persistent accounts (the live image is RAM-only), and running system-wide controls (NetworkManager/polkit, hostname, time zone, language, console keymap) as an unprivileged account (they still need root) |
+| Per-user settings | Settings saved for the signed-in account instead of system-wide | Done in 0.7.0 (QEMU): as a normal user, the top-bar clock, keyboard layout, and network proxy are saved under `~/.config/xyldara` (owner `xyldara:xyldara`) instead of `/etc`; the xyldara shell shows the user's clock, and `xyldara-session` applies the user's keyboard layout (user labwc environment file) and proxy (session environment) on the next sign-in of that account. `root` keeps writing the `/etc` system defaults; computer name, time zone, language, and console keymap stay system-wide and answer "System-wide changes need the root account." for a normal user |
+| Multi-user login | PAM accounts beyond `root`, session picker | Done in 0.7.0 (QEMU): the live image has `root` (`xyldara`) and `xyldara` (`xyldarauser`, uid 1000, `/home/xyldara`); the login screen has a session picker (click a chip or Left/Right), PAM checks the selected account, and `xyldara-login` starts `xyldara-session` as that account (`root` in the tty1 logind session, `xyldara` via `runuser -l` with `/run/user/1000` and `seatd`). Per-user clock format, keyboard layout, and proxy are done (see Per-user settings); not started: a user management UI, password change, persistent accounts (the live image is RAM-only), and running system-wide controls (NetworkManager/polkit, hostname, time zone, language, console keymap) as an unprivileged account (they still need root) |
 
-## YeeYee layers (planned)
+## Xyldara layers (planned)
 
-- **YeeYeeFS management layer:** lives on top of Linux file systems. It is a
+- **XyldaraFS management layer:** lives on top of Linux file systems. It is a
   management/UX layer and package layout, not a replacement kernel file
   system. Not started; design must be documented before code.
-- **YeeYee Runtime (YYR):** proprietary application runtime for `.yee`
+- **Xyldara Runtime (XYR):** proprietary application runtime for `.xyldara`
   packages with manifests, signatures, permissions, and sandboxed execution.
-  Backends planned: native Linux and YeeYee applications first; Windows
+  Backends planned: native Linux and Xyldara applications first; Windows
   compatibility only through an optional, separately tested backend.
-- **YeeYee Setup:** first-boot wizard for network, hardware, drivers (with
+- **Xyldara Setup:** first-boot wizard for network, hardware, drivers (with
   explicit approval, never silent installs), account, locale, time zone,
   privacy, and updates.
-- **YeeYee AI:** optional assistant. The existing `YeeYeeAI/` 0.2.0 Python
+- **Xyldara AI:** optional assistant. The existing `XyldaraAI/` 0.2.0 Python
   core is preserved for later integration. The OS must work offline and
   without AI; privileged changes require explicit approval.
-- **YeeYee Browser:** original Qt-based privacy browser. Not started; do not
+- **Xyldara Browser:** original Qt-based privacy browser. Not started; do not
   claim completion without real engine integration and tests.
-- **YeeYee Defender:** integrity, signature, scanning, firewall UI,
+- **Xyldara Defender:** integrity, signature, scanning, firewall UI,
   quarantine, logs, and update verification inside established Linux security
   mechanisms. Not started.
-- **YeeYee Store:** signed repositories, discovery, install/update/remove.
+- **Xyldara Store:** signed repositories, discovery, install/update/remove.
   Not started.
 
 ## Module boundaries
 
 - Every component is a separate directory/package with its own build and
   tests, so parts can be upgraded independently.
-- Proprietary YeeYee code stays under `LicenseRef-YeeYeeOS-Proprietary`.
+- Proprietary Xyldara code stays under `LicenseRef-XyldaraOS-Proprietary`.
   Arch packages and third-party components keep their own licenses; see
   [LICENSING.md](LICENSING.md).
 - The live ISO profile is isolated in `linux/archiso/profile/`; the build
@@ -336,28 +338,30 @@ builds the experience, services, runtime, and ecosystem.
 
 1. OVMF firmware starts `EFI/BOOT/BOOTX64.EFI` (systemd-boot) from the
    attached FAT EFI system partition.
-2. systemd-boot loads `yee/boot/x86_64/vmlinuz-linux` and
-   `initramfs-linux.img` with `archisobasedir=yee archisosearchuuid=...`.
+2. systemd-boot loads `xyldara/boot/x86_64/vmlinuz-linux` and
+   `initramfs-linux.img` with `archisobasedir=xyldara archisosearchuuid=...`.
 3. The archiso initramfs hooks find the ISO by UUID, mount
-   `yee/x86_64/airootfs.sfs` as the live root, and switch to it.
-4. systemd starts the base system; `yee-release.service` prints
-   `YEEYEEOS_LINUX_BOOT_OK ...` on the console and kernel log;
-   `yee-hwd.service` writes `/run/yeeyee/hardware.json`.
+   `xyldara/x86_64/airootfs.sfs` as the live root, and switch to it.
+4. systemd starts the base system; `xyldara-release.service` prints
+   `XYLDARA_LINUX_BOOT_OK ...` on the console and kernel log;
+   `xyldara-splash.service` draws the XYLDARA OS console boot splash (emblem,
+   wordmark, tagline) and clears the screen; `xyldara-hwd.service` writes
+   `/run/xyldara/hardware.json`.
 5. agetty auto-logs in `root` on tty1 and ttyS0, and `getty@tty2.service`
    shows a text login on tty2 (`Ctrl+Alt+F2`); `/etc/profile.d` runs
-   `yee-welcome` to show the YeeYeeOS Linux banner.
-6. On tty1, `/root/.bash_profile` runs `yee-login`, which starts labwc with
-   `/etc/yee-login/labwc/rc.xml` and `yee-lockscreen --login`. The login
-   screen shows the session picker (`root` and `yee`); the password of the
-   selected account (`root` / `yeeyee` or `yee` / `yeeuser`) is checked with
+   `xyldara-welcome` to show the XYLDARA OS banner.
+6. On tty1, `/root/.bash_profile` runs `xyldara-login`, which starts labwc with
+   `/etc/xyldara-login/labwc/rc.xml` and `xyldara-lockscreen --login`. The login
+   screen shows the session picker (`root` and `xyldara`); the password of the
+   selected account (`root` / `xyldara` or `xyldara` / `xyldarauser`) is checked with
    PAM and the chosen name goes into the result file.
-7. After sign-in, `yee-session` runs as the selected account: it starts
+7. After sign-in, `xyldara-session` runs as the selected account: it starts
    `pipewire`, waits for its socket, then starts `wireplumber`; it applies the
-   account's per-user settings when present (`~/.config/yeeyee/proxy.conf`
+   account's per-user settings when present (`~/.config/xyldara/proxy.conf`
    exports the proxy, `keyboard.conf` becomes the user labwc environment
-   file), then starts `labwc`; labwc's autostart starts `yee-shell`, which
+   file), then starts `labwc`; labwc's autostart starts `xyldara-shell`, which
    loads the QML shell over layer-shell, reads the user clock file first, and
-   writes the `YEEYEEOS_SHELL_READY ...` marker. Non-root sessions use
+   writes the `XYLDARA_SHELL_READY ...` marker. Non-root sessions use
    `runuser -l`, `/run/user/<uid>`, a private session bus, and `seatd` for
    DRM/input. ttyS0 stays a root shell.
 8. `NetworkManager` (with `wpa_supplicant`) and `systemd-resolved` run in the

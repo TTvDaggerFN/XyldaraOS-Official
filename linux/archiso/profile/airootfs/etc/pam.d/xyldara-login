@@ -1,0 +1,6 @@
+#%PAM-1.0
+# SPDX-License-Identifier: LicenseRef-XyldaraOS-Proprietary
+# PAM service used by the XYLDARA OS login manager and lock screen
+# (xyldara-lockscreen). Passwords are checked against the system account.
+auth       required   pam_unix.so
+account    required   pam_unix.so

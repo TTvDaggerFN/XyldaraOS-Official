@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Xyldara Control
+Name[de]=Xyldara Control
+Comment=XYLDARA OS settings and control center
+Comment[de]=XYLDARA OS Einstellungen und Systemsteuerung
+Exec=/usr/local/bin/xyldara-control
+Icon=xyldara-app-icon
+Terminal=false
+Categories=Settings;System;
+Keywords=xyldara;settings;control;network;audio;display;
+StartupNotify=true

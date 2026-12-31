@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 560 140" width="560" height="140" role="img" aria-label="XYLDARA OS">
+  <title>XYLDARA OS monochrome logo (light, for dark backgrounds)</title>
+  <g transform="translate(20 30) scale(1.25)" fill="#FFFFFF">
+    <path fill-rule="evenodd" d="M8 8 H26 L56 56 H38 Z M56 8 H38 L8 56 H26 Z"/>
+    <path d="M32 25 L39 32 L32 39 L25 32 Z"/>
+  </g>
+  <text x="122" y="76" fill="#FFFFFF" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="44" font-weight="700" letter-spacing="3">XYLDARA OS</text>
+  <text x="124" y="95" fill="#FFFFFF" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="12" font-weight="600" letter-spacing="3.4">BEYOND THE EXPECTED.</text>
+</svg>

@@ -1,4 +1,4 @@
 #!/bin/sh
-# SPDX-License-Identifier: LicenseRef-YeeYeeOS-Proprietary
-# Start the YeeYeeOS shell (desktop, top bar, dock and Start launcher) on labwc.
-/usr/local/bin/yee-shell 2>&1 | logger -t yee-shell &
+# SPDX-License-Identifier: LicenseRef-XyldaraOS-Proprietary
+# Start the XYLDARA OS shell (desktop, top bar, dock and Start launcher) on labwc.
+/usr/local/bin/xyldara-shell 2>&1 | logger -t xyldara-shell &

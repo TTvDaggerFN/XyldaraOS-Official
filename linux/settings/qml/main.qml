@@ -1,5 +1,5 @@
-// SPDX-License-Identifier: LicenseRef-YeeYeeOS-Proprietary
-// YeeYee Settings 0.7.0: reads the yee-hwd hardware report, runtime facts,
+// SPDX-License-Identifier: LicenseRef-XyldaraOS-Proprietary
+// Xyldara Control 0.7.0: reads the xyldara-hwd hardware report, runtime facts,
 // NetworkManager state, and the PipeWire/WirePlumber audio state. The Network
 // pane can scan Wi-Fi, join a network, and disconnect or reconnect devices;
 // the Audio pane lists the output devices, the input source, and playback
@@ -8,7 +8,7 @@
 // devices while the pane is open). The System pane sets the computer name
 // (hostnamectl) and the time zone and language (timedatectl / localectl); the
 // Display pane writes top-bar clock options to
-// /etc/yeeyee/display.conf for the YeeYee shell and lists and changes the
+// /etc/xyldara/display.conf for the Xyldara shell and lists and changes the
 // labwc output mode and scale with wlr-randr. Up/Down or Left/Right switch
 // panes; F5 refreshes. All values come from the live system.
 import QtQuick
@@ -21,7 +21,7 @@ Window {
     minimumWidth: 820
     minimumHeight: 460
     visible: true
-    title: "YeeYee Settings"
+    title: "Xyldara Control"
     color: "#101317"
 
     property color cGraphite: "#171A1F"
@@ -68,7 +68,7 @@ Window {
     property string proxyMessage: ""
     property bool proxyMessageOk: true
 
-    // Display pane control state: top-bar clock in /etc/yeeyee/display.conf
+    // Display pane control state: top-bar clock in /etc/xyldara/display.conf
     // and the labwc output mode/scale from wlr-randr.
     property var dispInfo: ({})
     property string dispMessage: ""
@@ -381,8 +381,9 @@ Window {
             add("Architecture", sys.arch);
             add("Machine", [sys.vendor, sys.product].filter(function (x) { return x; }).join(" "));
             add("Product version", sys.product_version);
-            add("Desktop", "Wayland via labwc  ·  YeeYeeOS Qt 6 / QML shell  ·  YeeYee login manager");
-            add("License", "YeeYeeOS components are proprietary  ·  Linux kernel GPLv2  ·  Arch packages keep their own licenses");
+            add("Desktop", "Wayland via labwc  ·  XYLDARA OS Qt 6 / QML shell  ·  Xyldara Control  ·  Xyldara login manager");
+            add("Brand", "XYLDARA OS — Beyond the Expected.  ·  Developed by YeeYeeDevelopment");
+            add("License", "XYLDARA OS components are proprietary  ·  Linux kernel GPLv2  ·  Arch packages keep their own licenses");
         } else if (pane === "hardware") {
             add("CPU", (cpu.model || "Unknown CPU") + (cpu.cores ? "  ·  " + cpu.cores + " logical cores" : ""));
             add("CPU vendor", cpu.vendor);
@@ -567,19 +568,17 @@ Window {
                 width: 26
                 height: 26
                 radius: 7
-                color: win.cRed
+                color: "#1B2027"
+                border.width: 1
+                border.color: "#3A424E"
                 anchors.verticalCenter: parent.verticalCenter
-                Text {
+                XyldaraEmblem {
                     anchors.centerIn: parent
-                    text: "Y"
-                    color: "#FFFFFF"
-                    font.family: "DejaVu Sans"
-                    font.pixelSize: 14
-                    font.weight: Font.Bold
+                    size: 15
                 }
             }
             Text {
-                text: "YeeYee Settings"
+                text: "Xyldara Control"
                 color: win.cWhite
                 font.family: "DejaVu Sans"
                 font.pixelSize: 16
@@ -743,7 +742,7 @@ Window {
             anchors.bottom: parent.bottom
             anchors.bottomMargin: 14
             wrapMode: Text.WordWrap
-            text: "YeeYeeOS Linux 0.7.0  ·  Live session\n↑ ↓ panes  ·  F5 refresh"
+            text: "XYLDARA OS 0.7.0  ·  Live session\n↑ ↓ panes  ·  F5 refresh"
             color: win.cMetalDim
             font.family: "DejaVu Sans"
             font.pixelSize: 11
@@ -1684,7 +1683,7 @@ Window {
                 }
 
                 // Network proxy control for the System pane: writes
-                // /etc/yeeyee/proxy.conf and /etc/profile.d/yee-proxy.sh.
+                // /etc/xyldara/proxy.conf and /etc/profile.d/xyldara-proxy.sh.
                 Rectangle {
                     visible: win.pane === "system"
                     width: rowsCol.width
@@ -1777,7 +1776,7 @@ Window {
                             wrapMode: Text.Wrap
                             text: win.proxyMessage.length
                                   ? win.proxyMessage
-                                  : "Sets http_proxy / https_proxy for new login shells  ·  saved in /etc/yeeyee/proxy.conf"
+                                  : "Sets http_proxy / https_proxy for new login shells  ·  saved in /etc/xyldara/proxy.conf"
                             color: win.proxyMessage.length > 0 && !win.proxyMessageOk
                                    ? "#F05A5A"
                                    : (win.proxyMessage.length ? "#4CC38A" : win.cMetalDim)
@@ -1912,8 +1911,8 @@ Window {
                     }
                 }
 
-                // Top-bar clock controls for the Display pane. The YeeYee
-                // shell reads /etc/yeeyee/display.conf and applies changes.
+                // Top-bar clock controls for the Display pane. The Xyldara
+                // shell reads /etc/xyldara/display.conf and applies changes.
                 Rectangle {
                     visible: win.pane === "display"
                     width: rowsCol.width
@@ -1959,7 +1958,7 @@ Window {
                             wrapMode: Text.Wrap
                             text: win.dispMessage.length
                                   ? win.dispMessage
-                                  : "Writes " + (win.dispInfo.path || "/etc/yeeyee/display.conf")
+                                  : "Writes " + (win.dispInfo.path || "/etc/xyldara/display.conf")
                                     + "; the top-bar clock updates within a second."
                             color: win.dispMessage.length > 0 && !win.dispMessageOk
                                    ? "#F05A5A"

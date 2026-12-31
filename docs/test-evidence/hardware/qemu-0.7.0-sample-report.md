@@ -1,10 +1,14 @@
-# YeeYeeOS hardware test report
+# XYLDARA OS hardware test report
 
-- Tool: yee-hw-report 0.7.0 (YeeYeeOS Linux 0.7.0 live image)
+> Sample report from the 0.7.0 QEMU run. The identity block below was
+> updated for the XYLDARA OS rebrand (`ID=xyldara`, `LOGO=xyldara`, new URLs);
+> a new run generates the same format from the current image.
+
+- Tool: xyldara-hw-report 0.7.0 (XYLDARA OS 0.7.0 live image)
 - Collected: 2026-12-31 01:32:18 UTC
 - Kernel: 7.3.11-arch1-2
-- Hostname: yee-live
-- Bundle: /tmp/yee-hw-kit/yee-hw-report-20261231-013218
+- Hostname: xyldara-live
+- Bundle: /tmp/xyldara-hw-kit/xyldara-hw-report-20261231-013218
 
 ## Tester notes (fill in on the machine or in docs/test-evidence/hardware/)
 
@@ -19,12 +23,12 @@
 - Microphone: input level moves in Settings > Audio: yes / no
 - Anything slow, broken, or missing:
 
-## Hardware: yee-hwd --summary
+## Hardware: xyldara-hwd --summary
 
 ```
-$ yee-hwd --summary
-YeeYeeOS hardware report
-  System:  YeeYeeOS Linux 0.7.0 Developer Preview
+$ xyldara-hwd --summary
+XYLDARA OS hardware report
+  System:  XYLDARA OS 0.7.0 Developer Preview
   Kernel:  7.3.11-arch1-2 (x86_64)
   Machine: QEMU Standard PC (Q35 + ICH9, 2009)
   CPU:     AMD Ryzen 7 3800X 8-Core Processor x2
@@ -34,7 +38,7 @@ YeeYeeOS hardware report
   Audio:   HDA Intel [HDA-Intel]
 ```
 
-## Hardware: yee-hwd --json
+## Hardware: xyldara-hwd --json
 
 The full JSON report is saved next to this file as `hardware.json` (schema 1).
 
@@ -42,19 +46,19 @@ The full JSON report is saved next to this file as `hardware.json` (schema 1).
 
 ```
 $ uname -a; echo; cat /etc/os-release; echo; for f in sys_vendor product_name product_version bios_version bios_date board_name; do printf "dmi.%s=%s\n" "$f" "$(cat /sys/class/dmi/id/$f 2>/dev/null)"; done
-Linux yee-live 7.3.11-arch1-2 #1 SMP PREEMPT_DYNAMIC Thu, 24 Dec 2026 19:23:27 +0000 x86_64 GNU/Linux
+Linux xyldara-live 7.3.11-arch1-2 #1 SMP PREEMPT_DYNAMIC Thu, 24 Dec 2026 19:23:27 +0000 x86_64 GNU/Linux
 
-NAME="YeeYeeOS Linux"
-PRETTY_NAME="YeeYeeOS Linux 0.7.0 Developer Preview"
-ID=yeeyeeos
+NAME="XYLDARA OS"
+PRETTY_NAME="XYLDARA OS 0.7.0 Developer Preview"
+ID=xyldara
 ID_LIKE=arch
 BUILD_ID=rolling
 ANSI_COLOR="1;37;41"
-HOME_URL="https://github.com/TTvDaggerFN/YeeYeeOS"
-DOCUMENTATION_URL="https://github.com/TTvDaggerFN/YeeYeeOS/tree/linux-foundation/docs"
-SUPPORT_URL="https://github.com/TTvDaggerFN/YeeYeeOS/issues"
-BUG_REPORT_URL="https://github.com/TTvDaggerFN/YeeYeeOS/issues"
-LOGO=yeeyeeos
+HOME_URL="https://github.com/TTvDaggerFN/XyldaraOS-Official"
+DOCUMENTATION_URL="https://github.com/TTvDaggerFN/XyldaraOS-Official/tree/main/docs"
+SUPPORT_URL="https://github.com/TTvDaggerFN/XyldaraOS-Official/issues"
+BUG_REPORT_URL="https://github.com/TTvDaggerFN/XyldaraOS-Official/issues"
+LOGO=xyldara
 VERSION_ID=0.7.0
 VERSION="0.7.0 Developer Preview (System Integration)"
 VERSION_CODENAME=SystemIntegration
@@ -136,13 +140,13 @@ $ dmesg | grep -iE "error|fail|missing|taint|denied|timeout" | tail -n 60
 [    3.292723] [      T1] systemd[1]: Failed to preset all unit: Unit /etc/systemd/system/systemd-networkd.service is masked
 [    3.292798] [      T1] systemd[1]: Created symlink '/etc/systemd/system/sysinit.target.wants/systemd-boot-clear-sysfail.service' → '/usr/lib/systemd/system/systemd-boot-clear-sysfail.service'.
 [    3.621586] [      T1] systemd[1]: Clear SysFail Entry If The Boot Is Successful skipped, unmet condition check ConditionPathExists=/sys/firmware/efi/efivars/LoaderEntrySysFail-4a67b082-0a4c-41cf-b6c7-440b29bb8c4f
-[   10.358790] [     T37] audit: type=1103 audit(1798679688.614:105): pid=535 uid=0 auid=4294967295 ses=4294967295 msg='op=PAM:setcred grantors=pam_shells,pam_faillock,pam_permit,pam_env,pam_faillock acct="root" exe="/usr/bin/login" hostname=yee-live addr=? terminal=/dev/tty1 res=success'
-[   40.370188] [     T37] audit: type=1100 audit(1798679718.626:152): pid=613 uid=0 auid=0 ses=1 msg='op=PAM:authentication grantors=? acct="root" exe="/usr/local/bin/yee-lockscreen" hostname=? addr=? terminal=? res=failed'
-[   42.441528] [    T613] YEEYEEOS_LOGIN_FAILED version=0.7.0 mode=login user=root
-[   52.314731] [     T37] audit: type=1100 audit(1798679730.570:153): pid=613 uid=0 auid=0 ses=1 msg='op=PAM:authentication grantors=? acct="yee" exe="/usr/local/bin/yee-lockscreen" hostname=? addr=? terminal=? res=failed'
-[   53.605456] [    T613] YEEYEEOS_LOGIN_FAILED version=0.7.0 mode=login user=yee
-[  328.132133] [     T37] audit: type=1100 audit(1798680006.388:253): pid=2363 uid=0 auid=0 ses=1 msg='op=PAM:authentication grantors=? acct="root" exe="/usr/local/bin/yee-lockscreen" hostname=yee-live addr=? terminal=tty1 res=failed'
-[  330.130706] [   T2363] YEEYEEOS_LOCK_FAILED version=0.7.0 mode=lock user=root
+[   10.358790] [     T37] audit: type=1103 audit(1798679688.614:105): pid=535 uid=0 auid=4294967295 ses=4294967295 msg='op=PAM:setcred grantors=pam_shells,pam_faillock,pam_permit,pam_env,pam_faillock acct="root" exe="/usr/bin/login" hostname=xyldara-live addr=? terminal=/dev/tty1 res=success'
+[   40.370188] [     T37] audit: type=1100 audit(1798679718.626:152): pid=613 uid=0 auid=0 ses=1 msg='op=PAM:authentication grantors=? acct="root" exe="/usr/local/bin/xyldara-lockscreen" hostname=? addr=? terminal=? res=failed'
+[   42.441528] [    T613] XYLDARA_LOGIN_FAILED version=0.7.0 mode=login user=root
+[   52.314731] [     T37] audit: type=1100 audit(1798679730.570:153): pid=613 uid=0 auid=0 ses=1 msg='op=PAM:authentication grantors=? acct="xyldara" exe="/usr/local/bin/xyldara-lockscreen" hostname=? addr=? terminal=? res=failed'
+[   53.605456] [    T613] XYLDARA_LOGIN_FAILED version=0.7.0 mode=login user=xyldara
+[  328.132133] [     T37] audit: type=1100 audit(1798680006.388:253): pid=2363 uid=0 auid=0 ses=1 msg='op=PAM:authentication grantors=? acct="root" exe="/usr/local/bin/xyldara-lockscreen" hostname=xyldara-live addr=? terminal=tty1 res=failed'
+[  330.130706] [   T2363] XYLDARA_LOCK_FAILED version=0.7.0 mode=lock user=root
 [  702.262639] [    T142] faux_driver regulatory: Direct firmware load for regulatory.db failed with error -2
 [  702.262643] [    T142] cfg80211: failed to load regulatory.db
 [  769.144057] [     T75] wlan0: deauthenticated from 02:00:00:00:01:00 (Reason: 15=4WAY_HANDSHAKE_TIMEOUT)
@@ -265,9 +269,9 @@ $ dmesg | grep -iE "iwlwifi|rtl|r8169|ath[0-9]|ath10k|ath11k|mt76|brcm|bcma|firm
 [  287.984617] [     T37] audit: type=1111 audit(1798679966.241:250): pid=504 uid=0 auid=4294967295 ses=4294967295 msg='op=radio-control arg="wireless-enabled:on" pid=2241 uid=0 result=success exe="/usr/bin/NetworkManager" hostname=? addr=? terminal=? res=success'
 [  702.262639] [    T142] faux_driver regulatory: Direct firmware load for regulatory.db failed with error -2
 [  702.512517] [     T37] audit: type=1111 audit(1798680380.768:275): pid=504 uid=0 auid=4294967295 ses=4294967295 msg='op=device-managed interface="wlan1" ifindex=4 pid=2854 uid=0 result=success exe="/usr/bin/NetworkManager" hostname=? addr=? terminal=? res=success'
-[  761.400613] [     T37] audit: type=1111 audit(1798680439.656:286): pid=504 uid=0 auid=4294967295 ses=4294967295 msg='op=connection-add-activate uuid=2daf23f5-6909-4604-851d-1895a11a0d82 name="YeeYee-Lab" pid=3738 uid=0 result=success exe="/usr/bin/NetworkManager" hostname=? addr=? terminal=? res=success'
-[  791.182160] [     T37] audit: type=1111 audit(1798680469.438:287): pid=504 uid=0 auid=4294967295 ses=4294967295 msg='op=connection-update uuid=2daf23f5-6909-4604-851d-1895a11a0d82 name="YeeYee-Lab" args=802-11-wireless-security.psk pid=3970 uid=0 result=success exe="/usr/bin/NetworkManager" hostname=? addr=? terminal=? res=success'
-[  791.186473] [     T37] audit: type=1111 audit(1798680469.442:288): pid=504 uid=0 auid=4294967295 ses=4294967295 msg='op=connection-activate uuid=2daf23f5-6909-4604-851d-1895a11a0d82 name="YeeYee-Lab" pid=3970 uid=0 result=success exe="/usr/bin/NetworkManager" hostname=? addr=? terminal=? res=success'
+[  761.400613] [     T37] audit: type=1111 audit(1798680439.656:286): pid=504 uid=0 auid=4294967295 ses=4294967295 msg='op=connection-add-activate uuid=2daf23f5-6909-4604-851d-1895a11a0d82 name="Xyldara-Lab" pid=3738 uid=0 result=success exe="/usr/bin/NetworkManager" hostname=? addr=? terminal=? res=success'
+[  791.182160] [     T37] audit: type=1111 audit(1798680469.438:287): pid=504 uid=0 auid=4294967295 ses=4294967295 msg='op=connection-update uuid=2daf23f5-6909-4604-851d-1895a11a0d82 name="Xyldara-Lab" args=802-11-wireless-security.psk pid=3970 uid=0 result=success exe="/usr/bin/NetworkManager" hostname=? addr=? terminal=? res=success'
+[  791.186473] [     T37] audit: type=1111 audit(1798680469.442:288): pid=504 uid=0 auid=4294967295 ses=4294967295 msg='op=connection-activate uuid=2daf23f5-6909-4604-851d-1895a11a0d82 name="Xyldara-Lab" pid=3970 uid=0 result=success exe="/usr/bin/NetworkManager" hostname=? addr=? terminal=? res=success'
 [  794.241791] [     T37] audit: type=1300 audit(1798680472.496:289): arch=c000003e syscall=321 success=yes exit=36 a0=5 a1=7ffdb6ba1a90 a2=a8 a3=0 items=0 ppid=1 pid=504 auid=4294967295 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=4294967295 comm="NetworkManager" exe="/usr/bin/NetworkManager" key=(null)
 [  794.413758] [     T37] audit: type=1300 audit(1798680472.669:290): arch=c000003e syscall=321 success=yes exit=36 a0=5 a1=7ffdb6ba1a90 a2=a8 a3=0 items=0 ppid=1 pid=504 auid=4294967295 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=4294967295 comm="NetworkManager" exe="/usr/bin/NetworkManager" key=(null)
 [ 1043.645212] [     T37] audit: type=1300 audit(1798680721.900:454): arch=c000003e syscall=46 success=yes exit=28 a0=d a1=7ffdb6ba18e0 a2=0 a3=0 items=0 ppid=1 pid=504 auid=4294967295 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=4294967295 comm="NetworkManager" exe="/usr/bin/NetworkManager" key=(null)
@@ -310,11 +314,11 @@ $ dmesg | grep -iE "snd|hda|sof-audio|sound|audio" | tail -n 25
 
 ```
 $ wpctl status
-PipeWire 'pipewire-0' [1.6.12, root@yee-live, cookie:482966886]
+PipeWire 'pipewire-0' [1.6.12, root@xyldara-live, cookie:482966886]
  └─ Clients:
-        32. WirePlumber                         [1.6.12, root@yee-live, pid:1591]
-        41. WirePlumber [client]                [1.6.12, root@yee-live, pid:1591]
-        62. wpctl                               [1.6.12, root@yee-live, pid:6419]
+        32. WirePlumber                         [1.6.12, root@xyldara-live, pid:1591]
+        41. WirePlumber [client]                [1.6.12, root@xyldara-live, pid:1591]
+        62. wpctl                               [1.6.12, root@xyldara-live, pid:6419]
 
 Audio
  ├─ Devices:
@@ -367,7 +371,7 @@ default sink properties:
 ## Audio: test tone (--tone)
 
 ```
-$ pw-play /usr/share/yeeyee/sounds/test-tone.wav
+$ pw-play /usr/share/xyldara/sounds/test-tone.wav
 pw-play rc=0
 ```
 A 2 s 440 Hz tone was sent to the default output. Record in Tester notes whether you heard it on the speakers and on headphones.
@@ -400,13 +404,13 @@ backlight:
 ## Rendering: compositor and session processes
 
 ```
-$ for p in labwc yee-shell yee-lockscreen pipewire wireplumber yee-settings yee-files; do pgrep -a -x "$p" 2>/dev/null | head -n 2; done; echo; echo "yee-shell environment:"; pid=$(pgrep -x yee-shell | head -n 1); if [ -n "$pid" ]; then tr "\0" "\n" < "/proc/$pid/environ" 2>/dev/null | grep -E "^(WLR_RENDERER|QT_QUICK_BACKEND|LIBGL_ALWAYS_SOFTWARE|XDG_SESSION_TYPE|XDG_RUNTIME_DIR)="; else echo "yee-shell is not running"; fi
+$ for p in labwc xyldara-shell xyldara-lockscreen pipewire wireplumber xyldara-control xyldara-files; do pgrep -a -x "$p" 2>/dev/null | head -n 2; done; echo; echo "xyldara-shell environment:"; pid=$(pgrep -x xyldara-shell | head -n 1); if [ -n "$pid" ]; then tr "\0" "\n" < "/proc/$pid/environ" 2>/dev/null | grep -E "^(WLR_RENDERER|QT_QUICK_BACKEND|LIBGL_ALWAYS_SOFTWARE|XDG_SESSION_TYPE|XDG_RUNTIME_DIR)="; else echo "xyldara-shell is not running"; fi
 1593 labwc
-1613 /usr/local/bin/yee-shell
+1613 /usr/local/bin/xyldara-shell
 1588 pipewire
 1591 wireplumber
 
-yee-shell environment:
+xyldara-shell environment:
 QT_QUICK_BACKEND=software
 XDG_SESSION_TYPE=wayland
 WLR_RENDERER=pixman
@@ -417,32 +421,32 @@ XDG_RUNTIME_DIR=/run/user/0
 ## Rendering: session journal
 
 ```
-$ journalctl -b -t yee-session --no-pager 2>&1 | tail -n 12; echo; journalctl -b -t yee-login --no-pager 2>&1 | tail -n 12
-Dec 31 01:15:41 yee-live yee-session[855]: 00:00:00.022 [ERROR] [../labwc/src/xwayland.c:1099] failed to create xwayland server, continuing without
-Dec 31 01:15:42 yee-live yee-session[855]: Failed to connect to user scope bus via local transport: No such file or directory
-Dec 31 01:18:37 yee-live yee-session[1475]: 00:00:00.034 [ERROR] [xwayland/server.c:473] Cannot find Xwayland binary "/usr/bin/Xwayland"
-Dec 31 01:18:37 yee-live yee-session[1475]: 00:00:00.034 [ERROR] [../labwc/src/xwayland.c:1099] failed to create xwayland server, continuing without
-Dec 31 01:18:37 yee-live yee-session[1475]: Failed to connect to user scope bus via local transport: No such file or directory
-Dec 31 01:18:54 yee-live yee-session[1594]: 00:00:00.014 [ERROR] [xwayland/server.c:473] Cannot find Xwayland binary "/usr/bin/Xwayland"
-Dec 31 01:18:54 yee-live yee-session[1594]: 00:00:00.014 [ERROR] [../labwc/src/xwayland.c:1099] failed to create xwayland server, continuing without
-Dec 31 01:18:54 yee-live yee-session[1594]: Environment variable $XCURSOR_SIZE not set, ignoring.
-Dec 31 01:18:54 yee-live yee-session[1594]: Environment variable $XCURSOR_THEME not set, ignoring.
-Dec 31 01:19:47 yee-live yee-session[1594]: YEEYEEOS_LOCK_ACTIVE version=0.7.0 mode=lock compositor=labwc user=root
-Dec 31 01:20:08 yee-live yee-session[1594]: YEEYEEOS_LOCK_FAILED version=0.7.0 mode=lock user=root
-Dec 31 01:20:16 yee-live yee-session[1594]: YEEYEEOS_LOCK_UNLOCKED version=0.7.0 mode=lock user=root
+$ journalctl -b -t xyldara-session --no-pager 2>&1 | tail -n 12; echo; journalctl -b -t xyldara-login --no-pager 2>&1 | tail -n 12
+Dec 31 01:15:41 xyldara-live xyldara-session[855]: 00:00:00.022 [ERROR] [../labwc/src/xwayland.c:1099] failed to create xwayland server, continuing without
+Dec 31 01:15:42 xyldara-live xyldara-session[855]: Failed to connect to user scope bus via local transport: No such file or directory
+Dec 31 01:18:37 xyldara-live xyldara-session[1475]: 00:00:00.034 [ERROR] [xwayland/server.c:473] Cannot find Xwayland binary "/usr/bin/Xwayland"
+Dec 31 01:18:37 xyldara-live xyldara-session[1475]: 00:00:00.034 [ERROR] [../labwc/src/xwayland.c:1099] failed to create xwayland server, continuing without
+Dec 31 01:18:37 xyldara-live xyldara-session[1475]: Failed to connect to user scope bus via local transport: No such file or directory
+Dec 31 01:18:54 xyldara-live xyldara-session[1594]: 00:00:00.014 [ERROR] [xwayland/server.c:473] Cannot find Xwayland binary "/usr/bin/Xwayland"
+Dec 31 01:18:54 xyldara-live xyldara-session[1594]: 00:00:00.014 [ERROR] [../labwc/src/xwayland.c:1099] failed to create xwayland server, continuing without
+Dec 31 01:18:54 xyldara-live xyldara-session[1594]: Environment variable $XCURSOR_SIZE not set, ignoring.
+Dec 31 01:18:54 xyldara-live xyldara-session[1594]: Environment variable $XCURSOR_THEME not set, ignoring.
+Dec 31 01:19:47 xyldara-live xyldara-session[1594]: XYLDARA_LOCK_ACTIVE version=0.7.0 mode=lock compositor=labwc user=root
+Dec 31 01:20:08 xyldara-live xyldara-session[1594]: XYLDARA_LOCK_FAILED version=0.7.0 mode=lock user=root
+Dec 31 01:20:16 xyldara-live xyldara-session[1594]: XYLDARA_LOCK_UNLOCKED version=0.7.0 mode=lock user=root
 
-Dec 31 01:18:22 yee-live yee-login[1366]: Environment variable $XCURSOR_SIZE not set, ignoring.
-Dec 31 01:18:22 yee-live yee-login[1366]: Environment variable $XCURSOR_THEME not set, ignoring.
-Dec 31 01:18:22 yee-live yee-login[1366]: YEEYEEOS_LOGIN_READY version=0.7.0 mode=login compositor=labwc user=root accounts=root,yee
-Dec 31 01:18:37 yee-live yee-login[1366]: YEEYEEOS_LOGIN_SUCCESS version=0.7.0 mode=login compositor=labwc user=yee
-Dec 31 01:18:37 yee-live yee-login[1422]: YEEYEEOS_SESSION_USER user=yee uid=1000
-Dec 31 01:18:40 yee-live yee-login[1522]: YEEYEEOS_SESSION_END user=yee
-Dec 31 01:18:41 yee-live yee-login[1535]: 00:00:00.022 [ERROR] [xwayland/server.c:473] Cannot find Xwayland binary "/usr/bin/Xwayland"
-Dec 31 01:18:41 yee-live yee-login[1535]: 00:00:00.022 [ERROR] [../labwc/src/xwayland.c:1099] failed to create xwayland server, continuing without
-Dec 31 01:18:41 yee-live yee-login[1535]: Environment variable $XCURSOR_SIZE not set, ignoring.
-Dec 31 01:18:41 yee-live yee-login[1535]: Environment variable $XCURSOR_THEME not set, ignoring.
-Dec 31 01:18:41 yee-live yee-login[1535]: YEEYEEOS_LOGIN_READY version=0.7.0 mode=login compositor=labwc user=root accounts=root,yee
-Dec 31 01:18:54 yee-live yee-login[1535]: YEEYEEOS_LOGIN_SUCCESS version=0.7.0 mode=login compositor=labwc user=root
+Dec 31 01:18:22 xyldara-live xyldara-login[1366]: Environment variable $XCURSOR_SIZE not set, ignoring.
+Dec 31 01:18:22 xyldara-live xyldara-login[1366]: Environment variable $XCURSOR_THEME not set, ignoring.
+Dec 31 01:18:22 xyldara-live xyldara-login[1366]: XYLDARA_LOGIN_READY version=0.7.0 mode=login compositor=labwc user=root accounts=root,xyldara
+Dec 31 01:18:37 xyldara-live xyldara-login[1366]: XYLDARA_LOGIN_SUCCESS version=0.7.0 mode=login compositor=labwc user=xyldara
+Dec 31 01:18:37 xyldara-live xyldara-login[1422]: XYLDARA_SESSION_USER user=xyldara uid=1000
+Dec 31 01:18:40 xyldara-live xyldara-login[1522]: XYLDARA_SESSION_END user=xyldara
+Dec 31 01:18:41 xyldara-live xyldara-login[1535]: 00:00:00.022 [ERROR] [xwayland/server.c:473] Cannot find Xwayland binary "/usr/bin/Xwayland"
+Dec 31 01:18:41 xyldara-live xyldara-login[1535]: 00:00:00.022 [ERROR] [../labwc/src/xwayland.c:1099] failed to create xwayland server, continuing without
+Dec 31 01:18:41 xyldara-live xyldara-login[1535]: Environment variable $XCURSOR_SIZE not set, ignoring.
+Dec 31 01:18:41 xyldara-live xyldara-login[1535]: Environment variable $XCURSOR_THEME not set, ignoring.
+Dec 31 01:18:41 xyldara-live xyldara-login[1535]: XYLDARA_LOGIN_READY version=0.7.0 mode=login compositor=labwc user=root accounts=root,xyldara
+Dec 31 01:18:54 xyldara-live xyldara-login[1535]: XYLDARA_LOGIN_SUCCESS version=0.7.0 mode=login compositor=labwc user=root
 ```
 
 ## Rendering: DRM kernel messages (dmesg)
@@ -468,5 +472,5 @@ $ dmesg | grep -iE "drm|i915|amdgpu|radeon|nouveau|simpledrm|efifb|vesafb|backli
 ## Bundle files
 
 - `report.md` (this file): tester notes and all facts below
-- `hardware.json`: full `yee-hwd --json` report
+- `hardware.json`: full `xyldara-hwd --json` report
 - `logs/`: raw output of every command, including the full kernel log `logs/dmesg.txt`

@@ -1,0 +1,12 @@
+[Unit]
+Description=XYLDARA OS release marker
+After=systemd-journald.service
+Before=getty.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/bin/xyldara-release
+
+[Install]
+WantedBy=multi-user.target

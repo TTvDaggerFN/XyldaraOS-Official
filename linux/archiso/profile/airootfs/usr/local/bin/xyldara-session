@@ -1,0 +1,96 @@
+#!/bin/sh
+# SPDX-License-Identifier: LicenseRef-XyldaraOS-Proprietary
+# Start the XYLDARA OS desktop session on tty1 after a successful PAM sign-in:
+# labwc (wlroots stacking Wayland compositor with window management) plus
+# xyldara-shell (desktop, top bar, dock, Start launcher). Started by xyldara-login as
+# the account chosen in the login screen's session picker; Super+L locks the
+# session with xyldara-lockscreen (ext-session-lock).
+uid=$(id -u)
+if [ -d "/run/user/$uid" ]; then
+    export XDG_RUNTIME_DIR="/run/user/$uid"
+else
+    export XDG_RUNTIME_DIR="/run/xyldara-session"
+    mkdir -p "$XDG_RUNTIME_DIR"
+    chmod 700 "$XDG_RUNTIME_DIR"
+fi
+export XDG_SESSION_TYPE=wayland
+export XDG_SESSION_DESKTOP=xyldara
+export XDG_CURRENT_DESKTOP=Xyldara
+export WLR_RENDERER=pixman
+export QT_QPA_PLATFORM=wayland
+export QT_QUICK_BACKEND=software
+export QT_WAYLAND_DISABLE_WINDOWDECORATION=1
+export LIBGL_ALWAYS_SOFTWARE=1
+
+# Unprivileged session (multi-user login): logind did not start a session bus
+# for this account (the tty1 logind session belongs to root), so start a
+# private one in the runtime directory for WirePlumber and the desktop.
+bus_pid=""
+if [ "$uid" != 0 ] && [ ! -S "$XDG_RUNTIME_DIR/bus" ]; then
+    bus_pid=$(dbus-daemon --session --fork --print-pid --nopidfile \
+        --address="unix:path=$XDG_RUNTIME_DIR/bus" 2>/dev/null || true)
+fi
+if [ -S "$XDG_RUNTIME_DIR/bus" ]; then
+    export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus"
+fi
+
+# Audio: PipeWire + WirePlumber. The Arch user units skip root
+# (ConditionUser=!root), so start the daemons directly in this session.
+pipewire >/dev/null 2>&1 &
+pw_pid=$!
+# Wait for the PipeWire socket before starting WirePlumber. WirePlumber 0.5
+# exits at once when the PipeWire daemon is not listening yet, so starting
+# both at the same time made the audio session racy.
+n=0
+while [ ! -S "$XDG_RUNTIME_DIR/pipewire-0" ] && [ "$n" -lt 50 ]; do
+    sleep 0.1
+    n=$((n + 1))
+done
+wireplumber >/dev/null 2>&1 &
+wp_pid=$!
+
+# Per-user settings (Xyldara Control as this user): a per-user network proxy
+# is exported to new sessions of this user, and a per-user keyboard layout is
+# passed to labwc through the user's labwc environment file (merged with the
+# system file) so the desktop layout applies on the next sign-in.
+cfgbase="${XDG_CONFIG_HOME:-$HOME/.config}"
+cfg="$cfgbase/xyldara"
+legacy_cfg="$cfgbase/yeeyee"
+# YeeYeeOS migration: copy the old per-user configuration directory to
+# the new name once. The old directory stays in place until the migration
+# is verified.
+if [ -d "$legacy_cfg" ] && [ ! -e "$cfg" ]; then
+    cp -a "$legacy_cfg" "$cfg" 2>/dev/null || true
+fi
+proxy_conf="$cfg/proxy.conf"
+[ -f "$proxy_conf" ] || proxy_conf="$legacy_cfg/proxy.conf"
+if [ -f "$proxy_conf" ]; then
+    proxy=$(sed -n 's/^http_proxy=//p' "$proxy_conf" | head -n 1)
+    if [ -n "$proxy" ]; then
+        export http_proxy="$proxy" https_proxy="$proxy"
+        export HTTP_PROXY="$proxy" HTTPS_PROXY="$proxy"
+        export no_proxy='localhost,127.0.0.1,::1' NO_PROXY='localhost,127.0.0.1,::1'
+    fi
+fi
+keyboard_conf="$cfg/keyboard.conf"
+[ -f "$keyboard_conf" ] || keyboard_conf="$legacy_cfg/keyboard.conf"
+if [ -f "$keyboard_conf" ]; then
+    layout=$(sed -n 's/^layout=//p' "$keyboard_conf" | head -n 1)
+    if [ -n "$layout" ]; then
+        labwc_env="${XDG_CONFIG_HOME:-$HOME/.config}/labwc/environment"
+        mkdir -p "$(dirname "$labwc_env")"
+        {
+            [ -f /etc/xdg/labwc/environment ] && grep -v '^XKB_DEFAULT_LAYOUT=' /etc/xdg/labwc/environment
+            printf 'XKB_DEFAULT_LAYOUT=%s\n' "$layout"
+        } > "$labwc_env"
+    fi
+fi
+
+session_user=$(id -un)
+printf 'XYLDARA_SESSION_START version=0.7.0 compositor=labwc shell=xyldara-shell user=%s\n' "$session_user" > /dev/console 2>/dev/null || true
+printf '<4>XYLDARA_SESSION_START version=0.7.0 compositor=labwc shell=xyldara-shell user=%s\n' "$session_user" > /dev/kmsg 2>/dev/null || true
+
+labwc 2>&1 | logger -t xyldara-session
+# labwc ended: stop the session bus and audio daemons started above so the
+# next session (another account) starts clean.
+kill $wp_pid $pw_pid $bus_pid 2>/dev/null || true

@@ -1,11 +1,11 @@
-// SPDX-License-Identifier: LicenseRef-YeeYeeOS-Proprietary
-// YeeYee Files 0.7.0: file manager for the YeeYeeOS Linux live desktop.
+// SPDX-License-Identifier: LicenseRef-XyldaraOS-Proprietary
+// Xyldara Files 0.7.0: file manager for the XYLDARA OS live desktop.
 // Lists folders, navigates the file system, previews text and images, copies,
 // moves, renames, trashes, deletes, creates folders, searches below the open
 // folder, and undoes operations on files and folders (single or multi-select).
 // Trashed items go to the freedesktop Trash
 // under ~/.local/share/Trash with a .trashinfo file. Delete moves the item to
-// a session undo area (~/.local/share/yee-files/undo) so Undo can restore
+// a session undo area (~/.local/share/xyldara-files/undo) so Undo can restore
 // it; the area is removed when the app exits. The live ISO runs from RAM, so
 // changes last only for the session.
 #include <QDateTime>
@@ -22,13 +22,13 @@
 #include <QQmlContext>
 #include <QUrl>
 
-class YeeFilesBackend final : public QObject {
+class XyldaraFilesBackend final : public QObject {
     Q_OBJECT
 public:
     // The GUI instance owns the session undo area and removes it on exit; the
     // --list CLI instance must not touch it.
     void enableSessionUndoArea() { m_ownsUndoArea = true; }
-    ~YeeFilesBackend() override
+    ~XyldaraFilesBackend() override
     {
         if (m_ownsUndoArea)
             removeTree(undoRoot());
@@ -527,7 +527,7 @@ public:
         add(QStringLiteral("Root"), QStringLiteral("/"));
         add(QStringLiteral("System config"), QStringLiteral("/etc"));
         add(QStringLiteral("Shared data"), QStringLiteral("/usr/share"));
-        add(QStringLiteral("YeeYee"), QStringLiteral("/usr/share/yeeyee"));
+        add(QStringLiteral("Xyldara"), QStringLiteral("/usr/share/xyldara"));
         add(QStringLiteral("Temporary"), QStringLiteral("/tmp"));
         add(QStringLiteral("Removable media"), QStringLiteral("/run/media"));
         return QString::fromUtf8(QJsonDocument(array).toJson(QJsonDocument::Compact));
@@ -677,7 +677,7 @@ private:
     // Session-only holding area for items removed with Delete.
     static QString undoRoot()
     {
-        return QDir(QDir::homePath()).filePath(QStringLiteral(".local/share/yee-files/undo"));
+        return QDir(QDir::homePath()).filePath(QStringLiteral(".local/share/xyldara-files/undo"));
     }
 
     // Move path into the session undo area so Undo can restore it. Returns
@@ -946,7 +946,7 @@ int main(int argc, char **argv)
     }
     if (listPathIndex >= 0) {
         QCoreApplication app(argc, argv);
-        YeeFilesBackend backend;
+        XyldaraFilesBackend backend;
         const QByteArray json = backend.list(QString::fromLocal8Bit(argv[listPathIndex])).toUtf8();
         fwrite(json.constData(), 1, size_t(json.size()), stdout);
         fputc('\n', stdout);
@@ -954,20 +954,23 @@ int main(int argc, char **argv)
     }
 
     QGuiApplication app(argc, argv);
-    app.setApplicationName(QStringLiteral("yee-files"));
-    app.setApplicationDisplayName(QStringLiteral("YeeYee Files"));
+    app.setApplicationName(QStringLiteral("xyldara-files"));
+    app.setApplicationDisplayName(QStringLiteral("Xyldara Files"));
     app.setApplicationVersion(QStringLiteral("0.7.0"));
     app.setOrganizationName(QStringLiteral("YeeYeeDevelopment"));
 
-    YeeFilesBackend backend;
+    XyldaraFilesBackend backend;
     backend.enableSessionUndoArea();
 
     QFont font(QStringLiteral("DejaVu Sans"));
     font.setPointSize(10);
     app.setFont(font);
 
-    const QString qmlDir = qEnvironmentVariable(
-        "YEE_FILES_QML", QStringLiteral("/usr/share/yeeyee/files"));
+    QString qmlDir = qEnvironmentVariable("XYLDARA_FILES_QML");
+    if (qmlDir.isEmpty())
+        qmlDir = qEnvironmentVariable("YEE_FILES_QML"); // legacy name
+    if (qmlDir.isEmpty())
+        qmlDir = QStringLiteral("/usr/share/xyldara/files");
     const QUrl url = QUrl::fromLocalFile(QDir(qmlDir).filePath(QStringLiteral("main.qml")));
 
     QQmlApplicationEngine engine;
@@ -977,7 +980,7 @@ int main(int argc, char **argv)
         &engine, &QQmlApplicationEngine::objectCreated, &app,
         [url](QObject *object, const QUrl &objectUrl) {
             if (!object && objectUrl == url) {
-                qCritical() << "yee-files: failed to load" << url.toString();
+                qCritical() << "xyldara-files: failed to load" << url.toString();
                 QCoreApplication::exit(2);
             }
         },
@@ -985,7 +988,7 @@ int main(int argc, char **argv)
 
     engine.load(url);
     if (engine.rootObjects().isEmpty()) {
-        qCritical() << "yee-files: no root window for" << url.toString();
+        qCritical() << "xyldara-files: no root window for" << url.toString();
         return 2;
     }
     return app.exec();

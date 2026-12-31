@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 800" width="1280" height="800" role="img" aria-label="XYLDARA OS boot splash">
+  <title>XYLDARA OS boot splash</title>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#12151B"/>
+      <stop offset="0.55" stop-color="#0D0F13"/>
+      <stop offset="1" stop-color="#0B0C0E"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.5" cy="0" r="0.62">
+      <stop offset="0" stop-color="#D62B2B" stop-opacity="0.22"/>
+      <stop offset="1" stop-color="#D62B2B" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="titanium" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#F2F4F7"/>
+      <stop offset="0.45" stop-color="#C3CAD4"/>
+      <stop offset="0.55" stop-color="#8E98A6"/>
+      <stop offset="1" stop-color="#6E7783"/>
+    </linearGradient>
+    <pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse">
+      <path d="M40 0 H0 V40" fill="none" stroke="#FFFFFF" stroke-opacity="0.035" stroke-width="1"/>
+    </pattern>
+  </defs>
+  <rect width="1280" height="800" fill="url(#bg)"/>
+  <rect width="1280" height="800" fill="url(#grid)"/>
+  <rect width="1280" height="420" fill="url(#glow)"/>
+  <g transform="translate(540 214) scale(3.1)">
+    <path fill="url(#titanium)" fill-rule="evenodd" d="M8 8 H26 L56 56 H38 Z M56 8 H38 L8 56 H26 Z"/>
+    <path fill="#D62B2B" d="M32 25 L39 32 L32 39 L25 32 Z"/>
+  </g>
+  <text x="640" y="520" text-anchor="middle" fill="#F2F4F7" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="56" font-weight="700" letter-spacing="10">XYLDARA OS</text>
+  <rect x="604" y="544" width="72" height="3" fill="#D62B2B"/>
+  <text x="640" y="584" text-anchor="middle" fill="#AEB6C2" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="16" font-weight="600" letter-spacing="6">BEYOND THE EXPECTED.</text>
+  <text x="640" y="720" text-anchor="middle" fill="#6E7783" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="12" letter-spacing="1.6">DEVELOPER PREVIEW 0.7.0  ·  ARCH LINUX FOUNDATION  ·  WAYLAND / QT 6</text>
+</svg>

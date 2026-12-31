@@ -1,95 +1,98 @@
-# YeeYeeOS visual identity
+# XYLDARA OS brand identity
 
-The visual direction comes from the earlier YeeYeeOS desktop preview. It was
-first implemented in the 0.6.0 `yee-shell` QML screen and now covers the
-0.7.0 login screen, lock screen, desktop, top bar, dock, Start launcher,
-YeeYee Settings (including the Network, Audio, System with the COMPUTER NAME and REGIONAL cards, and Display panes), YeeYee Files, and the labwc
-window theme (`/usr/share/themes/YeeYee/openbox-3/`). See
-`docs/screenshots/yee-login-0.7.0.png`,
-`yee-login-unfocused-0.7.0.png`, `yee-login-focused-0.7.0.png`,
-`yee-login-error-0.7.0.png`, `yee-login-yee-0.7.0.png`,
-`yee-login-yee-error-0.7.0.png`, `yee-desktop-yee-0.7.0.png`,
-`yee-login-returned-0.7.0.png`, `yee-login-yee-second-0.7.0.png`,
-`yee-desktop-yee-peruser-0.7.0.png`, `yee-desktop-yee-after-settings-0.7.0.png`,
-`yee-lockscreen-0.7.0.png`, `yee-desktop-0.7.0.png`,
-`yee-power-panel-0.7.0.png`, `yee-power-panel-restart-0.7.0.png`,
-`yee-power-panel-poweroff-0.7.0.png`, `yee-start-panel-0.7.0.png`,
-`yee-start-panel-mouse-0.7.0.png`, `yee-settings-0.7.0.png`,
-`yee-settings-maximized-0.7.0.png`, `yee-settings-minimized-0.7.0.png`,
-`yee-settings-moved-0.7.0.png`, `yee-settings-resized-0.7.0.png`,
-`yee-settings-titlebar-close-0.7.0.png`,
-`yee-settings-snap-base-0.7.0.png`, `yee-settings-snap-right-0.7.0.png`,
-`yee-settings-snap-unsnapped-0.7.0.png`, `yee-settings-snap-left-0.7.0.png`,
-`yee-settings-snap-corner-0.7.0.png`, `yee-settings-snap-top-0.7.0.png`,
-`yee-settings-snap-restored-0.7.0.png`,
-`yee-settings-corner-resized-0.7.0.png`,
-`yee-settings-corner-resized-tl-0.7.0.png`, `yee-settings-network-0.7.0.png`,
-`yee-settings-wifi-list-0.7.0.png`, `yee-settings-wifi-scan-0.7.0.png`,
-`yee-settings-wifi-join-0.7.0.png`,
-`yee-settings-wifi-join-failed-0.7.0.png`,
-`yee-settings-wifi-joined-0.7.0.png`,
-`yee-settings-audio-pane-0.7.0.png`,
-`yee-settings-audio-volume-down-0.7.0.png`,
-`yee-settings-audio-volume-up-0.7.0.png`,
-`yee-settings-audio-muted-0.7.0.png`,
-`yee-settings-audio-unmuted-0.7.0.png`,
-`yee-settings-audio-outputs-0.7.0.png`,
-`yee-settings-audio-output-picked-0.7.0.png`,
-`yee-settings-audio-output-back-0.7.0.png`,
-`yee-settings-network-disconnected-0.7.0.png`, `yee-files-0.7.0.png`,
-`yee-files-lab-0.7.0.png`, `yee-files-rename-dialog-0.7.0.png`,
-`yee-files-renamed-0.7.0.png`, `yee-files-copy-dialog-0.7.0.png`,
-`yee-files-copied-file-0.7.0.png`, `yee-files-copied-folder-0.7.0.png`,
-`yee-files-move-dialog-0.7.0.png`, `yee-files-moved-0.7.0.png`,
-`yee-files-delete-dialog-0.7.0.png`, `yee-files-deleted-0.7.0.png`,
-`yee-start-panel-search-0.7.0.png`, `yee-files-trash-0.7.0.png`,
-`yee-files-replace-dialog-0.7.0.png`, `yee-files-dragged-0.7.0.png`,
-`yee-settings-audio-input-0.7.0.png`, `yee-settings-audio-app-0.7.0.png`,
-`yee-settings-system-hostname-0.7.0.png`,
-`yee-settings-system-timezone-0.7.0.png`,
-`yee-settings-system-cst-0.7.0.png`,
-`yee-settings-system-locale-0.7.0.png`,
-`yee-settings-system-keyboard-0.7.0.png`,
-`yee-settings-system-proxy-before-0.7.0.png`,
-`yee-settings-system-proxy-0.7.0.png`,
-`yee-settings-system-proxy-cleared-0.7.0.png`,
-`yee-settings-display-clock-seconds-0.7.0.png`,
-`yee-settings-display-clock-12h-0.7.0.png`,
-`yee-settings-yee-system-0.7.0.png`,
-`yee-settings-yee-keyboard-0.7.0.png`,
-`yee-settings-yee-proxy-0.7.0.png`, `yee-settings-yee-clock-0.7.0.png`,
-`yee-settings-display-mode-1024-0.7.0.png`,
-`yee-settings-display-mode-back-0.7.0.png`,
-`yee-settings-display-scale-75-0.7.0.png`,
-`yee-settings-display-scale-back-0.7.0.png`,
-`yee-files-new-folder-dialog-0.7.0.png`, `yee-files-new-folder-0.7.0.png`,
-`yee-files-new-folder-undo-0.7.0.png`, `yee-files-search-0.7.0.png`,
-`yee-files-search-preview-0.7.0.png`, and
-`yee-files-search-revealed-0.7.0.png`.
+**XYLDARA OS** (short name **Xyldara**) is a Linux-based desktop operating
+system developed by **YeeYeeDevelopment**. Tagline: **Beyond the Expected.**
+Base: **Arch Linux**.
 
-## Direction
+The brand was renamed from YeeYeeOS on 2026-12-31. The visual direction comes
+from the earlier XYLDARA OS desktop preview, first implemented in the 0.6.0
+`xyldara-shell` QML screen. It now covers the 0.7.0 boot splash, systemd-boot
+entry, login screen, lock screen, desktop wallpaper, top bar, dock, Start
+launcher, Xyldara Control (System, Hardware, Network, Audio, Display panes),
+Xyldara Files, and the labwc window theme
+(`/usr/share/themes/Xyldara/openbox-3/`).
 
-- Graphite and black interface base.
-- Silver and metallic surfaces.
-- Restrained red accent lighting.
-- Translucent glass panels.
-- Rounded and angular industrial styling.
-- Smooth, lightweight animations; no effect may reduce stability.
-- Minimal clutter; content comes before decoration.
+## Brand system
+
+| Element | Rule |
+| --- | --- |
+| Product name | `XYLDARA OS` (uppercase), short name `Xyldara` |
+| Developer | `YeeYeeDevelopment` (unchanged by the rebrand) |
+| Tagline | `Beyond the Expected.` (uppercase kicker: `BEYOND THE EXPECTED.`) |
+| Emblem | Angular geometric X: two interlocking chevron blades with a crimson core |
+| Look | Premium industrial futuristic: graphite black, brushed titanium/silver, subtle crimson, translucent glass panels |
+| Avoid | Heavy neon, generic Linux mascots/branding, Windows-like window styling |
+
+## Logo and graphics assets
+
+All assets are original SVG files in [`branding/`](../branding/README.md) and
+are installed in the live image under `/usr/share/xyldara/branding/`
+(`xyldara-app-icon.svg` also at
+`/usr/share/icons/hicolor/scalable/apps/xyldara-app-icon.svg`).
+
+| File | Purpose |
+| --- | --- |
+| `branding/xyldara-emblem.svg` | Standalone geometric X emblem (dark backdrop, silver blades, crimson core) |
+| `branding/xyldara-emblem-mono.svg` | Monochrome emblem (`currentColor`, for single-color use) |
+| `branding/xyldara-logo-primary-dark.svg` | Primary horizontal logo with wordmark, for dark backgrounds |
+| `branding/xyldara-logo-primary-light.svg` | Primary horizontal logo with wordmark, for light backgrounds |
+| `branding/xyldara-logo-mono-light.svg` | Monochrome horizontal logo, light ink |
+| `branding/xyldara-logo-mono-dark.svg` | Monochrome horizontal logo, dark ink |
+| `branding/xyldara-app-icon.svg` | Application icon (emblem tile on graphite) |
+| `branding/xyldara-boot-splash.svg` | Boot splash artwork: emblem, wordmark, tagline |
+| `branding/xyldara-wallpaper.svg` | Desktop wallpaper branding artwork (emblem watermark, grid, crimson light) |
+
+In-product emblem component: `XyldaraEmblem.qml` (Qt Quick, scalable canvas
+drawing of the geometric X) is shipped in the shell, Xyldara Control, and
+Xyldara Files QML directories.
+
+Where the brand appears in the 0.7.0 image:
+
+- **Boot**: systemd-boot entry `XYLDARA OS 0.7.0 Developer Preview` (loader
+  title `XYLDARA OS`); console boot splash `xyldara-splash` (enabled
+  `xyldara-splash.service`) draws the X emblem, wordmark, tagline, and a
+  version line in graphite/silver/crimson ANSI colors, then clears the
+  screen; `/etc/issue`, `/etc/motd`, and `xyldara-welcome` show the emblem
+  and tagline.
+- **Login and lock screen**: dark grid backdrop, top-left emblem tile, brand
+  row `XYLDARA OS` / `BEYOND THE EXPECTED.`, large clock and date, crimson
+  focus/error ring; the session picker shows the selected account avatar
+  initial (`R` for root, `X` for xyldara).
+- **Desktop shell**: top-bar graphite emblem tile with `XYLDARA OS` and
+  `Developer Preview 0.7.0`; desktop watermark X emblem, kicker
+  `XYLDARA OS DESKTOP · 0.7.0 DEVELOPER PREVIEW`, headline, body text, and
+  tagline; dock Start glyph `X`; launcher header `Xyldara Launcher`.
+- **Applications**: Xyldara Control and Xyldara Files header emblem tile;
+  Xyldara Control shows a `Brand` fact line with the tagline; desktop entries
+  `/usr/share/applications/xyldara-control.desktop` and
+  `xyldara-files.desktop`.
+- **Theme**: labwc/openbox-3 window theme `Xyldara` (red active border,
+  silver title text, minimize/maximize/close icons on the right).
+
+Screenshots of the current user interface are in `docs/screenshots/` with the
+`xyldara-*-0.7.0.png` names.
 
 ## Palette tokens
 
 | Token | Value | Use |
 | --- | --- | --- |
-| `yee-black` | `#0B0C0E` | backdrop, deepest layer |
-| `yee-graphite` | `#171A1F` | window bodies, panels |
-| `yee-graphite-raised` | `#232830` | title bars, dock, raised surfaces |
-| `yee-metal` | `#AEB6C2` | silver text, borders, metallic edges |
-| `yee-metal-dim` | `#6E7783` | secondary text, inactive items |
-| `yee-red` | `#D62B2B` | focus ring, active state, restrained accent |
-| `yee-red-dim` | `#7A1B1B` | pressed/hover accent |
-| `yee-glass` | `rgba(23, 26, 31, 0.72)` | translucent panels with blur where cheap |
-| `yee-white` | `#F2F4F7` | primary text on dark surfaces |
+| `xyldara-black` | `#0B0C0E` | backdrop, deepest layer |
+| `xyldara-graphite` | `#171A1F` | window bodies, panels |
+| `xyldara-graphite-raised` | `#232830` | title bars, dock, raised surfaces |
+| `xyldara-metal` | `#AEB6C2` | silver text, borders, metallic edges |
+| `xyldara-metal-dim` | `#6E7783` | secondary text, inactive items |
+| `xyldara-red` | `#D62B2B` | focus ring, active state, restrained accent |
+| `xyldara-red-dim` | `#7A1B1B` | pressed/hover accent |
+| `xyldara-glass` | `rgba(23, 26, 31, 0.72)` | translucent panels with blur where cheap |
+| `xyldara-white` | `#F2F4F7` | primary text on dark surfaces |
+
+## Typography and spacing
+
+- System sans (DejaVu Sans) for interface text; uppercase, letter-spaced
+  kickers for brand lines (`XYLDARA OS DESKTOP`, `BEYOND THE EXPECTED.`).
+- Window titles 14 px semibold; brand wordmark 15-16 px semibold with wide
+  tracking; secondary text in `xyldara-metal-dim`.
+- 8 px spacing base; window padding 16-20 px; 1 px metallic borders.
 
 ## Shape and motion
 
@@ -101,20 +104,47 @@ window theme (`/usr/share/themes/YeeYee/openbox-3/`). See
 
 ## Naming
 
-- Product: **YeeYeeOS**
+- Product: **XYLDARA OS**; short name: **Xyldara**
 - Developer: **YeeYeeDevelopment**
-- Linux edition codename for 0.5.0: **Linux Foundation**
-- Linux edition codename for 0.6.0: **Desktop Foundation**
-- Linux edition codename for 0.7.0: **System Integration**
-- Live image hostname: `yee-live`
-- Window theme: `YeeYee` (labwc/openbox-3), red active border, silver title
-  text, minimize/maximize/close icons on the right
-- Login and lock screen: `yee-login` (login manager script),
-  `yee-lockscreen` (login greeter and session lock screen), PAM service
-  `yee-login`; the same dark grid backdrop, red YeeYee logo tile, large clock
-  and date, and red focus/error ring are shared by both modes. The login
-  screen's session picker uses pill chips below the avatar: the selected
-  account is red with white text, the others raised graphite with silver
-  text; the avatar shows the selected account's initial
-- Components: YeeYee Desktop, YeeYee Setup, YeeYee Runtime (YYR), YeeYee
-  Browser, YeeYee Defender, YeeYee Store, YeeYee AI
+- Tagline: **Beyond the Expected.**
+- Linux edition codenames: 0.5.0 **Linux Foundation**, 0.6.0 **Desktop
+  Foundation**, 0.7.0 **System Integration**
+- Live image hostname: `xyldara-live`
+- OS identity (`/etc/os-release`): `NAME="XYLDARA OS"`, `ID=xyldara`,
+  `LOGO=xyldara`, `PRETTY_NAME="XYLDARA OS 0.7.0 Developer Preview"`
+- Window theme: `Xyldara` (labwc/openbox-3)
+- Login and lock screen: `xyldara-login` (login manager script),
+  `xyldara-lockscreen` (login greeter and session lock screen), PAM service
+  `xyldara-login`. The login screen's session picker uses pill chips below
+  the avatar: the selected account is red with white text, the others raised
+  graphite with silver text; the avatar shows the selected account's initial.
+- Ecosystem names: Xyldara Desktop, Xyldara Launcher, Xyldara Control,
+  Xyldara Files, Xyldara Browser, Xyldara AI, Xyldara Runtime (XYR), Xyldara
+  Store, Xyldara Setup, Xyldara Defender
+
+### Renamed from YeeYeeOS
+
+| Previous name | Current name |
+| --- | --- |
+| YeeYeeOS | XYLDARA OS |
+| YeeYee Launcher | Xyldara Launcher |
+| YeeYee Control (YeeYee Settings) | Xyldara Control |
+| YeeYee Files | Xyldara Files |
+| YeeYee Browser | Xyldara Browser |
+| YeeYee AI | Xyldara AI |
+| YeeYee Runtime (YYR) | Xyldara Runtime (XYR) |
+| YeeYee Store | Xyldara Store |
+| YeeYeeDevelopment | YeeYeeDevelopment (unchanged) |
+
+### Compatibility aliases
+
+- `/usr/local/bin/yee-*` symlinks point to the current `xyldara-*` binaries
+  (`yee-settings` → `xyldara-control`).
+- `/etc/pam.d/yee-login` is an alias copy of `/etc/pam.d/xyldara-login`.
+- Old user and system config paths (`~/.config/yeeyee`, `/etc/yeeyee`) are
+  read as fallbacks; `~/.config/yeeyee` is copied once to
+  `~/.config/xyldara` by `xyldara-session` and the old directory is kept.
+- Old environment variables (`YEE_*`, `YEE_LOGIN_RESULT`) are read as
+  fallbacks.
+
+See [MIGRATION.md](MIGRATION.md) for the migration details.

@@ -1,6 +1,6 @@
-// SPDX-License-Identifier: LicenseRef-YeeYeeOS-Proprietary
-// YeeYee Settings 0.7.0: unified system settings window. It reads the
-// yee-hwd hardware report, runtime facts, NetworkManager state, and the
+// SPDX-License-Identifier: LicenseRef-XyldaraOS-Proprietary
+// Xyldara Control 0.7.0: unified system settings window. It reads the
+// xyldara-hwd hardware report, runtime facts, NetworkManager state, and the
 // PipeWire/WirePlumber audio state and shows them in QML panes (System,
 // Hardware, Network, Audio, Display). The Network pane can scan Wi-Fi, join a
 // network, and disconnect or reconnect devices through nmcli (NetworkManager);
@@ -9,11 +9,11 @@
 // per-application volume and mute through wpctl / pw-dump. The System pane
 // sets the computer name with hostnamectl and the time zone and language with
 // timedatectl / localectl; the Display pane writes top-bar clock options to
-// /etc/yeeyee/display.conf for the YeeYee shell and reads and changes the
+// /etc/xyldara/display.conf for the Xyldara shell and reads and changes the
 // labwc output mode and scale with wlr-randr. When the app runs as a normal
 // user (not root), the personal settings (top-bar clock, keyboard layout,
-// network proxy) are saved under $XDG_CONFIG_HOME/yeeyee (default
-// ~/.config/yeeyee) and apply to that user only; system-wide changes
+// network proxy) are saved under $XDG_CONFIG_HOME/xyldara (default
+// ~/.config/xyldara) and apply to that user only; system-wide changes
 // (computer name, time zone, language) need the root account. Results are
 // reported back to QML.
 #include <QCoreApplication>
@@ -658,9 +658,9 @@ bool setLocale(const QString &raw, QString *message)
     return true;
 }
 
-// Per-user settings (multi-user login): when YeeYee Settings runs as a normal
-// user, personal settings are saved under $XDG_CONFIG_HOME/yeeyee (default
-// ~/.config/yeeyee) and override the system defaults under /etc for that user
+// Per-user settings (multi-user login): when Xyldara Control runs as a normal
+// user, personal settings are saved under $XDG_CONFIG_HOME/xyldara (default
+// ~/.config/xyldara) and override the system defaults under /etc for that user
 // only. root keeps writing the system-wide files under /etc.
 bool isRootUser()
 {
@@ -675,14 +675,26 @@ bool requireRoot(QString *message)
     return false;
 }
 
-QString userConfigDir()
+QString userConfigBase()
 {
     QString base = qEnvironmentVariable("XDG_CONFIG_HOME");
     if (base.isEmpty()) {
         const QString home = qEnvironmentVariable("HOME");
         base = (home.isEmpty() ? QDir::homePath() : home) + QStringLiteral("/.config");
     }
-    return base + QStringLiteral("/yeeyee");
+    return base;
+}
+
+QString userConfigDir()
+{
+    return userConfigBase() + QStringLiteral("/xyldara");
+}
+
+// Legacy YeeYeeOS configuration directory: read-only fallback until the
+// session migration has copied it to ~/.config/xyldara.
+QString legacyUserConfigDir()
+{
+    return userConfigBase() + QStringLiteral("/yeeyee");
 }
 
 QString userKeyboardConfPath()
@@ -692,8 +704,12 @@ QString userKeyboardConfPath()
 
 QString readUserKeyboard()
 {
-    QFile file(userKeyboardConfPath());
-    if (file.open(QIODevice::ReadOnly)) {
+    const QStringList files = {userKeyboardConfPath(),
+                               legacyUserConfigDir() + QStringLiteral("/keyboard.conf")};
+    for (const QString &path : files) {
+        QFile file(path);
+        if (!file.open(QIODevice::ReadOnly))
+            continue;
         const QStringList lines = QString::fromUtf8(file.readAll()).split(QLatin1Char('\n'));
         for (const QString &raw : lines) {
             const QString line = raw.trimmed();
@@ -724,7 +740,7 @@ bool writeUserKeyboard(const QString &layout)
 // Keyboard layout for the System pane: console keymap through localectl
 // (/etc/vconsole.conf) and the labwc desktop layout for new sessions
 // (/etc/xdg/labwc/environment, XKB_DEFAULT_LAYOUT). A normal user sets a
-// per-user desktop layout in ~/.config/yeeyee/keyboard.conf (yee-session
+// per-user desktop layout in ~/.config/xyldara/keyboard.conf (xyldara-session
 // passes it to labwc on the next sign-in); the console keymap needs root.
 const QStringList &keyboardIds()
 {
@@ -852,20 +868,20 @@ bool setKeyboard(const QString &raw, QString *message)
 }
 
 // Network proxy for the System pane: root saves the system proxy in
-// /etc/yeeyee/proxy.conf and exports it to new login shells through
-// /etc/profile.d/yee-proxy.sh. A normal user saves a per-user proxy in
-// ~/.config/yeeyee/proxy.conf; yee-session exports it to new sessions of
+// /etc/xyldara/proxy.conf and exports it to new login shells through
+// /etc/profile.d/xyldara-proxy.sh. A normal user saves a per-user proxy in
+// ~/.config/xyldara/proxy.conf; xyldara-session exports it to new sessions of
 // that user.
 QString proxyConfPath()
 {
     if (!isRootUser())
         return userConfigDir() + QStringLiteral("/proxy.conf");
-    return QStringLiteral("/etc/yeeyee/proxy.conf");
+    return QStringLiteral("/etc/xyldara/proxy.conf");
 }
 
 QString proxyProfilePath()
 {
-    return QStringLiteral("/etc/profile.d/yee-proxy.sh");
+    return QStringLiteral("/etc/profile.d/xyldara-proxy.sh");
 }
 
 bool normalizeProxy(const QString &raw, QString *url, QString *error)
@@ -901,10 +917,18 @@ bool normalizeProxy(const QString &raw, QString *url, QString *error)
 
 QString readProxy()
 {
-    // A normal user's own proxy overrides the system proxy in /etc.
-    QStringList files{proxyConfPath()};
-    if (!isRootUser())
-        files.append(QStringLiteral("/etc/yeeyee/proxy.conf"));
+    // A normal user's own proxy overrides the system proxy in /etc. The
+    // legacy /etc/yeeyee and ~/.config/yeeyee files are read as fallbacks.
+    QStringList files;
+    if (isRootUser()) {
+        files << QStringLiteral("/etc/xyldara/proxy.conf")
+              << QStringLiteral("/etc/yeeyee/proxy.conf");
+    } else {
+        files << proxyConfPath()
+              << legacyUserConfigDir() + QStringLiteral("/proxy.conf")
+              << QStringLiteral("/etc/xyldara/proxy.conf")
+              << QStringLiteral("/etc/yeeyee/proxy.conf");
+    }
     for (const QString &path : files) {
         QFile file(path);
         if (!file.open(QIODevice::ReadOnly))
@@ -948,7 +972,7 @@ bool setProxy(const QString &raw, QString *message)
         if (scriptOk) {
             const QByteArray body = QStringLiteral(
                 "#!/bin/sh\n"
-                "# YeeYeeOS system network proxy (Settings > System).\n"
+                "# XYLDARA OS system network proxy (Settings > System).\n"
                 "export http_proxy='%1'\n"
                 "export https_proxy='%1'\n"
                 "export HTTP_PROXY='%1'\n"
@@ -974,32 +998,44 @@ bool setProxy(const QString &raw, QString *message)
 bool clearProxy(QString *message)
 {
     const bool root = isRootUser();
-    if (root)
+    if (root) {
         QFile::remove(proxyProfilePath());
+        QFile::remove(QStringLiteral("/etc/profile.d/yee-proxy.sh")); // legacy
+        QFile::remove(QStringLiteral("/etc/yeeyee/proxy.conf"));      // legacy
+    }
     QFile::remove(proxyConfPath());
+    QFile::remove(legacyUserConfigDir() + QStringLiteral("/proxy.conf"));
     *message = root
         ? QStringLiteral("Proxy cleared. New login shells go direct.")
         : QStringLiteral("Proxy cleared for this user. New sessions use the system setting.");
     return true;
 }
 
-// Shared top-bar clock options: the YeeYee shell reads the same file. root
-// writes the system default /etc/yeeyee/display.conf; a normal user writes
-// ~/.config/yeeyee/display.conf, which overrides the system default for that
+// Shared top-bar clock options: the Xyldara shell reads the same file. root
+// writes the system default /etc/xyldara/display.conf; a normal user writes
+// ~/.config/xyldara/display.conf, which overrides the system default for that
 // user (the shell reads the user file first).
 QString userDisplayConfPath()
 {
     return userConfigDir() + QStringLiteral("/display.conf");
 }
 
+QString displayConfOverride()
+{
+    QString override = qEnvironmentVariable("XYLDARA_DISPLAY_CONF");
+    if (override.isEmpty())
+        override = qEnvironmentVariable("YEE_DISPLAY_CONF"); // legacy name
+    return override;
+}
+
 QString displayConfPath()
 {
-    const QString override = qEnvironmentVariable("YEE_DISPLAY_CONF");
+    const QString override = displayConfOverride();
     if (!override.isEmpty())
         return override;
     if (!isRootUser())
         return userDisplayConfPath();
-    return QStringLiteral("/etc/yeeyee/display.conf");
+    return QStringLiteral("/etc/xyldara/display.conf");
 }
 
 void parseDisplayConfFile(const QString &path, bool *clock24, bool *seconds)
@@ -1021,14 +1057,17 @@ void readDisplayConf(bool *clock24, bool *seconds)
 {
     *clock24 = true;
     *seconds = false;
-    const QString override = qEnvironmentVariable("YEE_DISPLAY_CONF");
+    const QString override = displayConfOverride();
     if (!override.isEmpty()) {
         parseDisplayConfFile(override, clock24, seconds);
         return;
     }
-    parseDisplayConfFile(QStringLiteral("/etc/yeeyee/display.conf"), clock24, seconds);
-    if (!isRootUser())
+    parseDisplayConfFile(QStringLiteral("/etc/xyldara/display.conf"), clock24, seconds);
+    parseDisplayConfFile(QStringLiteral("/etc/yeeyee/display.conf"), clock24, seconds); // legacy
+    if (!isRootUser()) {
+        parseDisplayConfFile(legacyUserConfigDir() + QStringLiteral("/display.conf"), clock24, seconds);
         parseDisplayConfFile(userDisplayConfPath(), clock24, seconds);
+    }
 }
 
 bool writeDisplayConf(bool clock24, bool seconds)
@@ -1165,24 +1204,28 @@ bool parseSwitch(const QString &arg, bool *value)
 
 } // namespace
 
-class YeeSettingsBackend final : public QObject {
+class XyldaraSettingsBackend final : public QObject {
     Q_OBJECT
 public:
-    explicit YeeSettingsBackend(QObject *parent = nullptr) : QObject(parent) {}
+    explicit XyldaraSettingsBackend(QObject *parent = nullptr) : QObject(parent) {}
 
     Q_INVOKABLE QString hardwareJson()
     {
         QProcess proc;
-        proc.start(QStringLiteral("/usr/local/bin/yee-hwd"), {QStringLiteral("--json")});
+        proc.start(QStringLiteral("/usr/local/bin/xyldara-hwd"), {QStringLiteral("--json")});
         if (proc.waitForFinished(8000) && proc.exitStatus() == QProcess::NormalExit
             && proc.exitCode() == 0) {
             const QByteArray out = proc.readAllStandardOutput();
             if (!out.trimmed().isEmpty())
                 return QString::fromUtf8(out);
         }
-        QFile cached(QStringLiteral("/run/yeeyee/hardware.json"));
-        if (cached.open(QIODevice::ReadOnly))
-            return QString::fromUtf8(cached.readAll());
+        const QStringList cachedPaths = {QStringLiteral("/run/xyldara/hardware.json"),
+                                         QStringLiteral("/run/yeeyee/hardware.json")}; // legacy
+        for (const QString &path : cachedPaths) {
+            QFile cached(path);
+            if (cached.open(QIODevice::ReadOnly))
+                return QString::fromUtf8(cached.readAll());
+        }
         return QStringLiteral("{}");
     }
 
@@ -1521,7 +1564,7 @@ public:
         proc->start(QStringLiteral("nmcli"), args);
     }
 
-    // Synchronous variant used by `yee-settings --network-action ...`.
+    // Synchronous variant used by `xyldara-control --network-action ...`.
     bool networkActionSync(const QString &action, const QString &arg1, const QString &arg2,
                            QString *message)
     {
@@ -1581,7 +1624,7 @@ public:
         proc->start(QStringLiteral("wpctl"), args);
     }
 
-    // Synchronous variant used by `yee-settings --audio-action ...`.
+    // Synchronous variant used by `xyldara-control --audio-action ...`.
     bool audioActionSync(const QString &action, const QString &arg, QString *message)
     {
         QStringList args;
@@ -1710,7 +1753,7 @@ public:
                     {QStringLiteral("set-hostname"), name});
     }
 
-    // Synchronous variant used by `yee-settings --system-action ...`.
+    // Synchronous variant used by `xyldara-control --system-action ...`.
     bool systemActionSync(const QString &action, const QString &arg, QString *message)
     {
         if (action == QLatin1String("set-timezone"))
@@ -1749,7 +1792,7 @@ public:
     }
 
     // Top-bar clock options and the active Wayland output (wlr-randr) for the
-    // Display pane. The YeeYee shell reads the clock file; defaults are a
+    // Display pane. The Xyldara shell reads the clock file; defaults are a
     // 24-hour clock without seconds.
     Q_INVOKABLE QString displayJson()
     {
@@ -1792,7 +1835,7 @@ public:
         emit displayFinished(ok, message);
     }
 
-    // Synchronous variant used by `yee-settings --display-action ...`.
+    // Synchronous variant used by `xyldara-control --display-action ...`.
     bool displayActionSync(const QString &action, const QString &arg, QString *message)
     {
         // Output mode and scale (wlr-randr, labwc). These apply to the live
@@ -1900,16 +1943,16 @@ private:
 };
 
 // Headless CLI for the boot test and scripts:
-//   yee-settings --network-json
-//   yee-settings --network-action <scan|join|connect|disconnect|wifi-on|wifi-off> [arg1] [arg2]
-//   yee-settings --audio-json
-//   yee-settings --audio-action <volume-up|volume-down|toggle-mute|set-default|
+//   xyldara-control --network-json
+//   xyldara-control --network-action <scan|join|connect|disconnect|wifi-on|wifi-off> [arg1] [arg2]
+//   xyldara-control --audio-json
+//   xyldara-control --audio-action <volume-up|volume-down|toggle-mute|set-default|
 //                               input-volume-up|input-volume-down|toggle-input-mute|
 //                               stream-volume-up|stream-volume-down|toggle-stream-mute> [arg]
-//   yee-settings --system-json
-//   yee-settings --system-action <set-hostname|set-timezone|set-locale|set-keymap|set-proxy|clear-proxy> [arg]
-//   yee-settings --display-json
-//   yee-settings --display-action <set-clock24|set-seconds|set-mode|set-scale> [arg]
+//   xyldara-control --system-json
+//   xyldara-control --system-action <set-hostname|set-timezone|set-locale|set-keymap|set-proxy|clear-proxy> [arg]
+//   xyldara-control --display-json
+//   xyldara-control --display-action <set-clock24|set-seconds|set-mode|set-scale> [arg]
 static int runCli(int argc, char **argv)
 {
     const QString mode = QString::fromLocal8Bit(argv[1]);
@@ -1921,7 +1964,7 @@ static int runCli(int argc, char **argv)
     if (!known)
         return -1;
     QCoreApplication app(argc, argv);
-    YeeSettingsBackend backend;
+    XyldaraSettingsBackend backend;
     if (mode == QLatin1String("--network-json")) {
         const QByteArray out = backend.networkJson().toUtf8();
         fwrite(out.constData(), 1, size_t(out.size()), stdout);
@@ -1948,7 +1991,7 @@ static int runCli(int argc, char **argv)
     }
     if (mode == QLatin1String("--audio-action")) {
         if (argc < 3) {
-            fprintf(stderr, "usage: yee-settings --audio-action <volume-up|volume-down|toggle-mute|set-default|input-volume-up|input-volume-down|toggle-input-mute|stream-volume-up|stream-volume-down|toggle-stream-mute> [arg]\n");
+            fprintf(stderr, "usage: xyldara-control --audio-action <volume-up|volume-down|toggle-mute|set-default|input-volume-up|input-volume-down|toggle-input-mute|stream-volume-up|stream-volume-down|toggle-stream-mute> [arg]\n");
             return 64;
         }
         const QString action = QString::fromLocal8Bit(argv[2]);
@@ -1960,7 +2003,7 @@ static int runCli(int argc, char **argv)
     }
     if (mode == QLatin1String("--system-action")) {
         if (argc < 3) {
-            fprintf(stderr, "usage: yee-settings --system-action <set-hostname|set-timezone|set-locale|set-keymap|set-proxy|clear-proxy> [arg]\n");
+            fprintf(stderr, "usage: xyldara-control --system-action <set-hostname|set-timezone|set-locale|set-keymap|set-proxy|clear-proxy> [arg]\n");
             return 64;
         }
         const QString action = QString::fromLocal8Bit(argv[2]);
@@ -1972,7 +2015,7 @@ static int runCli(int argc, char **argv)
     }
     if (mode == QLatin1String("--display-action")) {
         if (argc < 3) {
-            fprintf(stderr, "usage: yee-settings --display-action <set-clock24|set-seconds|set-mode|set-scale> [arg]\n");
+            fprintf(stderr, "usage: xyldara-control --display-action <set-clock24|set-seconds|set-mode|set-scale> [arg]\n");
             return 64;
         }
         const QString action = QString::fromLocal8Bit(argv[2]);
@@ -1983,7 +2026,7 @@ static int runCli(int argc, char **argv)
         return ok ? 0 : 1;
     }
     if (argc < 3) {
-        fprintf(stderr, "usage: yee-settings --network-action <scan|join|connect|disconnect|wifi-on|wifi-off> [arg1] [arg2]\n");
+        fprintf(stderr, "usage: xyldara-control --network-action <scan|join|connect|disconnect|wifi-on|wifi-off> [arg1] [arg2]\n");
         return 64;
     }
     const QString action = QString::fromLocal8Bit(argv[2]);
@@ -2004,8 +2047,8 @@ int main(int argc, char **argv)
     }
 
     QGuiApplication app(argc, argv);
-    app.setApplicationName(QStringLiteral("yee-settings"));
-    app.setApplicationDisplayName(QStringLiteral("YeeYee Settings"));
+    app.setApplicationName(QStringLiteral("xyldara-control"));
+    app.setApplicationDisplayName(QStringLiteral("Xyldara Control"));
     app.setApplicationVersion(QStringLiteral("0.7.0"));
     app.setOrganizationName(QStringLiteral("YeeYeeDevelopment"));
 
@@ -2013,19 +2056,22 @@ int main(int argc, char **argv)
     font.setPointSize(10);
     app.setFont(font);
 
-    const QString qmlDir = qEnvironmentVariable(
-        "YEE_SETTINGS_QML", QStringLiteral("/usr/share/yeeyee/settings"));
+    QString qmlDir = qEnvironmentVariable("XYLDARA_SETTINGS_QML");
+    if (qmlDir.isEmpty())
+        qmlDir = qEnvironmentVariable("YEE_SETTINGS_QML"); // legacy name
+    if (qmlDir.isEmpty())
+        qmlDir = QStringLiteral("/usr/share/xyldara/settings");
     const QUrl url = QUrl::fromLocalFile(QDir(qmlDir).filePath(QStringLiteral("main.qml")));
 
     QQmlApplicationEngine engine;
-    YeeSettingsBackend backend;
+    XyldaraSettingsBackend backend;
     engine.rootContext()->setContextProperty(QStringLiteral("backend"), &backend);
 
     QObject::connect(
         &engine, &QQmlApplicationEngine::objectCreated, &app,
         [url](QObject *object, const QUrl &objectUrl) {
             if (!object && objectUrl == url) {
-                qCritical() << "yee-settings: failed to load" << url.toString();
+                qCritical() << "xyldara-control: failed to load" << url.toString();
                 QCoreApplication::exit(2);
             }
         },
@@ -2033,7 +2079,7 @@ int main(int argc, char **argv)
 
     engine.load(url);
     if (engine.rootObjects().isEmpty()) {
-        qCritical() << "yee-settings: no root window for" << url.toString();
+        qCritical() << "xyldara-control: no root window for" << url.toString();
         return 2;
     }
     return app.exec();

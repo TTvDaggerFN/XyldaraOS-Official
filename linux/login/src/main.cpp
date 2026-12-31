@@ -1,17 +1,17 @@
-// SPDX-License-Identifier: LicenseRef-YeeYeeOS-Proprietary
-// YeeYeeOS lock screen and login screen (0.7.0).
+// SPDX-License-Identifier: LicenseRef-XyldaraOS-Proprietary
+// XYLDARA OS lock screen and login screen (0.7.0).
 //
-// yee-lockscreen is a Wayland client for the ext-session-lock-v1 protocol.
+// xyldara-lockscreen is a Wayland client for the ext-session-lock-v1 protocol.
 // labwc hides all normal windows and sends input only to the lock surface
 // while the session is locked. The same program serves two modes:
-//   yee-lockscreen              lock the running session (Super+L, Power > Lock)
-//   yee-lockscreen --login      YeeYeeOS login screen, started by yee-login
-// Passwords are checked with PAM (service "yee-login") for the selected
+//   xyldara-lockscreen              lock the running session (Super+L, Power > Lock)
+//   xyldara-lockscreen --login      XYLDARA OS login screen, started by xyldara-login
+// Passwords are checked with PAM (service "xyldara-login") for the selected
 // account. In login mode the screen lists the accounts from /etc/passwd
 // (root and normal users with a login shell) as a session picker: one chip
 // per account, selected with a mouse click or Left/Right. The selected name
 // is checked with PAM and written to the result file ("ok" and "user=NAME")
-// so yee-login can start yee-session as that account. The screen is drawn
+// so xyldara-login can start xyldara-session as that account. The screen is drawn
 // with QPainter into wl_shm buffers, so it needs no GPU and no extra toolkit.
 // Pointer input uses wl_pointer: a click on a user chip selects the account
 // and focuses the password field, a click on the password field focuses it
@@ -20,12 +20,15 @@
 // sign-in still works at once).
 #include <QDateTime>
 #include <QFile>
+#include <QFileInfo>
 #include <QFont>
 #include <QFontMetrics>
 #include <QGuiApplication>
 #include <QImage>
 #include <QLinearGradient>
 #include <QPainter>
+#include <QPainterPath>
+#include <QPolygonF>
 #include <QRadialGradient>
 #include <QString>
 #include <QStringList>
@@ -193,7 +196,11 @@ bool authenticate(const QString &user, const QString &password)
     conv.appdata_ptr = &pass;
     pam_handle_t *pamh = nullptr;
     const QByteArray name = user.toUtf8();
-    int rc = pam_start("yee-login", name.constData(), &conv, &pamh);
+    // XYLDARA PAM service; older YeeYeeOS installations only have
+    // /etc/pam.d/yee-login, so fall back to that service name.
+    const char *service = QFileInfo::exists(QStringLiteral("/etc/pam.d/xyldara-login"))
+                              ? "xyldara-login" : "yee-login";
+    int rc = pam_start(service, name.constData(), &conv, &pamh);
     if (rc == PAM_SUCCESS)
         rc = pam_authenticate(pamh, 0);
     if (rc == PAM_SUCCESS)
@@ -207,6 +214,37 @@ bool authenticate(const QString &user, const QString &password)
 // ---------------------------------------------------------------------------
 // Rendering (QPainter into a wl_shm buffer).
 // ---------------------------------------------------------------------------
+
+// Angular geometric X emblem (brushed-titanium X, crimson core); matches
+// branding/xyldara-emblem.svg.
+static void drawEmblem(QPainter &p, const QRectF &box, const QColor &metal, const QColor &accent)
+{
+    const auto map = [&box](qreal x, qreal y) {
+        return QPointF(box.left() + (x / 64.0) * box.width(),
+                       box.top() + (y / 64.0) * box.height());
+    };
+    p.save();
+    p.setPen(Qt::NoPen);
+    QPainterPath x;
+    x.setFillRule(Qt::OddEvenFill);
+    QPolygonF a;
+    a << map(8, 8) << map(26, 8) << map(56, 56) << map(38, 56);
+    QPolygonF b;
+    b << map(56, 8) << map(38, 8) << map(8, 56) << map(26, 56);
+    x.addPolygon(a);
+    x.addPolygon(b);
+    QLinearGradient g(box.topLeft(), box.bottomLeft());
+    g.setColorAt(0.0, metal.lighter(125));
+    g.setColorAt(0.5, metal);
+    g.setColorAt(1.0, metal.darker(120));
+    p.setBrush(g);
+    p.drawPath(x);
+    QPolygonF core;
+    core << map(32, 25) << map(39, 32) << map(32, 39) << map(25, 32);
+    p.setBrush(accent);
+    p.drawPolygon(core);
+    p.restore();
+}
 
 void drawLockScreen(QImage &img, const State &s, const QDateTime &now, QRectF *fieldRectOut,
                     std::vector<QRectF> *userRectsOut)
@@ -244,32 +282,35 @@ void drawLockScreen(QImage &img, const State &s, const QDateTime &now, QRectF *f
     for (int i = 1; i < 20; ++i)
         p.drawLine(0, h * i / 20, w, h * i / 20);
 
-    // Brand row.
+    // Brand row: Xyldara emblem tile, wordmark, tagline, and mode.
     {
         const QRectF logo(48, 36, 30, 30);
-        p.setPen(Qt::NoPen);
-        p.setBrush(cRed);
+        p.setPen(QPen(QColor("#3A424E"), 1.2));
+        p.setBrush(QColor("#1B2027"));
         p.drawRoundedRect(logo, 8, 8);
-        QFont yf(QString::fromLatin1(family));
-        yf.setPixelSize(17);
-        yf.setWeight(QFont::Bold);
-        p.setFont(yf);
-        p.setPen(Qt::white);
-        p.drawText(logo, Qt::AlignCenter, QStringLiteral("Y"));
+        drawEmblem(p, QRectF(53, 41, 20, 20), QColor("#C3CAD4"), cRed);
 
         QFont brand(QString::fromLatin1(family));
         brand.setPixelSize(15);
         brand.setWeight(QFont::DemiBold);
+        brand.setLetterSpacing(QFont::AbsoluteSpacing, 1.0);
         p.setFont(brand);
         p.setPen(cWhite);
-        p.drawText(QPointF(90, 57), QStringLiteral("YeeYeeOS"));
+        p.drawText(QPointF(90, 57), QStringLiteral("XYLDARA OS"));
+        QFont tag(QString::fromLatin1(family));
+        tag.setPixelSize(9);
+        tag.setWeight(QFont::DemiBold);
+        tag.setLetterSpacing(QFont::AbsoluteSpacing, 1.4);
+        p.setFont(tag);
+        p.setPen(cDim);
+        p.drawText(QPointF(91, 73), QStringLiteral("BEYOND THE EXPECTED."));
         p.setPen(QPen(QColor("#343B46"), 1));
-        p.drawLine(QPointF(186, 43), QPointF(186, 60));
+        p.drawLine(QPointF(214, 43), QPointF(214, 60));
         QFont small(QString::fromLatin1(family));
         small.setPixelSize(12);
         p.setFont(small);
         p.setPen(cDim);
-        p.drawText(QPointF(198, 56),
+        p.drawText(QPointF(226, 56),
                    s.loginMode ? QStringLiteral("Login") : QStringLiteral("Locked"));
     }
 
@@ -445,7 +486,7 @@ void drawLockScreen(QImage &img, const State &s, const QDateTime &now, QRectF *f
         hint.setWeight(QFont::DemiBold);
         p.setFont(hint);
         const QString text = QStringLiteral(
-            "Developer preview live image  ·  root: yeeyee  ·  yee: yeeuser");
+            "Developer preview live image  ·  root: xyldara  ·  xyldara: xyldarauser");
         const int tw = QFontMetrics(hint).horizontalAdvance(text) + 30;
         const QRectF r((w - tw) / 2.0, y, tw, 28);
         p.setPen(QPen(QColor("#343B46"), 1));
@@ -463,7 +504,7 @@ void drawLockScreen(QImage &img, const State &s, const QDateTime &now, QRectF *f
         p.setPen(cDim);
         const QFontMetrics fm(foot);
         const QString text = QStringLiteral(
-            "YeeYeeOS Linux 0.7.0 Developer Preview  ·  PAM sign-in  ·  ext-session-lock");
+            "XYLDARA OS 0.7.0 Developer Preview  ·  PAM sign-in  ·  ext-session-lock");
         p.drawText(QRectF(0, h - 44, w, fm.height()), Qt::AlignHCenter, text);
     }
     p.end();
@@ -531,7 +572,7 @@ ShmBuffer *createShmBuffer(State *s, int width, int height)
         return nullptr;
     const int stride = width * 4;
     const size_t size = size_t(stride) * size_t(height);
-    const int fd = memfd_create("yee-lockscreen", MFD_CLOEXEC);
+    const int fd = memfd_create("xyldara-lockscreen", MFD_CLOEXEC);
     if (fd < 0)
         return nullptr;
     if (ftruncate(fd, off_t(size)) < 0) {
@@ -619,16 +660,16 @@ void submitPassword(State *s)
                     result.close();
                 }
             }
-            logLine("YEEYEEOS_LOGIN_SUCCESS version=" + QByteArray(kVersion)
+            logLine("XYLDARA_LOGIN_SUCCESS version=" + QByteArray(kVersion)
                     + " mode=login compositor=labwc user=" + user);
         } else {
-            logLine("YEEYEEOS_LOCK_UNLOCKED version=" + QByteArray(kVersion)
+            logLine("XYLDARA_LOCK_UNLOCKED version=" + QByteArray(kVersion)
                     + " mode=lock user=" + user);
         }
         s->password.clear();
         unlockAndExit(s);
     } else {
-        logLine(QByteArray(s->loginMode ? "YEEYEEOS_LOGIN_FAILED" : "YEEYEEOS_LOCK_FAILED")
+        logLine(QByteArray(s->loginMode ? "XYLDARA_LOGIN_FAILED" : "XYLDARA_LOCK_FAILED")
                 + " version=" + QByteArray(kVersion)
                 + (s->loginMode ? " mode=login user=" : " mode=lock user=") + user);
         s->password.clear();
@@ -963,9 +1004,9 @@ void cleanup(State *s)
 
 void printUsage()
 {
-    std::printf("Usage: yee-lockscreen [--login] [--result PATH]\n"
-                "  (no options)   lock the running YeeYeeOS session\n"
-                "  --login        show the YeeYeeOS login screen with the account\n"
+    std::printf("Usage: xyldara-lockscreen [--login] [--result PATH]\n"
+                "  (no options)   lock the running XYLDARA OS session\n"
+                "  --login        show the XYLDARA OS login screen with the account\n"
                 "                 picker and exit 0 after sign-in\n");
 }
 
@@ -983,22 +1024,24 @@ int main(int argc, char **argv)
             printUsage();
             return 0;
         } else {
-            std::fprintf(stderr, "yee-lockscreen: unknown option %s\n", argv[i]);
+            std::fprintf(stderr, "xyldara-lockscreen: unknown option %s\n", argv[i]);
             printUsage();
             return 64;
         }
     }
     if (st.loginMode && st.resultPath.isEmpty()) {
-        st.resultPath = QString::fromLocal8Bit(qgetenv("YEE_LOGIN_RESULT"));
+        st.resultPath = QString::fromLocal8Bit(qgetenv("XYLDARA_LOGIN_RESULT"));
         if (st.resultPath.isEmpty())
-            st.resultPath = QStringLiteral("/run/yee-login/result");
+            st.resultPath = QString::fromLocal8Bit(qgetenv("YEE_LOGIN_RESULT")); // legacy name
+        if (st.resultPath.isEmpty())
+            st.resultPath = QStringLiteral("/run/xyldara-login/result");
     }
 
     // The lock screen draws with QPainter; the Qt offscreen platform keeps
     // Qt from opening a second Wayland connection.
     qputenv("QT_QPA_PLATFORM", "offscreen");
     QGuiApplication app(argc, argv);
-    app.setApplicationName(QStringLiteral("yee-lockscreen"));
+    app.setApplicationName(QStringLiteral("xyldara-lockscreen"));
     app.setApplicationVersion(QString::fromLatin1(kVersion));
 
     struct passwd *pw = getpwuid(getuid());
@@ -1016,14 +1059,14 @@ int main(int argc, char **argv)
 
     st.display = wl_display_connect(nullptr);
     if (!st.display) {
-        logLine("YEEYEEOS_LOGIN_ERROR version=" + QByteArray(kVersion) + " mode=" + mode
+        logLine("XYLDARA_LOGIN_ERROR version=" + QByteArray(kVersion) + " mode=" + mode
                 + " reason=no-wayland-display");
         return 3;
     }
     st.registry = wl_display_get_registry(st.display);
     wl_registry_add_listener(st.registry, &registryListener, &st);
     if (wl_display_roundtrip(st.display) < 0) {
-        logLine("YEEYEEOS_LOGIN_ERROR version=" + QByteArray(kVersion) + " mode=" + mode
+        logLine("XYLDARA_LOGIN_ERROR version=" + QByteArray(kVersion) + " mode=" + mode
                 + " reason=wayland-registry-failed");
         wl_display_disconnect(st.display);
         cleanup(&st);
@@ -1032,7 +1075,7 @@ int main(int argc, char **argv)
     // Second roundtrip: output modes and the seat/keyboard keymap.
     wl_display_roundtrip(st.display);
     if (!st.compositor || !st.shm || !st.lockManager) {
-        logLine("YEEYEEOS_LOGIN_ERROR version=" + QByteArray(kVersion) + " mode=" + mode
+        logLine("XYLDARA_LOGIN_ERROR version=" + QByteArray(kVersion) + " mode=" + mode
                 + " reason=missing-globals");
         wl_display_disconnect(st.display);
         cleanup(&st);
@@ -1105,11 +1148,11 @@ int main(int argc, char **argv)
                     st.readyLogged = true;
                     const QByteArray user = st.user.toUtf8();
                     if (st.loginMode) {
-                        logLine("YEEYEEOS_LOGIN_READY version=" + QByteArray(kVersion)
+                        logLine("XYLDARA_LOGIN_READY version=" + QByteArray(kVersion)
                                 + " mode=login compositor=labwc user=" + user
                                 + " accounts=" + st.accounts.join(QLatin1Char(',')).toLatin1());
                     } else {
-                        logLine("YEEYEEOS_LOCK_ACTIVE version=" + QByteArray(kVersion)
+                        logLine("XYLDARA_LOCK_ACTIVE version=" + QByteArray(kVersion)
                                 + " mode=lock compositor=labwc user=" + user);
                     }
                 }
@@ -1126,7 +1169,7 @@ int main(int argc, char **argv)
     if (st.display)
         wl_display_disconnect(st.display);
     if (st.lockFailed) {
-        logLine(QByteArray(st.loginMode ? "YEEYEEOS_LOGIN_ERROR" : "YEEYEEOS_LOCK_ERROR")
+        logLine(QByteArray(st.loginMode ? "XYLDARA_LOGIN_ERROR" : "XYLDARA_LOCK_ERROR")
                 + " version=" + QByteArray(kVersion) + " mode=" + mode
                 + " reason=lock-refused");
         return 2;

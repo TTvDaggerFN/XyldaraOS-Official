@@ -1,0 +1,151 @@
+#!/bin/bash
+# SPDX-License-Identifier: LicenseRef-XyldaraOS-Proprietary
+# Simulated Wi-Fi access point for QEMU test runs. The Linux kernel's
+# mac80211_hwsim module creates two virtual radios: wlan0 (client, managed
+# by NetworkManager) and wlan1 (access point). hostapd runs a WPA2-PSK
+# access point on wlan1 and dnsmasq hands out DHCP leases, so Xyldara
+# Settings can scan and join a real network without wireless hardware.
+# Nothing is loaded or started at boot; run this tool by hand or from the
+# boot test.
+#
+# Usage: xyldara-wifi-sim start|stop|status
+set -euo pipefail
+
+SSID="Xyldara-Lab"
+PASSPHRASE="xyldara-wifi-pass"
+AP_IF="wlan1"
+CLIENT_IF="wlan0"
+AP_ADDR="192.168.60.1"
+AP_NET="192.168.60.0/24"
+DHCP_RANGE="192.168.60.10,192.168.60.50,12h"
+RUNDIR="/run/xyldara-wifi-sim"
+
+is_ap() {
+    iw dev "$AP_IF" info 2>/dev/null | grep -q 'type AP'
+}
+
+stop_sim() {
+    for name in dnsmasq hostapd; do
+        pidfile="$RUNDIR/$name.pid"
+        if [ -f "$pidfile" ]; then
+            pid=$(cat "$pidfile" 2>/dev/null || true)
+            if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; then
+                kill "$pid" 2>/dev/null || true
+                for _ in $(seq 1 20); do
+                    kill -0 "$pid" 2>/dev/null || break
+                    sleep 0.1
+                done
+            fi
+            rm -f "$pidfile"
+        fi
+    done
+    modprobe -r mac80211_hwsim 2>/dev/null || true
+}
+
+start_sim() {
+    mkdir -p "$RUNDIR"
+    if is_ap && [ -f "$RUNDIR/dnsmasq.pid" ] && kill -0 "$(cat "$RUNDIR/dnsmasq.pid" 2>/dev/null)" 2>/dev/null; then
+        echo "xyldara-wifi-sim: ready ssid=$SSID ap=$AP_IF client=$CLIENT_IF (already running)"
+        return 0
+    fi
+    stop_sim
+    modprobe mac80211_hwsim radios=2
+    for _ in $(seq 1 100); do
+        if [ -d "/sys/class/net/$AP_IF" ] && [ -d "/sys/class/net/$CLIENT_IF" ]; then
+            break
+        fi
+        sleep 0.1
+    done
+    if [ ! -d "/sys/class/net/$AP_IF" ] || [ ! -d "/sys/class/net/$CLIENT_IF" ]; then
+        echo "xyldara-wifi-sim: virtual interfaces did not appear" >&2
+        return 1
+    fi
+    # Keep NetworkManager away from the access point interface; wlan0 stays managed.
+    for _ in $(seq 1 50); do
+        if nmcli -t -f DEVICE device status 2>/dev/null | grep -qx "$AP_IF"; then
+            break
+        fi
+        sleep 0.1
+    done
+    nmcli device set "$AP_IF" managed no >/dev/null 2>&1 || true
+    # Wait until NetworkManager has released the interface, then bring it down
+    # so no scan or other request is using the radio when hostapd configures it.
+    for _ in $(seq 1 50); do
+        if ! nmcli -t -f DEVICE device status 2>/dev/null | grep -qx "$AP_IF"; then
+            break
+        fi
+        sleep 0.1
+    done
+    ip link set "$AP_IF" down 2>/dev/null || true
+    sleep 0.3
+
+    cat > "$RUNDIR/hostapd.conf" <<EOF
+interface=$AP_IF
+driver=nl80211
+ctrl_interface=$RUNDIR/hostapd
+ssid=$SSID
+hw_mode=g
+channel=1
+ieee80211n=1
+wpa=2
+wpa_passphrase=$PASSPHRASE
+wpa_key_mgmt=WPA-PSK
+rsn_pairwise=CCMP
+auth_algs=1
+EOF
+    # hostapd can fail with "Could not set channel for kernel driver" when the
+    # radio is still busy right after the module loads (a NetworkManager scan
+    # on the fresh interface). Stop the failed hostapd, reset the interface,
+    # and try again a few times before giving up.
+    started=0
+    for _ in 1 2 3; do
+        hostapd -B -P "$RUNDIR/hostapd.pid" -f "$RUNDIR/hostapd.log" "$RUNDIR/hostapd.conf" >/dev/null 2>&1 || true
+        for _ in $(seq 1 40); do
+            if is_ap; then
+                break
+            fi
+            if [ -f "$RUNDIR/hostapd.pid" ] && ! kill -0 "$(cat "$RUNDIR/hostapd.pid" 2>/dev/null)" 2>/dev/null; then
+                break
+            fi
+            sleep 0.1
+        done
+        if is_ap; then
+            started=1
+            break
+        fi
+        if [ -f "$RUNDIR/hostapd.pid" ]; then
+            kill "$(cat "$RUNDIR/hostapd.pid" 2>/dev/null)" 2>/dev/null || true
+            rm -f "$RUNDIR/hostapd.pid"
+        fi
+        ip link set "$AP_IF" down 2>/dev/null || true
+        sleep 0.8
+    done
+    if [ "$started" -ne 1 ]; then
+        echo "xyldara-wifi-sim: hostapd did not start the access point" >&2
+        if [ -f "$RUNDIR/hostapd.log" ]; then
+            tail -n 5 "$RUNDIR/hostapd.log" >&2 || true
+        fi
+        return 1
+    fi
+    ip addr replace "$AP_ADDR/24" dev "$AP_IF"
+    dnsmasq --conf-file=/dev/null --user=root --bind-interfaces --interface="$AP_IF" \
+        --dhcp-range="$DHCP_RANGE" --dhcp-leasefile="$RUNDIR/dnsmasq.leases" \
+        --pid-file="$RUNDIR/dnsmasq.pid" --log-facility="$RUNDIR/dnsmasq.log"
+    sleep 0.3
+    kill -0 "$(cat "$RUNDIR/hostapd.pid")"
+    kill -0 "$(cat "$RUNDIR/dnsmasq.pid")"
+    echo "xyldara-wifi-sim: ready ssid=$SSID ap=$AP_IF client=$CLIENT_IF addr=$AP_ADDR"
+}
+
+status_sim() {
+    echo "ssid=$SSID passphrase=$PASSPHRASE"
+    iw dev 2>/dev/null || true
+    nmcli -t -f DEVICE,TYPE,STATE,CONNECTION device status 2>/dev/null || true
+}
+
+case "${1:-}" in
+    start) start_sim ;;
+    stop) stop_sim; echo "xyldara-wifi-sim: stopped" ;;
+    status) status_sim ;;
+    *) echo "usage: xyldara-wifi-sim start|stop|status" >&2; exit 64 ;;
+esac

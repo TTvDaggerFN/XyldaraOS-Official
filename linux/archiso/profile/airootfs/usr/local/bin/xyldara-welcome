@@ -1,0 +1,21 @@
+#!/bin/sh
+# SPDX-License-Identifier: LicenseRef-XyldaraOS-Proprietary
+# First-login banner for the XYLDARA OS live development image.
+VERSION=$(sed -n 's/^VERSION_ID=//p' /usr/lib/os-release 2>/dev/null)
+[ -n "$VERSION" ] || VERSION="0.7.0"
+KERNEL=$(uname -r 2>/dev/null || echo unknown)
+printf '\n'
+printf '      ██╗  ██╗\n'
+printf '      ╚██╗██╔╝   XYLDARA OS %s - Developer Preview\n' "$VERSION"
+printf '       ╚███╔╝    YeeYeeDevelopment  ·  Beyond the Expected.\n'
+printf '       ██╔██╗    ----------------------------------------------------\n'
+printf '      ██╔╝ ██╗   Kernel : Linux %s (x86_64)\n' "$KERNEL"
+printf '      ╚═╝  ╚═╝   Base   : Arch Linux userland, systemd, UEFI systemd-boot\n'
+printf '                 Desktop: Wayland (labwc) + Qt 6/QML shell on tty1 (0.7.0)\n'
+printf '                 Login  : XYLDARA OS login screen on tty1 (root: xyldara, xyldara: xyldarauser)\n'
+printf '                 Apps   : xyldara-control, xyldara-files, xyldara-hwd, xyldara-lockscreen\n'
+printf '                 Network: NetworkManager (nmcli) + systemd-resolved\n'
+printf '                 Host   : %s\n' "$(cat /etc/hostname 2>/dev/null || echo xyldara-live)"
+printf '                 Mode   : live ISO, RAM only; no installer yet\n'
+printf '                 Help   : xyldara-welcome, xyldara-hwd --summary, xyldara-hw-report --help\n'
+printf '\n'

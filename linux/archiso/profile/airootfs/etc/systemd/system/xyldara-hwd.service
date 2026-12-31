@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: LicenseRef-XyldaraOS-Proprietary
+[Unit]
+Description=XYLDARA OS hardware detection
+Documentation=man:xyldara-hwd(1)
+After=local-fs.target systemd-udevd.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/bin/xyldara-hwd --output /run/xyldara/hardware.json
+
+[Install]
+WantedBy=multi-user.target

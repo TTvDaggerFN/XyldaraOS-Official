@@ -1,0 +1,44 @@
+# SPDX-License-Identifier: LicenseRef-XyldaraOS-Proprietary
+# XYLDARA OS window theme for the labwc compositor (openbox-3 format).
+# Dark graphite title bars, silver labels and buttons, restrained red accent.
+border.width: 1
+window.active.border.color: #D62B2B
+window.inactive.border.color: #2A3038
+
+window.active.title.bg: Solid
+window.active.title.bg.color: #171A1F
+window.inactive.title.bg: Solid
+window.inactive.title.bg.color: #12151A
+window.active.label.text.color: #F2F4F7
+window.inactive.label.text.color: #8A93A0
+window.label.text.justify: Left
+
+window.button.width: 28
+window.button.height: 24
+window.button.spacing: 2
+window.button.hover.bg.color: #2E3540
+window.button.hover.bg.corner-radius: 5
+window.active.button.unpressed.image.color: #AEB6C2
+window.inactive.button.unpressed.image.color: #6E7783
+window.active.button.close.unpressed.image.color: #F2F4F7
+window.inactive.button.close.unpressed.image.color: #6E7783
+
+window.active.shadow.size: 0
+window.inactive.shadow.size: 0
+
+menu.items.bg.color: #171A1F
+menu.items.text.color: #F2F4F7
+menu.items.active.bg.color: #D62B2B
+menu.items.active.text.color: #FFFFFF
+menu.border.width: 1
+menu.border.color: #343B46
+menu.title.bg.color: #232830
+menu.title.text.color: #F2F4F7
+
+osd.bg.color: #171A1F
+osd.border.color: #343B46
+osd.border.width: 1
+osd.label.text.color: #F2F4F7
+osd.window-switcher.style-classic.item.active.bg.color: #2E3540
+osd.window-switcher.style-classic.item.active.border.color: #D62B2B
+osd.window-switcher.style-classic.item.active.border.width: 1

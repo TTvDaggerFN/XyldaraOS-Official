@@ -1,0 +1,21 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "xyldara-ai"
+version = "0.2.0"
+description = "Xyldara AI (XYAI) core engine, local AI, and opt-in cloud routing for XYLDARA OS"
+requires-python = ">=3.10"
+license = { text = "LicenseRef-XyldaraAI-Proprietary" }
+authors = [{ name = "YeeYeeDevelopment" }]
+dependencies = []
+
+[project.scripts]
+xyai = "xyldara_ai.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["xyldara_ai*"]
+
+[tool.setuptools.package-data]
+xyldara_ai = ["web/static/*"]

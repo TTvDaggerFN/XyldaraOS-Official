@@ -1,8 +1,8 @@
-// SPDX-License-Identifier: LicenseRef-YeeYeeOS-Proprietary
-// YeeYeeOS Shell 0.7.0: desktop (background layer), top bar, and
+// SPDX-License-Identifier: LicenseRef-XyldaraOS-Proprietary
+// XYLDARA OS Shell 0.7.0: desktop (background layer), top bar, and
 // dock with the Start launcher (with an app search box) and Power panel on
 // the labwc compositor. The top-bar clock format follows the display
-// settings written by YeeYee Settings (clock24, clock_seconds).
+// settings written by Xyldara Control (clock24, clock_seconds).
 import QtQuick
 import QtQuick.Window
 
@@ -17,7 +17,7 @@ Window {
     width: 1280
     height: 800
     color: "#0B0C0E"
-    title: "YeeYeeOS Desktop"
+    title: "XYLDARA OS Desktop"
 
     // Shared desktop state. The C++ side finds this object by objectName and
     // calls toggleStart() when labwc sends SIGUSR1 (F10 keybind).
@@ -30,8 +30,8 @@ Window {
         property bool powerOpen: false
         property int selectedApp: 0
         property string searchText: ""
-        // Top-bar clock settings, read from the file written by the YeeYee
-        // Settings Display pane (YEE_DISPLAY_CONF overrides the path).
+        // Top-bar clock settings, read from the file written by the Xyldara
+        // Settings Display pane (XYLDARA_DISPLAY_CONF overrides the path).
         property bool clock24: true
         property bool clockSeconds: false
         property string platformLabel: shellPlatform
@@ -200,6 +200,19 @@ Window {
             }
         }
 
+        // Angular X emblem watermark (brand asset drawn natively).
+        XyldaraEmblem {
+            anchors.right: parent.right
+            anchors.rightMargin: 40
+            anchors.bottom: parent.bottom
+            anchors.bottomMargin: 24
+            size: 340
+            opacity: 0.12
+            showCore: false
+            metalColor: "#E6EAF0"
+            metalDimColor: "#AEB6C2"
+        }
+
         Column {
             anchors.left: parent.left
             anchors.right: parent.right
@@ -226,7 +239,7 @@ Window {
                     anchors.verticalCenter: parent.verticalCenter
                 }
                 Text {
-                    text: "YEEYEEOS DESKTOP  ·  0.7.0 DEVELOPER PREVIEW"
+                    text: "XYLDARA OS DESKTOP  ·  0.7.0 DEVELOPER PREVIEW"
                     color: desktop.cMetal
                     font.family: "DejaVu Sans"
                     font.pixelSize: 11
@@ -237,7 +250,7 @@ Window {
             }
 
             Text {
-                text: shell.greeting + ". Welcome to\nYeeYeeOS."
+                text: shell.greeting + ". Welcome to\nXYLDARA OS."
                 color: desktop.cWhite
                 font.family: "DejaVu Sans"
                 font.pixelSize: Math.min(56, Math.max(36, desktop.width * 0.043))
@@ -245,10 +258,29 @@ Window {
                 lineHeight: 0.98
             }
 
+            Row {
+                spacing: 10
+                Rectangle {
+                    width: 28
+                    height: 2
+                    color: desktop.cRed
+                    anchors.verticalCenter: parent.verticalCenter
+                }
+                Text {
+                    text: "BEYOND THE EXPECTED."
+                    color: desktop.cMetal
+                    font.family: "DejaVu Sans"
+                    font.pixelSize: 12
+                    font.weight: Font.DemiBold
+                    font.letterSpacing: 2.8
+                    anchors.verticalCenter: parent.verticalCenter
+                }
+            }
+
             Text {
                 width: Math.min(620, desktop.width * 0.5)
                 wrapMode: Text.WordWrap
-                text: "A Wayland desktop with window management, a hardware detection service, Settings, and Files — built on the Linux foundation."
+                text: "A Wayland desktop with window management, hardware detection, Xyldara Control, and Xyldara Files — built on the Arch Linux foundation."
                 color: desktop.cMetal
                 font.family: "DejaVu Sans"
                 font.pixelSize: 15
@@ -257,9 +289,9 @@ Window {
 
             Row {
                 spacing: 8
-                YeeChip { label: "Wayland · labwc"; dotColor: "#4CC38A" }
-                YeeChip { label: "Qt 6 / QML"; dotColor: desktop.cRed }
-                YeeChip { label: "Live ISO · RAM only"; dotColor: desktop.cMetalDim }
+                XyldaraChip { label: "Wayland · labwc"; dotColor: "#4CC38A" }
+                XyldaraChip { label: "Qt 6 / QML"; dotColor: desktop.cRed }
+                XyldaraChip { label: "Live ISO · RAM only"; dotColor: desktop.cMetalDim }
             }
 
             Text {
@@ -282,7 +314,7 @@ Window {
     width: 1280
     height: 52
     color: "transparent"
-    title: "YeeYeeOS Top Bar"
+    title: "XYLDARA OS Top Bar"
 
     Timer {
         interval: 1000
@@ -317,19 +349,17 @@ Window {
                 width: 24
                 height: 24
                 radius: 6
-                color: "#D62B2B"
+                color: "#1B2027"
+                border.width: 1
+                border.color: "#3A424E"
                 anchors.verticalCenter: parent.verticalCenter
-                Text {
+                XyldaraEmblem {
                     anchors.centerIn: parent
-                    text: "Y"
-                    color: "#FFFFFF"
-                    font.family: "DejaVu Sans"
-                    font.pixelSize: 14
-                    font.weight: Font.Bold
+                    size: 14
                 }
             }
             Text {
-                text: "YeeYeeOS"
+                text: "XYLDARA OS"
                 color: "#F2F4F7"
                 font.family: "DejaVu Sans"
                 font.pixelSize: 15
@@ -358,7 +388,7 @@ Window {
             anchors.verticalCenter: parent.verticalCenter
             spacing: 14
 
-            YeeChip {
+            XyldaraChip {
                 label: "Wayland · labwc"
                 dotColor: "#4CC38A"
                 textColor: "#AEB6C2"
@@ -395,7 +425,7 @@ Window {
     width: 680
     height: (shell.menuOpen || shell.powerOpen) ? 440 : 102
     color: "transparent"
-    title: "YeeYeeOS Dock"
+    title: "XYLDARA OS Dock"
 
     Item {
         id: dockRoot
@@ -461,9 +491,9 @@ Window {
                 anchors.centerIn: parent
                 spacing: 10
 
-                YeeButton {
+                XyldaraButton {
                     label: "Start"
-                    glyph: "Y"
+                    glyph: "X"
                     primary: true
                     anchors.verticalCenter: parent.verticalCenter
                     onClicked: shell.toggleStart()
@@ -476,7 +506,7 @@ Window {
                 }
                 Repeater {
                     model: shell.apps
-                    YeeButton {
+                    XyldaraButton {
                         label: modelData.name
                         glyph: modelData.glyph
                         anchors.verticalCenter: parent.verticalCenter
@@ -489,7 +519,7 @@ Window {
                     color: "#343B46"
                     anchors.verticalCenter: parent.verticalCenter
                 }
-                YeeButton {
+                XyldaraButton {
                     label: "Power"
                     anchors.verticalCenter: parent.verticalCenter
                     onClicked: shell.togglePower()
@@ -535,7 +565,7 @@ Window {
                             anchors.verticalCenter: parent.verticalCenter
                         }
                         Text {
-                            text: "Start"
+                            text: "Xyldara Launcher"
                             color: "#F2F4F7"
                             font.family: "DejaVu Sans"
                             font.pixelSize: 16
@@ -554,7 +584,7 @@ Window {
                 }
 
                 Text {
-                    text: "YeeYeeOS applications  ·  0.7.0 Developer Preview"
+                    text: "XYLDARA OS applications  ·  0.7.0 Developer Preview"
                     color: "#AEB6C2"
                     font.family: "DejaVu Sans"
                     font.pixelSize: 12
@@ -761,18 +791,18 @@ Window {
                 }
                 Row {
                     spacing: 10
-                    YeeButton {
+                    XyldaraButton {
                         label: "Lock"
                         onClicked: {
                             shell.closePanels();
                             systemActions.lockScreen();
                         }
                     }
-                    YeeButton {
+                    XyldaraButton {
                         label: "Restart"
                         onClicked: systemActions.reboot()
                     }
-                    YeeButton {
+                    XyldaraButton {
                         label: "Power off"
                         primary: true
                         onClicked: systemActions.powerOff()

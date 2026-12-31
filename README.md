@@ -1,48 +1,59 @@
-# YeeYeeOS Linux
+# XYLDARA OS
 
-**YeeYeeOS** is a Linux-based desktop operating system developed by
+**XYLDARA OS** is a Linux-based desktop operating system developed by
 YeeYeeDevelopment. Arch Linux is the foundation: the Linux kernel handles
 hardware, memory, scheduling, and device drivers. YeeYeeDevelopment builds the
 operating system experience, desktop, applications, runtime, services, and
 ecosystem on top.
 
+**Beyond the Expected.**
+
+![XYLDARA OS primary logo](branding/xyldara-logo-primary-dark.svg)
+
+Brand assets (original SVG): primary horizontal logo for dark and light
+backgrounds, standalone geometric X emblem, monochrome logo variants, app
+icon, boot splash, and wallpaper artwork in [`branding/`](branding/README.md).
+The 0.7.0 image was renamed from YeeYeeOS to XYLDARA OS; old `yee-*`
+commands, PAM service, config paths, and environment variables remain as
+compatibility aliases (see [docs/MIGRATION.md](docs/MIGRATION.md)).
+
 - Version: **0.7.0 Developer Preview (System Integration)**
 - Architecture: x86_64, UEFI
 - Base: Arch Linux, systemd, Linux kernel 7.3
-- Status: live development ISO boots in QEMU/OVMF to a YeeYeeOS login screen
+- Status: live development ISO boots in QEMU/OVMF to an XYLDARA OS login screen
   (PAM sign-in over labwc + ext-session-lock with a session picker for the
-  `root` and `yee` accounts), then a labwc Wayland desktop
-  with the layer-shell YeeYeeOS Qt 6/QML shell, window management, a Super+L
-  lock screen, a Start launcher that opens YeeYee Settings and YeeYee Files,
+  `root` and `xyldara` accounts), then a labwc Wayland desktop
+  with the layer-shell XYLDARA OS Qt 6/QML shell, window management, a Super+L
+  lock screen, a Start launcher that opens Xyldara Control and Xyldara Files,
   NetworkManager with network controls, time zone, language, keyboard
-  layout, and network proxy controls in YeeYee Settings, the `yee-hwd`
+  layout, and network proxy controls in Xyldara Control, the `xyldara-hwd`
   hardware report, and PipeWire audio. No
   installer yet.
 
-![YeeYeeOS Linux 0.7.0 login screen](docs/screenshots/yee-login-0.7.0.png)
+![XYLDARA OS 0.7.0 login screen](docs/screenshots/xyldara-login-0.7.0.png)
 
-![YeeYeeOS login screen with the yee account selected](docs/screenshots/yee-login-yee-0.7.0.png)
+![XYLDARA OS login screen with the xyldara account selected](docs/screenshots/xyldara-login-xyldara-0.7.0.png)
 
-![YeeYeeOS Linux 0.7.0 desktop](docs/screenshots/yee-desktop-0.7.0.png)
+![XYLDARA OS 0.7.0 desktop](docs/screenshots/xyldara-desktop-0.7.0.png)
 
-![YeeYeeOS Start launcher](docs/screenshots/yee-start-panel-0.7.0.png)
+![XYLDARA OS Start launcher](docs/screenshots/xyldara-start-panel-0.7.0.png)
 
-![YeeYee Settings window over labwc](docs/screenshots/yee-settings-0.7.0.png)
+![Xyldara Control window over labwc](docs/screenshots/xyldara-control-0.7.0.png)
 
-![YeeYee Settings Network pane with NetworkManager](docs/screenshots/yee-settings-network-0.7.0.png)
+![Xyldara Control Network pane with NetworkManager](docs/screenshots/xyldara-control-network-0.7.0.png)
 
-![YeeYeeOS lock screen](docs/screenshots/yee-lockscreen-0.7.0.png)
+![XYLDARA OS lock screen](docs/screenshots/xyldara-lockscreen-0.7.0.png)
 
-![YeeYee Files window over labwc](docs/screenshots/yee-files-0.7.0.png)
+![Xyldara Files window over labwc](docs/screenshots/xyldara-files-0.7.0.png)
 
 ## What works today (0.7.0)
 
-- **Login manager and lock screen (`yee-login`, `yee-lockscreen`)**:
-  - `/usr/local/bin/yee-login` runs on tty1 from `/root/.bash_profile`. It
-    starts a private labwc compositor with `/etc/yee-login/labwc/rc.xml` (no
+- **Login manager and lock screen (`xyldara-login`, `xyldara-lockscreen`)**:
+  - `/usr/local/bin/xyldara-login` runs on tty1 from `/root/.bash_profile`. It
+    starts a private labwc compositor with `/etc/xyldara-login/labwc/rc.xml` (no
     autostart, so no desktop process starts before sign-in) and runs
-    `yee-lockscreen --login` as its primary client.
-  - `yee-lockscreen` is a Wayland client for `ext-session-lock-v1`. It draws
+    `xyldara-lockscreen --login` as its primary client.
+  - `xyldara-lockscreen` is a Wayland client for `ext-session-lock-v1`. It draws
     the login/lock UI with QPainter into wl_shm buffers (Qt offscreen
     platform) and reads the keyboard through xkbcommon. It works in two modes:
     the login greeter, and the session lock screen (no arguments).
@@ -51,31 +62,31 @@ ecosystem on top.
     rounded chips below the avatar (`root` selected by default). A mouse
     click on a chip selects that account and focuses the password field;
     Left/Right also switch the account. The avatar shows the initial of the
-    selected account. After the yee session is ended (tested from the serial
+    selected account. After the xyldara session is ended (tested from the serial
     console), the login screen comes back with root selected. The lock screen
     shows the plain user name and has no picker.
-  - Sign-in is checked with PAM using the service `yee-login`
-    (`/etc/pam.d/yee-login`, `pam_unix`) for the selected account: a wrong
+  - Sign-in is checked with PAM using the service `xyldara-login`
+    (`/etc/pam.d/xyldara-login`, `pam_unix`) for the selected account: a wrong
     password keeps the screen up and shows "Incorrect password. Try again.";
     the right password writes `ok` and `user=<name>` to the result file, the
-    greeter exits, labwc exits, and `yee-login` starts `yee-session` as that
+    greeter exits, labwc exits, and `xyldara-login` starts `xyldara-session` as that
     account. When the session ends, tty1 returns to the login screen.
-  - Live image accounts: `root` with password `yeeyee`, and `yee` (uid 1000,
-    home `/home/yee`, bash, groups `seat`, `audio`, `video`, `input`,
-    `render`) with password `yeeuser`. The passwords differ, so the test
-    proves PAM checks the selected account: `yeeyee` is rejected for `yee`.
+  - Live image accounts: `root` with password `xyldara`, and `xyldara` (uid 1000,
+    home `/home/xyldara`, bash, groups `seat`, `audio`, `video`, `input`,
+    `render`) with password `xyldarauser`. The passwords differ, so the test
+    proves PAM checks the selected account: `xyldara` is rejected for `xyldara`.
     The login screen shows both as a "Developer preview live image" hint (the
     lock screen does not). The accounts live in RAM only; there is no user
     management UI and no password change.
-  - Session per account: `root` runs `yee-session` in the tty1 logind
-    session. `yee` runs through `runuser -l yee` with its own runtime
+  - Session per account: `root` runs `xyldara-session` in the tty1 logind
+    session. `xyldara` runs through `runuser -l xyldara` with its own runtime
     directory `/run/user/1000` (mode 0700), a private session D-Bus started by
-    `yee-session`, and `seatd` (`seatd.service` enabled at boot, socket
+    `xyldara-session`, and `seatd` (`seatd.service` enabled at boot, socket
     `/run/seatd.sock` root:seat) to open the DRM and input devices, because
-    the tty1 logind session belongs to root. The yee desktop renders the same
-    shell and wallpaper as root. Settings as `yee` saves the top-bar clock,
-    keyboard layout, and proxy under `~/.config/yeeyee` (they apply to new
-    sessions of that user); audio and display controls act on yee's own
+    the tty1 logind session belongs to root. The xyldara desktop renders the same
+    shell and wallpaper as root. Settings as `xyldara` saves the top-bar clock,
+    keyboard layout, and proxy under `~/.config/xyldara` (they apply to new
+    sessions of that user); audio and display controls act on xyldara's own
     session. System-wide actions (hostname, time zone, language, console
     keymap, and NetworkManager) still need `root`.
   - The lock screen is started with **Super+L** or the Power panel's **Lock**
@@ -88,8 +99,8 @@ ecosystem on top.
     screen and the lock screen before typing.
 - **Window management and Wayland session**: `labwc` 0.20 (wlroots stacking
   compositor) runs on tty1 with the DRM output and the pixman software
-  renderer. Applications open as normal windows with YeeYee titlebars (theme
-  in `/usr/share/themes/YeeYee/openbox-3`). labwc defaults give drag, resize,
+  renderer. Applications open as normal windows with Xyldara titlebars (theme
+  in `/usr/share/themes/Xyldara/openbox-3`). labwc defaults give drag, resize,
   minimize, maximize, **Alt+Tab**, **Alt+F4**, **Super+A**, snap-to-edge, and
   four virtual desktops. Dragging a window by its titlebar to the left or
   right edge snaps it to that half of the desktop area between the top bar
@@ -97,23 +108,23 @@ ecosystem on top.
   dragging it to the top edge maximizes it; dragging a window corner resizes
   width and height together. The automated test checks these with the mouse.
   The serial console ttyS0 stays a root shell.
-- **YeeYeeOS shell (`yee-shell`)**: a Qt 6 / QML shell from `linux/shell/`
+- **XYLDARA OS shell (`xyldara-shell`)**: a Qt 6 / QML shell from `linux/shell/`
   built on Qt LayerShellQt. It uses three wlr-layer-shell surfaces:
   - **desktop** (background layer): grid backdrop, red accent glow, greeting;
   - **top bar** (top layer, 52 px): brand, version, Wayland chip, live clock
-    and date. The clock re-reads `/etc/yeeyee/display.conf` every second:
+    and date. The clock re-reads `/etc/xyldara/display.conf` every second:
     24-hour (default) or 12-hour time, with optional seconds;
   - **dock** (bottom layer surface, 680 px wide): **Start**, Settings, Files,
     and Power buttons. It expands upward while a panel is open.
   - **Start launcher**: F10 or **Super+Space** toggles it; the dock takes
-    keyboard focus while it is open. Up/Down selects, **Enter** opens YeeYee
-    Settings or YeeYee Files, **Esc** closes. A search box below the rows
+    keyboard focus while it is open. Up/Down selects, **Enter** opens Xyldara
+    Settings or Xyldara Files, **Esc** closes. A search box below the rows
     filters them as you type: **Enter** opens the match and **Esc** clears
     the text first, then closes the launcher. Mouse clicks on the launcher
     rows and on the dock Start, Settings, and Files buttons open the apps
     and are exercised by the test.
   - **Power panel**: Restart and Power off call `systemctl reboot` /
-    `systemctl poweroff`; **Lock** starts `yee-lockscreen`. The automated test
+    `systemctl poweroff`; **Lock** starts `xyldara-lockscreen`. The automated test
     clicks Power in the dock and, with the mouse, **Lock**, **Restart**, and
     **Power off** in the panel. After **Restart** the guest reboots, boots
     the live ISO again, and a second sign-in through the login screen returns
@@ -121,13 +132,13 @@ ecosystem on top.
     (QEMU exit code 0, serial shows the systemd power-off sequence and
     `reboot: Power down`).
 - **labwc shortcuts** (`/etc/xdg/labwc/rc.xml`): F10 / Super+Space toggle the
-  Start launcher; **Super+Return** opens YeeYee Settings; **Super+E** opens
-  YeeYee Files; **Super+L** locks the session; **Ctrl+Super+Left/Right** switch
+  Start launcher; **Super+Return** opens Xyldara Control; **Super+E** opens
+  Xyldara Files; **Super+L** locks the session; **Ctrl+Super+Left/Right** switch
   virtual desktops; the XF86 audio keys call `wpctl` for volume and mute.
-- **YeeYee Settings (`yee-settings`)**: a 1000x560 window with System,
+- **Xyldara Control (`xyldara-control`)**: a 1000x560 window with System,
   Hardware, Network, Audio, and Display panes. Up/Down (or Left/Right) switch
   panes; F5 or **Refresh** re-reads live data. Every value comes from the live
-  system: the `yee-hwd --json` report, running processes, the Qt screen and
+  system: the `xyldara-hwd --json` report, running processes, the Qt screen and
   platform, the session environment, NetworkManager, and WirePlumber. The
   **System** pane has a **COMPUTER NAME** field with **Apply** that sets the
   hostname through `hostnamectl`, and a **REGIONAL** card with **TIME ZONE**
@@ -139,9 +150,9 @@ ecosystem on top.
   (`localectl set-keymap` for the console keymap and `XKB_DEFAULT_LAYOUT`
   in `/etc/xdg/labwc/environment`; the desktop layout applies to new
   sessions), and a **NETWORK PROXY** card with a proxy field and
-  **Apply**/**Clear** buttons (saves `/etc/yeeyee/proxy.conf` and exports
+  **Apply**/**Clear** buttons (saves `/etc/xyldara/proxy.conf` and exports
   `http_proxy`/`https_proxy` for new login shells through
-  `/etc/profile.d/yee-proxy.sh`); the other System and Hardware values are
+  `/etc/profile.d/xyldara-proxy.sh`); the other System and Hardware values are
   read-only facts. The **Network** pane has real
   NetworkManager controls: connectivity summary, device cards (type, state,
   connection, IPv4, MAC) with **Disconnect**/**Connect**, a **Wi-Fi** section
@@ -162,21 +173,21 @@ ecosystem on top.
   with a chip for every mode the output reports and scale presets **100%**
   and **75%**; a click changes the output mode or scale at once (live
   session only). Below it the **TOP BAR CLOCK** card writes
-  `/etc/yeeyee/display.conf` (`24-hour clock: On/Off`, `Seconds: On/Off`).
+  `/etc/xyldara/display.conf` (`24-hour clock: On/Off`, `Seconds: On/Off`).
   The same backend also exposes
-  `yee-settings --network-json`, `yee-settings --network-action
-  <scan|join|connect|disconnect|wifi-on|wifi-off> [args]`, `yee-settings
+  `xyldara-control --network-json`, `xyldara-control --network-action
+  <scan|join|connect|disconnect|wifi-on|wifi-off> [args]`, `xyldara-control
   --audio-json` (with the output devices, the input, and the playback
-  streams), `yee-settings --audio-action
+  streams), `xyldara-control --audio-action
   <volume-up|volume-down|toggle-mute|set-default|input-volume-up|input-volume-down|toggle-input-mute|stream-volume-up|stream-volume-down|toggle-stream-mute> [arg]`,
-  `yee-settings --system-json`, `yee-settings --system-action
-  <set-hostname|set-timezone|set-locale> [arg]`, `yee-settings
-  --display-json`, and `yee-settings --display-action
+  `xyldara-control --system-json`, `xyldara-control --system-action
+  <set-hostname|set-timezone|set-locale> [arg]`, `xyldara-control
+  --display-json`, and `xyldara-control --display-action
   <set-clock24|set-seconds|set-mode|set-scale> [arg]` on the command line
   (the CLI needs the session environment for `wlr-randr`). The test clicks
   the Network pane's Disconnect, Connect, and Wi-Fi radio buttons with the
   mouse, and also checks the same actions through the CLI. Against a
-  simulated Wi-Fi access point (`yee-wifi-sim`: `mac80211_hwsim` radios +
+  simulated Wi-Fi access point (`xyldara-wifi-sim`: `mac80211_hwsim` radios +
   `hostapd` + `dnsmasq`), the test clicks **Scan**, clicks the listed network,
   types a wrong password (rejected with an error message), then the right
   password, and the VM joins the network with DHCP. Result messages sit in a
@@ -188,7 +199,7 @@ ecosystem on top.
   (`wpctl` confirms 1.00 → 0.95 → 1.00 and the mute flag), adds a second
   PipeWire sink (a null sink) from the shell and waits for it to appear
   without a click (hot-plug), clicks the new output row (WirePlumber makes
-  it the default output, checked with `wpctl` and `yee-settings
+  it the default output, checked with `wpctl` and `xyldara-control
   --audio-json`), clicks the built-in output row to switch back, removes the
   null sink and checks that its row disappears without a click. It starts
   `pw-cat` playing a generated silent WAV file: the stream appears under
@@ -197,8 +208,8 @@ ecosystem on top.
   get-volume <node>`); after `pkill` the list is empty again. It then clicks
   the sidebar **System**, **Hardware**, and **Display** rows (the pane
   redraws and the red selection bar moves to the clicked row), types
-  `yee-lab` in the **COMPUTER NAME** field, clicks **Apply** and checks the
-  kernel hostname and `--system-json` (then restores `yee-live` through the
+  `xyldara-lab` in the **COMPUTER NAME** field, clicks **Apply** and checks the
+  kernel hostname and `--system-json` (then restores `xyldara-live` through the
   CLI), clicks the **Europe/Berlin**, **America/Chicago**, and **Deutsch**
   chips in the **REGIONAL** card and checks the time zones (`timedatectl`,
   `/etc/localtime`, `date +%Z` CET and CST), the locale (`/etc/locale.conf`,
@@ -208,12 +219,12 @@ ecosystem on top.
   (`KEYMAP=de`) and `XKB_DEFAULT_LAYOUT=de` for labwc, checks that the CLI
   rejects unknown layouts, and restores `us`; scrolls the System pane down,
   types `proxy.lab:8080` in the **NETWORK PROXY** field, clicks **Apply**
-  and checks `/etc/yeeyee/proxy.conf`, `/etc/profile.d/yee-proxy.sh`, and
+  and checks `/etc/xyldara/proxy.conf`, `/etc/profile.d/xyldara-proxy.sh`, and
   `http_proxy` in a new login shell, checks that the CLI rejects bad proxy
   values, then clicks **Clear** and checks that the files are gone and a new
   login shell has no proxy; clicks
   **Seconds** and **24-hour clock** in the Display pane,
-  checking `/etc/yeeyee/display.conf` and the clock pixels in the top bar
+  checking `/etc/xyldara/display.conf` and the clock pixels in the top bar
   (`HH:MM:SS`, 12-hour `11:05 PM`), and clicks the **1024 × 768** chip, the
   **1280 × 800** chip, and the **75%** and **100%** buttons in the SCREEN
   card: `wlr-randr` confirms the mode and scale each time, the screendump
@@ -230,15 +241,15 @@ ecosystem on top.
   `/etc/NetworkManager/NetworkManager.conf`). Wired Ethernet gets DHCP
   automatically: in QEMU, `enp0s2` comes up connected on `10.0.2.15/24`. The
   boot test checks `nmcli`, NetworkManager's live JSON snapshot through
-  `yee-settings --network-json`, and the disconnect, reconnect, and Wi-Fi
-  radio off/on actions through `yee-settings --network-action`. For QEMU
-  tests, `yee-wifi-sim` (only when run, never at boot) loads `mac80211_hwsim`
-  with two radios, runs a WPA2-PSK access point `YeeYee-Lab` on `wlan1` with
+  `xyldara-control --network-json`, and the disconnect, reconnect, and Wi-Fi
+  radio off/on actions through `xyldara-control --network-action`. For QEMU
+  tests, `xyldara-wifi-sim` (only when run, never at boot) loads `mac80211_hwsim`
+  with two radios, runs a WPA2-PSK access point `Xyldara-Lab` on `wlan1` with
   `hostapd`, and hands out DHCP leases with `dnsmasq`; `wlan0` stays managed
   by NetworkManager. The Settings Network pane lists only managed Ethernet
   and Wi-Fi devices.
-- **YeeYee Files (`yee-files`)**: a 1000x560 file browser with a Places
-  sidebar (Home, Root, System config, Shared data, YeeYee, Temporary), folder
+- **Xyldara Files (`xyldara-files`)**: a 1000x560 file browser with a Places
+  sidebar (Home, Root, System config, Shared data, Xyldara, Temporary), folder
   navigation, and text/image/binary preview. A toolbar has **Copy…**,
   **Move…**, **Rename…**, and **Delete** buttons for the selected file or
   folder: a click selects an item (a folder opens with a double-click or
@@ -249,7 +260,7 @@ ecosystem on top.
   **Trash** (moves the selection to `~/.local/share/Trash` with a
   `.trashinfo` file), and **Undo** (Ctrl+Z; steps back through copy, move,
   rename, trash, delete, new folder, and replace operations). **Delete**
-  keeps the item in a session undo area (`~/.local/share/yee-files/undo`) so
+  keeps the item in a session undo area (`~/.local/share/xyldara-files/undo`) so
   Undo can restore it; closing Files removes that area. Ctrl+click selects
   several items, Ctrl+A selects all, a drag on the empty list area draws a
   rubber band that selects every row it touches, and **Copy…** or **Move…**
@@ -262,23 +273,23 @@ ecosystem on top.
   file selected (Esc clears the search). Copy and Move work recursively for
   folders and refuse to copy or move a folder into itself; a green status
   line reports the result. Changes last for the live session.
-  `yee-files --list PATH` prints the folder listing as JSON for scripts and
+  `xyldara-files --list PATH` prints the folder listing as JSON for scripts and
   tests.
-- **Hardware detection (`yee-hwd`)**: a Qt 6 Core tool and enabled oneshot
-  service (`yee-hwd.service`) that writes `/run/yeeyee/hardware.json`. It
+- **Hardware detection (`xyldara-hwd`)**: a Qt 6 Core tool and enabled oneshot
+  service (`xyldara-hwd.service`) that writes `/run/xyldara/hardware.json`. It
   reports system identity, CPU, memory, GPUs, storage, network PCI devices and
   interfaces, audio PCI devices and ALSA cards, and firmware/microcode state.
   It does not install or load drivers. A real-hardware test kit is included:
-  on tty2 (`Ctrl+Alt+F2`) or the serial console, `yee-hw-report --tone
-  /mnt/usb` collects `yee-hwd`, network, audio, and rendering facts into a
+  on tty2 (`Ctrl+Alt+F2`) or the serial console, `xyldara-hw-report --tone
+  /mnt/usb` collects `xyldara-hwd`, network, audio, and rendering facts into a
   report bundle (`report.md`, `hardware.json`, `logs/`) and plays a 2 s test
   tone. See [docs/HARDWARE_TEST_KIT.md](docs/HARDWARE_TEST_KIT.md).
 - **Audio (PipeWire)**: `pipewire` 1.6, `pipewire-pulse`, `pipewire-alsa`, and
-  `wireplumber` 0.5 are in the image. `yee-session` starts `pipewire` directly
+  `wireplumber` 0.5 are in the image. `xyldara-session` starts `pipewire` directly
   and waits for its socket before starting `wireplumber` (the Arch user units
   skip root; starting both at once made WirePlumber exit early). In a manual
   session `wpctl status` listed the emulated HDA sink (`Built-in Audio Analog
-  Stereo`) and its default source. The YeeYee Settings **Audio** pane lists
+  Stereo`) and its default source. The Xyldara Control **Audio** pane lists
   the output devices, changes the default output (WirePlumber), and controls
   volume (5% steps) and mute (`wpctl`) for the default output and input and
   for each playback stream; a hot-plug watch updates the lists. The boot test
@@ -293,34 +304,34 @@ ecosystem on top.
   - `intel-ucode` and `amd-ucode` CPU microcode with the initramfs microcode
     hook;
   - `NetworkManager` + `wpa_supplicant` + `systemd-resolved` enabled, as
-    described above. Wi-Fi can be joined from YeeYee Settings → Network or
+    described above. Wi-Fi can be joined from Xyldara Control → Network or
     from a console with `nmcli device wifi connect "<SSID>" password "..."`.
 - **Linux foundation**: Linux 7.3.11, UEFI systemd-boot, squashfs live root
-  (zstd), `/etc/os-release` 0.7.0, hostname `yee-live`,
-  `yee-release.service`, `yee-welcome` banner, `yee-session`; tty1 runs
-  `yee-login` (login screen → desktop session), ttyS0 auto-logs in root, and
+  (zstd), `/etc/os-release` 0.7.0, hostname `xyldara-live`,
+  `xyldara-release.service`, `xyldara-welcome` banner, `xyldara-session`; tty1 runs
+  `xyldara-login` (login screen → desktop session), ttyS0 auto-logs in root, and
   tty2 (`Ctrl+Alt+F2`) has a text login for the hardware test kit command.
 - **QEMU/OVMF boot and desktop test**: `tests/test-iso-boot.py` passes **71/71**
-  checks in 1142 s with KVM: boot + serial shell, os-release/kernel/tools,
-  firmware/microcode/NetworkManager/resolved/login tools, `yee-hwd --json`,
-  `yee-files --list`, login screen (labwc + ext-session-lock, PAM, session
-  picker with `root` and `yee`), typing ignored while the field is unfocused,
-  wrong password rejected, clicking the `yee` chip and yee's password starting
-  the desktop as `yee` (root's password rejected for yee; labwc, yee-shell,
-  PipeWire and WirePlumber owned by `yee`), per-user Settings as `yee` (clock
-  format, keyboard layout, and proxy saved under `/home/yee/.config/yeeyee`
-  with `/etc` unchanged; the yee shell shows the 12-hour clock; audio and
-  display from yee's own session; system-wide changes refused), a second yee
+  checks in 1151 s with KVM: boot + serial shell, os-release/kernel/tools,
+  firmware/microcode/NetworkManager/resolved/login tools, `xyldara-hwd --json`,
+  `xyldara-files --list`, login screen (labwc + ext-session-lock, PAM, session
+  picker with `root` and `xyldara`), typing ignored while the field is unfocused,
+  wrong password rejected, clicking the `xyldara` chip and xyldara's password starting
+  the desktop as `xyldara` (root's password rejected for xyldara; labwc, xyldara-shell,
+  PipeWire and WirePlumber owned by `xyldara`), per-user Settings as `xyldara` (clock
+  format, keyboard layout, and proxy saved under `/home/xyldara/.config/xyldara`
+  with `/etc` unchanged; the xyldara shell shows the 12-hour clock; audio and
+  display from xyldara's own session; system-wide changes refused), a second xyldara
   sign-in applying the per-user proxy environment, user labwc keyboard
-  layout, and 12-hour clock (ending the yee session returns to the login
+  layout, and 12-hour clock (ending the xyldara session returns to the login
   screen each time), clicking the `root` chip and signing in as `root` starts
-  `yee-session`, labwc + layer-shell `yee-shell` on Wayland, PipeWire + WirePlumber, NetworkManager wired DHCP,
+  `xyldara-session`, labwc + layer-shell `xyldara-shell` on Wayland, PipeWire + WirePlumber, NetworkManager wired DHCP,
   disconnect/reconnect + Wi-Fi radio actions, rendered 1280x800 desktop, F10
   Start launcher, typing `fil` in the launcher search box (the rows filter to
-  YeeYee Files) and Enter opening it, Enter in the launcher opening YeeYee
+  Xyldara Files) and Enter opening it, Enter in the launcher opening Xyldara
   Settings, switching to the Network pane, mouse clicks on Disconnect/Connect
   and the Wi-Fi radio button, Alt+F4 closing it back to the desktop, Super+E
-  opening YeeYee Files, Super+L lock
+  opening Xyldara Files, Super+L lock
   screen, typing ignored until the lock password field is clicked, wrong and
   right passwords on the lock screen, mouse clicks on the dock Power button
   and the Power panel Lock button, mouse clicks on dock Start (opening the
@@ -331,7 +342,7 @@ ecosystem on top.
   to that half of the usable area, to the top-left corner that snap it to
   that quarter, and to the top edge that maximize it (restored with the
   maximize button), and bottom-right and top-left corner drags that resize
-  width and height together, dock Files, YeeYee Files operations on a lab folder under
+  width and height together, dock Files, Xyldara Files operations on a lab folder under
   `/root` (Home click and folder open, F2 rename dialog with a typed name and
   Enter, Copy… with a typed destination and a dialog click on Copy for a file
   and for a folder, Move… with a typed path and Enter, the Delete key and a
@@ -361,7 +372,7 @@ ecosystem on top.
   **COMPUTER NAME** field with **Apply** changing the hostname (checked
   through `/proc/sys/kernel/hostname` and `--system-json`), the Display
   **TOP BAR CLOCK** **Seconds** and **24-hour clock** buttons (checked in
-  `/etc/yeeyee/display.conf` and in the top-bar clock pixels), the Display
+  `/etc/xyldara/display.conf` and in the top-bar clock pixels), the Display
   **SCREEN** card's **1024 × 768** chip, **1280 × 800** chip, **75%**, and
   **100%** buttons (checked with `wlr-randr`, the screendump sizes, and the
   green messages), a mouse click
@@ -369,7 +380,7 @@ ecosystem on top.
   click and the "Updated" time changes), the **F5** key doing the same
   refresh in Settings (the pane matches the Refresh-button result except the
   time text), the hardware test kit (`getty@tty2.service` active;
-  `yee-hw-report --tone` writes `report.md`, `hardware.json`, and `logs/`,
+  `xyldara-hw-report --tone` writes `report.md`, `hardware.json`, and `logs/`,
   read back and checked from the serial shell), a mouse click on the Power
   panel's **Restart** button (the VM reboots, boots the ISO again, and a
   second mouse sign-in returns to the desktop), and finally a mouse click on
@@ -383,15 +394,15 @@ ecosystem on top.
 
 ```
 linux/archiso/profile/   archiso profile: packages, branding, boot config, live overlay
-linux/shell/             yee-shell: layer-shell desktop, top bar, dock, Start launcher
-linux/settings/          yee-settings: YeeYee Settings window, NetworkManager backend, CLI
-linux/files/             yee-files: YeeYee Files browser, file operations, and --list backend
-linux/hwd/               yee-hwd: hardware detection tool and --json report
-linux/login/             yee-lockscreen: login greeter and session lock screen (Wayland client)
+linux/shell/             xyldara-shell: layer-shell desktop, top bar, dock, Start launcher
+linux/settings/          xyldara-control: Xyldara Control window, NetworkManager backend, CLI
+linux/files/             xyldara-files: Xyldara Files browser, file operations, and --list backend
+linux/hwd/               xyldara-hwd: hardware detection tool and --json report
+linux/login/             xyldara-lockscreen: login greeter and session lock screen (Wayland client)
 linux/scripts/           setup-arch-env.sh (Arch + Qt 6 toolchain), build-iso.sh (ISO builder)
 tests/test-iso-boot.py   QEMU/OVMF boot + desktop test for the ISO
 docs/                    architecture, migration, roadmap, build, branding, licensing, hardware, evidence
-YeeYeeAI/                existing YeeYee AI 0.2.0 project (preserved for later OS integration)
+XyldaraAI/                existing Xyldara AI 0.2.0 project (preserved for later OS integration)
 ```
 
 ## Quick start
@@ -402,11 +413,11 @@ linux/scripts/setup-arch-env.sh
 
 # 2. Build the live development ISO (about 5-7 minutes with a warm package cache)
 linux/scripts/build-iso.sh
-# -> build/iso-out/yeeyeeos-0.7.0-dev-x86_64.iso (+ .sha256)
+# -> build/iso-out/xyldaraos-0.7.0-dev-x86_64.iso (+ .sha256)
 
 # 3. Boot and desktop-test it in QEMU/OVMF
 source ~/toolchain/env.sh   # provides qemu-system-x86_64 and OVMF_DIR here
-python3 tests/test-iso-boot.py --iso build/iso-out/yeeyeeos-0.7.0-dev-x86_64.iso
+python3 tests/test-iso-boot.py --iso build/iso-out/xyldaraos-0.7.0-dev-x86_64.iso
 ```
 
 The same commands work on a normal Linux host with `qemu-system-x86_64`, OVMF,
@@ -416,36 +427,36 @@ The same commands work on a normal Linux host with `qemu-system-x86_64`, OVMF,
 
 - UEFI El Torito ISO (about 1.07 GiB) with an attached FAT EFI system
   partition, systemd-boot, Linux 7.3.11, squashfs live root.
-- tty1 starts `yee-login`: labwc + the `yee-lockscreen` login screen with
-  the session picker (`root` and `yee`). Sign in as `root` / `yeeyee` or
-  `yee` / `yeeuser` (PAM service `yee-login`); then `yee-session` starts
-  PipeWire/WirePlumber and `labwc` → `yee-shell` (1280x800 in QEMU) as that
-  account. ttyS0 gives a root shell with the `yee-welcome` banner.
-- Kernel command line: `archisobasedir=yee archisosearchuuid=... console=tty0 console=ttyS0,115200 systemd.firstboot=0`.
-- Markers: `YEEYEEOS_LINUX_BOOT_OK version=0.7.0 ... desktop=wayland-qt6`
-  from `yee-release.service`; `YEEYEEOS_LOGIN_READY version=0.7.0 mode=login
-  compositor=labwc user=root accounts=root,yee`, `YEEYEEOS_LOGIN_FAILED
-  ... user=<selected>`, and `YEEYEEOS_LOGIN_SUCCESS ... user=<selected>` from
-  `yee-lockscreen` in login mode; `YEEYEEOS_SESSION_USER user=<name>
-  uid=<uid>` and `YEEYEEOS_SESSION_END user=<name>` from `yee-login`;
-  `YEEYEEOS_SESSION_START version=0.7.0 compositor=labwc shell=yee-shell
-  user=<name>` from `yee-session` (root sessions write it to the console and
-  kernel log; the unprivileged `yee` session cannot write those devices, so
-  its start is shown by the process owners and the `yee-shell` marker);
-  `YEEYEEOS_SHELL_READY version=0.7.0 compositor=labwc shell=yee-shell
-  qml=loaded platform=wayland windows=3` from `yee-shell`; and
-  `YEEYEEOS_LOCK_ACTIVE version=0.7.0 mode=lock compositor=labwc user=root`,
-  `YEEYEEOS_LOCK_FAILED`, and `YEEYEEOS_LOCK_UNLOCKED` from the lock screen
+- tty1 starts `xyldara-login`: labwc + the `xyldara-lockscreen` login screen with
+  the session picker (`root` and `xyldara`). Sign in as `root` / `xyldara` or
+  `xyldara` / `xyldarauser` (PAM service `xyldara-login`); then `xyldara-session` starts
+  PipeWire/WirePlumber and `labwc` → `xyldara-shell` (1280x800 in QEMU) as that
+  account. ttyS0 gives a root shell with the `xyldara-welcome` banner.
+- Kernel command line: `archisobasedir=xyldara archisosearchuuid=... console=tty0 console=ttyS0,115200 systemd.firstboot=0`.
+- Markers: `XYLDARA_LINUX_BOOT_OK version=0.7.0 ... desktop=wayland-qt6`
+  from `xyldara-release.service`; `XYLDARA_LOGIN_READY version=0.7.0 mode=login
+  compositor=labwc user=root accounts=root,xyldara`, `XYLDARA_LOGIN_FAILED
+  ... user=<selected>`, and `XYLDARA_LOGIN_SUCCESS ... user=<selected>` from
+  `xyldara-lockscreen` in login mode; `XYLDARA_SESSION_USER user=<name>
+  uid=<uid>` and `XYLDARA_SESSION_END user=<name>` from `xyldara-login`;
+  `XYLDARA_SESSION_START version=0.7.0 compositor=labwc shell=xyldara-shell
+  user=<name>` from `xyldara-session` (root sessions write it to the console and
+  kernel log; the unprivileged `xyldara` session cannot write those devices, so
+  its start is shown by the process owners and the `xyldara-shell` marker);
+  `XYLDARA_SHELL_READY version=0.7.0 compositor=labwc shell=xyldara-shell
+  qml=loaded platform=wayland windows=3` from `xyldara-shell`; and
+  `XYLDARA_LOCK_ACTIVE version=0.7.0 mode=lock compositor=labwc user=root`,
+  `XYLDARA_LOCK_FAILED`, and `XYLDARA_LOCK_UNLOCKED` from the lock screen
   (written to stderr and the kernel log; errors add
-  `YEEYEEOS_LOGIN_ERROR`/`YEEYEEOS_LOCK_ERROR ... reason=`).
+  `XYLDARA_LOGIN_ERROR`/`XYLDARA_LOCK_ERROR ... reason=`).
 
 ## Trying the ISO on a Lenovo B50
 
-1. Write `yeeyeeos-0.7.0-dev-x86_64.iso` to a USB stick or CD/DVD, or attach
+1. Write `xyldaraos-0.7.0-dev-x86_64.iso` to a USB stick or CD/DVD, or attach
    it as a CD-ROM. Boot in UEFI mode with Secure Boot off (the ISO is
    unsigned).
-2. Sign in on the tty1 login screen as `root` with password `yeeyee` (the
-   session picker also offers `yee` with password `yeeuser`). The desktop
+2. Sign in on the tty1 login screen as `root` with password `xyldara` (the
+   session picker also offers `xyldara` with password `xyldarauser`). The desktop
    runs with software rendering, so a GPU that is not accelerated still
    draws the shell. The image has no installer, so it runs from RAM only.
 3. Run the desktop checks in
@@ -453,8 +464,8 @@ The same commands work on a normal Linux host with `qemu-system-x86_64`, OVMF,
    screen, session picker, desktop, Settings panes, Files, wired DHCP,
    Wi-Fi scan and join, and sound.
 4. Plug in a FAT32 or ext4 USB stick, press `Ctrl+Alt+F2` for the text
-   console on tty2, sign in as `root` / `yeeyee`, mount the stick at
-   `/mnt/usb`, and run `yee-hw-report --tone /mnt/usb`. The bundle
+   console on tty2, sign in as `root` / `xyldara`, mount the stick at
+   `/mnt/usb`, and run `xyldara-hw-report --tone /mnt/usb`. The bundle
    (`report.md`, `hardware.json`, `logs/`) is written to the stick. The
    serial console on ttyS0 (or a USB-serial adapter) works the same way.
 5. Copy the bundle into `docs/test-evidence/hardware/<date>-lenovo-b50/` and
@@ -466,21 +477,21 @@ for this ISO yet. The kit and the evidence template are ready.
 
 ## Not built yet
 
-- YeeYee Settings limits: change controls exist for networking, audio
+- Xyldara Control limits: change controls exist for networking, audio
   (default output, default input, per-application playback streams,
   output-device picker) with a hot-plug watch, the computer name (live
   session only, root only), the time zone and language
   (`timedatectl`/`localectl`, live session only, root only; the language
   applies to new sessions), the keyboard layout (`localectl set-keymap` for
   the console keymap and `XKB_DEFAULT_LAYOUT` for labwc as root; for a
-  normal user a per-user desktop layout in `~/.config/yeeyee/keyboard.conf`
+  normal user a per-user desktop layout in `~/.config/xyldara/keyboard.conf`
   that applies to new sessions of that user, the live session keeps its
-  layout), the network proxy (root: `/etc/yeeyee/proxy.conf` and
-  `/etc/profile.d/yee-proxy.sh` for new login shells; normal user:
-  `~/.config/yeeyee/proxy.conf`, exported by `yee-session` to new sessions
+  layout), the network proxy (root: `/etc/xyldara/proxy.conf` and
+  `/etc/profile.d/xyldara-proxy.sh` for new login shells; normal user:
+  `~/.config/xyldara/proxy.conf`, exported by `xyldara-session` to new sessions
   of that user), the top-bar clock format (root:
-  `/etc/yeeyee/display.conf`; normal user: `~/.config/yeeyee/display.conf`,
-  which the yee shell reads before `/etc`), and the display mode and scale
+  `/etc/xyldara/display.conf`; normal user: `~/.config/xyldara/display.conf`,
+  which the xyldara shell reads before `/etc`), and the display mode and scale
   (mode chips and 100%/75% scale through `wlr-randr`, live session only, in
   the caller's own session). The Hardware pane and the other Display facts
   stay read-only; output changes reset at logout or reboot, and scales
@@ -491,22 +502,22 @@ for this ISO yet. The kit and the evidence template are ready.
   still expect root. A normal user's proxy and keyboard layout apply to the
   next session of that user, not the live session; running programs and the
   live desktop session keep their environment. The live image has the two
-  accounts `root` and `yee`.
-- YeeYee Files limits: a drag moves rows onto a folder row in the same
+  accounts `root` and `xyldara`.
+- Xyldara Files limits: a drag moves rows onto a folder row in the same
   folder only (no drag between windows or drag copy); the search box looks
   below the open folder by name only (no content search or filters), and
   changes last for the live session.
 - Wi-Fi on real wireless hardware: Scan, the join form, and joining a WPA2
-  network are tested against a simulated access point (`yee-wifi-sim`) in
+  network are tested against a simulated access point (`xyldara-wifi-sim`) in
   QEMU, but no real Wi-Fi adapter or access point has been tested.
-- YeeYee Setup, YeeYee Runtime (YYR), `.yee` packages, YeeYee Store, YeeYee
-  Browser, YeeYee Defender, YeeYee AI integration into the OS.
+- Xyldara Setup, Xyldara Runtime (XYR), `.xyldara` packages, Xyldara Store, Xyldara
+  Browser, Xyldara Defender, Xyldara AI integration into the OS.
 - Bluetooth (no BlueZ service) and a user management UI: the live image has
-  two fixed accounts, `root` and `yee`, chosen in the login screen's session
-  picker; accounts, passwords, and `/home/yee` (owned by `yee`) live in RAM
+  two fixed accounts, `root` and `xyldara`, chosen in the login screen's session
+  picker; accounts, passwords, and `/home/xyldara` (owned by `xyldara`) live in RAM
   only, and there is no account creation or password change UI.
 - Graphical installer, recovery environment, disk installation, persistence,
-  YeeYeeFS management layer.
+  XyldaraFS management layer.
 - Windows compatibility (no Wine/Proton backend yet; no compatibility claims).
 - `linux-firmware-amd` (non-GPU AMD firmware, 1.5 GiB) is omitted to fit the
   build disk; add `linux-firmware` instead of the vendor list on a larger disk.
@@ -523,22 +534,24 @@ See [docs/ROADMAP.md](docs/ROADMAP.md):
 - **0.6.0 Desktop Foundation** — done in QEMU: Wayland session, first Qt 6/QML
   shell screen, Start overview, Power panel, firmware/microcode/network tools.
 - **0.7.0 System Integration** — done in QEMU: labwc window management,
-  layer-shell desktop shell, Start launcher, YeeYee Settings, YeeYee Files,
+  layer-shell desktop shell, Start launcher, Xyldara Control, Xyldara Files,
   hardware detection service, PipeWire audio, login manager and lock screen,
-  multi-user login with a session picker (`root` and `yee`), per-user
-  settings, NetworkManager with a network UI in YeeYee Settings. Real
+  multi-user login with a session picker (`root` and `xyldara`), per-user
+  settings, NetworkManager with a network UI in Xyldara Control. Real
   hardware validation of the 0.7.0 ISO is the only open 0.7.0 item.
-- **0.8.0 YeeYee Ecosystem** — YYR, `.yee` packages, Store, Browser, Defender.
+- **0.8.0 Xyldara Ecosystem** — XYR, `.xyldara` packages, Store, Browser, Defender.
 - **0.9.0 Installation and Testing** — graphical installer, recovery, hardware
   compatibility, performance and security testing.
 - **1.0.0 Initial Public Release** — stable ISO, complete desktop, docs,
   installation guide, release packaging.
 
-## Previous custom-kernel YeeYeeOS
+## Previous custom-kernel project
 
-The earlier from-scratch kernel project is preserved on the `main` branch, tag
-`kernel-0.4.0-preview`, and branch `kernel-vfs-wip` (paused RAM VFS work).
-See [docs/MIGRATION.md](docs/MIGRATION.md).
+The earlier from-scratch kernel work (0.3.0/0.4.0, under the former YeeYeeOS
+name) is preserved in the original `TTvDaggerFN/YeeYeeOS` repository: `main`
+(commit `99d51f3`), tag `kernel-0.4.0-preview`, and branch `kernel-vfs-wip`
+(paused RAM VFS work). This repository continues the Linux-based XYLDARA OS
+from 0.5.0 onward. See [docs/MIGRATION.md](docs/MIGRATION.md).
 
 ## Documentation
 
@@ -547,12 +560,13 @@ See [docs/MIGRATION.md](docs/MIGRATION.md).
 - [Roadmap](docs/ROADMAP.md)
 - [Build and test](docs/BUILD.md)
 - [Branding](docs/BRANDING.md)
+- [Release notes](docs/RELEASE_NOTES.md)
 - [Hardware compatibility](docs/HARDWARE_COMPATIBILITY.md)
 - [Licensing](docs/LICENSING.md)
-- [YeeYee AI 0.2.0](YeeYeeAI/README.md)
+- [Xyldara AI 0.2.0](XyldaraAI/README.md)
 
 ## License
 
-Proprietary: `LicenseRef-YeeYeeOS-Proprietary`. Arch Linux and third-party
+Proprietary: `LicenseRef-XyldaraOS-Proprietary`. Arch Linux and third-party
 components keep their own licenses; see [docs/LICENSING.md](docs/LICENSING.md)
 and [LICENSE](LICENSE).

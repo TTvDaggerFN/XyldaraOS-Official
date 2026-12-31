@@ -1,21 +1,21 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: LicenseRef-YeeYeeOS-Proprietary
-"""QEMU/OVMF boot test for the YeeYeeOS Linux 0.7.0 development ISO.
+# SPDX-License-Identifier: LicenseRef-XyldaraOS-Proprietary
+"""QEMU/OVMF boot test for the XYLDARA OS 0.7.0 development ISO.
 
-Checks the Linux foundation, firmware, yee-hwd, yee-files, the YeeYeeOS
+Checks the Linux foundation, firmware, xyldara-hwd, xyldara-files, the XYLDARA OS
 login manager (PAM login screen on tty1 via ext-session-lock), the labwc
 Wayland desktop + Qt 6/QML shell, the Start launcher and its search box,
-NetworkManager and the YeeYee Settings network pane, YeeYee Settings
+NetworkManager and the Xyldara Control network pane, Xyldara Control
 (System with the computer-name, time zone, and language controls,
 Hardware, Display with the top-bar
 clock buttons and the output resolution and scale controls, Audio with
 output/input volume, mute, the output-device
 picker, the application mixer, and the hot-plug device watch, plus Refresh
-and F5), YeeYee Files (rename with F2, copy, move, delete, multi-select,
+and F5), Xyldara Files (rename with F2, copy, move, delete, multi-select,
 the Replace prompt, Trash, Undo, and drag and drop with mouse and
 keyboard), the labwc titlebar buttons, window move/resize/corner resize and
 edge/corner snapping with the mouse, mouse wheel scrolling, a Wi-Fi scan and join against a simulated access
-point (yee-wifi-sim), the hardware test kit command `yee-hw-report` (with
+point (xyldara-wifi-sim), the hardware test kit command `xyldara-hw-report` (with
 `--tone`) and the getty on tty2, the Super+L lock screen, and Restart and
 Power off from the Power panel.
 """
@@ -226,7 +226,7 @@ def changed_pixels(src_a: Path, src_b: Path, x0: int, y0: int, x1: int, y1: int)
 def window_frame(src: Path) -> tuple[int, int, int, int] | None:
     """Bounding box (x0, y0, x1, y1) of the focused labwc window, or None.
 
-    The YeeYee theme draws a red 1 px border around the focused window. Its
+    The Xyldara theme draws a red 1 px border around the focused window. Its
     top and bottom borders are the only horizontal red runs of 300+ px on the
     1280x800 screen; the left and right borders are the vertical red runs
     between them. Maximized windows have no border (only a titlebar).
@@ -271,7 +271,7 @@ def window_frame(src: Path) -> tuple[int, int, int, int] | None:
 
 
 def titlebar_button(frame: tuple[int, int, int, int], which: str) -> tuple[int, int]:
-    """Center of the iconify, max, or close button in a YeeYee titlebar."""
+    """Center of the iconify, max, or close button in a Xyldara titlebar."""
     x0, y0, x1, y1 = frame
     offset = {"iconify": 75, "max": 45, "close": 15}[which]
     return x1 - offset, y0 + 13
@@ -309,57 +309,57 @@ def run_test(args: argparse.Namespace) -> int:
             failures.append(name)
 
     names = [
-        "ISO boots under UEFI/OVMF to systemd and prints the YeeYeeOS Linux 0.7.0 release marker",
-        "Serial autologin reaches a root shell and the YeeYeeOS welcome banner",
-        "os-release identifies YeeYeeOS Linux 0.7.0 (Arch Linux base)",
+        "ISO boots under UEFI/OVMF to systemd and prints the XYLDARA OS 0.7.0 release marker",
+        "Serial autologin reaches a root shell and the XYLDARA OS welcome banner",
+        "os-release identifies XYLDARA OS 0.7.0 (Arch Linux base)",
         "Linux kernel and x86_64 userland are running from the live ISO",
-        "Hostname, live-ISO kernel command line, and YeeYeeOS tools are installed",
+        "Hostname, live-ISO kernel command line, and XYLDARA OS tools are installed",
         "Firmware, microcode, NetworkManager, resolved, labwc, layer-shell-qt, PipeWire and login tools are in the image",
-        "yee-hwd reports CPU, memory, GPU, network, storage, audio and firmware data",
-        "yee-files lists folders from the live image",
-        "The YeeYeeOS login manager shows the login screen on tty1 (labwc + ext-session-lock, session picker with root and yee)",
+        "xyldara-hwd reports CPU, memory, GPU, network, storage, audio and firmware data",
+        "xyldara-files lists folders from the live image",
+        "The XYLDARA OS login manager shows the login screen on tty1 (labwc + ext-session-lock, session picker with root and xyldara)",
         "The login screen ignores typing until the password field is clicked, then rejects a wrong password",
-        "The login screen session picker selects yee: PAM rejects root's password for yee and accepts yee's password, starting the session as yee",
-        "The yee desktop runs as yee (labwc, yee-shell, PipeWire, runtime dir)",
-        "Per-user Settings run as yee: clock format, keyboard layout, and proxy stay in /home/yee, the yee shell follows the yee clock, and system-wide changes need root",
-        "A second yee sign-in applies the per-user keyboard layout, proxy, and clock; ending the yee session returns to the login screen",
-        "The session picker signs in as root after the yee sessions and starts the root desktop session",
-        "labwc and the layer-shell yee-shell run on tty1 with Wayland + software Qt Quick",
+        "The login screen session picker selects xyldara: PAM rejects root's password for xyldara and accepts xyldara's password, starting the session as xyldara",
+        "The xyldara desktop runs as xyldara (labwc, xyldara-shell, PipeWire, runtime dir)",
+        "Per-user Settings run as xyldara: clock format, keyboard layout, and proxy stay in /home/xyldara, the xyldara shell follows the xyldara clock, and system-wide changes need root",
+        "A second xyldara sign-in applies the per-user keyboard layout, proxy, and clock; ending the xyldara session returns to the login screen",
+        "The session picker signs in as root after the xyldara sessions and starts the root desktop session",
+        "labwc and the layer-shell xyldara-shell run on tty1 with Wayland + software Qt Quick",
         "PipeWire and WirePlumber audio services are running",
-        "NetworkManager manages the wired device with DHCP (yee-settings --network-json)",
+        "NetworkManager manages the wired device with DHCP (xyldara-control --network-json)",
         "Network disconnect/reconnect and Wi-Fi radio actions work through NetworkManager",
-        "The YeeYeeOS desktop renders over labwc (1280x800 screendump)",
-        "Start launcher opens with F10 (labwc keybind -> yee-shell)",
-        "Enter in the Start launcher opens YeeYee Settings as a labwc window",
-        "YeeYee Settings switches to the Network pane (NetworkManager devices list)",
-        "Mouse clicks on the Disconnect and Connect buttons in YeeYee Settings work",
-        "The mouse Wi-Fi button in YeeYee Settings turns the Wi-Fi radio off and on",
+        "The XYLDARA OS desktop renders over labwc (1280x800 screendump)",
+        "Start launcher opens with F10 (labwc keybind -> xyldara-shell)",
+        "Enter in the Start launcher opens Xyldara Control as a labwc window",
+        "Xyldara Control switches to the Network pane (NetworkManager devices list)",
+        "Mouse clicks on the Disconnect and Connect buttons in Xyldara Control work",
+        "The mouse Wi-Fi button in Xyldara Control turns the Wi-Fi radio off and on",
         "Alt+F4 closes the Settings window and returns to the desktop",
         "The Start launcher search box filters the app rows and Enter opens the matching app",
-        "Super+E launches YeeYee Files and its window renders",
-        "Super+L locks the session with the YeeYeeOS lock screen (ext-session-lock)",
+        "Super+E launches Xyldara Files and its window renders",
+        "Super+L locks the session with the XYLDARA OS lock screen (ext-session-lock)",
         "The lock screen ignores typing until the password field is clicked; wrong stays locked, right unlocks",
         "The Power panel opens by mouse click and its Lock button locks the session",
-        "Mouse click on the dock Start button opens the Start launcher and its Settings row opens YeeYee Settings",
-        "Mouse click on the dock Settings button opens YeeYee Settings",
+        "Mouse click on the dock Start button opens the Start launcher and its Settings row opens Xyldara Control",
+        "Mouse click on the dock Settings button opens Xyldara Control",
         "Mouse clicks on the titlebar buttons maximize, restore, and minimize the Settings window",
         "Mouse drag on the Settings titlebar moves the window, and a drag on its right edge resizes it",
         "Mouse click on the Settings titlebar close button closes the window and returns to the desktop",
         "Mouse drags snap the Settings window to the left/right edges and corners, and corner drags resize it",
-        "Mouse click on the dock Files button opens YeeYee Files",
-        "F2 in YeeYee Files renames a file with the keyboard",
-        "Copy button in YeeYee Files copies a file and a folder with the mouse",
-        "Move button in YeeYee Files moves a file with a typed path and Enter",
-        "Delete key in YeeYee Files deletes a file after a mouse click on Delete",
-        "Trash in YeeYee Files moves a file to the Trash and Undo restores it",
-        "Multi-select copy in YeeYee Files replaces an existing file after the Replace prompt, and Undo restores it",
-        "Drag and drop in YeeYee Files moves a file row onto a folder row",
-        "Rubber-band selection in YeeYee Files selects the rows under the band, and Trash + Ctrl+Z work on both",
-        "Drag and drop onto a folder row with a name conflict in YeeYee Files opens the Replace prompt, and Ctrl+Z restores both files",
-        "Delete in YeeYee Files moves the file to the session undo area; Undo restores it and closing Files removes the area",
-        "New folder button in YeeYee Files creates a folder with a typed name, and Undo removes it",
-        "Search box in YeeYee Files finds a file in a subfolder and opens its folder with the file selected",
-        "Mouse click on the Scan button in YeeYee Settings lists the simulated Wi-Fi network (yee-wifi-sim)",
+        "Mouse click on the dock Files button opens Xyldara Files",
+        "F2 in Xyldara Files renames a file with the keyboard",
+        "Copy button in Xyldara Files copies a file and a folder with the mouse",
+        "Move button in Xyldara Files moves a file with a typed path and Enter",
+        "Delete key in Xyldara Files deletes a file after a mouse click on Delete",
+        "Trash in Xyldara Files moves a file to the Trash and Undo restores it",
+        "Multi-select copy in Xyldara Files replaces an existing file after the Replace prompt, and Undo restores it",
+        "Drag and drop in Xyldara Files moves a file row onto a folder row",
+        "Rubber-band selection in Xyldara Files selects the rows under the band, and Trash + Ctrl+Z work on both",
+        "Drag and drop onto a folder row with a name conflict in Xyldara Files opens the Replace prompt, and Ctrl+Z restores both files",
+        "Delete in Xyldara Files moves the file to the session undo area; Undo restores it and closing Files removes the area",
+        "New folder button in Xyldara Files creates a folder with a typed name, and Undo removes it",
+        "Search box in Xyldara Files finds a file in a subfolder and opens its folder with the file selected",
+        "Mouse click on the Scan button in Xyldara Control lists the simulated Wi-Fi network (xyldara-wifi-sim)",
         "Mouse clicks and typing in the Wi-Fi join form reject a wrong password and join the simulated network",
         "Mouse clicks on the Audio pane Volume down and Volume up buttons lower and raise the output volume (wpctl)",
         "Mouse click on the Audio pane Mute button mutes and unmutes the output (wpctl)",
@@ -377,7 +377,7 @@ def run_test(args: argparse.Namespace) -> int:
         "Display pane resolution and scale buttons change the labwc output (wlr-randr) and restore it",
         "Mouse click on the Settings Refresh button re-reads the output volume (wpctl) and updates the timestamp",
         "F5 in the Settings window re-reads the output volume (wpctl) and shows the same pane as the Refresh button",
-        "yee-hw-report collects yee-hwd, network, audio, and rendering facts into a report bundle (tty2 console enabled)",
+        "xyldara-hw-report collects xyldara-hwd, network, audio, and rendering facts into a report bundle (tty2 console enabled)",
         "Mouse click on the Restart button in the Power panel reboots the VM back to the desktop",
         "Mouse click on the Power off button in the Power panel shuts the VM down cleanly",
     ]
@@ -570,10 +570,12 @@ def run_test(args: argparse.Namespace) -> int:
         return bool(re.search(r"^" + re.escape(line) + r"\r?$", region, re.M))
 
     def proc_running(name: str) -> bool:
+        # pgrep -x cannot match process names longer than 15 characters
+        # (for example xyldara-lockscreen), so match the argv[0] basename.
         out = run_cmd(
-            f"echo; pgrep -x {name} >/dev/null && echo yee_proc_{name}=yes || echo yee_proc_{name}=no; echo YEE_END",
-            "YEE_END", timeout=5.0)
-        return has_output_line(out, f"yee_proc_{name}=yes")
+            f"echo; pgrep -f '^([^ ]*/)?{name}( |$)' >/dev/null && echo xyldara_proc_{name}=yes || echo xyldara_proc_{name}=no; echo XYLDARA_END",
+            "XYLDARA_END", timeout=5.0)
+        return has_output_line(out, f"xyldara_proc_{name}=yes")
 
     def wait_proc(name: str, timeout: float) -> bool:
         deadline = time.monotonic() + timeout
@@ -592,7 +594,7 @@ def run_test(args: argparse.Namespace) -> int:
         return False
 
     def get_network_json(timeout: float = 12.0) -> dict | None:
-        out = run_cmd("echo; yee-settings --network-json; echo YEE_END", "YEE_END", timeout=timeout)
+        out = run_cmd("echo; xyldara-control --network-json; echo XYLDARA_END", "XYLDARA_END", timeout=timeout)
         data = extract_json(out)
         return data if isinstance(data, dict) else None
 
@@ -607,8 +609,8 @@ def run_test(args: argparse.Namespace) -> int:
         return False, last
 
     def journal_count(pattern: str) -> int:
-        out = run_cmd("echo; journalctl -b --no-pager 2>/dev/null | grep -c '" + pattern + "'; echo YEE_END",
-                      "YEE_END", timeout=8.0)
+        out = run_cmd("echo; journalctl -b --no-pager 2>/dev/null | grep -c '" + pattern + "'; echo XYLDARA_END",
+                      "XYLDARA_END", timeout=8.0)
         match = re.search(r"^(\d+)[ \t]*\r?$", out, re.M)
         return int(match.group(1)) if match else 0
 
@@ -638,47 +640,47 @@ def run_test(args: argparse.Namespace) -> int:
         )
 
     try:
-        boot_marker = "YEEYEEOS_LINUX_BOOT_OK version=0.7.0 arch=x86_64 init=systemd base=archlinux"
+        boot_marker = "XYLDARA_LINUX_BOOT_OK version=0.7.0 arch=x86_64 init=systemd base=archlinux"
         booted = wait_for(boot_marker, 120.0)
         tx = text()
         check(names[0], booted and ("[  OK  ]" in tx or "systemd" in tx),
               "marker seen" if booted else "boot marker missing")
 
-        banner = "YeeYeeOS Linux 0.7.0 - Developer Preview"
+        banner = "XYLDARA OS 0.7.0 - Developer Preview"
         shell_ready = wait_for(banner, 40.0)
         if shell_ready:
-            out = run_cmd("echo YEE_SERIAL_SHELL_OK", "YEE_SERIAL_SHELL_OK")
-            shell_ready = "YEE_SERIAL_SHELL_OK" in out
+            out = run_cmd("echo XYLDARA_SERIAL_SHELL_OK", "XYLDARA_SERIAL_SHELL_OK")
+            shell_ready = "XYLDARA_SERIAL_SHELL_OK" in out
         check(names[1], shell_ready,
               "serial autologin shell + welcome banner" if shell_ready else "shell/banner missing")
 
         if shell_ready:
-            osr = run_cmd("cat /etc/os-release; echo YEE_END", "YEE_END")
+            osr = run_cmd("cat /etc/os-release; echo XYLDARA_END", "XYLDARA_END")
             osr_ok = (
-                'NAME="YeeYeeOS Linux"' in osr
-                and "ID=yeeyeeos" in osr and "ID_LIKE=arch" in osr
+                'NAME="XYLDARA OS"' in osr
+                and "ID=xyldara" in osr and "ID_LIKE=arch" in osr and "LOGO=xyldara" in osr
                 and "VERSION_ID=0.7.0" in osr
-                and 'PRETTY_NAME="YeeYeeOS Linux 0.7.0 Developer Preview"' in osr
+                and 'PRETTY_NAME="XYLDARA OS 0.7.0 Developer Preview"' in osr
             )
-            check(names[2], osr_ok, "os-release matches YeeYeeOS Linux 0.7.0" if osr_ok else "os-release mismatch")
+            check(names[2], osr_ok, "os-release matches XYLDARA OS 0.7.0" if osr_ok else "os-release mismatch")
 
-            kern = run_cmd("uname -sm; cat /proc/version; echo YEE_END", "YEE_END")
+            kern = run_cmd("uname -sm; cat /proc/version; echo XYLDARA_END", "XYLDARA_END")
             kern_ok = bool(re.search(r"Linux x86_64", kern)) and "Linux version " in kern
             check(names[3], kern_ok, "uname Linux x86_64 + /proc/version" if kern_ok else "kernel evidence missing")
 
-            tools_list = ("yee-welcome", "yee-release", "yee-login", "yee-session", "yee-shell",
-                          "yee-hwd", "yee-hw-report", "yee-settings", "yee-files", "yee-lockscreen")
+            tools_list = ("xyldara-welcome", "xyldara-release", "xyldara-splash", "xyldara-login", "xyldara-session", "xyldara-shell",
+                          "xyldara-hwd", "xyldara-hw-report", "xyldara-control", "xyldara-files", "xyldara-lockscreen")
             ident = run_cmd(
-                "hostname; cat /proc/cmdline; for t in " + " ".join(tools_list) + "; do command -v $t; done; echo YEE_END",
-                "YEE_END")
+                "hostname; cat /proc/cmdline; for t in " + " ".join(tools_list) + "; do command -v $t; done; echo XYLDARA_END",
+                "XYLDARA_END")
             ident_ok = (
-                "yee-live" in ident
-                and "archisobasedir=yee" in ident
+                "xyldara-live" in ident
+                and "archisobasedir=xyldara" in ident
                 and "console=ttyS0" in ident
                 and all(f"/usr/local/bin/{t}" in ident for t in tools_list)
             )
             check(names[4], ident_ok,
-                  f"hostname=yee-live, archisobasedir=yee, {len(tools_list)} YeeYee tools present"
+                  f"hostname=xyldara-live, archisobasedir=xyldara, {len(tools_list)} Xyldara tools present"
                   if ident_ok else "identity mismatch")
 
             # Firmware, microcode, network services, desktop, audio and login tools.
@@ -687,27 +689,32 @@ def run_test(args: argparse.Namespace) -> int:
                 "n=$(ls /usr/lib/firmware 2>/dev/null | grep -c \"^$p\"); echo \"$p=$n\"; done; "
                 "echo ---; for d in intel-ucode amd-ucode; do test -d /usr/lib/firmware/$d && echo \"$d=yes\" || echo \"$d=no\"; done; "
                 "echo \"fw_mb=$(du -sm /usr/lib/firmware 2>/dev/null | cut -f1)\"; "
-                "for s in NetworkManager systemd-resolved yee-hwd; do "
+                "systemctl is-enabled xyldara-splash >/dev/null 2>&1 && echo \"xyldara-splash=enabled\" || echo \"xyldara-splash=disabled\"; "
+                "for s in NetworkManager systemd-resolved xyldara-hwd; do "
                 "systemctl is-enabled $s >/dev/null 2>&1 && echo \"$s=enabled\" || echo \"$s=disabled\"; done; "
                 "for s in systemd-networkd iwd; do "
                 "systemctl is-enabled $s >/dev/null 2>&1 && echo \"$s=still_enabled\" || echo \"$s=retired\"; done; "
                 "test ! -e /etc/systemd/network/20-wired.network && echo netprofiles=removed || echo netprofiles=present; "
-                "for b in labwc yee-shell yee-hwd yee-settings yee-files yee-lockscreen yee-login "
+                "for b in labwc xyldara-shell xyldara-hwd xyldara-control xyldara-files xyldara-lockscreen xyldara-login "
                 "NetworkManager nmcli wpa_supplicant pipewire wireplumber wpctl; do "
                 "command -v $b >/dev/null && echo \"bin_$b=yes\" || echo \"bin_$b=no\"; done; "
-                "test -f /etc/pam.d/yee-login && echo pam_config=yes || echo pam_config=no; "
-                "test -f /etc/yee-login/labwc/rc.xml && echo login_config=yes || echo login_config=no; "
+                "test -f /etc/pam.d/xyldara-login && echo pam_config=yes || echo pam_config=no; "
+                "test -f /etc/pam.d/yee-login && echo legacy_pam=yes || echo legacy_pam=no; "
+                "test -L /usr/local/bin/yee-shell && test -L /usr/local/bin/yee-settings && echo legacy_aliases=yes || echo legacy_aliases=no; "
+                "test -f /usr/share/xyldara/branding/xyldara-emblem.svg && test -f /usr/share/xyldara/branding/xyldara-boot-splash.svg && test -f /usr/share/icons/hicolor/scalable/apps/xyldara-app-icon.svg && echo brand_assets=yes || echo brand_assets=no; "
+                "test -f /usr/share/applications/xyldara-control.desktop && test -f /usr/share/applications/xyldara-files.desktop && echo desktop_entries=yes || echo desktop_entries=no; "
+                "test -f /etc/xyldara-login/labwc/rc.xml && echo login_config=yes || echo login_config=no; "
                 "nmcli --version 2>/dev/null | grep -q 'nmcli tool' && echo nmcli_version=yes || echo nmcli_version=no; "
                 "ldconfig -p | grep -q libLayerShellQtInterface && echo layershell=yes || echo layershell=no; "
-                "ldconfig -p | grep -q 'libpam.so' && echo libpam=yes || echo libpam=no; echo YEE_END"
+                "ldconfig -p | grep -q 'libpam.so' && echo libpam=yes || echo libpam=no; echo XYLDARA_END"
             )
-            fw = run_cmd(fwcmd, "YEE_END", timeout=25.0)
+            fw = run_cmd(fwcmd, "XYLDARA_END", timeout=25.0)
             vendor_counts = {m.group(1): int(m.group(2)) for m in re.finditer(r"^([a-z0-9]+)=(\d+)[ \t]*\r?$", fw, re.M)}
             fw_hits = sum(1 for count in vendor_counts.values() if count > 0)
             m_fw = re.search(r"^fw_mb=(\d+)", fw, re.M)
             fw_mb = int(m_fw.group(1)) if m_fw else 0
-            bins_list = ("labwc", "yee-shell", "yee-hwd", "yee-settings", "yee-files",
-                         "yee-lockscreen", "yee-login", "NetworkManager", "nmcli",
+            bins_list = ("labwc", "xyldara-shell", "xyldara-hwd", "xyldara-control", "xyldara-files",
+                         "xyldara-lockscreen", "xyldara-login", "NetworkManager", "nmcli",
                          "wpa_supplicant", "pipewire", "wireplumber", "wpctl")
             bins_ok = all(has_output_line(fw, f"bin_{b}=yes") for b in bins_list)
             fw_ok = (
@@ -715,7 +722,7 @@ def run_test(args: argparse.Namespace) -> int:
                 and has_output_line(fw, "intel-ucode=yes") and has_output_line(fw, "amd-ucode=yes")
                 and has_output_line(fw, "NetworkManager=enabled")
                 and has_output_line(fw, "systemd-resolved=enabled")
-                and has_output_line(fw, "yee-hwd=enabled")
+                and has_output_line(fw, "xyldara-hwd=enabled")
                 and has_output_line(fw, "systemd-networkd=retired")
                 and has_output_line(fw, "iwd=retired")
                 and has_output_line(fw, "netprofiles=removed")
@@ -725,19 +732,24 @@ def run_test(args: argparse.Namespace) -> int:
                 and has_output_line(fw, "nmcli_version=yes")
                 and has_output_line(fw, "layershell=yes")
                 and has_output_line(fw, "libpam=yes")
+                and has_output_line(fw, "xyldara-splash=enabled")
+                and has_output_line(fw, "legacy_pam=yes")
+                and has_output_line(fw, "legacy_aliases=yes")
+                and has_output_line(fw, "brand_assets=yes")
+                and has_output_line(fw, "desktop_entries=yes")
             )
             check(names[5], fw_ok,
-                  f"firmware {fw_mb} MiB, {fw_hits}/9 vendor sets, ucode, NetworkManager+resolved+yee-hwd enabled, "
+                  f"firmware {fw_mb} MiB, {fw_hits}/9 vendor sets, ucode, NetworkManager+resolved+xyldara-hwd enabled, "
                   f"login/PAM/NetworkManager/labwc/layer-shell/PipeWire tools"
                   if fw_ok else f"image content incomplete ({vendor_counts}, mb={fw_mb}, bins_ok={bins_ok})")
 
-            # yee-hwd: service active, report valid and complete.
-            hwd_region = run_cmd("echo; echo hwd_file=yes; test -s /run/yeeyee/hardware.json || echo hwd_file=no; "
-                                 "echo hwd_state=$(systemctl is-active yee-hwd); "
-                                 "yee-hwd --json; echo YEE_END", "YEE_END", timeout=15.0)
+            # xyldara-hwd: service active, report valid and complete.
+            hwd_region = run_cmd("echo; echo hwd_file=yes; test -s /run/xyldara/hardware.json || echo hwd_file=no; "
+                                 "echo hwd_state=$(systemctl is-active xyldara-hwd); "
+                                 "xyldara-hwd --json; echo XYLDARA_END", "XYLDARA_END", timeout=15.0)
             hwd = extract_json(hwd_region)
             hwd_ok = False
-            hwd_detail = "yee-hwd output not valid JSON"
+            hwd_detail = "xyldara-hwd output not valid JSON"
             if isinstance(hwd, dict):
                 try:
                     ifaces = hwd.get("network", {}).get("interfaces", [])
@@ -747,7 +759,7 @@ def run_test(args: argparse.Namespace) -> int:
                     ucode = hwd.get("firmware", {}).get("ucode", [])
                     hwd_ok = (
                         has_output_line(hwd_region, "hwd_state=active") and has_output_line(hwd_region, "hwd_file=yes")
-                        and hwd.get("tool") == "yee-hwd"
+                        and hwd.get("tool") == "xyldara-hwd"
                         and int(hwd.get("cpu", {}).get("cores", 0)) >= 1
                         and float(hwd.get("memory", {}).get("total_mib", 0)) >= 512
                         and any(("VGA" in g.get("class", "") or "Display" in g.get("class", "")
@@ -763,43 +775,46 @@ def run_test(args: argparse.Namespace) -> int:
                                   f"gpus={len(gpus)}, ifaces={[i.get('name') for i in ifaces]}, "
                                   f"disks={[d.get('name') for d in disks]}, audio_cards={len(cards)}, ucode={ucode}")
                 except Exception as exc:  # noqa: BLE001
-                    hwd_detail = f"yee-hwd report parse error: {exc}"
-            check(names[6], hwd_ok, hwd_detail if hwd_ok else f"yee-hwd report incomplete ({hwd_detail})")
+                    hwd_detail = f"xyldara-hwd report parse error: {exc}"
+            check(names[6], hwd_ok, hwd_detail if hwd_ok else f"xyldara-hwd report incomplete ({hwd_detail})")
 
-            # yee-files backend.
-            lr = run_cmd("yee-files --list /usr/share/yeeyee; echo YEE_END", "YEE_END", timeout=10.0)
+            # xyldara-files backend.
+            lr = run_cmd("xyldara-files --list /usr/share/xyldara; echo XYLDARA_END", "XYLDARA_END", timeout=10.0)
             listing = extract_json(lr)
             files_backend_ok = False
             if isinstance(listing, dict):
                 names_list = [e.get("name") for e in listing.get("entries", [])]
-                files_backend_ok = (listing.get("path") == "/usr/share/yeeyee"
+                files_backend_ok = (listing.get("path") == "/usr/share/xyldara"
                                     and all(n in names_list for n in ("shell", "settings", "files")))
             check(names[7], files_backend_ok,
-                  "yee-files backend lists /usr/share/yeeyee (shell, settings, files)"
-                  if files_backend_ok else "yee-files backend listing incomplete")
+                  "xyldara-files backend lists /usr/share/xyldara (shell, settings, files)"
+                  if files_backend_ok else "xyldara-files backend listing incomplete")
 
             # ---- Login manager: login screen on tty1 (labwc + ext-session-lock). ----
-            login_ppm = artifacts / "yee-login.ppm"
-            login_png = artifacts / "yee-login.png"
+            login_ppm = artifacts / "xyldara-login.ppm"
+            login_png = artifacts / "xyldara-login.png"
             login_ok = False
             login_stats = None
             login_detail = "login screen marker missing"
             # Coordinates on the 1280x800 login screen: password field center
             # (640, LOGIN_FIELD_Y) and the centers of the two session-picker
-            # chips, root (left, selected by default) and yee (right).
+            # chips, root (left, selected by default) and xyldara (right).
             LOGIN_FIELD_Y = 448
             LOGIN_CHIP_Y = 385
-            LOGIN_ROOT_CHIP_X = 602
-            LOGIN_YEE_CHIP_X = 678
-            login_ready = wait_journal_count("YEEYEEOS_LOGIN_READY version=0.7.0", 1, 60.0)
+            # The right chip center is 640 + (gap + root-chip width) / 2, so it
+            # does not move with the xyldara name length; the left (root) chip
+            # moves left because the xyldara chip is wider than the old xyldara chip.
+            LOGIN_ROOT_CHIP_X = 589
+            LOGIN_XYLDARA_CHIP_X = 678
+            login_ready = wait_journal_count("XYLDARA_LOGIN_READY version=0.7.0", 1, 60.0)
             if login_ready:
                 time.sleep(1.0)
-                lockproc_up = proc_running("yee-lockscreen")
-                shell_early = proc_running("yee-shell")
+                lockproc_up = proc_running("xyldara-lockscreen")
+                shell_early = proc_running("xyldara-shell")
                 ready_line = run_cmd(
-                    "echo; journalctl -b --no-pager 2>/dev/null | grep 'YEEYEEOS_LOGIN_READY version=0.7.0' | tail -n 1; echo YEE_END",
-                    "YEE_END", timeout=8.0)
-                picker_listed = ("accounts=root,yee" in ready_line and "user=root" in ready_line)
+                    "echo; journalctl -b --no-pager 2>/dev/null | grep 'XYLDARA_LOGIN_READY version=0.7.0' | tail -n 1; echo XYLDARA_END",
+                    "XYLDARA_END", timeout=8.0)
+                picker_listed = ("accounts=root,xyldara" in ready_line and "user=root" in ready_line)
                 shot = qmp_screendump(str(login_ppm)) and login_ppm.is_file()
                 if shot:
                     try:
@@ -816,8 +831,8 @@ def run_test(args: argparse.Namespace) -> int:
                         login_detail = (
                             f"login screen rendered ({login_stats['width']}x{login_stats['height']}, "
                             f"lit={login_stats['lit_ratio']:.2%}, accent={login_stats['accent_ratio']:.2%}), "
-                            f"yee-lockscreen running, yee-shell not started, "
-                            f"session picker accounts=root,yee"
+                            f"xyldara-lockscreen running, xyldara-shell not started, "
+                            f"session picker accounts=root,xyldara"
                         )
                     except Exception as exc:  # noqa: BLE001
                         login_detail = f"screendump error: {exc}"
@@ -831,34 +846,34 @@ def run_test(args: argparse.Namespace) -> int:
             # outside unfocuses it, a click on the field focuses it again).
             login_reject_ok = False
             login_reject_detail = "login screen not ready"
-            login_fail_base = journal_count("YEEYEEOS_LOGIN_FAILED") if login_ok else 0
+            login_fail_base = journal_count("XYLDARA_LOGIN_FAILED") if login_ok else 0
             if login_ok:
                 qmp_key("f10")  # labwc keybinds must not act behind the login screen
                 time.sleep(0.4)
                 qmp_mouse(200, 620)  # click outside the password field
                 time.sleep(0.6)
-                unfocused_ppm = artifacts / "yee-login-unfocused.ppm"
-                unfocused_png = artifacts / "yee-login-unfocused.png"
+                unfocused_ppm = artifacts / "xyldara-login-unfocused.ppm"
+                unfocused_png = artifacts / "xyldara-login-unfocused.png"
                 unfocus_ok, unfocus_diff = grab(unfocused_ppm, unfocused_png, login_ppm, 0.0005)
                 qmp_type("wrong")  # must be ignored while the field is unfocused
                 qmp_key("ret")
                 time.sleep(1.2)
                 ignored = (
-                    journal_count("YEEYEEOS_LOGIN_FAILED") == login_fail_base
-                    and proc_running("yee-lockscreen") and not proc_running("yee-shell")
+                    journal_count("XYLDARA_LOGIN_FAILED") == login_fail_base
+                    and proc_running("xyldara-lockscreen") and not proc_running("xyldara-shell")
                 )
                 qmp_mouse(640, LOGIN_FIELD_Y)  # click the password field to focus it
                 time.sleep(0.6)
-                focused_ppm = artifacts / "yee-login-focused.ppm"
-                focused_png = artifacts / "yee-login-focused.png"
+                focused_ppm = artifacts / "xyldara-login-focused.ppm"
+                focused_png = artifacts / "xyldara-login-focused.png"
                 focus_ok, focus_diff = grab(focused_ppm, focused_png, unfocused_ppm, 0.0005)
                 qmp_type("wrong")
                 qmp_key("ret")
-                failed = wait_journal_count("YEEYEEOS_LOGIN_FAILED", login_fail_base + 1, 12.0)
+                failed = wait_journal_count("XYLDARA_LOGIN_FAILED", login_fail_base + 1, 12.0)
                 time.sleep(0.5)
-                still_locked = proc_running("yee-lockscreen") and not proc_running("yee-shell")
-                err_ppm = artifacts / "yee-login-error.ppm"
-                err_png = artifacts / "yee-login-error.png"
+                still_locked = proc_running("xyldara-lockscreen") and not proc_running("xyldara-shell")
+                err_ppm = artifacts / "xyldara-login-error.ppm"
+                err_png = artifacts / "xyldara-login-error.png"
                 err_ok = False
                 err_diff = 0.0
                 if failed and still_locked:
@@ -872,162 +887,162 @@ def run_test(args: argparse.Namespace) -> int:
             check(names[9], login_reject_ok,
                   login_reject_detail if login_reject_ok else f"login rejection failed ({login_reject_detail})")
 
-            # Session picker: a mouse click on the yee chip selects yee and
-            # focuses the password field. PAM is then asked for yee: root's
-            # password is rejected, and yee's own password signs in and starts
-            # the desktop session as yee.
-            yee_login_ok = False
-            yee_login_detail = "login screen not ready"
-            yee_fail_base = journal_count("YEEYEEOS_LOGIN_FAILED") if login_ok else 0
+            # Session picker: a mouse click on the xyldara chip selects xyldara and
+            # focuses the password field. PAM is then asked for xyldara: root's
+            # password is rejected, and xyldara's own password signs in and starts
+            # the desktop session as xyldara.
+            xyldara_login_ok = False
+            xyldara_login_detail = "login screen not ready"
+            xyldara_fail_base = journal_count("XYLDARA_LOGIN_FAILED") if login_ok else 0
             if login_ok:
-                yee_success_base = journal_count("YEEYEEOS_LOGIN_SUCCESS")
-                qmp_mouse(LOGIN_YEE_CHIP_X, LOGIN_CHIP_Y)  # click the "yee" chip
+                xyldara_success_base = journal_count("XYLDARA_LOGIN_SUCCESS")
+                qmp_mouse(LOGIN_XYLDARA_CHIP_X, LOGIN_CHIP_Y)  # click the "xyldara" chip
                 time.sleep(0.6)
-                sel_ppm = artifacts / "yee-login-yee.ppm"
-                sel_png = artifacts / "yee-login-yee.png"
+                sel_ppm = artifacts / "xyldara-login-xyldara.ppm"
+                sel_png = artifacts / "xyldara-login-xyldara.png"
                 sel_ok, sel_diff = grab(sel_ppm, sel_png, err_ppm, 0.0005)
-                qmp_type("yeeyee")  # root's password must not sign in as yee
+                qmp_type("xyldara")  # root's password must not sign in as xyldara
                 qmp_key("ret")
-                root_pw_rejected = wait_journal_count("YEEYEEOS_LOGIN_FAILED", yee_fail_base + 1, 12.0)
+                root_pw_rejected = wait_journal_count("XYLDARA_LOGIN_FAILED", xyldara_fail_base + 1, 12.0)
                 time.sleep(0.4)
-                still_locked = proc_running("yee-lockscreen") and not proc_running("yee-shell")
+                still_locked = proc_running("xyldara-lockscreen") and not proc_running("xyldara-shell")
                 fail_line = run_cmd(
-                    "echo; journalctl -b --no-pager 2>/dev/null | grep 'YEEYEEOS_LOGIN_FAILED' | tail -n 1; echo YEE_END",
-                    "YEE_END", timeout=8.0)
-                failed_for_yee = ("user=yee" in fail_line and "mode=login" in fail_line)
-                err2_ppm = artifacts / "yee-login-yee-error.ppm"
-                err2_png = artifacts / "yee-login-yee-error.png"
+                    "echo; journalctl -b --no-pager 2>/dev/null | grep 'XYLDARA_LOGIN_FAILED' | tail -n 1; echo XYLDARA_END",
+                    "XYLDARA_END", timeout=8.0)
+                failed_for_xyldara = ("user=xyldara" in fail_line and "mode=login" in fail_line)
+                err2_ppm = artifacts / "xyldara-login-xyldara-error.ppm"
+                err2_png = artifacts / "xyldara-login-xyldara-error.png"
                 err2_ok = False
                 err2_diff = 0.0
                 if root_pw_rejected and still_locked:
                     err2_ok, err2_diff = grab(err2_ppm, err2_png, sel_ppm, 0.0005)
-                qmp_mouse(640, LOGIN_FIELD_Y)  # click yee's password field
+                qmp_mouse(640, LOGIN_FIELD_Y)  # click xyldara's password field
                 time.sleep(0.5)
-                qmp_type("yeeuser")
+                qmp_type("xyldarauser")
                 qmp_key("ret")
-                signed_yee = wait_journal_count("YEEYEEOS_LOGIN_SUCCESS", yee_success_base + 1, 12.0)
-                greeter_gone = wait_gone("yee-lockscreen", 10.0) if signed_yee else False
-                yee_user_line = run_cmd(
-                    "echo; journalctl -b --no-pager 2>/dev/null | grep 'YEEYEEOS_SESSION_USER' | tail -n 1; echo YEE_END",
-                    "YEE_END", timeout=8.0)
+                signed_xyldara = wait_journal_count("XYLDARA_LOGIN_SUCCESS", xyldara_success_base + 1, 12.0)
+                greeter_gone = wait_gone("xyldara-lockscreen", 10.0) if signed_xyldara else False
+                xyldara_user_line = run_cmd(
+                    "echo; journalctl -b --no-pager 2>/dev/null | grep 'XYLDARA_SESSION_USER' | tail -n 1; echo XYLDARA_END",
+                    "XYLDARA_END", timeout=8.0)
                 ok_line = run_cmd(
-                    "echo; journalctl -b --no-pager 2>/dev/null | grep 'YEEYEEOS_LOGIN_SUCCESS' | tail -n 1; echo YEE_END",
-                    "YEE_END", timeout=8.0)
-                signed_for_yee = "user=yee" in ok_line and "user=yee uid=1000" in yee_user_line
-                yee_login_ok = (
-                    sel_ok and root_pw_rejected and failed_for_yee and still_locked and err2_ok
-                    and signed_yee and signed_for_yee and greeter_gone
+                    "echo; journalctl -b --no-pager 2>/dev/null | grep 'XYLDARA_LOGIN_SUCCESS' | tail -n 1; echo XYLDARA_END",
+                    "XYLDARA_END", timeout=8.0)
+                signed_for_xyldara = "user=xyldara" in ok_line and "user=xyldara uid=1000" in xyldara_user_line
+                xyldara_login_ok = (
+                    sel_ok and root_pw_rejected and failed_for_xyldara and still_locked and err2_ok
+                    and signed_xyldara and signed_for_xyldara and greeter_gone
                 )
-                yee_login_detail = (
-                    f"clicked the yee chip in the session picker (diff {sel_diff:.2%} vs root login screen), "
-                    f"PAM rejected root's password for yee (error diff {err2_diff:.2%}, failed user=yee), "
-                    f"yee's own password signed in (user=yee), yee-login switched to yee (uid 1000), greeter exited"
+                xyldara_login_detail = (
+                    f"clicked the xyldara chip in the session picker (diff {sel_diff:.2%} vs root login screen), "
+                    f"PAM rejected root's password for xyldara (error diff {err2_diff:.2%}, failed user=xyldara), "
+                    f"xyldara's own password signed in (user=xyldara), xyldara-login switched to xyldara (uid 1000), greeter exited"
                 )
-            check(names[10], yee_login_ok,
-                  yee_login_detail if yee_login_ok else f"yee picker sign-in failed ({yee_login_detail})")
+            check(names[10], xyldara_login_ok,
+                  xyldara_login_detail if xyldara_login_ok else f"xyldara picker sign-in failed ({xyldara_login_detail})")
 
-            # The yee desktop runs as the selected account: labwc, yee-shell,
-            # PipeWire and WirePlumber are owned by yee, with yee's HOME, user
+            # The xyldara desktop runs as the selected account: labwc, xyldara-shell,
+            # PipeWire and WirePlumber are owned by xyldara, with xyldara's HOME, user
             # environment and its own runtime directory /run/user/1000.
-            yee_desktop_ok = False
-            yee_desktop_detail = "yee sign-in not reached"
-            if yee_login_ok:
-                yee_poll_deadline = time.monotonic() + 60.0
-                yee_procs = ""
-                yee_ready = False
-                while time.monotonic() < yee_poll_deadline:
-                    yee_procs = run_cmd(
+            xyldara_desktop_ok = False
+            xyldara_desktop_detail = "xyldara sign-in not reached"
+            if xyldara_login_ok:
+                xyldara_poll_deadline = time.monotonic() + 60.0
+                xyldara_procs = ""
+                xyldara_ready = False
+                while time.monotonic() < xyldara_poll_deadline:
+                    xyldara_procs = run_cmd(
                         "echo; "
                         "echo labwc=$(ps -eo user=,comm= | awk '$2==\"labwc\"{print $1}' | sort -u | tr '\\n' ','); "
-                        "echo shell=$(ps -eo user=,comm= | awk '$2==\"yee-shell\"{print $1}' | sort -u | tr '\\n' ','); "
+                        "echo shell=$(ps -eo user=,comm= | awk '$2==\"xyldara-shell\"{print $1}' | sort -u | tr '\\n' ','); "
                         "echo pw=$(ps -eo user=,comm= | awk '$2==\"pipewire\"{print $1}' | sort -u | tr '\\n' ','); "
                         "echo wp=$(ps -eo user=,comm= | awk '$2==\"wireplumber\"{print $1}' | sort -u | tr '\\n' ','); "
-                        "pid=$(pgrep -u yee -x yee-shell | head -n 1); "
+                        "pid=$(pgrep -u xyldara -x xyldara-shell | head -n 1); "
                         "if [ -n \"$pid\" ]; then tr '\\0' '\\n' < /proc/$pid/environ | grep -E '^(HOME|USER|LOGNAME|XDG_RUNTIME_DIR)='; fi; "
                         "stat -c 'runtime=%U:%G %a' /run/user/1000 2>/dev/null || echo runtime=missing; "
-                        "journalctl -b -t yee-shell --no-pager 2>/dev/null | grep -q 'YEEYEEOS_SHELL_READY version=0.7.0' && echo shell_marker=yes || echo shell_marker=no; "
-                        "echo YEE_END",
-                        "YEE_END", timeout=10.0)
-                    yee_ready = (
-                        has_output_line(yee_procs, "labwc=yee,")
-                        and has_output_line(yee_procs, "shell=yee,")
-                        and has_output_line(yee_procs, "pw=yee,")
-                        and has_output_line(yee_procs, "wp=yee,")
-                        and has_output_line(yee_procs, "HOME=/home/yee")
-                        and has_output_line(yee_procs, "USER=yee")
-                        and has_output_line(yee_procs, "LOGNAME=yee")
-                        and has_output_line(yee_procs, "XDG_RUNTIME_DIR=/run/user/1000")
-                        and has_output_line(yee_procs, "runtime=yee:yee 700")
-                        and has_output_line(yee_procs, "shell_marker=yes")
+                        "journalctl -b -t xyldara-shell --no-pager 2>/dev/null | grep -q 'XYLDARA_SHELL_READY version=0.7.0' && echo shell_marker=yes || echo shell_marker=no; "
+                        "echo XYLDARA_END",
+                        "XYLDARA_END", timeout=10.0)
+                    xyldara_ready = (
+                        has_output_line(xyldara_procs, "labwc=xyldara,")
+                        and has_output_line(xyldara_procs, "shell=xyldara,")
+                        and has_output_line(xyldara_procs, "pw=xyldara,")
+                        and has_output_line(xyldara_procs, "wp=xyldara,")
+                        and has_output_line(xyldara_procs, "HOME=/home/xyldara")
+                        and has_output_line(xyldara_procs, "USER=xyldara")
+                        and has_output_line(xyldara_procs, "LOGNAME=xyldara")
+                        and has_output_line(xyldara_procs, "XDG_RUNTIME_DIR=/run/user/1000")
+                        and has_output_line(xyldara_procs, "runtime=xyldara:xyldara 700")
+                        and has_output_line(xyldara_procs, "shell_marker=yes")
                     )
-                    if yee_ready:
+                    if xyldara_ready:
                         break
                     time.sleep(1.0)
                 time.sleep(1.0)
-                yee_desk_ppm = artifacts / "yee-desktop-yee.ppm"
-                yee_desk_png = artifacts / "yee-desktop-yee.png"
-                yee_desk_ok = False
-                yee_stats = None
-                if qmp_screendump(str(yee_desk_ppm)) and yee_desk_ppm.is_file():
-                    ppm_to_png(yee_desk_ppm, yee_desk_png)
-                    yee_stats = ppm_stats(yee_desk_ppm)
-                    yee_desk_ok = (
-                        yee_stats["width"] >= 800 and yee_stats["height"] >= 600
-                        and yee_stats["lit_ratio"] >= 0.08
-                        and yee_stats["accent_ratio"] >= 0.0004
-                        and yee_desk_png.stat().st_size > 8000
+                xyldara_desk_ppm = artifacts / "xyldara-desktop-xyldara.ppm"
+                xyldara_desk_png = artifacts / "xyldara-desktop-xyldara.png"
+                xyldara_desk_ok = False
+                xyldara_stats = None
+                if qmp_screendump(str(xyldara_desk_ppm)) and xyldara_desk_ppm.is_file():
+                    ppm_to_png(xyldara_desk_ppm, xyldara_desk_png)
+                    xyldara_stats = ppm_stats(xyldara_desk_ppm)
+                    xyldara_desk_ok = (
+                        xyldara_stats["width"] >= 800 and xyldara_stats["height"] >= 600
+                        and xyldara_stats["lit_ratio"] >= 0.08
+                        and xyldara_stats["accent_ratio"] >= 0.0004
+                        and xyldara_desk_png.stat().st_size > 8000
                     )
-                yee_desktop_ok = yee_ready and yee_desk_ok
-                yee_desktop_detail = (
-                    f"yee session processes owned by yee (labwc, yee-shell, pipewire, wireplumber), "
-                    f"HOME=/home/yee, XDG_RUNTIME_DIR=/run/user/1000 (mode 700), yee desktop "
-                    f"{yee_stats['width']}x{yee_stats['height']} lit={yee_stats['lit_ratio']:.2%} "
-                    f"(saved as yee-desktop-yee.png)")
-            check(names[11], yee_desktop_ok,
-                  yee_desktop_detail if yee_desktop_ok else f"yee desktop session failed ({yee_desktop_detail})")
+                xyldara_desktop_ok = xyldara_ready and xyldara_desk_ok
+                xyldara_desktop_detail = (
+                    f"xyldara session processes owned by xyldara (labwc, xyldara-shell, pipewire, wireplumber), "
+                    f"HOME=/home/xyldara, XDG_RUNTIME_DIR=/run/user/1000 (mode 700), xyldara desktop "
+                    f"{xyldara_stats['width']}x{xyldara_stats['height']} lit={xyldara_stats['lit_ratio']:.2%} "
+                    f"(saved as xyldara-desktop-xyldara.png)")
+            check(names[11], xyldara_desktop_ok,
+                  xyldara_desktop_detail if xyldara_desktop_ok else f"xyldara desktop session failed ({xyldara_desktop_detail})")
 
-            # Per-user Settings in the yee session (multi-user login): YeeYee
-            # Settings started from the yee desktop runs as yee. Personal
+            # Per-user Settings in the xyldara session (multi-user login): Xyldara
+            # Settings started from the xyldara desktop runs as xyldara. Personal
             # settings (top-bar clock format, keyboard layout, network proxy)
-            # are saved under /home/yee/.config/yeeyee and the root-owned /etc
-            # files stay untouched; the yee shell follows the yee clock.
+            # are saved under /home/xyldara/.config/xyldara and the root-owned /etc
+            # files stay untouched; the xyldara shell follows the xyldara clock.
             # System-wide controls (computer name, time zone, language) refuse
-            # with a clear message. Audio and display use yee's own session
+            # with a clear message. Audio and display use xyldara's own session
             # through its runtime directory and Wayland socket.
-            YEE_SIDEBAR_X = 236
-            YEE_CLOCK_BOX = (1090, 6, 1172, 46)
-            YEE_PILL_BOX = (900, 8, 1110, 44)
-            yee_settings_ok = False
-            yee_settings_detail = "yee desktop not reached"
-            yee_base_clock = -1
-            yee_base_pill = -1
-            if yee_login_ok and yee_desktop_ok:
-                def yee_cli(cmd: str, timeout: float = 12.0) -> str:
+            XYLDARA_SIDEBAR_X = 236
+            XYLDARA_CLOCK_BOX = (1090, 6, 1172, 46)
+            XYLDARA_PILL_BOX = (900, 8, 1110, 44)
+            xyldara_settings_ok = False
+            xyldara_settings_detail = "xyldara desktop not reached"
+            xyldara_base_clock = -1
+            xyldara_base_pill = -1
+            if xyldara_login_ok and xyldara_desktop_ok:
+                def xyldara_cli(cmd: str, timeout: float = 12.0) -> str:
                     return strip_ansi(run_cmd(
-                        "echo; runuser -l yee -c '" + cmd + "'; echo YEE_END",
-                        "YEE_END", timeout=timeout))
+                        "echo; runuser -l xyldara -c '" + cmd + "'; echo XYLDARA_END",
+                        "XYLDARA_END", timeout=timeout))
 
-                def yee_shot(ppm: Path, png: Path) -> bool:
+                def xyldara_shot(ppm: Path, png: Path) -> bool:
                     shot_ok = qmp_screendump(str(ppm)) and ppm.is_file()
                     if shot_ok:
                         ppm_to_png(ppm, png)
                     return shot_ok and png.stat().st_size > 8000
 
-                yee_base_clock = bright_pixels(yee_desk_ppm, *YEE_CLOCK_BOX)
-                yee_base_pill = left_bright_x(yee_desk_ppm, *YEE_PILL_BOX)
+                xyldara_base_clock = bright_pixels(xyldara_desk_ppm, *XYLDARA_CLOCK_BOX)
+                xyldara_base_pill = left_bright_x(xyldara_desk_ppm, *XYLDARA_PILL_BOX)
 
-                # CLI as yee: per-user mode, system-wide actions refused.
-                ys0_out = yee_cli("yee-settings --system-json")
+                # CLI as xyldara: per-user mode, system-wide actions refused.
+                ys0_out = xyldara_cli("xyldara-control --system-json")
                 ys0 = extract_json(ys0_out)
                 ys0 = ys0 if isinstance(ys0, dict) else {}
                 ys_peruser_ok = (
                     ys0.get("perUser") is True and ys0.get("keyboard") == "us"
                     and ys0.get("proxy") == "" and ys0.get("timezone") == "UTC"
                 )
-                yd_out = yee_cli(
-                    "yee-settings --system-action set-hostname yee-nope; echo hostrc=$?; "
-                    "yee-settings --system-action set-timezone Europe/Berlin; echo tzrc=$?; "
-                    "yee-settings --system-action set-locale de_DE.UTF-8; echo locrc=$?; "
+                yd_out = xyldara_cli(
+                    "xyldara-control --system-action set-hostname xyldara-nope; echo hostrc=$?; "
+                    "xyldara-control --system-action set-timezone Europe/Berlin; echo tzrc=$?; "
+                    "xyldara-control --system-action set-locale de_DE.UTF-8; echo locrc=$?; "
                     "echo host=$(cat /proc/sys/kernel/hostname); "
                     "echo tz=$(timedatectl show -p Timezone --value); "
                     "echo lang=$(awk \"/^LANG=de_DE/{n++} END{print n+0}\" /etc/locale.conf 2>/dev/null || echo 0); "
@@ -1036,11 +1051,11 @@ def run_test(args: argparse.Namespace) -> int:
                     has_output_line(yd_out, "System-wide changes need the root account.")
                     and has_output_line(yd_out, "hostrc=1") and has_output_line(yd_out, "tzrc=1")
                     and has_output_line(yd_out, "locrc=1")
-                    and has_output_line(yd_out, "host=yee-live") and has_output_line(yd_out, "tz=UTC")
+                    and has_output_line(yd_out, "host=xyldara-live") and has_output_line(yd_out, "tz=UTC")
                     and has_output_line(yd_out, "lang=0") and has_output_line(yd_out, "etcmap=0")
                 )
 
-                # Open YeeYee Settings from the Start launcher in the yee desktop.
+                # Open Xyldara Control from the Start launcher in the xyldara desktop.
                 qmp_key("f10")
                 time.sleep(1.0)
                 qmp_key("ret")
@@ -1050,169 +1065,169 @@ def run_test(args: argparse.Namespace) -> int:
                 ys_open_deadline = time.monotonic() + 20.0
                 while time.monotonic() < ys_open_deadline:
                     ys_owner = strip_ansi(run_cmd(
-                        "echo; u=$(ps -eo user=,comm= | awk '$2==\"yee-settings\"{print $1}' | sort -u | tr '\\n' ','); "
-                        "echo ys_owner=$u; echo YEE_END", "YEE_END", timeout=6.0))
-                    if has_output_line(ys_owner, "ys_owner=yee,"):
+                        "echo; u=$(ps -eo user=,comm= | awk '$2==\"xyldara-control\"{print $1}' | sort -u | tr '\\n' ','); "
+                        "echo ys_owner=$u; echo XYLDARA_END", "XYLDARA_END", timeout=6.0))
+                    if has_output_line(ys_owner, "ys_owner=xyldara,"):
                         ys_open_ok = True
                         break
                     time.sleep(0.8)
-                ys_sys_ppm = artifacts / "yee-settings-yee-system.ppm"
-                ys_sys_png = artifacts / "yee-settings-yee-system.png"
-                ys_sys_shot = yee_shot(ys_sys_ppm, ys_sys_png) if ys_open_ok else False
-                ys_open_diff = (ppm_diff_ratio(yee_desk_ppm, ys_sys_ppm)
-                                if (ys_sys_shot and yee_desk_ppm.is_file()) else 0.0)
+                ys_sys_ppm = artifacts / "xyldara-control-xyldara-system.ppm"
+                ys_sys_png = artifacts / "xyldara-control-xyldara-system.png"
+                ys_sys_shot = xyldara_shot(ys_sys_ppm, ys_sys_png) if ys_open_ok else False
+                ys_open_diff = (ppm_diff_ratio(xyldara_desk_ppm, ys_sys_ppm)
+                                if (ys_sys_shot and xyldara_desk_ppm.is_file()) else 0.0)
 
                 # System pane: Deutsch keyboard chip -> per-user keyboard.conf.
-                YEE_KB_CHIP_DE = (499, 591)
-                YEE_KB_MSG_BOX = (360, 604, 900, 626)
-                ys_kb_ppm = artifacts / "yee-settings-yee-keyboard.ppm"
-                ys_kb_png = artifacts / "yee-settings-yee-keyboard.png"
-                yee_kb_ok = False
+                XYLDARA_KB_CHIP_DE = (499, 591)
+                XYLDARA_KB_MSG_BOX = (360, 604, 900, 626)
+                ys_kb_ppm = artifacts / "xyldara-control-xyldara-keyboard.ppm"
+                ys_kb_png = artifacts / "xyldara-control-xyldara-keyboard.png"
+                xyldara_kb_ok = False
                 ys_kb_out = ""
                 if ys_sys_shot:
-                    qmp_mouse(*YEE_KB_CHIP_DE)
+                    qmp_mouse(*XYLDARA_KB_CHIP_DE)
                     time.sleep(1.8)
-                    ys_kb_shot = yee_shot(ys_kb_ppm, ys_kb_png)
-                    ys_kb_green = color_pixels(ys_kb_ppm, *YEE_KB_MSG_BOX, "green") if ys_kb_shot else -1
+                    ys_kb_shot = xyldara_shot(ys_kb_ppm, ys_kb_png)
+                    ys_kb_green = color_pixels(ys_kb_ppm, *XYLDARA_KB_MSG_BOX, "green") if ys_kb_shot else -1
                     ys_kb_diff = (ppm_diff_ratio(ys_sys_ppm, ys_kb_ppm)
                                   if (ys_kb_shot and ys_sys_ppm.is_file()) else 0.0)
                     ykbd_plain = strip_ansi(run_cmd(
-                        "echo; echo ykbd=$(grep -c '^layout=de$' /home/yee/.config/yeeyee/keyboard.conf 2>/dev/null); "
-                        "echo ykowner=$(stat -c '%U:%G' /home/yee/.config/yeeyee/keyboard.conf 2>/dev/null); "
-                        "echo etcmap=$(grep -c '^KEYMAP=de$' /etc/vconsole.conf 2>/dev/null || true); echo YEE_END",
-                        "YEE_END", timeout=8.0))
-                    ykj_out = yee_cli("yee-settings --system-json")
+                        "echo; echo ykbd=$(grep -c '^layout=de$' /home/xyldara/.config/xyldara/keyboard.conf 2>/dev/null); "
+                        "echo ykowner=$(stat -c '%U:%G' /home/xyldara/.config/xyldara/keyboard.conf 2>/dev/null); "
+                        "echo etcmap=$(grep -c '^KEYMAP=de$' /etc/vconsole.conf 2>/dev/null || true); echo XYLDARA_END",
+                        "XYLDARA_END", timeout=8.0))
+                    ykj_out = xyldara_cli("xyldara-control --system-json")
                     ykj = extract_json(ykj_out)
                     ykj = ykj if isinstance(ykj, dict) else {}
-                    yee_kb_ok = (
+                    xyldara_kb_ok = (
                         ys_kb_shot and ys_kb_green >= 10 and ys_kb_diff >= 0.0005
                         and has_output_line(ykbd_plain, "ykbd=1")
-                        and has_output_line(ykbd_plain, "ykowner=yee:yee")
+                        and has_output_line(ykbd_plain, "ykowner=xyldara:xyldara")
                         and has_output_line(ykbd_plain, "etcmap=0")
                         and ykj.get("keyboard") == "de" and ykj.get("perUser") is True
                     )
-                    ys_kb_out = (f"Deutsch chip click -> /home/yee/.config/yeeyee/keyboard.conf "
-                                 f"layout=de (yee:yee), /etc/vconsole.conf KEYMAP=de lines 0, "
+                    ys_kb_out = (f"Deutsch chip click -> /home/xyldara/.config/xyldara/keyboard.conf "
+                                 f"layout=de (xyldara:xyldara), /etc/vconsole.conf KEYMAP=de lines 0, "
                                  f"JSON keyboard {ykj.get('keyboard')!r}, green message pixels {ys_kb_green}, "
                                  f"UI diff {ys_kb_diff:.2%}")
 
                 # System pane: network proxy field + Apply -> per-user proxy.conf.
-                YEE_PROXY_SCROLL_TO = (700, 450)
-                YEE_PROXY_FIELD = (495, 408)
-                YEE_PROXY_APPLY = (670, 408)
-                YEE_PROXY_MSG_BOX = (360, 432, 900, 452)
-                ys_px_ppm = artifacts / "yee-settings-yee-proxy.ppm"
-                ys_px_png = artifacts / "yee-settings-yee-proxy.png"
-                yee_px_ok = False
+                XYLDARA_PROXY_SCROLL_TO = (700, 450)
+                XYLDARA_PROXY_FIELD = (495, 408)
+                XYLDARA_PROXY_APPLY = (670, 408)
+                XYLDARA_PROXY_MSG_BOX = (360, 432, 900, 452)
+                ys_px_ppm = artifacts / "xyldara-control-xyldara-proxy.ppm"
+                ys_px_png = artifacts / "xyldara-control-xyldara-proxy.png"
+                xyldara_px_ok = False
                 ys_px_out = ""
-                if yee_kb_ok:
-                    qmp_pointer(*YEE_PROXY_SCROLL_TO)
+                if xyldara_kb_ok:
+                    qmp_pointer(*XYLDARA_PROXY_SCROLL_TO)
                     qmp_wheel(4)
                     time.sleep(0.9)
-                    qmp_mouse(*YEE_PROXY_FIELD)
+                    qmp_mouse(*XYLDARA_PROXY_FIELD)
                     time.sleep(0.5)
                     qmp_key("ctrl", "a")
                     time.sleep(0.25)
                     qmp_type("proxy.lab:8080")
                     time.sleep(0.5)
-                    qmp_mouse(*YEE_PROXY_APPLY)
+                    qmp_mouse(*XYLDARA_PROXY_APPLY)
                     time.sleep(1.6)
-                    ys_px_shot = yee_shot(ys_px_ppm, ys_px_png)
-                    ys_px_green = color_pixels(ys_px_ppm, *YEE_PROXY_MSG_BOX, "green") if ys_px_shot else -1
+                    ys_px_shot = xyldara_shot(ys_px_ppm, ys_px_png)
+                    ys_px_green = color_pixels(ys_px_ppm, *XYLDARA_PROXY_MSG_BOX, "green") if ys_px_shot else -1
                     ys_px_diff = (ppm_diff_ratio(ys_kb_ppm, ys_px_ppm)
                                   if (ys_px_shot and ys_kb_ppm.is_file()) else 0.0)
                     ys_px_file = strip_ansi(run_cmd(
-                        "echo; echo ypconf=$(grep -c '^http_proxy=http://proxy.lab:8080$' /home/yee/.config/yeeyee/proxy.conf 2>/dev/null); "
-                        "echo ypsconf=$(grep -c '^https_proxy=http://proxy.lab:8080$' /home/yee/.config/yeeyee/proxy.conf 2>/dev/null); "
-                        "echo etcpx=$(test -e /etc/yeeyee/proxy.conf && echo yes || echo no); "
-                        "echo profpx=$(test -e /etc/profile.d/yee-proxy.sh && echo yes || echo no); "
-                        "echo pxpwn=$(stat -c '%U:%G' /home/yee/.config/yeeyee/proxy.conf 2>/dev/null); echo YEE_END",
-                        "YEE_END", timeout=8.0))
-                    ypj_out = yee_cli("yee-settings --system-json")
+                        "echo; echo ypconf=$(grep -c '^http_proxy=http://proxy.lab:8080$' /home/xyldara/.config/xyldara/proxy.conf 2>/dev/null); "
+                        "echo ypsconf=$(grep -c '^https_proxy=http://proxy.lab:8080$' /home/xyldara/.config/xyldara/proxy.conf 2>/dev/null); "
+                        "echo etcpx=$(test -e /etc/xyldara/proxy.conf && echo yes || echo no); "
+                        "echo profpx=$(test -e /etc/profile.d/xyldara-proxy.sh && echo yes || echo no); "
+                        "echo pxpwn=$(stat -c '%U:%G' /home/xyldara/.config/xyldara/proxy.conf 2>/dev/null); echo XYLDARA_END",
+                        "XYLDARA_END", timeout=8.0))
+                    ypj_out = xyldara_cli("xyldara-control --system-json")
                     ypj = extract_json(ypj_out)
                     ypj = ypj if isinstance(ypj, dict) else {}
-                    ypn_out = yee_cli("yee-settings --system-action set-proxy ftp://proxy.lab:8080; echo r1=$?; "
-                                      "yee-settings --system-action set-proxy; echo r2=$?")
-                    ypj2_out = yee_cli("yee-settings --system-json")
+                    ypn_out = xyldara_cli("xyldara-control --system-action set-proxy ftp://proxy.lab:8080; echo r1=$?; "
+                                      "xyldara-control --system-action set-proxy; echo r2=$?")
+                    ypj2_out = xyldara_cli("xyldara-control --system-json")
                     ypj2 = extract_json(ypj2_out)
                     ypj2 = ypj2 if isinstance(ypj2, dict) else {}
-                    yee_px_ok = (
+                    xyldara_px_ok = (
                         ys_px_shot and ys_px_green >= 10 and ys_px_diff >= 0.0005
                         and has_output_line(ys_px_file, "ypconf=1") and has_output_line(ys_px_file, "ypsconf=1")
                         and has_output_line(ys_px_file, "etcpx=no") and has_output_line(ys_px_file, "profpx=no")
-                        and has_output_line(ys_px_file, "pxpwn=yee:yee")
+                        and has_output_line(ys_px_file, "pxpwn=xyldara:xyldara")
                         and ypj.get("proxy") == "http://proxy.lab:8080"
                         and has_output_line(ypn_out, "r1=1") and has_output_line(ypn_out, "r2=1")
                         and ypj2.get("proxy") == "http://proxy.lab:8080"
                     )
-                    ys_px_out = (f"proxy field + Apply click -> /home/yee/.config/yeeyee/proxy.conf "
-                                 f"http_proxy/https_proxy=http://proxy.lab:8080 (yee:yee), /etc/yeeyee/proxy.conf "
-                                 f"and /etc/profile.d/yee-proxy.sh not written, JSON proxy "
+                    ys_px_out = (f"proxy field + Apply click -> /home/xyldara/.config/xyldara/proxy.conf "
+                                 f"http_proxy/https_proxy=http://proxy.lab:8080 (xyldara:xyldara), /etc/xyldara/proxy.conf "
+                                 f"and /etc/profile.d/xyldara-proxy.sh not written, JSON proxy "
                                  f"{ypj.get('proxy')!r}, green pixels {ys_px_green}, UI diff {ys_px_diff:.2%}; "
                                  f"CLI rejects ftp:// and empty: {'ok' if (has_output_line(ypn_out, 'r1=1') and has_output_line(ypn_out, 'r2=1')) else 'failed'}")
 
                 # Display pane: 24-hour clock button -> per-user display.conf
-                # and the yee shell top bar clock switches to 12-hour format.
-                ys_ck_ppm = artifacts / "yee-settings-yee-clock.ppm"
-                ys_ck_png = artifacts / "yee-settings-yee-clock.png"
-                yee_ck_ok = False
+                # and the xyldara shell top bar clock switches to 12-hour format.
+                ys_ck_ppm = artifacts / "xyldara-control-xyldara-clock.ppm"
+                ys_ck_png = artifacts / "xyldara-control-xyldara-clock.png"
+                xyldara_ck_ok = False
                 ys_ck_out = ""
                 ys_after_shot = False
                 ys_after_diff = 1.0
                 ys_closed_ok = False
-                if yee_px_ok:
-                    qmp_mouse(YEE_SIDEBAR_X, 386)  # Display row in the Settings sidebar
+                if xyldara_px_ok:
+                    qmp_mouse(XYLDARA_SIDEBAR_X, 386)  # Display row in the Settings sidebar
                     time.sleep(1.1)
                     qmp_mouse(442, 572)  # 24-hour clock button in the TOP BAR CLOCK card
                     time.sleep(2.3)
-                    ys_ck_shot = yee_shot(ys_ck_ppm, ys_ck_png)
-                    ys_ck_clock = bright_pixels(ys_ck_ppm, *YEE_CLOCK_BOX) if ys_ck_shot else -1
-                    ys_ck_pill = left_bright_x(ys_ck_ppm, *YEE_PILL_BOX) if ys_ck_shot else -1
+                    ys_ck_shot = xyldara_shot(ys_ck_ppm, ys_ck_png)
+                    ys_ck_clock = bright_pixels(ys_ck_ppm, *XYLDARA_CLOCK_BOX) if ys_ck_shot else -1
+                    ys_ck_pill = left_bright_x(ys_ck_ppm, *XYLDARA_PILL_BOX) if ys_ck_shot else -1
                     ys_ck_file = strip_ansi(run_cmd(
-                        "echo; echo yd24=$(grep -c '^clock24=0$' /home/yee/.config/yeeyee/display.conf 2>/dev/null); "
-                        "echo ydsec=$(grep -c '^clock_seconds=0$' /home/yee/.config/yeeyee/display.conf 2>/dev/null); "
-                        "echo etc24=$(awk '/^clock24=0$/{n++} END{print n+0}' /etc/yeeyee/display.conf 2>/dev/null || echo 0); "
-                        "echo ydown=$(stat -c '%U:%G' /home/yee/.config/yeeyee/display.conf 2>/dev/null); echo YEE_END",
-                        "YEE_END", timeout=8.0))
-                    ydj_out = yee_cli("yee-settings --display-json")
+                        "echo; echo yd24=$(grep -c '^clock24=0$' /home/xyldara/.config/xyldara/display.conf 2>/dev/null); "
+                        "echo ydsec=$(grep -c '^clock_seconds=0$' /home/xyldara/.config/xyldara/display.conf 2>/dev/null); "
+                        "echo etc24=$(awk '/^clock24=0$/{n++} END{print n+0}' /etc/xyldara/display.conf 2>/dev/null || echo 0); "
+                        "echo ydown=$(stat -c '%U:%G' /home/xyldara/.config/xyldara/display.conf 2>/dev/null); echo XYLDARA_END",
+                        "XYLDARA_END", timeout=8.0))
+                    ydj_out = xyldara_cli("xyldara-control --display-json")
                     ydj = extract_json(ydj_out)
                     ydj = ydj if isinstance(ydj, dict) else {}
-                    yee_ck_ok = (
-                        ys_ck_shot and ys_ck_clock >= yee_base_clock + 30
-                        and ys_ck_pill >= 0 and yee_base_pill >= 0 and ys_ck_pill <= yee_base_pill - 15
+                    xyldara_ck_ok = (
+                        ys_ck_shot and ys_ck_clock >= xyldara_base_clock + 30
+                        and ys_ck_pill >= 0 and xyldara_base_pill >= 0 and ys_ck_pill <= xyldara_base_pill - 15
                         and has_output_line(ys_ck_file, "yd24=1") and has_output_line(ys_ck_file, "ydsec=1")
                         and has_output_line(ys_ck_file, "etc24=0")
-                        and has_output_line(ys_ck_file, "ydown=yee:yee")
+                        and has_output_line(ys_ck_file, "ydown=xyldara:xyldara")
                         and ydj.get("clock24") is False and ydj.get("perUser") is True
-                        and ydj.get("path") == "/home/yee/.config/yeeyee/display.conf"
+                        and ydj.get("path") == "/home/xyldara/.config/xyldara/display.conf"
                     )
-                    ys_ck_out = (f"Display 24-hour click -> yee-shell top bar clock "
-                                 f"{yee_base_clock} -> {ys_ck_clock} bright pixels, pill x "
-                                 f"{yee_base_pill} -> {ys_ck_pill}, /home/yee/.config/yeeyee/display.conf "
-                                 f"clock24=0 (yee:yee), /etc/yeeyee/display.conf clock24=0 lines 0, "
+                    ys_ck_out = (f"Display 24-hour click -> xyldara-shell top bar clock "
+                                 f"{xyldara_base_clock} -> {ys_ck_clock} bright pixels, pill x "
+                                 f"{xyldara_base_pill} -> {ys_ck_pill}, /home/xyldara/.config/xyldara/display.conf "
+                                 f"clock24=0 (xyldara:xyldara), /etc/xyldara/display.conf clock24=0 lines 0, "
                                  f"JSON clock24={ydj.get('clock24')}, path {ydj.get('path')!r}")
-                    # Keep yee's 12-hour clock (the second yee sign-in checks
+                    # Keep xyldara's 12-hour clock (the second xyldara sign-in checks
                     # it) and close the window.
                     qmp_key("alt", "f4")
                     time.sleep(1.2)
-                    ys_after_ppm = artifacts / "yee-desktop-yee-after-settings.ppm"
-                    ys_after_png = artifacts / "yee-desktop-yee-after-settings.png"
-                    ys_after_shot = yee_shot(ys_after_ppm, ys_after_png)
-                    ys_after_diff = (ppm_diff_ratio(yee_desk_ppm, ys_after_ppm)
+                    ys_after_ppm = artifacts / "xyldara-desktop-xyldara-after-settings.ppm"
+                    ys_after_png = artifacts / "xyldara-desktop-xyldara-after-settings.png"
+                    ys_after_shot = xyldara_shot(ys_after_ppm, ys_after_png)
+                    ys_after_diff = (ppm_diff_ratio(xyldara_desk_ppm, ys_after_ppm)
                                      if ys_after_shot else 1.0)
                     yd24c = strip_ansi(run_cmd(
-                        "echo; echo yd24c=$(grep -c '^clock24=0$' /home/yee/.config/yeeyee/display.conf 2>/dev/null); echo YEE_END",
-                        "YEE_END", timeout=6.0))
+                        "echo; echo yd24c=$(grep -c '^clock24=0$' /home/xyldara/.config/xyldara/display.conf 2>/dev/null); echo XYLDARA_END",
+                        "XYLDARA_END", timeout=6.0))
                     ys_closed_ok = (
-                        ys_after_shot and not proc_running("yee-settings")
+                        ys_after_shot and not proc_running("xyldara-control")
                         and ys_after_diff < 0.01 and has_output_line(yd24c, "yd24c=1")
                     )
 
-                # Audio and display facts as yee (yee's own PipeWire session
-                # and yee's labwc Wayland socket).
-                ya_out = yee_cli("XDG_RUNTIME_DIR=/run/user/1000 "
+                # Audio and display facts as xyldara (xyldara's own PipeWire session
+                # and xyldara's labwc Wayland socket).
+                ya_out = xyldara_cli("XDG_RUNTIME_DIR=/run/user/1000 "
                                  "DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus "
-                                 "yee-settings --audio-json")
+                                 "xyldara-control --audio-json")
                 ya = extract_json(ya_out)
                 ya = ya if isinstance(ya, dict) else {}
                 ya_input = ya.get("input") if isinstance(ya.get("input"), dict) else {}
@@ -1220,8 +1235,8 @@ def run_test(args: argparse.Namespace) -> int:
                     ya.get("available") is True and bool(ya.get("outputs"))
                     and ya_input.get("available") is True
                 )
-                ydisp_out = yee_cli("XDG_RUNTIME_DIR=/run/user/1000 WAYLAND_DISPLAY=wayland-0 "
-                                    "yee-settings --display-json")
+                ydisp_out = xyldara_cli("XDG_RUNTIME_DIR=/run/user/1000 WAYLAND_DISPLAY=wayland-0 "
+                                    "xyldara-control --display-json")
                 ydisp = extract_json(ydisp_out)
                 ydisp_o = (ydisp.get("output") if isinstance(ydisp, dict) else None)
                 ydisp_o = ydisp_o if isinstance(ydisp_o, dict) else {}
@@ -1231,168 +1246,168 @@ def run_test(args: argparse.Namespace) -> int:
                     and ydisp_o.get("scale") == 1.0
                 )
 
-                yee_settings_ok = (
+                xyldara_settings_ok = (
                     ys_peruser_ok and yd_ok and ys_open_ok and ys_sys_shot and ys_open_diff >= 0.10
-                    and yee_kb_ok and yee_px_ok and yee_ck_ok and ys_closed_ok and ya_ok and ydisp_ok
+                    and xyldara_kb_ok and xyldara_px_ok and xyldara_ck_ok and ys_closed_ok and ya_ok and ydisp_ok
                 )
-                yee_settings_detail = (
-                    f"Settings opened as yee from the Start launcher (window diff {ys_open_diff:.2%}, "
-                    f"yee-settings owner yee); CLI as yee: perUser={ys0.get('perUser')}, "
-                    f"system-wide hostname/time zone/language refused (host still yee-live, tz UTC); "
-                    f"{ys_kb_out}; {ys_px_out}; {ys_ck_out}; yee session audio available="
+                xyldara_settings_detail = (
+                    f"Settings opened as xyldara from the Start launcher (window diff {ys_open_diff:.2%}, "
+                    f"xyldara-control owner xyldara); CLI as xyldara: perUser={ys0.get('perUser')}, "
+                    f"system-wide hostname/time zone/language refused (host still xyldara-live, tz UTC); "
+                    f"{ys_kb_out}; {ys_px_out}; {ys_ck_out}; xyldara session audio available="
                     f"{ya.get('available')} outputs={len(ya.get('outputs') or [])}, "
                     f"wlr-randr display {ydisp_o.get('width')}x{ydisp_o.get('height')} "
                     f"scale {ydisp_o.get('scale')}; Alt+F4 closed Settings (desktop diff "
                     f"{ys_after_diff:.2%}); flags peruser={ys_peruser_ok} deny={yd_ok} "
-                    f"open={ys_open_ok and ys_sys_shot and ys_open_diff >= 0.10} kb={yee_kb_ok} "
-                    f"px={yee_px_ok} ck={yee_ck_ok} closed={ys_closed_ok} audio={ya_ok} "
+                    f"open={ys_open_ok and ys_sys_shot and ys_open_diff >= 0.10} kb={xyldara_kb_ok} "
+                    f"px={xyldara_px_ok} ck={xyldara_ck_ok} closed={ys_closed_ok} audio={ya_ok} "
                     f"disp={ydisp_ok}")
-            check(names[12], yee_settings_ok,
-                  yee_settings_detail if yee_settings_ok else f"per-user Settings in the yee session failed ({yee_settings_detail})")
+            check(names[12], xyldara_settings_ok,
+                  xyldara_settings_detail if xyldara_settings_ok else f"per-user Settings in the xyldara session failed ({xyldara_settings_detail})")
 
-            # Second yee sign-in: yee-session applies the per-user settings from
-            # the first yee session: the proxy (http_proxy/https_proxy in the
-            # yee session environment), the keyboard layout (XKB_DEFAULT_LAYOUT
-            # in the user labwc environment file), and the yee shell clock
+            # Second xyldara sign-in: xyldara-session applies the per-user settings from
+            # the first xyldara session: the proxy (http_proxy/https_proxy in the
+            # xyldara session environment), the keyboard layout (XKB_DEFAULT_LAYOUT
+            # in the user labwc environment file), and the xyldara shell clock
             # format. Ending the session returns to the login screen with no
-            # yee process left.
-            yee_reapply_ok = False
-            yee_reapply_detail = "yee per-user settings check not passed"
-            if yee_login_ok and yee_settings_ok:
-                ready_base = journal_count("YEEYEEOS_LOGIN_READY version=0.7.0")
-                end_base = journal_count("YEEYEEOS_SESSION_END")
-                run_cmd("echo; pkill -TERM -u yee; sleep 0.3; echo YEE_KILLED", "YEE_KILLED", timeout=10.0)
+            # xyldara process left.
+            xyldara_reapply_ok = False
+            xyldara_reapply_detail = "xyldara per-user settings check not passed"
+            if xyldara_login_ok and xyldara_settings_ok:
+                ready_base = journal_count("XYLDARA_LOGIN_READY version=0.7.0")
+                end_base = journal_count("XYLDARA_SESSION_END")
+                run_cmd("echo; pkill -TERM -u xyldara; sleep 0.3; echo XYLDARA_KILLED", "XYLDARA_KILLED", timeout=10.0)
                 login_back = wait_journal_count(
-                    "YEEYEEOS_LOGIN_READY version=0.7.0", ready_base + 1, 30.0)
-                session_end = wait_journal_count("YEEYEEOS_SESSION_END user=yee", end_base + 1, 6.0) if login_back else False
+                    "XYLDARA_LOGIN_READY version=0.7.0", ready_base + 1, 30.0)
+                session_end = wait_journal_count("XYLDARA_SESSION_END user=xyldara", end_base + 1, 6.0) if login_back else False
                 time.sleep(1.0)
-                back_ppm = artifacts / "yee-login-returned.ppm"
-                back_png = artifacts / "yee-login-returned.png"
+                back_ppm = artifacts / "xyldara-login-returned.ppm"
+                back_png = artifacts / "xyldara-login-returned.png"
                 back_ok = False
                 back_diff = 1.0
                 if login_back and qmp_screendump(str(back_ppm)) and back_ppm.is_file():
                     ppm_to_png(back_ppm, back_png)
                     back_diff = ppm_diff_ratio(login_ppm, back_ppm)
                     back_ok = back_diff < 0.005 and back_png.stat().st_size > 8000
-                yee_left = run_cmd("echo; pgrep -u yee -a || echo no_yee_procs; echo YEE_END", "YEE_END", timeout=6.0)
-                yee_gone = has_output_line(yee_left, "no_yee_procs")
-                greeter_back = proc_running("yee-lockscreen") and not proc_running("yee-shell")
-                first_logout_ok = login_back and session_end and back_ok and yee_gone and greeter_back
+                xyldara_left = run_cmd("echo; pgrep -u xyldara -a || echo no_xyldara_procs; echo XYLDARA_END", "XYLDARA_END", timeout=6.0)
+                xyldara_gone = has_output_line(xyldara_left, "no_xyldara_procs")
+                greeter_back = proc_running("xyldara-lockscreen") and not proc_running("xyldara-shell")
+                first_logout_ok = login_back and session_end and back_ok and xyldara_gone and greeter_back
 
-                yee2_ok = False
+                xyldara2_ok = False
                 second_shot = False
-                yee2_clock = -1
-                yee2_stats = None
+                xyldara2_clock = -1
+                xyldara2_stats = None
                 logout2_ok = False
                 login_back2 = False
-                yee2_env_out = ""
+                xyldara2_env_out = ""
                 if first_logout_ok:
-                    yee2_success_base = journal_count("YEEYEEOS_LOGIN_SUCCESS")
-                    qmp_mouse(LOGIN_YEE_CHIP_X, LOGIN_CHIP_Y)
+                    xyldara2_success_base = journal_count("XYLDARA_LOGIN_SUCCESS")
+                    qmp_mouse(LOGIN_XYLDARA_CHIP_X, LOGIN_CHIP_Y)
                     time.sleep(0.6)
-                    second_ppm = artifacts / "yee-login-yee-second.ppm"
-                    second_png = artifacts / "yee-login-yee-second.png"
+                    second_ppm = artifacts / "xyldara-login-xyldara-second.ppm"
+                    second_png = artifacts / "xyldara-login-xyldara-second.png"
                     second_shot = qmp_screendump(str(second_ppm)) and second_ppm.is_file()
                     if second_shot:
                         ppm_to_png(second_ppm, second_png)
                     qmp_mouse(640, LOGIN_FIELD_Y)
                     time.sleep(0.5)
-                    qmp_type("yeeuser")
+                    qmp_type("xyldarauser")
                     qmp_key("ret")
-                    yee2_signed = wait_journal_count("YEEYEEOS_LOGIN_SUCCESS", yee2_success_base + 1, 12.0)
-                    yee2_ready = False
-                    yee2_deadline = time.monotonic() + 60.0
-                    while time.monotonic() < yee2_deadline and yee2_signed:
-                        yee2_env_out = strip_ansi(run_cmd(
+                    xyldara2_signed = wait_journal_count("XYLDARA_LOGIN_SUCCESS", xyldara2_success_base + 1, 12.0)
+                    xyldara2_ready = False
+                    xyldara2_deadline = time.monotonic() + 60.0
+                    while time.monotonic() < xyldara2_deadline and xyldara2_signed:
+                        xyldara2_env_out = strip_ansi(run_cmd(
                             "echo; "
-                            "echo shell=$(ps -eo user=,comm= | awk '$2==\"yee-shell\"{print $1}' | sort -u | tr '\\n' ','); "
-                            "pid=$(pgrep -u yee -x yee-shell | head -n 1); "
+                            "echo shell=$(ps -eo user=,comm= | awk '$2==\"xyldara-shell\"{print $1}' | sort -u | tr '\\n' ','); "
+                            "pid=$(pgrep -u xyldara -x xyldara-shell | head -n 1); "
                             "if [ -n \"$pid\" ]; then tr '\\0' '\\n' < /proc/$pid/environ | grep -E '^(http_proxy|https_proxy|HTTP_PROXY|HTTPS_PROXY)='; fi; "
-                            "echo labwc_env=$(grep -c '^XKB_DEFAULT_LAYOUT=de$' /home/yee/.config/labwc/environment 2>/dev/null || true); "
-                            "echo YEE_END",
-                            "YEE_END", timeout=10.0))
-                        yee2_ready = (
-                            has_output_line(yee2_env_out, "shell=yee,")
-                            and has_output_line(yee2_env_out, "http_proxy=http://proxy.lab:8080")
-                            and has_output_line(yee2_env_out, "https_proxy=http://proxy.lab:8080")
-                            and has_output_line(yee2_env_out, "HTTP_PROXY=http://proxy.lab:8080")
-                            and has_output_line(yee2_env_out, "HTTPS_PROXY=http://proxy.lab:8080")
-                            and has_output_line(yee2_env_out, "labwc_env=1")
+                            "echo labwc_env=$(grep -c '^XKB_DEFAULT_LAYOUT=de$' /home/xyldara/.config/labwc/environment 2>/dev/null || true); "
+                            "echo XYLDARA_END",
+                            "XYLDARA_END", timeout=10.0))
+                        xyldara2_ready = (
+                            has_output_line(xyldara2_env_out, "shell=xyldara,")
+                            and has_output_line(xyldara2_env_out, "http_proxy=http://proxy.lab:8080")
+                            and has_output_line(xyldara2_env_out, "https_proxy=http://proxy.lab:8080")
+                            and has_output_line(xyldara2_env_out, "HTTP_PROXY=http://proxy.lab:8080")
+                            and has_output_line(xyldara2_env_out, "HTTPS_PROXY=http://proxy.lab:8080")
+                            and has_output_line(xyldara2_env_out, "labwc_env=1")
                         )
-                        if yee2_ready:
+                        if xyldara2_ready:
                             break
                         time.sleep(1.0)
                     time.sleep(1.0)
-                    yee2_desk_ppm = artifacts / "yee-desktop-yee-peruser.ppm"
-                    yee2_desk_png = artifacts / "yee-desktop-yee-peruser.png"
-                    yee2_desk_shot = qmp_screendump(str(yee2_desk_ppm)) and yee2_desk_ppm.is_file()
-                    if yee2_desk_shot:
-                        ppm_to_png(yee2_desk_ppm, yee2_desk_png)
-                        yee2_stats = ppm_stats(yee2_desk_ppm)
-                        yee2_clock = bright_pixels(yee2_desk_ppm, *YEE_CLOCK_BOX)
-                    yee2_ok = (
-                        yee2_ready and yee2_desk_shot and yee2_desk_png.stat().st_size > 8000
-                        and yee2_stats is not None
-                        and yee2_stats["lit_ratio"] >= 0.08 and yee2_stats["accent_ratio"] >= 0.0004
-                        and yee_base_clock >= 150 and yee2_clock >= yee_base_clock + 30
+                    xyldara2_desk_ppm = artifacts / "xyldara-desktop-xyldara-peruser.ppm"
+                    xyldara2_desk_png = artifacts / "xyldara-desktop-xyldara-peruser.png"
+                    xyldara2_desk_shot = qmp_screendump(str(xyldara2_desk_ppm)) and xyldara2_desk_ppm.is_file()
+                    if xyldara2_desk_shot:
+                        ppm_to_png(xyldara2_desk_ppm, xyldara2_desk_png)
+                        xyldara2_stats = ppm_stats(xyldara2_desk_ppm)
+                        xyldara2_clock = bright_pixels(xyldara2_desk_ppm, *XYLDARA_CLOCK_BOX)
+                    xyldara2_ok = (
+                        xyldara2_ready and xyldara2_desk_shot and xyldara2_desk_png.stat().st_size > 8000
+                        and xyldara2_stats is not None
+                        and xyldara2_stats["lit_ratio"] >= 0.08 and xyldara2_stats["accent_ratio"] >= 0.0004
+                        and xyldara_base_clock >= 150 and xyldara2_clock >= xyldara_base_clock + 30
                     )
-                    # End the second yee session as well.
-                    ready2_base = journal_count("YEEYEEOS_LOGIN_READY version=0.7.0")
-                    end2_base = journal_count("YEEYEEOS_SESSION_END")
-                    run_cmd("echo; pkill -TERM -u yee; sleep 0.3; echo YEE_KILLED", "YEE_KILLED", timeout=10.0)
+                    # End the second xyldara session as well.
+                    ready2_base = journal_count("XYLDARA_LOGIN_READY version=0.7.0")
+                    end2_base = journal_count("XYLDARA_SESSION_END")
+                    run_cmd("echo; pkill -TERM -u xyldara; sleep 0.3; echo XYLDARA_KILLED", "XYLDARA_KILLED", timeout=10.0)
                     login_back2 = wait_journal_count(
-                        "YEEYEEOS_LOGIN_READY version=0.7.0", ready2_base + 1, 30.0)
-                    session_end2 = wait_journal_count("YEEYEEOS_SESSION_END user=yee", end2_base + 1, 6.0) if login_back2 else False
+                        "XYLDARA_LOGIN_READY version=0.7.0", ready2_base + 1, 30.0)
+                    session_end2 = wait_journal_count("XYLDARA_SESSION_END user=xyldara", end2_base + 1, 6.0) if login_back2 else False
                     time.sleep(1.0)
-                    left2 = run_cmd("echo; pgrep -u yee -a || echo no_yee_procs; echo YEE_END", "YEE_END", timeout=6.0)
+                    left2 = run_cmd("echo; pgrep -u xyldara -a || echo no_xyldara_procs; echo XYLDARA_END", "XYLDARA_END", timeout=6.0)
                     logout2_ok = (
-                        login_back2 and session_end2 and has_output_line(left2, "no_yee_procs")
-                        and proc_running("yee-lockscreen") and not proc_running("yee-shell")
+                        login_back2 and session_end2 and has_output_line(left2, "no_xyldara_procs")
+                        and proc_running("xyldara-lockscreen") and not proc_running("xyldara-shell")
                     )
-                yee2_size = (f"{yee2_stats['width']}x{yee2_stats['height']}" if yee2_stats else "n/a")
-                yee_reapply_ok = first_logout_ok and yee2_ok and logout2_ok
-                yee_reapply_detail = (
-                    f"ended the yee session (YEEYEEOS_SESSION_END user=yee, login screen back diff "
-                    f"{back_diff:.2%}, no yee process); clicked the yee chip and signed in again: "
-                    f"yee-shell environment has http_proxy/https_proxy/HTTP_PROXY/HTTPS_PROXY="
-                    f"{'http://proxy.lab:8080' if has_output_line(yee2_env_out, 'HTTPS_PROXY=http://proxy.lab:8080') else 'missing'}, "
+                xyldara2_size = (f"{xyldara2_stats['width']}x{xyldara2_stats['height']}" if xyldara2_stats else "n/a")
+                xyldara_reapply_ok = first_logout_ok and xyldara2_ok and logout2_ok
+                xyldara_reapply_detail = (
+                    f"ended the xyldara session (XYLDARA_SESSION_END user=xyldara, login screen back diff "
+                    f"{back_diff:.2%}, no xyldara process); clicked the xyldara chip and signed in again: "
+                    f"xyldara-shell environment has http_proxy/https_proxy/HTTP_PROXY/HTTPS_PROXY="
+                    f"{'http://proxy.lab:8080' if has_output_line(xyldara2_env_out, 'HTTPS_PROXY=http://proxy.lab:8080') else 'missing'}, "
                     f"user labwc environment XKB_DEFAULT_LAYOUT=de lines "
-                    f"{'1' if has_output_line(yee2_env_out, 'labwc_env=1') else '0'}, yee desktop "
-                    f"{yee2_size}, top bar clock {yee_base_clock} -> {yee2_clock} bright pixels "
+                    f"{'1' if has_output_line(xyldara2_env_out, 'labwc_env=1') else '0'}, xyldara desktop "
+                    f"{xyldara2_size}, top bar clock {xyldara_base_clock} -> {xyldara2_clock} bright pixels "
                     f"(12-hour); ended the second session: login screen back={login_back2 if first_logout_ok else False}, "
-                    f"no yee process={logout2_ok}")
-            check(names[13], yee_reapply_ok,
-                  yee_reapply_detail if yee_reapply_ok else f"yee per-user settings on the next sign-in failed ({yee_reapply_detail})")
+                    f"no xyldara process={logout2_ok}")
+            check(names[13], xyldara_reapply_ok,
+                  xyldara_reapply_detail if xyldara_reapply_ok else f"xyldara per-user settings on the next sign-in failed ({xyldara_reapply_detail})")
 
-            # Session picker, root sign-in after the yee sessions: a mouse
+            # Session picker, root sign-in after the xyldara sessions: a mouse
             # click on the root chip selects root again, and root's password
             # starts the root desktop session. The rest of the test runs in
             # this root session.
             login_success = False
-            login_success_detail = "yee session or returned login screen not ready"
-            if yee_login_ok and yee_desktop_ok and yee_settings_ok and yee_reapply_ok:
-                root_success_base = journal_count("YEEYEEOS_LOGIN_SUCCESS")
+            login_success_detail = "xyldara session or returned login screen not ready"
+            if xyldara_login_ok and xyldara_desktop_ok and xyldara_settings_ok and xyldara_reapply_ok:
+                root_success_base = journal_count("XYLDARA_LOGIN_SUCCESS")
                 qmp_mouse(LOGIN_ROOT_CHIP_X, LOGIN_CHIP_Y)  # click the "root" chip
                 time.sleep(0.5)
                 qmp_mouse(640, LOGIN_FIELD_Y)  # click the password field
                 time.sleep(0.5)
-                qmp_type("yeeyee")
+                qmp_type("xyldara")
                 qmp_key("ret")
-                signed = wait_journal_count("YEEYEEOS_LOGIN_SUCCESS", root_success_base + 1, 12.0)
+                signed = wait_journal_count("XYLDARA_LOGIN_SUCCESS", root_success_base + 1, 12.0)
                 session_marker = wait_for(
-                    "YEEYEEOS_SESSION_START version=0.7.0 compositor=labwc shell=yee-shell user=root",
+                    "XYLDARA_SESSION_START version=0.7.0 compositor=labwc shell=xyldara-shell user=root",
                     25.0) if signed else False
-                greeter_gone = wait_gone("yee-lockscreen", 10.0) if signed else False
+                greeter_gone = wait_gone("xyldara-lockscreen", 10.0) if signed else False
                 ok_line = run_cmd(
-                    "echo; journalctl -b --no-pager 2>/dev/null | grep 'YEEYEEOS_LOGIN_SUCCESS' | tail -n 1; echo YEE_END",
-                    "YEE_END", timeout=8.0)
+                    "echo; journalctl -b --no-pager 2>/dev/null | grep 'XYLDARA_LOGIN_SUCCESS' | tail -n 1; echo XYLDARA_END",
+                    "XYLDARA_END", timeout=8.0)
                 signed_for_root = "user=root" in ok_line
                 root_shell = False
                 shell_deadline = time.monotonic() + 30.0
                 while time.monotonic() < shell_deadline:
                     owner = run_cmd(
-                        "echo; u=$(ps -eo user=,comm= | awk '$2==\"yee-shell\"{print $1}' | sort -u | tr '\\n' ','); "
-                        "echo shell_owner=$u; echo YEE_END", "YEE_END", timeout=6.0)
+                        "echo; u=$(ps -eo user=,comm= | awk '$2==\"xyldara-shell\"{print $1}' | sort -u | tr '\\n' ','); "
+                        "echo shell_owner=$u; echo XYLDARA_END", "XYLDARA_END", timeout=6.0)
                     if has_output_line(owner, "shell_owner=root,"):
                         root_shell = True
                         break
@@ -1400,12 +1415,12 @@ def run_test(args: argparse.Namespace) -> int:
                 login_success = signed and signed_for_root and session_marker and greeter_gone and root_shell
                 login_success_detail = (
                     "clicked the root chip in the session picker, clicked the password field, PAM accepted "
-                    "root/yeeyee, yee-session started as root, login greeter exited, yee-shell runs as root"
+                    "root/xyldara, xyldara-session started as root, login greeter exited, xyldara-shell runs as root"
                 )
             check(names[14], login_success,
                   login_success_detail if login_success else f"root sign-in from the picker failed ({login_success_detail})")
 
-            # Wait for the desktop session (labwc + yee-shell on Wayland).
+            # Wait for the desktop session (labwc + xyldara-shell on Wayland).
             procs = ""
             procs_ok = False
             if login_success:
@@ -1413,13 +1428,13 @@ def run_test(args: argparse.Namespace) -> int:
                 while time.monotonic() < poll_deadline:
                     procs = run_cmd(
                         "echo; pgrep -x labwc >/dev/null && echo proc_labwc=yes || echo proc_labwc=no; "
-                        "pgrep -x yee-shell >/dev/null && echo proc_shell=yes || echo proc_shell=no; "
-                        "pgrep -x yee-lockscreen >/dev/null && echo lockscreen=yes || echo lockscreen=no; "
-                        "pid=$(pidof yee-shell | awk '{print $1}'); "
+                        "pgrep -x xyldara-shell >/dev/null && echo proc_shell=yes || echo proc_shell=no; "
+                        "pgrep -f '^([^ ]*/)?xyldara-lockscreen( |$)' >/dev/null && echo lockscreen=yes || echo lockscreen=no; "
+                        "pid=$(pidof xyldara-shell | awk '{print $1}'); "
                         "if [ -n \"$pid\" ]; then tr '\\0' '\\n' < /proc/$pid/environ | grep -E '^(WAYLAND_DISPLAY|XDG_SESSION_TYPE|QT_QPA_PLATFORM|QT_QUICK_BACKEND)='; fi; "
-                        "journalctl -b -t yee-shell --no-pager 2>/dev/null | grep -q 'YEEYEEOS_SHELL_READY version=0.7.0' && echo shell_marker=yes || echo shell_marker=no; "
-                        "echo YEE_END",
-                        "YEE_END", timeout=10.0)
+                        "journalctl -b -t xyldara-shell --no-pager 2>/dev/null | grep -q 'XYLDARA_SHELL_READY version=0.7.0' && echo shell_marker=yes || echo shell_marker=no; "
+                        "echo XYLDARA_END",
+                        "XYLDARA_END", timeout=10.0)
                     procs_ok = (
                         has_output_line(procs, "proc_labwc=yes") and has_output_line(procs, "proc_shell=yes")
                         and has_output_line(procs, "lockscreen=no")
@@ -1433,7 +1448,7 @@ def run_test(args: argparse.Namespace) -> int:
                         break
                     time.sleep(1.0)
             check(names[15], procs_ok,
-                  "labwc + layer-shell yee-shell on Wayland (software Qt Quick), ready marker seen"
+                  "labwc + layer-shell xyldara-shell on Wayland (software Qt Quick), ready marker seen"
                   if procs_ok else "desktop session evidence missing")
 
             # PipeWire + WirePlumber.
@@ -1443,8 +1458,8 @@ def run_test(args: argparse.Namespace) -> int:
             while time.monotonic() < audio_deadline:
                 aout = run_cmd(
                     "echo; pgrep -x pipewire >/dev/null && echo pw=yes || echo pw=no; "
-                    "pgrep -x wireplumber >/dev/null && echo wp=yes || echo wp=no; echo YEE_END",
-                    "YEE_END", timeout=6.0)
+                    "pgrep -x wireplumber >/dev/null && echo wp=yes || echo wp=no; echo XYLDARA_END",
+                    "XYLDARA_END", timeout=6.0)
                 if has_output_line(aout, "pw=yes") and has_output_line(aout, "wp=yes"):
                     audio_ok = True
                     audio_detail = "pipewire + wireplumber running"
@@ -1456,7 +1471,7 @@ def run_test(args: argparse.Namespace) -> int:
             net_ok = False
             net_detail = "NetworkManager check not reached"
             if procs_ok:
-                nm_active = run_cmd("echo; systemctl is-active NetworkManager; echo YEE_END", "YEE_END", timeout=8.0)
+                nm_active = run_cmd("echo; systemctl is-active NetworkManager; echo XYLDARA_END", "XYLDARA_END", timeout=8.0)
                 nm_state_ok = has_output_line(nm_active, "active")
                 ready, snap = wait_network(wired_ready, 30.0)
                 if ready and snap is not None and nm_state_ok:
@@ -1477,8 +1492,8 @@ def run_test(args: argparse.Namespace) -> int:
             net_actions_ok = False
             net_actions_detail = "NetworkManager check not passed"
             if net_ok:
-                disc = run_cmd("echo; yee-settings --network-action disconnect enp0s2; echo rc=$?; echo YEE_END",
-                               "YEE_END", timeout=25.0)
+                disc = run_cmd("echo; xyldara-control --network-action disconnect enp0s2; echo rc=$?; echo XYLDARA_END",
+                               "XYLDARA_END", timeout=25.0)
                 disc_ok = has_output_line(disc, "rc=0")
 
                 def wired_down(n: dict) -> bool:
@@ -1486,15 +1501,15 @@ def run_test(args: argparse.Namespace) -> int:
                     return not devs or (devs[0].get("state") != "connected" and not devs[0].get("ip4"))
 
                 down_ok, _ = wait_network(wired_down, 15.0) if disc_ok else (False, None)
-                conn = run_cmd("echo; yee-settings --network-action connect enp0s2; echo rc=$?; echo YEE_END",
-                               "YEE_END", timeout=35.0)
+                conn = run_cmd("echo; xyldara-control --network-action connect enp0s2; echo rc=$?; echo XYLDARA_END",
+                               "XYLDARA_END", timeout=35.0)
                 conn_ok = has_output_line(conn, "rc=0")
                 up_ok, _ = wait_network(wired_ready, 30.0) if (down_ok and conn_ok) else (False, None)
-                woff = run_cmd("echo; yee-settings --network-action wifi-off; echo rc=$?; echo YEE_END",
-                               "YEE_END", timeout=15.0)
+                woff = run_cmd("echo; xyldara-control --network-action wifi-off; echo rc=$?; echo XYLDARA_END",
+                               "XYLDARA_END", timeout=15.0)
                 woff_state = get_network_json() if has_output_line(woff, "rc=0") else None
-                won = run_cmd("echo; yee-settings --network-action wifi-on; echo rc=$?; echo YEE_END",
-                              "YEE_END", timeout=15.0)
+                won = run_cmd("echo; xyldara-control --network-action wifi-on; echo rc=$?; echo XYLDARA_END",
+                              "XYLDARA_END", timeout=15.0)
                 won_state = get_network_json() if has_output_line(won, "rc=0") else None
                 radio_ok = (woff_state is not None and woff_state.get("wifi_radio") is False
                             and won_state is not None and won_state.get("wifi_radio") is True)
@@ -1508,8 +1523,8 @@ def run_test(args: argparse.Namespace) -> int:
 
             # Rendered desktop screendump.
             time.sleep(2.0)
-            ppm = artifacts / "yee-desktop.ppm"
-            png = artifacts / "yee-desktop.png"
+            ppm = artifacts / "xyldara-desktop.ppm"
+            png = artifacts / "xyldara-desktop.png"
             shot_ok = qmp_screendump(str(ppm)) and ppm.is_file() and ppm.stat().st_size > 10000
             desktop_ok = False
             detail = "screendump failed"
@@ -1530,9 +1545,9 @@ def run_test(args: argparse.Namespace) -> int:
                     detail = f"screendump parse error: {exc}"
             check(names[19], desktop_ok, detail if desktop_ok else f"desktop screendump invalid ({detail})")
 
-            # F10 opens the Start launcher (labwc keybind -> SIGUSR1 -> yee-shell).
-            panel_ppm = artifacts / "yee-start-panel.ppm"
-            panel_png = artifacts / "yee-start-panel.png"
+            # F10 opens the Start launcher (labwc keybind -> SIGUSR1 -> xyldara-shell).
+            panel_ppm = artifacts / "xyldara-start-panel.ppm"
+            panel_png = artifacts / "xyldara-start-panel.png"
             menu_ok = False
             menu_detail = "desktop not rendered"
             base_stats = ppm_stats(ppm) if desktop_ok else None
@@ -1553,18 +1568,18 @@ def run_test(args: argparse.Namespace) -> int:
                     menu_detail = "Start panel did not open with F10"
             check(names[20], menu_ok, menu_detail if menu_ok else f"Start launcher failed ({menu_detail})")
 
-            # Enter in the Start launcher launches YeeYee Settings.
-            settings_ppm = artifacts / "yee-settings.ppm"
-            settings_png = artifacts / "yee-settings.png"
+            # Enter in the Start launcher launches Xyldara Control.
+            settings_ppm = artifacts / "xyldara-control.ppm"
+            settings_png = artifacts / "xyldara-control.png"
             settings_open = False
             settings_detail = "Start launcher not open"
             if menu_ok:
                 qmp_key("ret")
-                settings_open = wait_proc("yee-settings", 10.0)
+                settings_open = wait_proc("xyldara-control", 10.0)
                 if not settings_open:
                     # Retry: the keyboard focus may have needed a moment after the panel opened.
                     qmp_key("ret")
-                    settings_open = wait_proc("yee-settings", 6.0)
+                    settings_open = wait_proc("xyldara-control", 6.0)
                 if settings_open:
                     time.sleep(1.8)
                     shot = qmp_screendump(str(settings_ppm)) and settings_ppm.is_file()
@@ -1573,9 +1588,9 @@ def run_test(args: argparse.Namespace) -> int:
                             diff = ppm_diff_ratio(ppm, settings_ppm)
                             ppm_to_png(settings_ppm, settings_png)
                             senv = run_cmd(
-                                "echo; pid=$(pidof yee-settings | awk '{print $1}'); "
-                                "if [ -n \"$pid\" ]; then tr '\\0' '\\n' < /proc/$pid/environ | grep -E '^(WAYLAND_DISPLAY|QT_QPA_PLATFORM)='; fi; echo YEE_END",
-                                "YEE_END", timeout=6.0)
+                                "echo; pid=$(pidof xyldara-control | awk '{print $1}'); "
+                                "if [ -n \"$pid\" ]; then tr '\\0' '\\n' < /proc/$pid/environ | grep -E '^(WAYLAND_DISPLAY|QT_QPA_PLATFORM)='; fi; echo XYLDARA_END",
+                                "XYLDARA_END", timeout=6.0)
                             settings_ok = (
                                 diff >= 0.20 and settings_png.stat().st_size > 8000
                                 and any(re.search(r"^WAYLAND_DISPLAY=.+\r?$", senv, re.M) for _ in [0])
@@ -1587,11 +1602,11 @@ def run_test(args: argparse.Namespace) -> int:
                             settings_open = False
                             settings_detail = f"screendump error: {exc}"
             check(names[21], settings_open,
-                  settings_detail if settings_open else f"YeeYee Settings did not open from the Start launcher ({settings_detail})")
+                  settings_detail if settings_open else f"Xyldara Control did not open from the Start launcher ({settings_detail})")
 
-            # Keyboard navigation to the Network pane (Down, Down) in YeeYee Settings.
-            net_pane_ppm = artifacts / "yee-settings-network.ppm"
-            net_pane_png = artifacts / "yee-settings-network.png"
+            # Keyboard navigation to the Network pane (Down, Down) in Xyldara Control.
+            net_pane_ppm = artifacts / "xyldara-control-network.ppm"
+            net_pane_png = artifacts / "xyldara-control-network.png"
             network_pane_ok = False
             network_pane_detail = "Settings window not open"
             if settings_open:
@@ -1616,14 +1631,14 @@ def run_test(args: argparse.Namespace) -> int:
             # After the first click a result message bar appears and moves the
             # buttons down 45 px; the coordinates below were measured from the
             # rendered 1280x800 frames.
-            disc_ppm = artifacts / "yee-settings-network-disconnected.ppm"
-            disc_png = artifacts / "yee-settings-network-disconnected.png"
-            conn_ppm = artifacts / "yee-settings-network-reconnected.ppm"
-            conn_png = artifacts / "yee-settings-network-reconnected.png"
-            wifi_off_ppm = artifacts / "yee-settings-network-wifi-off.ppm"
-            wifi_off_png = artifacts / "yee-settings-network-wifi-off.png"
-            wifi_on_ppm = artifacts / "yee-settings-network-wifi-on.ppm"
-            wifi_on_png = artifacts / "yee-settings-network-wifi-on.png"
+            disc_ppm = artifacts / "xyldara-control-network-disconnected.ppm"
+            disc_png = artifacts / "xyldara-control-network-disconnected.png"
+            conn_ppm = artifacts / "xyldara-control-network-reconnected.ppm"
+            conn_png = artifacts / "xyldara-control-network-reconnected.png"
+            wifi_off_ppm = artifacts / "xyldara-control-network-wifi-off.ppm"
+            wifi_off_png = artifacts / "xyldara-control-network-wifi-off.png"
+            wifi_on_ppm = artifacts / "xyldara-control-network-wifi-on.ppm"
+            wifi_on_png = artifacts / "xyldara-control-network-wifi-on.png"
             mouse_disc_ok = False
             mouse_disc_detail = "Network pane not open"
             mouse_wifi_ok = False
@@ -1692,35 +1707,35 @@ def run_test(args: argparse.Namespace) -> int:
                   mouse_wifi_detail if mouse_wifi_ok else f"Network pane mouse Wi-Fi button failed ({mouse_wifi_detail})")
 
             # Alt+F4 closes the Settings window and returns to the desktop.
-            closed_ppm = artifacts / "yee-settings-closed.ppm"
+            closed_ppm = artifacts / "xyldara-control-closed.ppm"
             close_ok = False
             close_detail = "Settings window not open"
             if settings_open:
                 qmp_key("alt", "f4")
-                gone = wait_gone("yee-settings", 10.0)
+                gone = wait_gone("xyldara-control", 10.0)
                 if gone:
                     time.sleep(1.2)
                     if qmp_screendump(str(closed_ppm)) and closed_ppm.is_file():
                         try:
                             back_diff = ppm_diff_ratio(ppm, closed_ppm)
                             close_ok = back_diff < 0.02
-                            close_detail = f"yee-settings exited; screen diff {back_diff:.1%} vs desktop"
+                            close_detail = f"xyldara-control exited; screen diff {back_diff:.1%} vs desktop"
                         except Exception as exc:  # noqa: BLE001
                             close_detail = f"screendump error: {exc}"
                 if not gone:
-                    close_detail = "yee-settings still running after Alt+F4"
+                    close_detail = "xyldara-control still running after Alt+F4"
             check(names[25], close_ok, close_detail if close_ok else f"Alt+F4 close failed ({close_detail})")
 
             # Start launcher search box: F10 opens the launcher with the search
             # field focused (screen box 342..937, 628..659). Typing "fil"
             # replaces the two rows with the single matching Files row in the
             # first row slot (row 1 box 342..937, 464..535 stays bright; row 2
-            # box 342..937, 546..617 becomes empty); Enter opens YeeYee Files.
-            search_ppm = artifacts / "yee-start-panel-search.ppm"
-            search_png = artifacts / "yee-start-panel-search.png"
-            search_files_ppm = artifacts / "yee-files-from-search.ppm"
-            search_files_png = artifacts / "yee-files-from-search.png"
-            search_closed_ppm = artifacts / "yee-desktop-after-search.ppm"
+            # box 342..937, 546..617 becomes empty); Enter opens Xyldara Files.
+            search_ppm = artifacts / "xyldara-start-panel-search.ppm"
+            search_png = artifacts / "xyldara-start-panel-search.png"
+            search_files_ppm = artifacts / "xyldara-files-from-search.ppm"
+            search_files_png = artifacts / "xyldara-files-from-search.png"
+            search_closed_ppm = artifacts / "xyldara-desktop-after-search.ppm"
             SEARCH_ROW1_BOX = (342, 464, 937, 535)
             SEARCH_ROW2_BOX = (342, 546, 937, 617)
             search_ok = False
@@ -1741,7 +1756,7 @@ def run_test(args: argparse.Namespace) -> int:
                     row1_filt = bright_pixels(search_ppm, *SEARCH_ROW1_BOX)
                     row2_filt = bright_pixels(search_ppm, *SEARCH_ROW2_BOX)
                 qmp_key("ret")
-                files_search_open = wait_proc("yee-files", 8.0) if s_shot else False
+                files_search_open = wait_proc("xyldara-files", 8.0) if s_shot else False
                 sf_shot = False
                 sf_diff = 0.0
                 search_closed = False
@@ -1753,7 +1768,7 @@ def run_test(args: argparse.Namespace) -> int:
                         ppm_to_png(search_files_ppm, search_files_png)
                         sf_diff = ppm_diff_ratio(ppm, search_files_ppm)
                         qmp_key("alt", "f4")
-                        search_closed = wait_gone("yee-files", 10.0)
+                        search_closed = wait_gone("xyldara-files", 10.0)
                         if search_closed:
                             time.sleep(1.2)
                             if qmp_screendump(str(search_closed_ppm)) and search_closed_ppm.is_file():
@@ -1769,19 +1784,19 @@ def run_test(args: argparse.Namespace) -> int:
                 search_detail = (
                     f"F10 + typed 'fil' -> launcher row 1 bright pixels {row1_plain} -> {row1_filt} "
                     f"(Files row in the first slot), row 2 {row2_plain} -> {row2_filt} (filtered "
-                    f"launcher diff {s_diff:.1%} vs the full launcher); Enter opened YeeYee Files "
+                    f"launcher diff {s_diff:.1%} vs the full launcher); Enter opened Xyldara Files "
                     f"(diff {sf_diff:.1%} vs desktop) and Alt+F4 returned to the desktop "
                     f"(diff {back_s:.1%})")
             check(names[26], search_ok, search_detail if search_ok else f"Start launcher search failed ({search_detail})")
 
-            # Super+E launches YeeYee Files.
-            files_ppm = artifacts / "yee-files.ppm"
-            files_png = artifacts / "yee-files.png"
+            # Super+E launches Xyldara Files.
+            files_ppm = artifacts / "xyldara-files.ppm"
+            files_png = artifacts / "xyldara-files.png"
             files_open = False
             files_detail = "desktop not restored"
             if close_ok:
                 qmp_key("meta_l", "e")
-                files_open = wait_proc("yee-files", 10.0)
+                files_open = wait_proc("xyldara-files", 10.0)
                 if files_open:
                     time.sleep(1.8)
                     shot = qmp_screendump(str(files_ppm)) and files_ppm.is_file()
@@ -1796,33 +1811,33 @@ def run_test(args: argparse.Namespace) -> int:
                             files_open = False
                             files_detail = f"screendump error: {exc}"
                 if not files_open and files_detail == "desktop not restored":
-                    files_detail = "yee-files did not start"
+                    files_detail = "xyldara-files did not start"
                 # Close the Files window to leave a clean desktop before locking.
                 if files_open:
                     qmp_key("alt", "f4")
-                    wait_gone("yee-files", 8.0)
+                    wait_gone("xyldara-files", 8.0)
                     time.sleep(1.0)
             check(names[27], files_open,
-                  files_detail if files_open else f"YeeYee Files did not open ({files_detail})")
+                  files_detail if files_open else f"Xyldara Files did not open ({files_detail})")
 
             # Super+L locks the session (ext-session-lock lock screen).
-            lock_ppm = artifacts / "yee-lockscreen.ppm"
-            lock_png = artifacts / "yee-lockscreen.png"
+            lock_ppm = artifacts / "xyldara-lockscreen.ppm"
+            lock_png = artifacts / "xyldara-lockscreen.png"
             lock_ok = False
             lock_detail = "Files window not closed"
-            lock_fail_base = journal_count("YEEYEEOS_LOCK_FAILED") if files_open else 0
-            lock_unlock_base = journal_count("YEEYEEOS_LOCK_UNLOCKED") if files_open else 0
+            lock_fail_base = journal_count("XYLDARA_LOCK_FAILED") if files_open else 0
+            lock_unlock_base = journal_count("XYLDARA_LOCK_UNLOCKED") if files_open else 0
             if files_open:
                 qmp_key("meta_l", "l")
-                locked = wait_journal_count("YEEYEEOS_LOCK_ACTIVE version=0.7.0", 1, 12.0)
-                lock_running = wait_proc("yee-lockscreen", 6.0) if locked else False
+                locked = wait_journal_count("XYLDARA_LOCK_ACTIVE version=0.7.0", 1, 12.0)
+                lock_running = wait_proc("xyldara-lockscreen", 6.0) if locked else False
                 time.sleep(1.0)
                 if locked and lock_running and qmp_screendump(str(lock_ppm)) and lock_ppm.is_file():
                     try:
                         lock_stats = ppm_stats(lock_ppm)
                         lock_diff = ppm_diff_ratio(ppm, lock_ppm)
                         ppm_to_png(lock_ppm, lock_png)
-                        shell_hidden = proc_running("yee-shell")
+                        shell_hidden = proc_running("xyldara-shell")
                         lock_ok = (
                             lock_diff >= 0.20
                             and lock_stats["lit_ratio"] >= 0.08
@@ -1852,37 +1867,37 @@ def run_test(args: argparse.Namespace) -> int:
                 time.sleep(0.4)
                 qmp_mouse(200, 620)  # click outside the password field
                 time.sleep(0.6)
-                lunf_ppm = artifacts / "yee-lockscreen-unfocused.ppm"
-                lunf_png = artifacts / "yee-lockscreen-unfocused.png"
+                lunf_ppm = artifacts / "xyldara-lockscreen-unfocused.ppm"
+                lunf_png = artifacts / "xyldara-lockscreen-unfocused.png"
                 lunf_ok, lunf_diff = grab(lunf_ppm, lunf_png, lock_ppm, 0.0005)
                 qmp_type("wrong")  # must be ignored while the field is unfocused
                 qmp_key("ret")
                 time.sleep(1.2)
                 lock_ignored = (
-                    journal_count("YEEYEEOS_LOCK_FAILED") == lock_fail_base
-                    and proc_running("yee-lockscreen")
+                    journal_count("XYLDARA_LOCK_FAILED") == lock_fail_base
+                    and proc_running("xyldara-lockscreen")
                 )
                 qmp_mouse(640, 431)  # click the password field to focus it
                 time.sleep(0.5)
                 qmp_type("wrong")
                 qmp_key("ret")
-                lock_failed = wait_journal_count("YEEYEEOS_LOCK_FAILED", lock_fail_base + 1, 12.0)
+                lock_failed = wait_journal_count("XYLDARA_LOCK_FAILED", lock_fail_base + 1, 12.0)
                 time.sleep(0.5)
-                still_locked = proc_running("yee-lockscreen")
-                err_ppm = artifacts / "yee-lockscreen-error.ppm"
-                err_png = artifacts / "yee-lockscreen-error.png"
+                still_locked = proc_running("xyldara-lockscreen")
+                err_ppm = artifacts / "xyldara-lockscreen-error.ppm"
+                err_png = artifacts / "xyldara-lockscreen-error.png"
                 err_ok = False
                 err_diff = 0.0
                 if lock_failed and still_locked:
                     err_ok, err_diff = grab(err_ppm, err_png, lock_ppm, 0.0005)
                 qmp_mouse(640, 431)  # click the password field before typing
                 time.sleep(0.4)
-                qmp_type("yeeyee")
+                qmp_type("xyldara")
                 qmp_key("ret")
-                unlocked = wait_journal_count("YEEYEEOS_LOCK_UNLOCKED", lock_unlock_base + 1, 12.0)
-                gone = wait_gone("yee-lockscreen", 8.0) if unlocked else False
-                restored_ppm = artifacts / "yee-desktop-unlocked.ppm"
-                restored_png = artifacts / "yee-desktop-unlocked.png"
+                unlocked = wait_journal_count("XYLDARA_LOCK_UNLOCKED", lock_unlock_base + 1, 12.0)
+                gone = wait_gone("xyldara-lockscreen", 8.0) if unlocked else False
+                restored_ppm = artifacts / "xyldara-desktop-unlocked.ppm"
+                restored_png = artifacts / "xyldara-desktop-unlocked.png"
                 back_diff = 1.0
                 if unlocked and gone:
                     time.sleep(1.2)
@@ -1903,15 +1918,15 @@ def run_test(args: argparse.Namespace) -> int:
                   lock_auth_detail if lock_auth_ok else f"Lock screen authentication failed ({lock_auth_detail})")
 
             # Power panel via mouse: click the dock Power button, then Lock.
-            power_ppm = artifacts / "yee-power-panel.ppm"
-            power_png = artifacts / "yee-power-panel.png"
+            power_ppm = artifacts / "xyldara-power-panel.ppm"
+            power_png = artifacts / "xyldara-power-panel.png"
             power_ok = False
             power_detail = "desktop not restored after Super+L unlock"
             power_lock_ok = False
             power_lock_detail = "Power panel did not open by mouse click"
             if lock_auth_ok:
-                lock_active_base = journal_count("YEEYEEOS_LOCK_ACTIVE version=0.7.0")
-                lock_unlock_base2 = journal_count("YEEYEEOS_LOCK_UNLOCKED")
+                lock_active_base = journal_count("XYLDARA_LOCK_ACTIVE version=0.7.0")
+                lock_unlock_base2 = journal_count("XYLDARA_LOCK_UNLOCKED")
                 qmp_mouse(814, 749)  # Power button in the dock
                 time.sleep(0.8)
                 power_ok, power_diff = grab(power_ppm, power_png, ppm, 0.02)
@@ -1921,11 +1936,11 @@ def run_test(args: argparse.Namespace) -> int:
                 )
                 if power_ok:
                     qmp_mouse(724, 627)  # Lock button in the Power panel
-                    locked2 = wait_journal_count("YEEYEEOS_LOCK_ACTIVE version=0.7.0", lock_active_base + 1, 12.0)
-                    lock_running2 = wait_proc("yee-lockscreen", 6.0) if locked2 else False
+                    locked2 = wait_journal_count("XYLDARA_LOCK_ACTIVE version=0.7.0", lock_active_base + 1, 12.0)
+                    lock_running2 = wait_proc("xyldara-lockscreen", 6.0) if locked2 else False
                     time.sleep(1.0)
-                    relock_ppm = artifacts / "yee-lockscreen-power.ppm"
-                    relock_png = artifacts / "yee-lockscreen-power.png"
+                    relock_ppm = artifacts / "xyldara-lockscreen-power.ppm"
+                    relock_png = artifacts / "xyldara-lockscreen-power.png"
                     relock_ok = False
                     relock_diff = 0.0
                     if locked2 and lock_running2 and qmp_screendump(str(relock_ppm)) and relock_ppm.is_file():
@@ -1939,12 +1954,12 @@ def run_test(args: argparse.Namespace) -> int:
                     if relock_ok:
                         qmp_mouse(640, 431)  # click the password field before typing
                         time.sleep(0.4)
-                        qmp_type("yeeyee")
+                        qmp_type("xyldara")
                         qmp_key("ret")
-                        unlocked2 = wait_journal_count("YEEYEEOS_LOCK_UNLOCKED", lock_unlock_base2 + 1, 12.0)
-                        gone2 = wait_gone("yee-lockscreen", 8.0) if unlocked2 else False
-                        restored2_ppm = artifacts / "yee-desktop-power-unlocked.ppm"
-                        restored2_png = artifacts / "yee-desktop-power-unlocked.png"
+                        unlocked2 = wait_journal_count("XYLDARA_LOCK_UNLOCKED", lock_unlock_base2 + 1, 12.0)
+                        gone2 = wait_gone("xyldara-lockscreen", 8.0) if unlocked2 else False
+                        restored2_ppm = artifacts / "xyldara-desktop-power-unlocked.ppm"
+                        restored2_png = artifacts / "xyldara-desktop-power-unlocked.png"
                         back2_diff = 1.0
                         if unlocked2 and gone2:
                             time.sleep(1.2)
@@ -1964,13 +1979,13 @@ def run_test(args: argparse.Namespace) -> int:
                   f"{power_detail}; {power_lock_detail}" if (power_ok and power_lock_ok)
                   else f"Power panel Lock failed ({power_detail}; {power_lock_detail})")
 
-            # Dock Start button + Start launcher row click open YeeYee Settings.
+            # Dock Start button + Start launcher row click open Xyldara Control.
             # Coordinates on the 1280x800 screen: dock Start (472, 749),
             # Settings row in the launcher (640, 502).
-            row_panel_ppm = artifacts / "yee-start-panel-mouse.ppm"
-            row_panel_png = artifacts / "yee-start-panel-mouse.png"
-            row_settings_ppm = artifacts / "yee-settings-row-click.ppm"
-            row_settings_png = artifacts / "yee-settings-row-click.png"
+            row_panel_ppm = artifacts / "xyldara-start-panel-mouse.ppm"
+            row_panel_png = artifacts / "xyldara-start-panel-mouse.png"
+            row_settings_ppm = artifacts / "xyldara-control-row-click.ppm"
+            row_settings_png = artifacts / "xyldara-control-row-click.png"
             start_row_ok = False
             start_row_detail = "Power panel Lock check not passed"
             if power_ok and power_lock_ok:
@@ -1980,41 +1995,41 @@ def run_test(args: argparse.Namespace) -> int:
                 start_row_detail = f"dock Start click did not open the launcher (diff {panel_diff:.1%} vs desktop)"
                 if panel_open:
                     qmp_mouse(640, 502)  # Settings row in the Start launcher
-                    opened = wait_proc("yee-settings", 8.0)
-                    start_row_detail = "Settings row click did not start yee-settings"
+                    opened = wait_proc("xyldara-control", 8.0)
+                    start_row_detail = "Settings row click did not start xyldara-control"
                     if opened:
                         time.sleep(1.8)
                         win_ok, win_diff = grab(row_settings_ppm, row_settings_png, ppm, 0.20)
                         start_row_ok = win_ok
                         start_row_detail = (
                             f"Start click opened the launcher (diff {panel_diff:.1%} vs desktop); "
-                            f"Settings row click opened YeeYee Settings (diff {win_diff:.1%} vs desktop)"
+                            f"Settings row click opened Xyldara Control (diff {win_diff:.1%} vs desktop)"
                         )
                         if win_ok:
                             qmp_key("alt", "f4")
-                            wait_gone("yee-settings", 10.0)
+                            wait_gone("xyldara-control", 10.0)
                             time.sleep(1.0)
             check(names[31], start_row_ok,
                   start_row_detail if start_row_ok else f"Dock Start / launcher row failed ({start_row_detail})")
 
-            # Dock Settings button opens YeeYee Settings.
-            dock_settings_ppm = artifacts / "yee-settings-dock-click.ppm"
-            dock_settings_png = artifacts / "yee-settings-dock-click.png"
+            # Dock Settings button opens Xyldara Control.
+            dock_settings_ppm = artifacts / "xyldara-control-dock-click.ppm"
+            dock_settings_png = artifacts / "xyldara-control-dock-click.png"
             dock_settings_ok = False
             dock_settings_detail = "Start launcher row check not passed"
             if start_row_ok:
                 qmp_mouse(595, 749)  # Settings button in the dock
-                opened = wait_proc("yee-settings", 8.0)
-                dock_settings_detail = "dock Settings click did not start yee-settings"
+                opened = wait_proc("xyldara-control", 8.0)
+                dock_settings_detail = "dock Settings click did not start xyldara-control"
                 if opened:
                     time.sleep(1.8)
                     win_ok, win_diff = grab(dock_settings_ppm, dock_settings_png, ppm, 0.20)
                     dock_settings_ok = win_ok
-                    dock_settings_detail = f"dock Settings click opened YeeYee Settings (diff {win_diff:.1%} vs desktop)"
+                    dock_settings_detail = f"dock Settings click opened Xyldara Control (diff {win_diff:.1%} vs desktop)"
             check(names[32], dock_settings_ok,
                   dock_settings_detail if dock_settings_ok else f"Dock Settings button failed ({dock_settings_detail})")
 
-            # Titlebar buttons (labwc server-side decoration, YeeYee theme):
+            # Titlebar buttons (labwc server-side decoration, Xyldara theme):
             # maximize, restore, minimize, and restore from the labwc window
             # switcher (Alt+Tab), because the desktop has no taskbar. The
             # focused window has a red 1 px border; button centers are x1-75
@@ -2033,8 +2048,8 @@ def run_test(args: argparse.Namespace) -> int:
                 # the dock).
                 qmp_mouse(mx, my)
                 time.sleep(1.0)
-                max_ppm = artifacts / "yee-settings-maximized.ppm"
-                max_png = artifacts / "yee-settings-maximized.png"
+                max_ppm = artifacts / "xyldara-control-maximized.ppm"
+                max_png = artifacts / "xyldara-control-maximized.png"
                 max_ok = False
                 max_diff = 0.0
                 max_detail = "maximize screendump failed"
@@ -2058,7 +2073,7 @@ def run_test(args: argparse.Namespace) -> int:
                 if max_ok:
                     qmp_mouse(1235, 64)
                     time.sleep(1.0)
-                    rest_ppm = artifacts / "yee-settings-restored.ppm"
+                    rest_ppm = artifacts / "xyldara-control-restored.ppm"
                     if qmp_screendump(str(rest_ppm)) and rest_ppm.is_file():
                         rest_diff = ppm_diff_ratio(dock_settings_ppm, rest_ppm)
                         rest_frame = window_frame(rest_ppm)
@@ -2079,15 +2094,15 @@ def run_test(args: argparse.Namespace) -> int:
                 if restore_ok:
                     qmp_mouse(bx, by)
                     time.sleep(1.0)
-                    min_ppm = artifacts / "yee-settings-minimized.ppm"
-                    min_png = artifacts / "yee-settings-minimized.png"
+                    min_ppm = artifacts / "xyldara-control-minimized.ppm"
+                    min_png = artifacts / "xyldara-control-minimized.png"
                     if qmp_screendump(str(min_ppm)) and min_ppm.is_file():
                         ppm_to_png(min_ppm, min_png)
                         min_diff = ppm_diff_ratio(ppm, min_ppm)
-                        still_running = proc_running("yee-settings")
+                        still_running = proc_running("xyldara-control")
                         qmp_key("alt", "tab")
                         time.sleep(1.5)
-                        minback_ppm = artifacts / "yee-settings-restored-from-minimize.ppm"
+                        minback_ppm = artifacts / "xyldara-control-restored-from-minimize.ppm"
                         minback_frame = None
                         minback_diff = 1.0
                         if qmp_screendump(str(minback_ppm)) and minback_ppm.is_file():
@@ -2126,8 +2141,8 @@ def run_test(args: argparse.Namespace) -> int:
                 x0, y0, x1, y1 = tb_frame
                 qmp_drag((x0 + x1) // 2, y0 + 13, (x0 + x1) // 2 + 60, y0 + 13 + 15)
                 time.sleep(0.8)
-                moved_ppm = artifacts / "yee-settings-moved.ppm"
-                moved_png = artifacts / "yee-settings-moved.png"
+                moved_ppm = artifacts / "xyldara-control-moved.ppm"
+                moved_png = artifacts / "xyldara-control-moved.png"
                 moved_ok = False
                 moved_frame = None
                 moved_diff = 0.0
@@ -2153,8 +2168,8 @@ def run_test(args: argparse.Namespace) -> int:
                     mid_y = (fy0 + fy1) // 2
                     qmp_drag(fx1 + 2, mid_y, fx1 + 2 - 120, mid_y)
                     time.sleep(0.8)
-                    resized_ppm = artifacts / "yee-settings-resized.ppm"
-                    resized_png = artifacts / "yee-settings-resized.png"
+                    resized_ppm = artifacts / "xyldara-control-resized.ppm"
+                    resized_png = artifacts / "xyldara-control-resized.png"
                     if qmp_screendump(str(resized_ppm)) and resized_ppm.is_file():
                         ppm_to_png(resized_ppm, resized_png)
                         resized_frame = window_frame(resized_ppm)
@@ -2185,9 +2200,9 @@ def run_test(args: argparse.Namespace) -> int:
                         resize_detail = "resize screendump failed"
                 move_resize_ok = moved_ok and resize_ok
                 move_resize_detail = f"{moved_detail}; {resize_detail}"
-                if not move_resize_ok and proc_running("yee-settings"):
+                if not move_resize_ok and proc_running("xyldara-control"):
                     qmp_key("alt", "f4")  # leave a clean desktop for later checks
-                    wait_gone("yee-settings", 8.0)
+                    wait_gone("xyldara-control", 8.0)
                     time.sleep(1.0)
             check(names[34], move_resize_ok,
                   move_resize_detail if move_resize_ok else f"Window move/resize failed ({move_resize_detail})")
@@ -2198,23 +2213,23 @@ def run_test(args: argparse.Namespace) -> int:
             if move_resize_ok and final_frame is not None:
                 cx, cy = titlebar_button(final_frame, "close")
                 qmp_mouse(cx, cy)
-                gone = wait_gone("yee-settings", 10.0)
+                gone = wait_gone("xyldara-control", 10.0)
                 time.sleep(1.2)
-                closed_ppm = artifacts / "yee-settings-titlebar-close.ppm"
-                closed_png = artifacts / "yee-settings-titlebar-close.png"
+                closed_ppm = artifacts / "xyldara-control-titlebar-close.ppm"
+                closed_png = artifacts / "xyldara-control-titlebar-close.png"
                 if gone and qmp_screendump(str(closed_ppm)) and closed_ppm.is_file():
                     ppm_to_png(closed_ppm, closed_png)
                     back_diff = ppm_diff_ratio(ppm, closed_ppm)
                     tb_close_ok = back_diff < 0.02 and closed_png.stat().st_size > 8000
-                    tb_close_detail = (f"Close button click -> yee-settings exited, "
+                    tb_close_detail = (f"Close button click -> xyldara-control exited, "
                                        f"screen diff {back_diff:.1%} vs desktop")
                 elif not gone:
-                    tb_close_detail = "yee-settings still running after the titlebar Close click"
+                    tb_close_detail = "xyldara-control still running after the titlebar Close click"
                 else:
                     tb_close_detail = "screendump failed after the titlebar Close click"
                 if not gone:
                     qmp_key("alt", "f4")
-                    wait_gone("yee-settings", 8.0)
+                    wait_gone("xyldara-control", 8.0)
                     time.sleep(1.0)
             check(names[35], tb_close_ok,
                   tb_close_detail if tb_close_ok else f"Titlebar Close button failed ({tb_close_detail})")
@@ -2236,13 +2251,13 @@ def run_test(args: argparse.Namespace) -> int:
             snap_resize_ok = False
             snap_resize_detail = "Titlebar Close check not passed"
             if tb_close_ok:
-                qmp_key("meta_l", "ret")  # Super+Return opens YeeYee Settings
-                opened = wait_proc("yee-settings", 8.0)
-                snap_resize_detail = "Super+Return did not start yee-settings"
+                qmp_key("meta_l", "ret")  # Super+Return opens Xyldara Control
+                opened = wait_proc("xyldara-control", 8.0)
+                snap_resize_detail = "Super+Return did not start xyldara-control"
                 if opened:
                     time.sleep(1.8)
-                    sb_ppm = artifacts / "yee-settings-snap-base.ppm"
-                    sb_png = artifacts / "yee-settings-snap-base.png"
+                    sb_ppm = artifacts / "xyldara-control-snap-base.ppm"
+                    sb_png = artifacts / "xyldara-control-snap-base.png"
                     sb_ok, sb_diff = grab(sb_ppm, sb_png, ppm, 0.20)
                     sb_frame = window_frame(sb_ppm) if sb_ok else None
 
@@ -2274,9 +2289,9 @@ def run_test(args: argparse.Namespace) -> int:
                         # 1. Right-edge snap -> right half of the usable area.
                         qmp_drag((cur[0] + cur[2]) // 2, cur[1] + 13, 1276, 250)
                         time.sleep(0.8)
-                        r_ppm, r_frame, r_diff = snap_shot("yee-settings-snap-right")
+                        r_ppm, r_frame, r_diff = snap_shot("xyldara-control-snap-right")
                         right_ok = (near_frame(r_frame, right_half)
-                                    and (artifacts / "yee-settings-snap-right.png").stat().st_size > 8000)
+                                    and (artifacts / "xyldara-control-snap-right.png").stat().st_size > 8000)
                         notes.append(f"right edge -> frame {r_frame} (diff {r_diff:.1%} vs desktop)")
                         cur = None
 
@@ -2284,7 +2299,7 @@ def run_test(args: argparse.Namespace) -> int:
                         if right_ok:
                             qmp_drag(959, 65, 458, 95)
                             time.sleep(0.8)
-                            u_ppm, u_frame, _ = snap_shot("yee-settings-snap-unsnapped")
+                            u_ppm, u_frame, _ = snap_shot("xyldara-control-snap-unsnapped")
                             u_back = ppm_diff_ratio(sb_ppm, u_ppm)
                             unsnap_ok = near_frame(u_frame, base_exp) and u_back < 0.06
                             notes.append(f"unsnap -> frame {u_frame} (diff {u_back:.2%})")
@@ -2295,9 +2310,9 @@ def run_test(args: argparse.Namespace) -> int:
                         if cur is not None:
                             qmp_drag((cur[0] + cur[2]) // 2, cur[1] + 13, 4, 250)
                             time.sleep(0.8)
-                            l_ppm, l_frame, l_diff = snap_shot("yee-settings-snap-left")
+                            l_ppm, l_frame, l_diff = snap_shot("xyldara-control-snap-left")
                             left_ok = (near_frame(l_frame, left_half)
-                                       and (artifacts / "yee-settings-snap-left.png").stat().st_size > 8000)
+                                       and (artifacts / "xyldara-control-snap-left.png").stat().st_size > 8000)
                             notes.append(f"left edge -> frame {l_frame} (diff {l_diff:.1%} vs desktop)")
                             cur = None
 
@@ -2305,7 +2320,7 @@ def run_test(args: argparse.Namespace) -> int:
                         if left_ok:
                             qmp_drag(319, 65, 458, 95)
                             time.sleep(0.8)
-                            _, ul_frame, _ = snap_shot("yee-settings-snap-verify", keep=False)
+                            _, ul_frame, _ = snap_shot("xyldara-control-snap-verify", keep=False)
                             unsnap_left_ok = near_frame(ul_frame, base_exp)
                             notes.append(f"unsnap left -> frame {ul_frame}")
                             if unsnap_left_ok:
@@ -2315,9 +2330,9 @@ def run_test(args: argparse.Namespace) -> int:
                         if cur is not None:
                             qmp_drag((cur[0] + cur[2]) // 2, cur[1] + 13, 4, 56)
                             time.sleep(0.8)
-                            c_ppm, c_frame, c_diff = snap_shot("yee-settings-snap-corner")
+                            c_ppm, c_frame, c_diff = snap_shot("xyldara-control-snap-corner")
                             corner_ok = (near_frame(c_frame, quarter)
-                                         and (artifacts / "yee-settings-snap-corner.png").stat().st_size > 8000)
+                                         and (artifacts / "xyldara-control-snap-corner.png").stat().st_size > 8000)
                             notes.append(f"top-left corner -> frame {c_frame} (diff {c_diff:.1%} vs desktop)")
                             cur = None
 
@@ -2326,7 +2341,7 @@ def run_test(args: argparse.Namespace) -> int:
                         if corner_ok:
                             qmp_drag(319, 65, 458, 85)
                             time.sleep(0.8)
-                            _, uq_frame, _ = snap_shot("yee-settings-snap-verify", keep=False)
+                            _, uq_frame, _ = snap_shot("xyldara-control-snap-verify", keep=False)
                             unsnap_quarter_ok = near_frame(uq_frame, base_exp)
                             notes.append(f"unsnap quarter -> frame {uq_frame}")
                             if unsnap_quarter_ok:
@@ -2336,8 +2351,8 @@ def run_test(args: argparse.Namespace) -> int:
                         if cur is not None:
                             qmp_drag((cur[0] + cur[2]) // 2, cur[1] + 13, 640, 56)
                             time.sleep(0.8)
-                            t_ppm, t_frame, t_diff = snap_shot("yee-settings-snap-top")
-                            t_png = artifacts / "yee-settings-snap-top.png"
+                            t_ppm, t_frame, t_diff = snap_shot("xyldara-control-snap-top")
+                            t_png = artifacts / "xyldara-control-snap-top.png"
                             t_glyphs = [bright_pixels(t_ppm, gx - 8, 56, gx + 8, 72)
                                         for gx in (1205, 1235, 1265)]
                             top_ok = (t_frame is None and t_diff >= 0.15
@@ -2352,7 +2367,7 @@ def run_test(args: argparse.Namespace) -> int:
                         if top_ok:
                             qmp_mouse(1235, 64)
                             time.sleep(1.0)
-                            rs_ppm, rs_frame, rs_diff = snap_shot("yee-settings-snap-restored")
+                            rs_ppm, rs_frame, rs_diff = snap_shot("xyldara-control-snap-restored")
                             restored_ok = near_frame(rs_frame, base_exp)
                             notes.append(f"maximize button -> frame {rs_frame} (diff {rs_diff:.1%} vs desktop)")
                             if restored_ok:
@@ -2366,8 +2381,8 @@ def run_test(args: argparse.Namespace) -> int:
                             sx0, sy0, sx1, sy1 = cur
                             qmp_drag(sx1 + 2, sy1 + 2, sx1 + 2 - 80, sy1 + 2 - 40, steps=10, settle=0.06)
                             time.sleep(0.8)
-                            br_ppm, br_frame, _ = snap_shot("yee-settings-corner-resized")
-                            br_png = artifacts / "yee-settings-corner-resized.png"
+                            br_ppm, br_frame, _ = snap_shot("xyldara-control-corner-resized")
+                            br_png = artifacts / "xyldara-control-corner-resized.png"
                             if br_frame is not None:
                                 geo_ok = near_frame(br_frame, (sx0, sy0, sx1 - 80, sy1 - 40), tol=4)
                                 nx0, ny0, nx1, ny1 = br_frame
@@ -2389,8 +2404,8 @@ def run_test(args: argparse.Namespace) -> int:
                             gx0, gy0, gx1, gy1 = br_frame
                             qmp_drag(gx0 - 2, gy0 - 2, gx0 - 2 + 40, gy0 - 2 + 20, steps=10, settle=0.06)
                             time.sleep(0.8)
-                            tl_ppm, tl_frame, _ = snap_shot("yee-settings-corner-resized-tl")
-                            tl_png = artifacts / "yee-settings-corner-resized-tl.png"
+                            tl_ppm, tl_frame, _ = snap_shot("xyldara-control-corner-resized-tl")
+                            tl_png = artifacts / "xyldara-control-corner-resized-tl.png"
                             if tl_frame is not None:
                                 geo_ok = near_frame(tl_frame, (gx0 + 40, gy0 + 20, gx1, gy1), tol=4)
                                 nx0, ny0, nx1, ny1 = tl_frame
@@ -2408,9 +2423,9 @@ def run_test(args: argparse.Namespace) -> int:
 
                         # 11. Close the window so the Files check starts from a
                         #     clean desktop.
-                        if proc_running("yee-settings"):
+                        if proc_running("xyldara-control"):
                             qmp_key("alt", "f4")
-                            snap_closed = wait_gone("yee-settings", 10.0)
+                            snap_closed = wait_gone("xyldara-control", 10.0)
                             time.sleep(1.0)
                         else:
                             snap_closed = True
@@ -2421,24 +2436,24 @@ def run_test(args: argparse.Namespace) -> int:
             check(names[36], snap_resize_ok,
                   snap_resize_detail if snap_resize_ok else f"Window snapping/corner resize failed ({snap_resize_detail})")
 
-            # Dock Files button opens YeeYee Files.
-            dock_files_ppm = artifacts / "yee-files-dock-click.ppm"
-            dock_files_png = artifacts / "yee-files-dock-click.png"
+            # Dock Files button opens Xyldara Files.
+            dock_files_ppm = artifacts / "xyldara-files-dock-click.ppm"
+            dock_files_png = artifacts / "xyldara-files-dock-click.png"
             dock_files_ok = False
             dock_files_detail = "Titlebar Close check not passed"
             if tb_close_ok:
                 qmp_mouse(707, 749)  # Files button in the dock
-                opened = wait_proc("yee-files", 8.0)
-                dock_files_detail = "dock Files click did not start yee-files"
+                opened = wait_proc("xyldara-files", 8.0)
+                dock_files_detail = "dock Files click did not start xyldara-files"
                 if opened:
                     time.sleep(1.8)
                     win_ok, win_diff = grab(dock_files_ppm, dock_files_png, ppm, 0.05)
                     dock_files_ok = win_ok
-                    dock_files_detail = f"dock Files click opened YeeYee Files (diff {win_diff:.1%} vs desktop)"
+                    dock_files_detail = f"dock Files click opened Xyldara Files (diff {win_diff:.1%} vs desktop)"
             check(names[37], dock_files_ok,
                   dock_files_detail if dock_files_ok else f"Dock Files button failed ({dock_files_detail})")
 
-            # YeeYee Files operations: rename with F2, copy with the Copy…
+            # Xyldara Files operations: rename with F2, copy with the Copy…
             # button and a typed destination, move with the Move… button and
             # Enter, and delete with the Delete key and a mouse click on the
             # dialog Delete button. The live session runs as root in RAM (home
@@ -2466,30 +2481,30 @@ def run_test(args: argparse.Namespace) -> int:
                 return (FILES_LIST_X, FILES_ROW0_Y + index * FILES_ROW_PITCH)
 
             def files_probe(command: str) -> bool:
-                out = run_cmd("echo; " + command + " && echo yee_probe=yes || echo yee_probe=no; echo YEE_END",
-                              "YEE_END", timeout=6.0)
-                return has_output_line(out, "yee_probe=yes")
+                out = run_cmd("echo; " + command + " && echo xyldara_probe=yes || echo xyldara_probe=no; echo XYLDARA_END",
+                              "XYLDARA_END", timeout=6.0)
+                return has_output_line(out, "xyldara_probe=yes")
 
-            lab_ppm = artifacts / "yee-files-lab.ppm"
-            lab_png = artifacts / "yee-files-lab.png"
-            rename_dialog_ppm = artifacts / "yee-files-rename-dialog.ppm"
-            rename_dialog_png = artifacts / "yee-files-rename-dialog.png"
-            renamed_ppm = artifacts / "yee-files-renamed.ppm"
-            renamed_png = artifacts / "yee-files-renamed.png"
-            copy_dialog_ppm = artifacts / "yee-files-copy-dialog.ppm"
-            copy_dialog_png = artifacts / "yee-files-copy-dialog.png"
-            copied_file_ppm = artifacts / "yee-files-copied-file.ppm"
-            copied_file_png = artifacts / "yee-files-copied-file.png"
-            copied_folder_ppm = artifacts / "yee-files-copied-folder.ppm"
-            copied_folder_png = artifacts / "yee-files-copied-folder.png"
-            move_dialog_ppm = artifacts / "yee-files-move-dialog.ppm"
-            move_dialog_png = artifacts / "yee-files-move-dialog.png"
-            moved_ppm = artifacts / "yee-files-moved.ppm"
-            moved_png = artifacts / "yee-files-moved.png"
-            delete_dialog_ppm = artifacts / "yee-files-delete-dialog.ppm"
-            delete_dialog_png = artifacts / "yee-files-delete-dialog.png"
-            deleted_ppm = artifacts / "yee-files-deleted.ppm"
-            deleted_png = artifacts / "yee-files-deleted.png"
+            lab_ppm = artifacts / "xyldara-files-lab.ppm"
+            lab_png = artifacts / "xyldara-files-lab.png"
+            rename_dialog_ppm = artifacts / "xyldara-files-rename-dialog.ppm"
+            rename_dialog_png = artifacts / "xyldara-files-rename-dialog.png"
+            renamed_ppm = artifacts / "xyldara-files-renamed.ppm"
+            renamed_png = artifacts / "xyldara-files-renamed.png"
+            copy_dialog_ppm = artifacts / "xyldara-files-copy-dialog.ppm"
+            copy_dialog_png = artifacts / "xyldara-files-copy-dialog.png"
+            copied_file_ppm = artifacts / "xyldara-files-copied-file.ppm"
+            copied_file_png = artifacts / "xyldara-files-copied-file.png"
+            copied_folder_ppm = artifacts / "xyldara-files-copied-folder.ppm"
+            copied_folder_png = artifacts / "xyldara-files-copied-folder.png"
+            move_dialog_ppm = artifacts / "xyldara-files-move-dialog.ppm"
+            move_dialog_png = artifacts / "xyldara-files-move-dialog.png"
+            moved_ppm = artifacts / "xyldara-files-moved.ppm"
+            moved_png = artifacts / "xyldara-files-moved.png"
+            delete_dialog_ppm = artifacts / "xyldara-files-delete-dialog.ppm"
+            delete_dialog_png = artifacts / "xyldara-files-delete-dialog.png"
+            deleted_ppm = artifacts / "xyldara-files-deleted.ppm"
+            deleted_png = artifacts / "xyldara-files-deleted.png"
 
             lab_ok = False
             rename_ok = False
@@ -2501,19 +2516,19 @@ def run_test(args: argparse.Namespace) -> int:
             copy_detail = "Rename check not passed"
             move_detail = "Copy check not passed"
             delete_detail = "Move check not passed"
-            if dock_files_ok and proc_running("yee-files"):
+            if dock_files_ok and proc_running("xyldara-files"):
                 setup = run_cmd(
                     "echo; rm -rf /root/lab /root/docs; mkdir -p /root/lab/docs; "
-                    "printf 'hello from yee-files\\n' > /root/lab/notes.txt; "
+                    "printf 'hello from xyldara-files\\n' > /root/lab/notes.txt; "
                     "printf 'move me\\n' > /root/lab/draft.txt; "
                     "printf 'delete me\\n' > /root/lab/temp.txt; "
                     "printf 'trash me\\n' > /root/lab/trashme.txt; "
                     "printf 'undo me\\n' > /root/lab/undo.txt; "
                     "printf 'inside docs\\n' > /root/lab/docs/inner.txt; "
                     "test -f /root/lab/notes.txt && test -f /root/lab/docs/inner.txt "
-                    "&& echo yee_probe=yes || echo yee_probe=no; echo YEE_END",
-                    "YEE_END", timeout=8.0)
-                if not has_output_line(setup, "yee_probe=yes"):
+                    "&& echo xyldara_probe=yes || echo xyldara_probe=no; echo XYLDARA_END",
+                    "XYLDARA_END", timeout=8.0)
+                if not has_output_line(setup, "xyldara_probe=yes"):
                     lab_detail = "fixture setup in /root/lab failed"
                 else:
                     # Re-list home from the mouse (Home button in the header),
@@ -2559,7 +2574,7 @@ def run_test(args: argparse.Namespace) -> int:
                     qmp_key("ret")
                     time.sleep(1.0)
                     probe = files_probe(
-                        "test -f /root/lab/renamed.txt && grep -qx 'hello from yee-files' "
+                        "test -f /root/lab/renamed.txt && grep -qx 'hello from xyldara-files' "
                         "/root/lab/renamed.txt && test ! -e /root/lab/notes.txt")
                     rn_shot = qmp_screendump(str(renamed_ppm)) and renamed_ppm.is_file()
                     rn_green = 0
@@ -2596,7 +2611,7 @@ def run_test(args: argparse.Namespace) -> int:
                     qmp_mouse(*FILES_DIALOG_OK)  # Copy button in the dialog
                     time.sleep(1.0)
                     probe_file = files_probe(
-                        "test -f /root/lab/docs/renamed.txt && grep -qx 'hello from yee-files' "
+                        "test -f /root/lab/docs/renamed.txt && grep -qx 'hello from xyldara-files' "
                         "/root/lab/docs/renamed.txt && test -f /root/lab/renamed.txt")
                     cf_shot = qmp_screendump(str(copied_file_ppm)) and copied_file_ppm.is_file()
                     cf_green = 0
@@ -2615,7 +2630,7 @@ def run_test(args: argparse.Namespace) -> int:
                     time.sleep(1.0)
                     probe_folder = files_probe(
                         "test -f /root/docs/inner.txt && grep -qx 'inside docs' /root/docs/inner.txt "
-                        "&& test -f /root/docs/renamed.txt && grep -qx 'hello from yee-files' "
+                        "&& test -f /root/docs/renamed.txt && grep -qx 'hello from xyldara-files' "
                         "/root/docs/renamed.txt && test -d /root/lab/docs && test -f /root/lab/docs/inner.txt")
                     cg_shot = qmp_screendump(str(copied_folder_ppm)) and copied_folder_ppm.is_file()
                     cg_green = 0
@@ -2713,13 +2728,13 @@ def run_test(args: argparse.Namespace) -> int:
                         f"entries remain; green status pixels {dl_green}, UI diff {dl_diff:.2%} vs "
                         f"before the delete")
             check(names[38], rename_ok,
-                  rename_detail if rename_ok else f"F2 rename in YeeYee Files failed ({rename_detail})")
+                  rename_detail if rename_ok else f"F2 rename in Xyldara Files failed ({rename_detail})")
             check(names[39], copy_ok,
-                  copy_detail if copy_ok else f"Copy in YeeYee Files failed ({copy_detail})")
+                  copy_detail if copy_ok else f"Copy in Xyldara Files failed ({copy_detail})")
             check(names[40], move_ok,
-                  move_detail if move_ok else f"Move in YeeYee Files failed ({move_detail})")
+                  move_detail if move_ok else f"Move in Xyldara Files failed ({move_detail})")
             check(names[41], delete_ok,
-                  delete_detail if delete_ok else f"Delete in YeeYee Files failed ({delete_detail})")
+                  delete_detail if delete_ok else f"Delete in Xyldara Files failed ({delete_detail})")
 
             # Remaining Files actions: Trash + Undo, multi-select with a
             # replace prompt + Undo, and drag and drop onto a folder row.
@@ -2728,18 +2743,18 @@ def run_test(args: argparse.Namespace) -> int:
             # renamed.txt (1), trashme.txt (2), undo.txt (3).
             FILES_TRASH_BTN = (514, 188)
             FILES_UNDO_BTN = (590, 188)
-            trash_ppm = artifacts / "yee-files-trash.ppm"
-            trash_png = artifacts / "yee-files-trash.png"
-            untrash_ppm = artifacts / "yee-files-undo-trash.ppm"
-            untrash_png = artifacts / "yee-files-undo-trash.png"
-            replace_dialog_ppm = artifacts / "yee-files-replace-dialog.ppm"
-            replace_dialog_png = artifacts / "yee-files-replace-dialog.png"
-            replaced_ppm = artifacts / "yee-files-replaced.ppm"
-            replaced_png = artifacts / "yee-files-replaced.png"
-            undo_replace_ppm = artifacts / "yee-files-undo-replace.ppm"
-            undo_replace_png = artifacts / "yee-files-undo-replace.png"
-            drag_ppm = artifacts / "yee-files-dragged.ppm"
-            drag_png = artifacts / "yee-files-dragged.png"
+            trash_ppm = artifacts / "xyldara-files-trash.ppm"
+            trash_png = artifacts / "xyldara-files-trash.png"
+            untrash_ppm = artifacts / "xyldara-files-undo-trash.ppm"
+            untrash_png = artifacts / "xyldara-files-undo-trash.png"
+            replace_dialog_ppm = artifacts / "xyldara-files-replace-dialog.ppm"
+            replace_dialog_png = artifacts / "xyldara-files-replace-dialog.png"
+            replaced_ppm = artifacts / "xyldara-files-replaced.ppm"
+            replaced_png = artifacts / "xyldara-files-replaced.png"
+            undo_replace_ppm = artifacts / "xyldara-files-undo-replace.ppm"
+            undo_replace_png = artifacts / "xyldara-files-undo-replace.png"
+            drag_ppm = artifacts / "xyldara-files-dragged.ppm"
+            drag_png = artifacts / "xyldara-files-dragged.png"
             trash_undo_ok = replace_ok = drag_ok = False
             trash_detail = "Delete check not passed"
             replace_detail = "Trash check not passed"
@@ -2813,7 +2828,7 @@ def run_test(args: argparse.Namespace) -> int:
                 time.sleep(1.3)
                 probe_replace = files_probe(
                     "test -f /root/lab/docs/undo.txt && grep -qx 'undo me' /root/lab/docs/undo.txt "
-                    "&& grep -qx 'hello from yee-files' /root/lab/docs/renamed.txt "
+                    "&& grep -qx 'hello from xyldara-files' /root/lab/docs/renamed.txt "
                     "&& grep -qx 'Path=/root/lab/docs/renamed.txt' "
                     "/root/.local/share/Trash/info/renamed.txt.trashinfo")
                 rp_shot = qmp_screendump(str(replaced_ppm)) and replaced_ppm.is_file()
@@ -2824,7 +2839,7 @@ def run_test(args: argparse.Namespace) -> int:
                 time.sleep(1.3)
                 probe_undo = files_probe(
                     "test ! -e /root/lab/docs/undo.txt "
-                    "&& grep -qx 'hello from yee-files' /root/lab/docs/renamed.txt "
+                    "&& grep -qx 'hello from xyldara-files' /root/lab/docs/renamed.txt "
                     "&& test ! -e /root/.local/share/Trash/files/renamed.txt "
                     "&& test ! -e /root/.local/share/Trash/info/renamed.txt.trashinfo")
                 ur_shot = qmp_screendump(str(undo_replace_ppm)) and undo_replace_ppm.is_file()
@@ -2872,34 +2887,34 @@ def run_test(args: argparse.Namespace) -> int:
                     f"'undo me' and /root/lab/undo.txt is gone; green status pixels {dg_green}, UI "
                     f"diff {dg_diff:.2%}")
             check(names[42], trash_undo_ok,
-                  trash_detail if trash_undo_ok else f"Trash/Undo in YeeYee Files failed ({trash_detail})")
+                  trash_detail if trash_undo_ok else f"Trash/Undo in Xyldara Files failed ({trash_detail})")
             check(names[43], replace_ok,
-                  replace_detail if replace_ok else f"Replace prompt/Undo in YeeYee Files failed ({replace_detail})")
+                  replace_detail if replace_ok else f"Replace prompt/Undo in Xyldara Files failed ({replace_detail})")
             check(names[44], drag_ok,
-                  drag_detail if drag_ok else f"Drag and drop in YeeYee Files failed ({drag_detail})")
+                  drag_detail if drag_ok else f"Drag and drop in Xyldara Files failed ({drag_detail})")
 
             # Remaining Files limits: rubber-band selection, a Replace prompt
             # for a drag name conflict, and Undo for Delete. Rows after the
             # drag check: docs (0), renamed.txt (1), trashme.txt (2); the
             # empty list area starts below y 360.
-            rubber_ppm = artifacts / "yee-files-rubber-band.ppm"
-            rubber_png = artifacts / "yee-files-rubber-band.png"
-            rubber_trash_ppm = artifacts / "yee-files-rubber-trash.ppm"
-            rubber_trash_png = artifacts / "yee-files-rubber-trash.png"
-            rubber_undo_ppm = artifacts / "yee-files-rubber-undo.ppm"
-            rubber_undo_png = artifacts / "yee-files-rubber-undo.png"
-            drag_replace_dialog_ppm = artifacts / "yee-files-drag-replace-dialog.ppm"
-            drag_replace_dialog_png = artifacts / "yee-files-drag-replace-dialog.png"
-            drag_replace_done_ppm = artifacts / "yee-files-drag-replaced.ppm"
-            drag_replace_done_png = artifacts / "yee-files-drag-replaced.png"
-            drag_replace_undo_ppm = artifacts / "yee-files-drag-replace-undo.ppm"
-            drag_replace_undo_png = artifacts / "yee-files-drag-replace-undo.png"
-            delete_undo_dialog_ppm = artifacts / "yee-files-delete-undo-dialog.ppm"
-            delete_undo_dialog_png = artifacts / "yee-files-delete-undo-dialog.png"
-            delete_undo_done_ppm = artifacts / "yee-files-delete-undo-done.ppm"
-            delete_undo_done_png = artifacts / "yee-files-delete-undo-done.png"
-            delete_undo_restored_ppm = artifacts / "yee-files-undo-delete.ppm"
-            delete_undo_restored_png = artifacts / "yee-files-undo-delete.png"
+            rubber_ppm = artifacts / "xyldara-files-rubber-band.ppm"
+            rubber_png = artifacts / "xyldara-files-rubber-band.png"
+            rubber_trash_ppm = artifacts / "xyldara-files-rubber-trash.ppm"
+            rubber_trash_png = artifacts / "xyldara-files-rubber-trash.png"
+            rubber_undo_ppm = artifacts / "xyldara-files-rubber-undo.ppm"
+            rubber_undo_png = artifacts / "xyldara-files-rubber-undo.png"
+            drag_replace_dialog_ppm = artifacts / "xyldara-files-drag-replace-dialog.ppm"
+            drag_replace_dialog_png = artifacts / "xyldara-files-drag-replace-dialog.png"
+            drag_replace_done_ppm = artifacts / "xyldara-files-drag-replaced.ppm"
+            drag_replace_done_png = artifacts / "xyldara-files-drag-replaced.png"
+            drag_replace_undo_ppm = artifacts / "xyldara-files-drag-replace-undo.ppm"
+            drag_replace_undo_png = artifacts / "xyldara-files-drag-replace-undo.png"
+            delete_undo_dialog_ppm = artifacts / "xyldara-files-delete-undo-dialog.ppm"
+            delete_undo_dialog_png = artifacts / "xyldara-files-delete-undo-dialog.png"
+            delete_undo_done_ppm = artifacts / "xyldara-files-delete-undo-done.ppm"
+            delete_undo_done_png = artifacts / "xyldara-files-delete-undo-done.png"
+            delete_undo_restored_ppm = artifacts / "xyldara-files-undo-delete.ppm"
+            delete_undo_restored_png = artifacts / "xyldara-files-undo-delete.png"
             rubber_ok = drag_replace_ok = delete_undo_ok = False
             rubber_detail = "Drag check not passed"
             drag_replace_detail = "Rubber-band check not passed"
@@ -2929,7 +2944,7 @@ def run_test(args: argparse.Namespace) -> int:
                 time.sleep(1.3)
                 probe_rubber_trash = files_probe(
                     "test ! -e /root/lab/renamed.txt && test ! -e /root/lab/trashme.txt "
-                    "&& grep -qx 'hello from yee-files' /root/.local/share/Trash/files/renamed.txt "
+                    "&& grep -qx 'hello from xyldara-files' /root/.local/share/Trash/files/renamed.txt "
                     "&& grep -qx 'trash me' /root/.local/share/Trash/files/trashme.txt "
                     "&& grep -qx 'Path=/root/lab/renamed.txt' /root/.local/share/Trash/info/renamed.txt.trashinfo "
                     "&& grep -qx 'Path=/root/lab/trashme.txt' /root/.local/share/Trash/info/trashme.txt.trashinfo "
@@ -2942,7 +2957,7 @@ def run_test(args: argparse.Namespace) -> int:
                 qmp_key("ctrl", "z")
                 time.sleep(1.3)
                 probe_rubber_undo = files_probe(
-                    "grep -qx 'hello from yee-files' /root/lab/renamed.txt "
+                    "grep -qx 'hello from xyldara-files' /root/lab/renamed.txt "
                     "&& grep -qx 'trash me' /root/lab/trashme.txt "
                     "&& test ! -e /root/.local/share/Trash/files/renamed.txt "
                     "&& test ! -e /root/.local/share/Trash/files/trashme.txt "
@@ -2973,7 +2988,7 @@ def run_test(args: argparse.Namespace) -> int:
                 # docs/renamed.txt already exists, so the drop opens the Replace
                 # prompt instead of a red status. Replace replaces the old copy
                 # (which goes to the Trash); Ctrl+Z restores both files.
-                run_cmd("printf 'root copy\\n' > /root/lab/renamed.txt; echo YEE_RENAMED", "YEE_RENAMED",
+                run_cmd("printf 'root copy\\n' > /root/lab/renamed.txt; echo XYLDARA_RENAMED", "XYLDARA_RENAMED",
                         timeout=6.0)
                 qmp_drag(FILES_LIST_X, FILES_ROW0_Y + FILES_ROW_PITCH, FILES_LIST_X, FILES_ROW0_Y)
                 time.sleep(1.0)
@@ -2989,7 +3004,7 @@ def run_test(args: argparse.Namespace) -> int:
                 probe_dr = files_probe(
                     "test ! -e /root/lab/renamed.txt "
                     "&& grep -qx 'root copy' /root/lab/docs/renamed.txt "
-                    "&& grep -qx 'hello from yee-files' /root/.local/share/Trash/files/renamed.txt "
+                    "&& grep -qx 'hello from xyldara-files' /root/.local/share/Trash/files/renamed.txt "
                     "&& grep -qx 'Path=/root/lab/docs/renamed.txt' /root/.local/share/Trash/info/renamed.txt.trashinfo")
                 dr_shot = qmp_screendump(str(drag_replace_done_ppm)) and drag_replace_done_ppm.is_file()
                 dr_green = color_pixels(drag_replace_done_ppm, *FILES_STATUS_BOX, "green") if dr_shot else -1
@@ -3001,7 +3016,7 @@ def run_test(args: argparse.Namespace) -> int:
                 time.sleep(1.3)
                 probe_dru = files_probe(
                     "grep -qx 'root copy' /root/lab/renamed.txt "
-                    "&& grep -qx 'hello from yee-files' /root/lab/docs/renamed.txt "
+                    "&& grep -qx 'hello from xyldara-files' /root/lab/docs/renamed.txt "
                     "&& test ! -e /root/.local/share/Trash/files/renamed.txt "
                     "&& test ! -e /root/.local/share/Trash/info/renamed.txt.trashinfo")
                 dru_shot = qmp_screendump(str(drag_replace_undo_ppm)) and drag_replace_undo_ppm.is_file()
@@ -3028,7 +3043,7 @@ def run_test(args: argparse.Namespace) -> int:
             if drag_replace_ok:
                 # Undo for Delete: trashme.txt (row 2) is deleted with the Delete
                 # key and the dialog Delete button. The file leaves the folder
-                # and waits in ~/.local/share/yee-files/undo (not in the Trash);
+                # and waits in ~/.local/share/xyldara-files/undo (not in the Trash);
                 # Undo restores it.
                 qmp_mouse(*files_row(2))
                 time.sleep(0.6)
@@ -3046,7 +3061,7 @@ def run_test(args: argparse.Namespace) -> int:
                 probe_du = files_probe(
                     "test ! -e /root/lab/trashme.txt "
                     "&& test ! -e /root/.local/share/Trash/files/trashme.txt "
-                    "&& grep -qx 'trash me' /root/.local/share/yee-files/undo/trashme.txt")
+                    "&& grep -qx 'trash me' /root/.local/share/xyldara-files/undo/trashme.txt")
                 du_shot = qmp_screendump(str(delete_undo_done_ppm)) and delete_undo_done_ppm.is_file()
                 du_green = color_pixels(delete_undo_done_ppm, *FILES_STATUS_BOX, "green") if du_shot else -1
                 du_diff = (ppm_diff_ratio(delete_undo_dialog_ppm, delete_undo_done_ppm)
@@ -3057,7 +3072,7 @@ def run_test(args: argparse.Namespace) -> int:
                 time.sleep(1.3)
                 probe_du2 = files_probe(
                     "grep -qx 'trash me' /root/lab/trashme.txt "
-                    "&& test ! -e /root/.local/share/yee-files/undo/trashme.txt "
+                    "&& test ! -e /root/.local/share/xyldara-files/undo/trashme.txt "
                     "&& test -f /root/lab/renamed.txt && test -d /root/lab/docs")
                 dur_shot = qmp_screendump(str(delete_undo_restored_ppm)) and delete_undo_restored_ppm.is_file()
                 dur_green = color_pixels(delete_undo_restored_ppm, *FILES_STATUS_BOX, "green") if dur_shot else -1
@@ -3076,7 +3091,7 @@ def run_test(args: argparse.Namespace) -> int:
                 delete_undo_detail = (
                     f"trashme.txt row 2 + Delete key -> confirmation dialog (red button pixels "
                     f"{dud_red}, UI diff {dud_diff:.1%}); Delete click -> file gone from /root/lab, "
-                    f"not in the Trash, held in ~/.local/share/yee-files/undo, green status pixels "
+                    f"not in the Trash, held in ~/.local/share/xyldara-files/undo, green status pixels "
                     f"{du_green}; Undo click -> file restored with its content and the held copy "
                     f"removed, green status pixels {dur_green}, UI diff {dur_diff:.2%}")
 
@@ -3086,18 +3101,18 @@ def run_test(args: argparse.Namespace) -> int:
             # folder holds docs (0), renamed.txt (1), trashme.txt (2).
             FILES_NEW_FOLDER_BTN = (676, 188)
             FILES_SEARCH_BOX = (625, 137)
-            nf_dialog_ppm = artifacts / "yee-files-new-folder-dialog.ppm"
-            nf_dialog_png = artifacts / "yee-files-new-folder-dialog.png"
-            nf_done_ppm = artifacts / "yee-files-new-folder.ppm"
-            nf_done_png = artifacts / "yee-files-new-folder.png"
-            nf_undo_ppm = artifacts / "yee-files-new-folder-undo.ppm"
-            nf_undo_png = artifacts / "yee-files-new-folder-undo.png"
-            fs_ppm = artifacts / "yee-files-search.ppm"
-            fs_png = artifacts / "yee-files-search.png"
-            fs_preview_ppm = artifacts / "yee-files-search-preview.ppm"
-            fs_preview_png = artifacts / "yee-files-search-preview.png"
-            fs_revealed_ppm = artifacts / "yee-files-search-revealed.ppm"
-            fs_revealed_png = artifacts / "yee-files-search-revealed.png"
+            nf_dialog_ppm = artifacts / "xyldara-files-new-folder-dialog.ppm"
+            nf_dialog_png = artifacts / "xyldara-files-new-folder-dialog.png"
+            nf_done_ppm = artifacts / "xyldara-files-new-folder.ppm"
+            nf_done_png = artifacts / "xyldara-files-new-folder.png"
+            nf_undo_ppm = artifacts / "xyldara-files-new-folder-undo.ppm"
+            nf_undo_png = artifacts / "xyldara-files-new-folder-undo.png"
+            fs_ppm = artifacts / "xyldara-files-search.ppm"
+            fs_png = artifacts / "xyldara-files-search.png"
+            fs_preview_ppm = artifacts / "xyldara-files-search-preview.ppm"
+            fs_preview_png = artifacts / "xyldara-files-search-preview.png"
+            fs_revealed_ppm = artifacts / "xyldara-files-search-revealed.ppm"
+            fs_revealed_png = artifacts / "xyldara-files-search-revealed.png"
             newfolder_ok = file_search_ok = False
             newfolder_detail = "Delete undo check not passed"
             file_search_detail = "New folder check not passed"
@@ -3203,32 +3218,32 @@ def run_test(args: argparse.Namespace) -> int:
             # removes the session undo folder, so earlier deleted items can no
             # longer be restored.
             files_closed = False
-            if proc_running("yee-files"):
+            if proc_running("xyldara-files"):
                 qmp_key("alt", "f4")
-                files_closed = wait_gone("yee-files", 10.0)
+                files_closed = wait_gone("xyldara-files", 10.0)
                 time.sleep(1.0)
-            undo_area_cleared = files_closed and files_probe("test ! -e /root/.local/share/yee-files/undo")
+            undo_area_cleared = files_closed and files_probe("test ! -e /root/.local/share/xyldara-files/undo")
             if delete_undo_ok and not undo_area_cleared:
                 delete_undo_detail += "; closing Files did not remove the session undo folder"
             delete_undo_ok = delete_undo_ok and undo_area_cleared
 
             check(names[45], rubber_ok,
-                  rubber_detail if rubber_ok else f"Rubber-band selection in YeeYee Files failed ({rubber_detail})")
+                  rubber_detail if rubber_ok else f"Rubber-band selection in Xyldara Files failed ({rubber_detail})")
             check(names[46], drag_replace_ok,
-                  drag_replace_detail if drag_replace_ok else f"Drag Replace prompt in YeeYee Files failed ({drag_replace_detail})")
+                  drag_replace_detail if drag_replace_ok else f"Drag Replace prompt in Xyldara Files failed ({drag_replace_detail})")
             check(names[47], delete_undo_ok,
                   (delete_undo_detail + "; closing Files removed the session undo folder")
-                  if delete_undo_ok else f"Delete undo in YeeYee Files failed ({delete_undo_detail})")
+                  if delete_undo_ok else f"Delete undo in Xyldara Files failed ({delete_undo_detail})")
             check(names[48], newfolder_ok,
-                  newfolder_detail if newfolder_ok else f"New folder in YeeYee Files failed ({newfolder_detail})")
+                  newfolder_detail if newfolder_ok else f"New folder in Xyldara Files failed ({newfolder_detail})")
             check(names[49], file_search_ok,
-                  file_search_detail if file_search_ok else f"File search in YeeYee Files failed ({file_search_detail})")
+                  file_search_detail if file_search_ok else f"File search in Xyldara Files failed ({file_search_detail})")
 
             # Simulated Wi-Fi access point: mac80211_hwsim radios + hostapd +
-            # dnsmasq (yee-wifi-sim) give the Network pane a real WPA2 network
+            # dnsmasq (xyldara-wifi-sim) give the Network pane a real WPA2 network
             # to scan and join without wireless hardware.
-            WIFI_SSID = "YeeYee-Lab"
-            WIFI_PASS = "yeeyee-wifi-pass"
+            WIFI_SSID = "Xyldara-Lab"
+            WIFI_PASS = "xyldara-wifi-pass"
             WIFI_SCAN_BUTTON = (648, 569)          # Scan button, no message bar
             WIFI_ROW_SCROLLED = (640, 562)         # SSID row scrolled into view
             WIFI_PASSWORD_FIELD = (499, 530)       # password field in the join form
@@ -3257,8 +3272,8 @@ def run_test(args: argparse.Namespace) -> int:
                 )
 
             def nmcli_matching(needle: str) -> bool:
-                out = run_cmd("echo; pgrep -a -x nmcli 2>/dev/null | grep -c '" + needle + "'; echo YEE_END",
-                              "YEE_END", timeout=6.0)
+                out = run_cmd("echo; pgrep -a -x nmcli 2>/dev/null | grep -c '" + needle + "'; echo XYLDARA_END",
+                              "XYLDARA_END", timeout=6.0)
                 match = re.search(r"^(\d+)[ \t]*\r?$", out, re.M)
                 return bool(match and int(match.group(1)) > 0)
 
@@ -3271,18 +3286,18 @@ def run_test(args: argparse.Namespace) -> int:
                     time.sleep(0.8)
                 return not nmcli_matching(needle)
 
-            wifi_list_ppm = artifacts / "yee-settings-wifi-list.ppm"
-            wifi_list_png = artifacts / "yee-settings-wifi-list.png"
-            wifi_scan_ppm = artifacts / "yee-settings-wifi-scan.ppm"
-            wifi_scan_png = artifacts / "yee-settings-wifi-scan.png"
+            wifi_list_ppm = artifacts / "xyldara-control-wifi-list.ppm"
+            wifi_list_png = artifacts / "xyldara-control-wifi-list.png"
+            wifi_scan_ppm = artifacts / "xyldara-control-wifi-scan.ppm"
+            wifi_scan_png = artifacts / "xyldara-control-wifi-scan.png"
             scan_ok = False
             scan_detail = "dock Files check not passed"
             wifi_sim_started = False
             wifi_settings_open = False
             if dock_files_ok:
-                sim_out = run_cmd("/usr/local/bin/yee-wifi-sim start", "yee-wifi-sim: ready", timeout=20.0)
-                wifi_sim_started = f"yee-wifi-sim: ready ssid={WIFI_SSID}" in sim_out
-                scan_detail = "yee-wifi-sim did not start the simulated access point"
+                sim_out = run_cmd("/usr/local/bin/xyldara-wifi-sim start", "xyldara-wifi-sim: ready", timeout=20.0)
+                wifi_sim_started = f"xyldara-wifi-sim: ready ssid={WIFI_SSID}" in sim_out
+                scan_detail = "xyldara-wifi-sim did not start the simulated access point"
                 ready_ok = False
                 if wifi_sim_started:
                     ready_ok, _ = wait_network(
@@ -3290,8 +3305,8 @@ def run_test(args: argparse.Namespace) -> int:
                     scan_detail = "NetworkManager did not see the wlan0 Wi-Fi device"
                 if ready_ok:
                     qmp_mouse(595, 749)  # Settings button in the dock
-                    wifi_settings_open = wait_proc("yee-settings", 8.0)
-                    scan_detail = "dock Settings click did not start yee-settings"
+                    wifi_settings_open = wait_proc("xyldara-control", 8.0)
+                    scan_detail = "dock Settings click did not start xyldara-control"
                     if wifi_settings_open:
                         time.sleep(1.8)
                         qmp_mouse(236, 292)  # Network row in the Settings sidebar
@@ -3339,12 +3354,12 @@ def run_test(args: argparse.Namespace) -> int:
             # click the listed network, type a wrong password (rejected with an
             # error message), then the right password: NetworkManager joins the
             # simulated access point and wlan0 gets a DHCP lease from it.
-            join_form_ppm = artifacts / "yee-settings-wifi-join.ppm"
-            join_form_png = artifacts / "yee-settings-wifi-join.png"
-            join_fail_ppm = artifacts / "yee-settings-wifi-join-failed.ppm"
-            join_fail_png = artifacts / "yee-settings-wifi-join-failed.png"
-            join_ok_ppm = artifacts / "yee-settings-wifi-joined.ppm"
-            join_ok_png = artifacts / "yee-settings-wifi-joined.png"
+            join_form_ppm = artifacts / "xyldara-control-wifi-join.ppm"
+            join_form_png = artifacts / "xyldara-control-wifi-join.png"
+            join_fail_ppm = artifacts / "xyldara-control-wifi-join-failed.ppm"
+            join_fail_png = artifacts / "xyldara-control-wifi-join-failed.png"
+            join_ok_ppm = artifacts / "xyldara-control-wifi-joined.ppm"
+            join_ok_png = artifacts / "xyldara-control-wifi-joined.png"
             join_ok = False
             join_detail = "Scan check not passed"
             if scan_ok and wifi_settings_open:
@@ -3353,11 +3368,11 @@ def run_test(args: argparse.Namespace) -> int:
                 qmp_pointer(700, 450)
                 qmp_wheel(4)
                 time.sleep(0.8)
-                scrolled_ppm = artifacts / "yee-settings-wifi-scrolled.ppm"
-                scrolled_png = artifacts / "yee-settings-wifi-scrolled.png"
+                scrolled_ppm = artifacts / "xyldara-control-wifi-scrolled.ppm"
+                scrolled_png = artifacts / "xyldara-control-wifi-scrolled.png"
                 if qmp_screendump(str(scrolled_ppm)) and scrolled_ppm.is_file():
                     ppm_to_png(scrolled_ppm, scrolled_png)
-                qmp_mouse(*WIFI_ROW_SCROLLED)  # select YeeYee-Lab
+                qmp_mouse(*WIFI_ROW_SCROLLED)  # select Xyldara-Lab
                 time.sleep(1.3)
                 form_shot = qmp_screendump(str(join_form_ppm)) and join_form_ppm.is_file()
                 form_diff = 0.0
@@ -3456,7 +3471,7 @@ def run_test(args: argparse.Namespace) -> int:
             # The serial shell has no session environment, so point wpctl at
             # the PipeWire socket of the running desktop session.
             WPCTL_ENV = (
-                'for d in /run/user/0 /run/yee-session; do '
+                'for d in /run/user/0 /run/xyldara-session; do '
                 '[ -S "$d/pipewire-0" ] && export XDG_RUNTIME_DIR="$d"; done; ')
 
             def pane_accent(ppm_path: Path, row_y: int) -> int:
@@ -3464,8 +3479,8 @@ def run_test(args: argparse.Namespace) -> int:
 
             def sink_state() -> tuple[float, bool] | None:
                 out = run_cmd(
-                    "echo; " + WPCTL_ENV + "wpctl get-volume @DEFAULT_AUDIO_SINK@; echo rc=$?; echo YEE_END",
-                    "YEE_END", timeout=8.0)
+                    "echo; " + WPCTL_ENV + "wpctl get-volume @DEFAULT_AUDIO_SINK@; echo rc=$?; echo XYLDARA_END",
+                    "XYLDARA_END", timeout=8.0)
                 plain = strip_ansi(out)
                 m = re.search(r"Volume:\s*([0-9]+(?:\.[0-9]+)?)", plain)
                 if not m or not has_output_line(plain, "rc=0"):
@@ -3475,20 +3490,20 @@ def run_test(args: argparse.Namespace) -> int:
             def set_sink_volume(value: float) -> bool:
                 out = run_cmd(
                     "echo; " + WPCTL_ENV
-                    + f"wpctl set-volume @DEFAULT_AUDIO_SINK@ {value:.2f}; echo rc=$?; echo YEE_END",
-                    "YEE_END", timeout=8.0)
+                    + f"wpctl set-volume @DEFAULT_AUDIO_SINK@ {value:.2f}; echo rc=$?; echo XYLDARA_END",
+                    "XYLDARA_END", timeout=8.0)
                 return has_output_line(strip_ansi(out), "rc=0")
 
-            audio_pane_ppm = artifacts / "yee-settings-audio-pane.ppm"
-            audio_pane_png = artifacts / "yee-settings-audio-pane.png"
-            audio_down_ppm = artifacts / "yee-settings-audio-volume-down.ppm"
-            audio_down_png = artifacts / "yee-settings-audio-volume-down.png"
-            audio_up_ppm = artifacts / "yee-settings-audio-volume-up.ppm"
-            audio_up_png = artifacts / "yee-settings-audio-volume-up.png"
-            audio_mute_ppm = artifacts / "yee-settings-audio-muted.ppm"
-            audio_mute_png = artifacts / "yee-settings-audio-muted.png"
-            audio_unmute_ppm = artifacts / "yee-settings-audio-unmuted.ppm"
-            audio_unmute_png = artifacts / "yee-settings-audio-unmuted.png"
+            audio_pane_ppm = artifacts / "xyldara-control-audio-pane.ppm"
+            audio_pane_png = artifacts / "xyldara-control-audio-pane.png"
+            audio_down_ppm = artifacts / "xyldara-control-audio-volume-down.ppm"
+            audio_down_png = artifacts / "xyldara-control-audio-volume-down.png"
+            audio_up_ppm = artifacts / "xyldara-control-audio-volume-up.ppm"
+            audio_up_png = artifacts / "xyldara-control-audio-volume-up.png"
+            audio_mute_ppm = artifacts / "xyldara-control-audio-muted.ppm"
+            audio_mute_png = artifacts / "xyldara-control-audio-muted.png"
+            audio_unmute_ppm = artifacts / "xyldara-control-audio-unmuted.ppm"
+            audio_unmute_png = artifacts / "xyldara-control-audio-unmuted.png"
 
             def audio_shot(ppm: Path, png: Path) -> bool:
                 shot_ok = qmp_screendump(str(ppm)) and ppm.is_file()
@@ -3500,7 +3515,7 @@ def run_test(args: argparse.Namespace) -> int:
             volume_detail = "Settings window was not open"
             mute_ok = False
             mute_detail = "Audio pane volume check not passed"
-            if wifi_settings_open and proc_running("yee-settings"):
+            if wifi_settings_open and proc_running("xyldara-control"):
                 qmp_mouse(*AUDIO_ROW)  # Audio row in the Settings sidebar
                 time.sleep(1.3)
                 pane_shot = audio_shot(audio_pane_ppm, audio_pane_png)
@@ -3625,13 +3640,13 @@ def run_test(args: argparse.Namespace) -> int:
             # click on Refresh in the Settings header re-reads the Audio pane,
             # which must list both outputs; a mouse click on the new row must
             # make it the default output through WirePlumber (wpctl
-            # set-default), checked with wpctl and `yee-settings --audio-json`;
+            # set-default), checked with wpctl and `xyldara-control --audio-json`;
             # a mouse click on the Built-in Audio row must make the HDA sink
             # the default again, and `pw-cli destroy` must remove the null sink.
             # Coordinates on the 1280x800 screen: the two output rows in the
             # Audio card (card top 242; rows at y 364-403 and 410-449).
             AUDIO_OUTPUT_ROW1 = (760, 383)   # Built-in Audio Analog Stereo
-            AUDIO_OUTPUT_ROW2 = (760, 430)   # YeeYee Lab Output (added by the test)
+            AUDIO_OUTPUT_ROW2 = (760, 430)   # Xyldara Lab Output (added by the test)
             AUDIO_ROW1_BOX = (360, 366, 1110, 401)
             AUDIO_ROW2_BOX = (360, 412, 1110, 447)
             # Title line of the second output row. The old full-row box also
@@ -3641,21 +3656,21 @@ def run_test(args: argparse.Namespace) -> int:
             # (rc 124); the node lingers because object.linger=true.
             NULL_SINK_CMD = (
                 "timeout 3 pw-cli create-node adapter '{ factory.name=support.null-audio-sink "
-                "node.name=yee_lab_output node.description=\"YeeYee Lab Output\" "
+                "node.name=xyldara_lab_output node.description=\"Xyldara Lab Output\" "
                 "media.class=Audio/Sink object.linger=true audio.position=[FL FR] }' "
-                ">/tmp/yee-lab-output.log 2>&1")
+                ">/tmp/xyldara-lab-output.log 2>&1")
 
             def get_audio_json() -> dict | None:
                 out = run_cmd(
-                    "echo; " + WPCTL_ENV + "yee-settings --audio-json; echo YEE_END",
-                    "YEE_END", timeout=15.0)
+                    "echo; " + WPCTL_ENV + "xyldara-control --audio-json; echo XYLDARA_END",
+                    "XYLDARA_END", timeout=15.0)
                 data = extract_json(strip_ansi(out))
                 return data if isinstance(data, dict) else None
 
             def default_sink_name() -> str:
                 out = run_cmd(
                     "echo; " + WPCTL_ENV + "wpctl inspect @DEFAULT_AUDIO_SINK@ 2>/dev/null; "
-                    "echo rc=$?; echo YEE_END", "YEE_END", timeout=10.0)
+                    "echo rc=$?; echo XYLDARA_END", "XYLDARA_END", timeout=10.0)
                 plain = strip_ansi(out)
                 if not has_output_line(plain, "rc=0"):
                     return ""
@@ -3676,13 +3691,13 @@ def run_test(args: argparse.Namespace) -> int:
 
             picker_ok = False
             picker_detail = "Audio pane Mute check not passed"
-            if mute_ok and proc_running("yee-settings"):
-                outputs_ppm = artifacts / "yee-settings-audio-outputs.ppm"
-                outputs_png = artifacts / "yee-settings-audio-outputs.png"
-                picked_ppm = artifacts / "yee-settings-audio-output-picked.ppm"
-                picked_png = artifacts / "yee-settings-audio-output-picked.png"
-                back_ppm = artifacts / "yee-settings-audio-output-back.ppm"
-                back_png = artifacts / "yee-settings-audio-output-back.png"
+            if mute_ok and proc_running("xyldara-control"):
+                outputs_ppm = artifacts / "xyldara-control-audio-outputs.ppm"
+                outputs_png = artifacts / "xyldara-control-audio-outputs.png"
+                picked_ppm = artifacts / "xyldara-control-audio-output-picked.ppm"
+                picked_png = artifacts / "xyldara-control-audio-output-picked.png"
+                back_ppm = artifacts / "xyldara-control-audio-output-back.ppm"
+                back_png = artifacts / "xyldara-control-audio-output-back.png"
                 before_default = default_sink_name()
                 before_json = get_audio_json()
                 rows_before = output_rows(before_json)
@@ -3693,8 +3708,8 @@ def run_test(args: argparse.Namespace) -> int:
                 else:
                     run_cmd(
                         "echo; " + WPCTL_ENV + NULL_SINK_CMD
-                        + "; sleep 2; echo YEE_END",
-                        "YEE_END", timeout=14.0)
+                        + "; sleep 2; echo XYLDARA_END",
+                        "XYLDARA_END", timeout=14.0)
                     # No click: the Audio pane's hot-plug watch (1.5 s timer)
                     # must list the new sink by itself.
                     time.sleep(3.6)
@@ -3702,7 +3717,7 @@ def run_test(args: argparse.Namespace) -> int:
                     after_load = get_audio_json()
                     default_list = default_sink_name()
                     rows_list = output_rows(after_load)
-                    lab_rows = [r for r in rows_list if r[0] == "yee_lab_output"]
+                    lab_rows = [r for r in rows_list if r[0] == "xyldara_lab_output"]
                     builtin_rows = [r for r in rows_list if r[0] == before_default]
                     list_ok = (
                         after_load is not None and after_load.get("available") is True
@@ -3710,8 +3725,8 @@ def run_test(args: argparse.Namespace) -> int:
                         and default_list == before_default
                         and len(rows_list) == 2 and len(lab_rows) == 1 and len(builtin_rows) == 1
                         and rows_list[0][0] == before_default
-                        and rows_list[1][0] == "yee_lab_output"
-                        and lab_rows[0][1] == "YeeYee Lab Output"
+                        and rows_list[1][0] == "xyldara_lab_output"
+                        and lab_rows[0][1] == "Xyldara Lab Output"
                         and builtin_rows[0][2] is True and lab_rows[0][2] is False
                         and builtin_rows[0][3] != 0 and lab_rows[0][3] != 0
                     )
@@ -3723,7 +3738,7 @@ def run_test(args: argparse.Namespace) -> int:
                             f"default={default_list!r}, badge green row1={green_r1_0} "
                             f"row2={green_r2_0}, shot={shot1}")
                     else:
-                        qmp_mouse(*AUDIO_OUTPUT_ROW2)  # YeeYee Lab Output row
+                        qmp_mouse(*AUDIO_OUTPUT_ROW2)  # Xyldara Lab Output row
                         time.sleep(1.7)
                         default1 = default_sink_name()
                         picked_json = get_audio_json()
@@ -3733,18 +3748,18 @@ def run_test(args: argparse.Namespace) -> int:
                         green_r2_1 = color_pixels(picked_ppm, *AUDIO_ROW2_BOX, "green") if shot2 else -1
                         diff1 = ppm_diff_ratio(outputs_ppm, picked_ppm) if (shot1 and shot2) else 0.0
                         picked_ok = (
-                            default1 == "yee_lab_output"
+                            default1 == "xyldara_lab_output"
                             and picked_json is not None and picked_json.get("available") is True
-                            and picked_json.get("sink") == "yee_lab_output"
-                            and any(r[0] == "yee_lab_output" and r[2] is True for r in rows_picked)
+                            and picked_json.get("sink") == "xyldara_lab_output"
+                            and any(r[0] == "xyldara_lab_output" and r[2] is True for r in rows_picked)
                             and any(r[0] == before_default and r[2] is False for r in rows_picked)
                             and shot2 and green_r2_1 >= 20 and green_r1_1 <= 4
                             and diff1 >= 0.0004 and picked_png.stat().st_size > 8000
                         )
                         if not picked_ok:
                             picker_detail = (
-                                f"click on the YeeYee Lab Output row: default sink {default1!r} "
-                                f"(expected 'yee_lab_output'), outputs={rows_picked}, "
+                                f"click on the Xyldara Lab Output row: default sink {default1!r} "
+                                f"(expected 'xyldara_lab_output'), outputs={rows_picked}, "
                                 f"badge green row1={green_r1_1} row2={green_r2_1}, UI diff {diff1:.2%}")
                         else:
                             qmp_mouse(*AUDIO_OUTPUT_ROW1)  # Built-in Audio row
@@ -3761,7 +3776,7 @@ def run_test(args: argparse.Namespace) -> int:
                                 and back_json is not None and back_json.get("available") is True
                                 and back_json.get("sink") == before_default
                                 and any(r[0] == before_default and r[2] is True for r in rows_back)
-                                and any(r[0] == "yee_lab_output" and r[2] is False for r in rows_back)
+                                and any(r[0] == "xyldara_lab_output" and r[2] is False for r in rows_back)
                                 and shot3 and green_r1_2 >= 20 and green_r2_2 <= 4
                                 and diff2 >= 0.0004 and back_png.stat().st_size > 8000
                             )
@@ -3770,11 +3785,11 @@ def run_test(args: argparse.Namespace) -> int:
                             lab_id = rows_list[1][3]
                             stop_out = run_cmd(
                                 "echo; " + WPCTL_ENV + f"pw-cli destroy {lab_id}; echo rc=$?; "
-                                "sleep 3.5; echo YEE_END", "YEE_END", timeout=12.0)
+                                "sleep 3.5; echo XYLDARA_END", "XYLDARA_END", timeout=12.0)
                             final_json = get_audio_json()
                             rows_final = output_rows(final_json)
-                            gone_ppm = artifacts / "yee-settings-audio-output-gone.ppm"
-                            gone_png = artifacts / "yee-settings-audio-output-gone.png"
+                            gone_ppm = artifacts / "xyldara-control-audio-output-gone.ppm"
+                            gone_png = artifacts / "xyldara-control-audio-output-gone.png"
                             shot4 = audio_shot(gone_ppm, gone_png)
                             bright_r2_3 = bright_pixels(back_ppm, *AUDIO_ROW2_TITLE_BOX) if shot3 else -1
                             bright_r2_4 = bright_pixels(gone_ppm, *AUDIO_ROW2_TITLE_BOX) if shot4 else -1
@@ -3789,9 +3804,9 @@ def run_test(args: argparse.Namespace) -> int:
                             )
                             picker_ok = back_ok and stop_ok
                             picker_detail = (
-                                f"null sink yee_lab_output (node {lab_id}) listed automatically "
+                                f"null sink xyldara_lab_output (node {lab_id}) listed automatically "
                                 f"(hot-plug, no click) with the Default badge on the Built-in row (green pixels "
-                                f"{green_r1_0} / {green_r2_0}); mouse click on the YeeYee Lab Output row "
+                                f"{green_r1_0} / {green_r2_0}); mouse click on the Xyldara Lab Output row "
                                 f"-> default sink {default1!r}, volume {picked_json.get('volume') if picked_json else 'n/a'}%, "
                                 f"Default badge moved (green pixels {green_r1_1} / {green_r2_1}, "
                                 f"UI diff {diff1:.2%}); mouse click on the Built-in Audio row -> default "
@@ -3819,25 +3834,25 @@ def run_test(args: argparse.Namespace) -> int:
 
             def get_volume(target: str) -> tuple[float, bool] | None:
                 out = run_cmd(
-                    "echo; " + WPCTL_ENV + f"wpctl get-volume {target}; echo rc=$?; echo YEE_END",
-                    "YEE_END", timeout=8.0)
+                    "echo; " + WPCTL_ENV + f"wpctl get-volume {target}; echo rc=$?; echo XYLDARA_END",
+                    "XYLDARA_END", timeout=8.0)
                 plain = strip_ansi(out)
                 m = re.search(r"Volume:\s*([0-9]+(?:\.[0-9]+)?)", plain)
                 if not m or not has_output_line(plain, "rc=0"):
                     return None
                 return float(m.group(1)), "[MUTED]" in plain
 
-            input0_ppm = artifacts / "yee-settings-audio-input.ppm"
-            input0_png = artifacts / "yee-settings-audio-input.png"
-            input_down_ppm = artifacts / "yee-settings-audio-input-down.ppm"
-            input_down_png = artifacts / "yee-settings-audio-input-down.png"
-            input_up_ppm = artifacts / "yee-settings-audio-input-up.ppm"
-            input_up_png = artifacts / "yee-settings-audio-input-up.png"
-            input_mute_ppm = artifacts / "yee-settings-audio-input-muted.ppm"
-            input_mute_png = artifacts / "yee-settings-audio-input-muted.png"
-            input_unmute_ppm = artifacts / "yee-settings-audio-input-unmuted.ppm"
-            input_unmute_png = artifacts / "yee-settings-audio-input-unmuted.png"
-            if picker_ok and proc_running("yee-settings"):
+            input0_ppm = artifacts / "xyldara-control-audio-input.ppm"
+            input0_png = artifacts / "xyldara-control-audio-input.png"
+            input_down_ppm = artifacts / "xyldara-control-audio-input-down.ppm"
+            input_down_png = artifacts / "xyldara-control-audio-input-down.png"
+            input_up_ppm = artifacts / "xyldara-control-audio-input-up.ppm"
+            input_up_png = artifacts / "xyldara-control-audio-input-up.png"
+            input_mute_ppm = artifacts / "xyldara-control-audio-input-muted.ppm"
+            input_mute_png = artifacts / "xyldara-control-audio-input-muted.png"
+            input_unmute_ppm = artifacts / "xyldara-control-audio-input-unmuted.ppm"
+            input_unmute_png = artifacts / "xyldara-control-audio-input-unmuted.png"
+            if picker_ok and proc_running("xyldara-control"):
                 qmp_mouse(*AUDIO_ROW)  # Audio row: re-open the pane at scroll 0
                 time.sleep(1.4)
                 in0_shot = audio_shot(input0_ppm, input0_png)
@@ -3924,26 +3939,26 @@ def run_test(args: argparse.Namespace) -> int:
             APPS_ROW_BOX = (360, 553, 1110, 596)
             apps_ok = False
             apps_detail = "input check not passed"
-            apps0_ppm = artifacts / "yee-settings-audio-app.ppm"
-            apps0_png = artifacts / "yee-settings-audio-app.png"
-            apps_down_ppm = artifacts / "yee-settings-audio-app-down.ppm"
-            apps_down_png = artifacts / "yee-settings-audio-app-down.png"
-            apps_up_ppm = artifacts / "yee-settings-audio-app-up.ppm"
-            apps_up_png = artifacts / "yee-settings-audio-app-up.png"
-            apps_mute_ppm = artifacts / "yee-settings-audio-app-muted.ppm"
-            apps_mute_png = artifacts / "yee-settings-audio-app-muted.png"
-            apps_unmute_ppm = artifacts / "yee-settings-audio-app-unmuted.ppm"
-            apps_unmute_png = artifacts / "yee-settings-audio-app-unmuted.png"
-            apps_empty_ppm = artifacts / "yee-settings-audio-app-gone.ppm"
-            apps_empty_png = artifacts / "yee-settings-audio-app-gone.png"
-            if input_ok and proc_running("yee-settings"):
+            apps0_ppm = artifacts / "xyldara-control-audio-app.ppm"
+            apps0_png = artifacts / "xyldara-control-audio-app.png"
+            apps_down_ppm = artifacts / "xyldara-control-audio-app-down.ppm"
+            apps_down_png = artifacts / "xyldara-control-audio-app-down.png"
+            apps_up_ppm = artifacts / "xyldara-control-audio-app-up.ppm"
+            apps_up_png = artifacts / "xyldara-control-audio-app-up.png"
+            apps_mute_ppm = artifacts / "xyldara-control-audio-app-muted.ppm"
+            apps_mute_png = artifacts / "xyldara-control-audio-app-muted.png"
+            apps_unmute_ppm = artifacts / "xyldara-control-audio-app-unmuted.ppm"
+            apps_unmute_png = artifacts / "xyldara-control-audio-app-unmuted.png"
+            apps_empty_ppm = artifacts / "xyldara-control-audio-app-gone.ppm"
+            apps_empty_png = artifacts / "xyldara-control-audio-app-gone.png"
+            if input_ok and proc_running("xyldara-control"):
                 run_cmd(
                     "echo; " + WPCTL_ENV + "printf 'RIFF\\x24\\x00\\x80\\x00WAVEfmt \\x10\\x00\\x00\\x00\\x01\\x00\\x01\\x00"
                     "\\x80\\xbb\\x00\\x00\\x00\\x77\\x01\\x00\\x02\\x00\\x10\\x00"
-                    "data\\x00\\x00\\x80\\x00' > /tmp/yee-tone.wav; "
-                    "head -c 8388608 /dev/zero >> /tmp/yee-tone.wav; "
-                    "(timeout 80 pw-cat -p /tmp/yee-tone.wav >/tmp/yee-tone.log 2>&1 &); echo YEE_END",
-                    "YEE_END", timeout=10.0)
+                    "data\\x00\\x00\\x80\\x00' > /tmp/xyldara-tone.wav; "
+                    "head -c 8388608 /dev/zero >> /tmp/xyldara-tone.wav; "
+                    "(timeout 80 pw-cat -p /tmp/xyldara-tone.wav >/tmp/xyldara-tone.log 2>&1 &); echo XYLDARA_END",
+                    "XYLDARA_END", timeout=10.0)
                 stream = None
                 for _ in range(6):
                     time.sleep(1.2)
@@ -3998,7 +4013,7 @@ def run_test(args: argparse.Namespace) -> int:
                         diff3 = ppm_diff_ratio(second_ppm, apps_mute_ppm) if (shot2 and shot3) else 0.0
                         diff4 = ppm_diff_ratio(apps_mute_ppm, apps_unmute_ppm) if (shot3 and shot4) else 0.0
                         # Stop the stream; the hot-plug watch drops the row.
-                        run_cmd("echo; pkill -x pw-cat; sleep 3.6; echo YEE_END", "YEE_END", timeout=10.0)
+                        run_cmd("echo; pkill -x pw-cat; sleep 3.6; echo XYLDARA_END", "XYLDARA_END", timeout=10.0)
                         json_after = get_audio_json() or {}
                         streams_after = [s for s in (json_after.get("streams") or [])
                                          if isinstance(s, dict)]
@@ -4032,12 +4047,12 @@ def run_test(args: argparse.Namespace) -> int:
             # Remaining Settings panes: mouse clicks on the sidebar System,
             # Hardware, and Display rows. Each click must move the red
             # selection accent to that row and redraw the pane content.
-            system_ppm = artifacts / "yee-settings-system.ppm"
-            system_png = artifacts / "yee-settings-system.png"
-            hardware_ppm = artifacts / "yee-settings-hardware.ppm"
-            hardware_png = artifacts / "yee-settings-hardware.png"
-            display_ppm = artifacts / "yee-settings-display.ppm"
-            display_png = artifacts / "yee-settings-display.png"
+            system_ppm = artifacts / "xyldara-control-system.ppm"
+            system_png = artifacts / "xyldara-control-system.png"
+            hardware_ppm = artifacts / "xyldara-control-hardware.ppm"
+            hardware_png = artifacts / "xyldara-control-hardware.png"
+            display_ppm = artifacts / "xyldara-control-display.ppm"
+            display_png = artifacts / "xyldara-control-display.png"
             pane_ref = (audio_unmute_ppm if (mute_ok and audio_unmute_ppm.is_file())
                         else (audio_pane_ppm if audio_pane_ppm.is_file() else settings_ppm))
             system_ok = hardware_ok = display_ok = False
@@ -4046,7 +4061,7 @@ def run_test(args: argparse.Namespace) -> int:
             display_detail = "Hardware pane check not passed"
             region_ok = False
             region_detail = "System pane computer name check not passed"
-            if wifi_settings_open and proc_running("yee-settings"):
+            if wifi_settings_open and proc_running("xyldara-control"):
                 def check_pane(label: str, row_y: int, prev_y: int, prev_ppm: Path,
                                ppm_path: Path, png_path: Path) -> tuple[bool, str]:
                     qmp_mouse(AUDIO_ROW[0], row_y)  # sidebar row
@@ -4078,15 +4093,15 @@ def run_test(args: argparse.Namespace) -> int:
 
             # System pane control: COMPUTER NAME field (500,300), Apply button
             # (672,294), and the message line below the field. Applying sets
-            # the hostname through hostnamectl; the CLI restores yee-live.
+            # the hostname through hostnamectl; the CLI restores xyldara-live.
             SYSTEM_FIELD = (500, 300)
             SYSTEM_APPLY = (672, 294)
             SYSTEM_MSG_BOX = (360, 322, 900, 346)
-            hostname_ppm = artifacts / "yee-settings-system-hostname.ppm"
-            hostname_png = artifacts / "yee-settings-system-hostname.png"
+            hostname_ppm = artifacts / "xyldara-control-system-hostname.ppm"
+            hostname_png = artifacts / "xyldara-control-system-hostname.png"
             hostname_ok = False
             hostname_detail = "System pane check not passed"
-            if system_ok and proc_running("yee-settings"):
+            if system_ok and proc_running("xyldara-control"):
                 # The pane clicks for System, Hardware, and Display were already
                 # taken in order above, so the window shows Display now: click
                 # the System sidebar row again to show the COMPUTER NAME card.
@@ -4096,13 +4111,13 @@ def run_test(args: argparse.Namespace) -> int:
                 time.sleep(0.5)
                 qmp_key("ctrl", "a")
                 time.sleep(0.25)
-                qmp_type("yee-lab")
+                qmp_type("xyldara-lab")
                 time.sleep(0.5)
                 qmp_mouse(*SYSTEM_APPLY)
                 time.sleep(1.6)
                 hs_out = run_cmd(
-                    "echo; echo yee_host=$(cat /proc/sys/kernel/hostname); "
-                    "yee-settings --system-json; echo YEE_END", "YEE_END", timeout=8.0)
+                    "echo; echo xyldara_host=$(cat /proc/sys/kernel/hostname); "
+                    "xyldara-control --system-json; echo XYLDARA_END", "XYLDARA_END", timeout=8.0)
                 hs_plain = strip_ansi(hs_out)
                 hs_json = extract_json(hs_plain)
                 hs_host = hs_json.get("hostname") if isinstance(hs_json, dict) else "n/a"
@@ -4110,23 +4125,23 @@ def run_test(args: argparse.Namespace) -> int:
                 hs_green = color_pixels(hostname_ppm, *SYSTEM_MSG_BOX, "green") if hs_shot else -1
                 hs_diff = (ppm_diff_ratio(system_ppm, hostname_ppm)
                            if (hs_shot and system_ppm.is_file()) else 0.0)
-                probe_ok = has_output_line(hs_plain, "yee_host=yee-lab") and hs_host == "yee-lab"
+                probe_ok = has_output_line(hs_plain, "xyldara_host=xyldara-lab") and hs_host == "xyldara-lab"
                 rs_out = run_cmd(
-                    "echo; yee-settings --system-action set-hostname yee-live; echo rc=$?; "
-                    "echo yee_host=$(cat /proc/sys/kernel/hostname); echo YEE_END",
-                    "YEE_END", timeout=8.0)
+                    "echo; xyldara-control --system-action set-hostname xyldara-live; echo rc=$?; "
+                    "echo xyldara_host=$(cat /proc/sys/kernel/hostname); echo XYLDARA_END",
+                    "XYLDARA_END", timeout=8.0)
                 rs_plain = strip_ansi(rs_out)
                 restored = (has_output_line(rs_plain, "rc=0")
-                            and has_output_line(rs_plain, "yee_host=yee-live"))
+                            and has_output_line(rs_plain, "xyldara_host=xyldara-live"))
                 hostname_ok = (
                     probe_ok and hs_shot and hs_green >= 10 and hs_diff >= 0.0005
                     and hostname_png.stat().st_size > 8000 and restored
                 )
                 hostname_detail = (
-                    f"click field + Ctrl+A + typed 'yee-lab' + Apply click -> kernel hostname "
-                    f"{'yee-lab' if probe_ok else 'not changed'}, yee-settings --system-json hostname "
+                    f"click field + Ctrl+A + typed 'xyldara-lab' + Apply click -> kernel hostname "
+                    f"{'xyldara-lab' if probe_ok else 'not changed'}, xyldara-control --system-json hostname "
                     f"{hs_host!r}, green message pixels {hs_green}, UI diff {hs_diff:.2%}; CLI restore "
-                    f"to yee-live: {'ok' if restored else 'failed'}")
+                    f"to xyldara-live: {'ok' if restored else 'failed'}")
             check(names[58], hostname_ok,
                   hostname_detail if hostname_ok else f"System pane computer name control failed ({hostname_detail})")
 
@@ -4141,13 +4156,13 @@ def run_test(args: argparse.Namespace) -> int:
             REGION_ZONE_CHICAGO = (718, 429)
             REGION_LOCALE_DE = (614, 482)
             REGION_MSG_BOX = (360, 498, 900, 522)
-            zone_ppm = artifacts / "yee-settings-system-timezone.ppm"
-            zone_png = artifacts / "yee-settings-system-timezone.png"
-            cst_ppm = artifacts / "yee-settings-system-cst.ppm"
-            cst_png = artifacts / "yee-settings-system-cst.png"
-            locale_ppm = artifacts / "yee-settings-system-locale.ppm"
-            locale_png = artifacts / "yee-settings-system-locale.png"
-            if hostname_ok and proc_running("yee-settings"):
+            zone_ppm = artifacts / "xyldara-control-system-timezone.ppm"
+            zone_png = artifacts / "xyldara-control-system-timezone.png"
+            cst_ppm = artifacts / "xyldara-control-system-cst.ppm"
+            cst_png = artifacts / "xyldara-control-system-cst.png"
+            locale_ppm = artifacts / "xyldara-control-system-locale.ppm"
+            locale_png = artifacts / "xyldara-control-system-locale.png"
+            if hostname_ok and proc_running("xyldara-control"):
                 # The hostname check left the System pane open: click the
                 # Europe/Berlin chip in the TIME ZONE row.
                 qmp_mouse(*REGION_ZONE_BERLIN)
@@ -4155,7 +4170,7 @@ def run_test(args: argparse.Namespace) -> int:
                 tz_out = run_cmd(
                     "echo; echo tz=$(timedatectl show -p Timezone --value 2>&1 | tr -d '\\n'); "
                     "echo tzname=$(date +%Z); echo tzlink=$(readlink /etc/localtime); "
-                    "yee-settings --system-json; echo YEE_END", "YEE_END", timeout=8.0)
+                    "xyldara-control --system-json; echo XYLDARA_END", "XYLDARA_END", timeout=8.0)
                 tz_plain = strip_ansi(tz_out)
                 tz_json = extract_json(tz_plain)
                 tz_json = tz_json if isinstance(tz_json, dict) else {}
@@ -4180,7 +4195,7 @@ def run_test(args: argparse.Namespace) -> int:
                 cst_out = run_cmd(
                     "echo; echo tz=$(timedatectl show -p Timezone --value 2>&1 | tr -d '\\n'); "
                     "echo tzname=$(date +%Z); echo tzlink=$(readlink /etc/localtime); "
-                    "yee-settings --system-json; echo YEE_END", "YEE_END", timeout=8.0)
+                    "xyldara-control --system-json; echo XYLDARA_END", "XYLDARA_END", timeout=8.0)
                 cst_plain = strip_ansi(cst_out)
                 cst_json = extract_json(cst_plain)
                 cst_json = cst_json if isinstance(cst_json, dict) else {}
@@ -4204,7 +4219,7 @@ def run_test(args: argparse.Namespace) -> int:
                 loc_out = run_cmd(
                     "echo; echo lang=$(grep '^LANG=' /etc/locale.conf); "
                     "echo locavail=$(locale -a 2>/dev/null | grep -ci '^de_DE'); "
-                    "yee-settings --system-json; echo YEE_END", "YEE_END", timeout=8.0)
+                    "xyldara-control --system-json; echo XYLDARA_END", "XYLDARA_END", timeout=8.0)
                 loc_plain = strip_ansi(loc_out)
                 loc_json = extract_json(loc_plain)
                 loc_json = loc_json if isinstance(loc_json, dict) else {}
@@ -4223,9 +4238,9 @@ def run_test(args: argparse.Namespace) -> int:
                 )
                 # The CLI rejects ids outside the list and keeps the state.
                 neg_out = run_cmd(
-                    "echo; yee-settings --system-action set-timezone Mars/Olympus; echo tzrc=$?; "
-                    "yee-settings --system-action set-locale xx_XX.UTF-8; echo locrc=$?; "
-                    "yee-settings --system-json; echo YEE_END", "YEE_END", timeout=15.0)
+                    "echo; xyldara-control --system-action set-timezone Mars/Olympus; echo tzrc=$?; "
+                    "xyldara-control --system-action set-locale xx_XX.UTF-8; echo locrc=$?; "
+                    "xyldara-control --system-json; echo XYLDARA_END", "XYLDARA_END", timeout=15.0)
                 neg_plain = strip_ansi(neg_out)
                 neg_json = extract_json(neg_plain)
                 neg_json = neg_json if isinstance(neg_json, dict) else {}
@@ -4237,11 +4252,11 @@ def run_test(args: argparse.Namespace) -> int:
                 )
                 # Restore the live defaults with the CLI.
                 rs_out = run_cmd(
-                    "echo; yee-settings --system-action set-locale C.UTF-8; echo locok=$?; "
-                    "yee-settings --system-action set-timezone UTC; echo tzok=$?; "
+                    "echo; xyldara-control --system-action set-locale C.UTF-8; echo locok=$?; "
+                    "xyldara-control --system-action set-timezone UTC; echo tzok=$?; "
                     "echo lang=$(grep '^LANG=' /etc/locale.conf); "
                     "echo tzname=$(date +%Z); echo tzlink=$(readlink /etc/localtime); "
-                    "yee-settings --system-json; echo YEE_END", "YEE_END", timeout=15.0)
+                    "xyldara-control --system-json; echo XYLDARA_END", "XYLDARA_END", timeout=15.0)
                 rs_plain = strip_ansi(rs_out)
                 rs_json = extract_json(rs_plain)
                 rs_json = rs_json if isinstance(rs_json, dict) else {}
@@ -4276,18 +4291,18 @@ def run_test(args: argparse.Namespace) -> int:
             # new sessions). The CLI rejects unknown layouts and restores us.
             KB_CHIP_DE = (499, 591)
             KB_MSG_BOX = (360, 604, 900, 626)
-            kb_ppm = artifacts / "yee-settings-system-keyboard.ppm"
-            kb_png = artifacts / "yee-settings-system-keyboard.png"
+            kb_ppm = artifacts / "xyldara-control-system-keyboard.ppm"
+            kb_png = artifacts / "xyldara-control-system-keyboard.png"
             keyboard_ok = False
             keyboard_detail = "System pane regional check not passed"
-            if region_ok and proc_running("yee-settings"):
+            if region_ok and proc_running("xyldara-control"):
                 qmp_mouse(*KB_CHIP_DE)
                 time.sleep(1.8)
                 kb_out = run_cmd(
                     "echo; echo keymap=$(grep '^KEYMAP=' /etc/vconsole.conf 2>/dev/null); "
                     "echo xkbvar=$(grep -c '^XKB_DEFAULT_LAYOUT=de$' /etc/xdg/labwc/environment 2>/dev/null); "
                     "echo kbdloc=$(localectl status 2>/dev/null | grep -i 'VC Keymap' | tr -s ' '); "
-                    "yee-settings --system-json; echo YEE_END", "YEE_END", timeout=8.0)
+                    "xyldara-control --system-json; echo XYLDARA_END", "XYLDARA_END", timeout=8.0)
                 kb_plain = strip_ansi(kb_out)
                 kb_json = extract_json(kb_plain)
                 kb_json = kb_json if isinstance(kb_json, dict) else {}
@@ -4302,8 +4317,8 @@ def run_test(args: argparse.Namespace) -> int:
                 )
                 # The CLI rejects a layout outside the list and keeps de.
                 kb_neg_out = run_cmd(
-                    "echo; yee-settings --system-action set-keymap xx; echo kbkrc=$?; "
-                    "yee-settings --system-json; echo YEE_END", "YEE_END", timeout=10.0)
+                    "echo; xyldara-control --system-action set-keymap xx; echo kbkrc=$?; "
+                    "xyldara-control --system-json; echo XYLDARA_END", "XYLDARA_END", timeout=10.0)
                 kb_neg_plain = strip_ansi(kb_neg_out)
                 kb_neg_json = extract_json(kb_neg_plain)
                 kb_neg_json = kb_neg_json if isinstance(kb_neg_json, dict) else {}
@@ -4311,10 +4326,10 @@ def run_test(args: argparse.Namespace) -> int:
                              and kb_neg_json.get("keyboard") == "de")
                 # Restore the live default with the CLI.
                 kb_rs_out = run_cmd(
-                    "echo; yee-settings --system-action set-keymap us; echo kbok=$?; "
+                    "echo; xyldara-control --system-action set-keymap us; echo kbok=$?; "
                     "echo keymap=$(grep '^KEYMAP=' /etc/vconsole.conf 2>/dev/null); "
                     "echo xkbvar=$(grep -c '^XKB_DEFAULT_LAYOUT=us$' /etc/xdg/labwc/environment 2>/dev/null); "
-                    "yee-settings --system-json; echo YEE_END", "YEE_END", timeout=10.0)
+                    "xyldara-control --system-json; echo XYLDARA_END", "XYLDARA_END", timeout=10.0)
                 kb_rs_plain = strip_ansi(kb_rs_out)
                 kb_rs_json = extract_json(kb_rs_plain)
                 kb_rs_json = kb_rs_json if isinstance(kb_rs_json, dict) else {}
@@ -4341,8 +4356,8 @@ def run_test(args: argparse.Namespace) -> int:
 
             # System pane network proxy: the NETWORK PROXY card sits below the
             # KEYBOARD card, below the fold; the mouse wheel scrolls the System
-            # pane to it. Apply writes /etc/yeeyee/proxy.conf and
-            # /etc/profile.d/yee-proxy.sh (new login shells get http_proxy,
+            # pane to it. Apply writes /etc/xyldara/proxy.conf and
+            # /etc/profile.d/xyldara-proxy.sh (new login shells get http_proxy,
             # https_proxy, HTTP_PROXY, HTTPS_PROXY and no_proxy). Clear removes
             # both files.
             PROXY_SCROLL_TO = (700, 450)
@@ -4350,15 +4365,15 @@ def run_test(args: argparse.Namespace) -> int:
             PROXY_APPLY = (670, 408)
             PROXY_CLEAR = (742, 408)
             PROXY_MSG_BOX = (360, 432, 900, 452)
-            proxy_before_ppm = artifacts / "yee-settings-system-proxy-before.ppm"
-            proxy_before_png = artifacts / "yee-settings-system-proxy-before.png"
-            proxy_ppm = artifacts / "yee-settings-system-proxy.ppm"
-            proxy_png = artifacts / "yee-settings-system-proxy.png"
-            proxy_cleared_ppm = artifacts / "yee-settings-system-proxy-cleared.ppm"
-            proxy_cleared_png = artifacts / "yee-settings-system-proxy-cleared.png"
+            proxy_before_ppm = artifacts / "xyldara-control-system-proxy-before.ppm"
+            proxy_before_png = artifacts / "xyldara-control-system-proxy-before.png"
+            proxy_ppm = artifacts / "xyldara-control-system-proxy.ppm"
+            proxy_png = artifacts / "xyldara-control-system-proxy.png"
+            proxy_cleared_ppm = artifacts / "xyldara-control-system-proxy-cleared.ppm"
+            proxy_cleared_png = artifacts / "xyldara-control-system-proxy-cleared.png"
             proxy_ok = False
             proxy_detail = "System pane keyboard check not passed"
-            if keyboard_ok and proc_running("yee-settings"):
+            if keyboard_ok and proc_running("xyldara-control"):
                 qmp_pointer(*PROXY_SCROLL_TO)
                 qmp_wheel(4)
                 time.sleep(0.9)
@@ -4372,11 +4387,11 @@ def run_test(args: argparse.Namespace) -> int:
                 qmp_mouse(*PROXY_APPLY)
                 time.sleep(1.6)
                 px_out = run_cmd(
-                    "echo; echo pconf=$(grep -c '^http_proxy=http://proxy.lab:8080$' /etc/yeeyee/proxy.conf 2>/dev/null); "
-                    "echo sconf=$(grep -c '^https_proxy=http://proxy.lab:8080$' /etc/yeeyee/proxy.conf 2>/dev/null); "
-                    "echo script=$(test -f /etc/profile.d/yee-proxy.sh && echo yes || echo no); "
+                    "echo; echo pconf=$(grep -c '^http_proxy=http://proxy.lab:8080$' /etc/xyldara/proxy.conf 2>/dev/null); "
+                    "echo sconf=$(grep -c '^https_proxy=http://proxy.lab:8080$' /etc/xyldara/proxy.conf 2>/dev/null); "
+                    "echo script=$(test -f /etc/profile.d/xyldara-proxy.sh && echo yes || echo no); "
                     "bash -lc 'echo envp=$http_proxy; echo envq=$https_proxy; echo envP=$HTTPS_PROXY; echo envn=$no_proxy' 2>/dev/null; "
-                    "yee-settings --system-json; echo YEE_END", "YEE_END", timeout=8.0)
+                    "xyldara-control --system-json; echo XYLDARA_END", "XYLDARA_END", timeout=8.0)
                 px_plain = strip_ansi(px_out)
                 px_json = extract_json(px_plain)
                 px_json = px_json if isinstance(px_json, dict) else {}
@@ -4396,10 +4411,10 @@ def run_test(args: argparse.Namespace) -> int:
                 )
                 # The CLI rejects non-http(s) values and keeps the saved proxy.
                 px_neg_out = run_cmd(
-                    "echo; yee-settings --system-action set-proxy ftp://proxy.lab:8080; echo pxrc1=$?; "
-                    "yee-settings --system-action set-proxy; echo pxrc2=$?; "
-                    "yee-settings --system-action set-proxy 'not a url'; echo pxrc3=$?; "
-                    "yee-settings --system-json; echo YEE_END", "YEE_END", timeout=12.0)
+                    "echo; xyldara-control --system-action set-proxy ftp://proxy.lab:8080; echo pxrc1=$?; "
+                    "xyldara-control --system-action set-proxy; echo pxrc2=$?; "
+                    "xyldara-control --system-action set-proxy 'not a url'; echo pxrc3=$?; "
+                    "xyldara-control --system-json; echo XYLDARA_END", "XYLDARA_END", timeout=12.0)
                 px_neg_plain = strip_ansi(px_neg_out)
                 px_neg_json = extract_json(px_neg_plain)
                 px_neg_json = px_neg_json if isinstance(px_neg_json, dict) else {}
@@ -4413,10 +4428,10 @@ def run_test(args: argparse.Namespace) -> int:
                 qmp_mouse(*PROXY_CLEAR)
                 time.sleep(1.6)
                 pc_out = run_cmd(
-                    "echo; echo conf=$(test -f /etc/yeeyee/proxy.conf && echo yes || echo no); "
-                    "echo script=$(test -f /etc/profile.d/yee-proxy.sh && echo yes || echo no); "
+                    "echo; echo conf=$(test -f /etc/xyldara/proxy.conf && echo yes || echo no); "
+                    "echo script=$(test -f /etc/profile.d/xyldara-proxy.sh && echo yes || echo no); "
                     "bash -lc 'echo envp=[$http_proxy]; echo envn=[$no_proxy]' 2>/dev/null; "
-                    "yee-settings --system-json; echo YEE_END", "YEE_END", timeout=8.0)
+                    "xyldara-control --system-json; echo XYLDARA_END", "XYLDARA_END", timeout=8.0)
                 pc_plain = strip_ansi(pc_out)
                 pc_json = extract_json(pc_plain)
                 pc_json = pc_json if isinstance(pc_json, dict) else {}
@@ -4441,7 +4456,7 @@ def run_test(args: argparse.Namespace) -> int:
                 )
                 proxy_detail = (
                     f"scroll + proxy field (typed 'proxy.lab:8080') + Apply click -> "
-                    f"/etc/yeeyee/proxy.conf http_proxy/https_proxy set, /etc/profile.d/yee-proxy.sh "
+                    f"/etc/xyldara/proxy.conf http_proxy/https_proxy set, /etc/profile.d/xyldara-proxy.sh "
                     f"present, new login shell env http_proxy={px_json.get('proxy', 'n/a')!r}, "
                     f"green message pixels {px_green}, UI diff {px_diff:.2%}; CLI rejects ftp/empty/bad: "
                     f"{'ok' if px_neg_ok else 'failed'}; Clear click -> files removed, new login shell "
@@ -4457,7 +4472,7 @@ def run_test(args: argparse.Namespace) -> int:
             # Display pane controls: TOP BAR CLOCK buttons (they sit below
             # the SCREEN card: button row y 558-587). Seconds button center
             # (580,572), 24-hour clock button center (442,572). The shell
-            # re-reads /etc/yeeyee/display.conf every 1 s, so wait ~2.3 s
+            # re-reads /etc/xyldara/display.conf every 1 s, so wait ~2.3 s
             # after each click. The top bar is right-aligned: the clock text
             # sits in (1090,6)-(1172,46) just left of the date, and the
             # "Wayland · labwc" pill at its left moves when the clock text gets
@@ -4466,25 +4481,25 @@ def run_test(args: argparse.Namespace) -> int:
             PILL_BOX = (900, 8, 1110, 44)
             DISPLAY_SECONDS = (580, 572)
             DISPLAY_24H = (442, 572)
-            clock_on_ppm = artifacts / "yee-settings-display-clock-seconds.ppm"
-            clock_on_png = artifacts / "yee-settings-display-clock-seconds.png"
-            clock_off_ppm = artifacts / "yee-settings-display-clock-off.ppm"
-            clock_off_png = artifacts / "yee-settings-display-clock-off.png"
-            clock_12_ppm = artifacts / "yee-settings-display-clock-12h.ppm"
-            clock_12_png = artifacts / "yee-settings-display-clock-12h.png"
-            clock_24_ppm = artifacts / "yee-settings-display-clock-24h.ppm"
-            clock_24_png = artifacts / "yee-settings-display-clock-24h.png"
+            clock_on_ppm = artifacts / "xyldara-control-display-clock-seconds.ppm"
+            clock_on_png = artifacts / "xyldara-control-display-clock-seconds.png"
+            clock_off_ppm = artifacts / "xyldara-control-display-clock-off.ppm"
+            clock_off_png = artifacts / "xyldara-control-display-clock-off.png"
+            clock_12_ppm = artifacts / "xyldara-control-display-clock-12h.ppm"
+            clock_12_png = artifacts / "xyldara-control-display-clock-12h.png"
+            clock_24_ppm = artifacts / "xyldara-control-display-clock-24h.ppm"
+            clock_24_png = artifacts / "xyldara-control-display-clock-24h.png"
             display_clock_ok = False
             display_clock_detail = "Display pane check not passed"
 
             def display_state() -> dict:
                 # wlr-randr needs the session socket, which the serial shell lacks.
                 out = run_cmd("echo; XDG_RUNTIME_DIR=/run/user/0 WAYLAND_DISPLAY=wayland-0 "
-                              "yee-settings --display-json; echo YEE_END", "YEE_END", timeout=8.0)
+                              "xyldara-control --display-json; echo XYLDARA_END", "XYLDARA_END", timeout=8.0)
                 data = extract_json(strip_ansi(out))
                 return data if isinstance(data, dict) else {}
 
-            if display_ok and proc_running("yee-settings"):
+            if display_ok and proc_running("xyldara-control"):
                 # The hostname check switched the window back to System: click
                 # the Display sidebar row so the TOP BAR CLOCK buttons are live.
                 qmp_mouse(AUDIO_ROW[0], 386)
@@ -4559,14 +4574,14 @@ def run_test(args: argparse.Namespace) -> int:
             DISPLAY_SCALE_75 = (468, 462)    # 75% button
             DISPLAY_SCALE_100 = (400, 462)   # 100% button
             SCREEN_MSG_BOX = (360, 480, 900, 504)
-            screen_mode_ppm = artifacts / "yee-settings-display-mode-1024.ppm"
-            screen_mode_png = artifacts / "yee-settings-display-mode-1024.png"
-            screen_back_ppm = artifacts / "yee-settings-display-mode-back.ppm"
-            screen_back_png = artifacts / "yee-settings-display-mode-back.png"
-            screen_scaled_ppm = artifacts / "yee-settings-display-scale-75.ppm"
-            screen_scaled_png = artifacts / "yee-settings-display-scale-75.png"
-            screen_rest_ppm = artifacts / "yee-settings-display-scale-back.ppm"
-            screen_rest_png = artifacts / "yee-settings-display-scale-back.png"
+            screen_mode_ppm = artifacts / "xyldara-control-display-mode-1024.ppm"
+            screen_mode_png = artifacts / "xyldara-control-display-mode-1024.png"
+            screen_back_ppm = artifacts / "xyldara-control-display-mode-back.ppm"
+            screen_back_png = artifacts / "xyldara-control-display-mode-back.png"
+            screen_scaled_ppm = artifacts / "xyldara-control-display-scale-75.ppm"
+            screen_scaled_png = artifacts / "xyldara-control-display-scale-75.png"
+            screen_rest_ppm = artifacts / "xyldara-control-display-scale-back.ppm"
+            screen_rest_png = artifacts / "xyldara-control-display-scale-back.png"
             display_screen_ok = False
             display_screen_detail = "Display pane check not passed"
 
@@ -4589,7 +4604,7 @@ def run_test(args: argparse.Namespace) -> int:
                 except (TypeError, ValueError):
                     return 0.0
 
-            if display_ok and proc_running("yee-settings"):
+            if display_ok and proc_running("xyldara-control"):
                 # The clock check left the Display pane open.
                 s0 = display_state()
                 o0 = screen_output(s0)
@@ -4671,8 +4686,8 @@ def run_test(args: argparse.Namespace) -> int:
                 if not (o2.get("width") == 1280 and o2.get("height") == 800
                         and abs(scale4 - 1.0) < 0.001):
                     run_cmd("echo; XDG_RUNTIME_DIR=/run/user/0 WAYLAND_DISPLAY=wayland-0 "
-                            "wlr-randr --output Virtual-1 --mode 1280x800 --scale 1; echo YEE_END",
-                            "YEE_END", timeout=8.0)
+                            "wlr-randr --output Virtual-1 --mode 1280x800 --scale 1; echo XYLDARA_END",
+                            "XYLDARA_END", timeout=8.0)
                     time.sleep(1.5)
             check(names[65], display_screen_ok,
                   display_screen_detail if display_screen_ok
@@ -4682,15 +4697,15 @@ def run_test(args: argparse.Namespace) -> int:
             # reads the volume; then change the sink out-of-band with wpctl
             # (the pane still shows the old value), click Refresh, and the meter
             # must show the new volume. Put the sink back and refresh again.
-            refresh_before_ppm = artifacts / "yee-settings-audio-refresh-before.ppm"
-            refresh_before_png = artifacts / "yee-settings-audio-refresh-before.png"
-            refresh_after_ppm = artifacts / "yee-settings-audio-refresh.ppm"
-            refresh_after_png = artifacts / "yee-settings-audio-refresh.png"
-            refresh_back_ppm = artifacts / "yee-settings-audio-refresh-restored.ppm"
-            refresh_back_png = artifacts / "yee-settings-audio-refresh-restored.png"
+            refresh_before_ppm = artifacts / "xyldara-control-audio-refresh-before.ppm"
+            refresh_before_png = artifacts / "xyldara-control-audio-refresh-before.png"
+            refresh_after_ppm = artifacts / "xyldara-control-audio-refresh.ppm"
+            refresh_after_png = artifacts / "xyldara-control-audio-refresh.png"
+            refresh_back_ppm = artifacts / "xyldara-control-audio-refresh-restored.ppm"
+            refresh_back_png = artifacts / "xyldara-control-audio-refresh-restored.png"
             refresh_ok = False
             refresh_detail = "Display pane check not passed"
-            if display_ok and proc_running("yee-settings"):
+            if display_ok and proc_running("xyldara-control"):
                 qmp_mouse(*AUDIO_ROW)  # Audio row in the Settings sidebar
                 time.sleep(1.3)
                 before_shot = audio_shot(refresh_before_ppm, refresh_before_png)
@@ -4754,15 +4769,15 @@ def run_test(args: argparse.Namespace) -> int:
             # (the desktop clock in the top bar is outside the frame and can
             # tick between the two screenshots). Then set the sink back and
             # press F5 again.
-            f5_before_ppm = artifacts / "yee-settings-audio-f5-before.ppm"
-            f5_before_png = artifacts / "yee-settings-audio-f5-before.png"
-            f5_after_ppm = artifacts / "yee-settings-audio-f5.ppm"
-            f5_after_png = artifacts / "yee-settings-audio-f5.png"
-            f5_back_ppm = artifacts / "yee-settings-audio-f5-restored.ppm"
-            f5_back_png = artifacts / "yee-settings-audio-f5-restored.png"
+            f5_before_ppm = artifacts / "xyldara-control-audio-f5-before.ppm"
+            f5_before_png = artifacts / "xyldara-control-audio-f5-before.png"
+            f5_after_ppm = artifacts / "xyldara-control-audio-f5.ppm"
+            f5_after_png = artifacts / "xyldara-control-audio-f5.png"
+            f5_back_ppm = artifacts / "xyldara-control-audio-f5-restored.ppm"
+            f5_back_png = artifacts / "xyldara-control-audio-f5-restored.png"
             f5_ok = False
             f5_detail = "Refresh button check not passed"
-            if refresh_ok and proc_running("yee-settings"):
+            if refresh_ok and proc_running("xyldara-control"):
                 before_shot = audio_shot(f5_before_ppm, f5_before_png)
                 s0 = sink_state()
                 if not before_shot or s0 is None:
@@ -4831,39 +4846,39 @@ def run_test(args: argparse.Namespace) -> int:
                   f5_detail if f5_ok else f"Settings F5 key failed ({f5_detail})")
 
             # Close Settings and stop the simulated radios before Restart.
-            if wifi_settings_open and proc_running("yee-settings"):
+            if wifi_settings_open and proc_running("xyldara-control"):
                 qmp_key("alt", "f4")
-                wait_gone("yee-settings", 10.0)
+                wait_gone("xyldara-control", 10.0)
                 time.sleep(1.0)
             if wifi_sim_started:
-                run_cmd("/usr/local/bin/yee-wifi-sim stop", "yee-wifi-sim: stopped", timeout=10.0)
+                run_cmd("/usr/local/bin/xyldara-wifi-sim stop", "xyldara-wifi-sim: stopped", timeout=10.0)
                 time.sleep(0.5)
 
             # Hardware test kit: getty@tty2 gives a real-hardware tester a text
-            # console next to the tty1 desktop, and yee-hw-report collects
-            # yee-hwd, network, audio, and rendering facts into a report
+            # console next to the tty1 desktop, and xyldara-hw-report collects
+            # xyldara-hwd, network, audio, and rendering facts into a report
             # bundle. Run it now, while the desktop session (and its PipeWire
             # socket) is up, and read the bundle back over the serial console.
             hwkit_ok = False
             # Use explicit markers and substring checks: the serial console
             # prefixes output lines with OSC 3008 shell-integration escapes.
-            tty2_raw = run_cmd("echo; echo TTY2_STATE=$(systemctl is-active getty@tty2.service); echo YEE_END",
-                               "YEE_END", timeout=6.0)
+            tty2_raw = run_cmd("echo; echo TTY2_STATE=$(systemctl is-active getty@tty2.service); echo XYLDARA_END",
+                               "XYLDARA_END", timeout=6.0)
             tty2_active = "TTY2_STATE=active" in strip_ansi(tty2_raw)
             tty2_note = "active" if tty2_active else f"inactive ({strip_ansi(tty2_raw)[-60:]!r})"
-            run_cmd("rm -rf /tmp/yee-hw-kit; echo YEE_END", "YEE_END", timeout=6.0)
+            run_cmd("rm -rf /tmp/xyldara-hw-kit; echo XYLDARA_END", "XYLDARA_END", timeout=6.0)
             kit_out = run_cmd(
-                "echo; /usr/local/bin/yee-hw-report --tone /tmp/yee-hw-kit; echo HWKIT_RC=$?; echo YEE_END",
-                "YEE_END", timeout=45.0)
+                "echo; /usr/local/bin/xyldara-hw-report --tone /tmp/xyldara-hw-kit; echo HWKIT_RC=$?; echo XYLDARA_END",
+                "XYLDARA_END", timeout=45.0)
             kit_plain = strip_ansi(kit_out)
             kit_match = re.search(r"report bundle written to (\S+)", kit_plain)
             bundle = kit_match.group(1) if kit_match else ""
-            if "HWKIT_RC=0" in kit_plain and bundle.startswith("/tmp/yee-hw-kit/yee-hw-report-"):
-                json_region = run_cmd(f"cat {bundle}/hardware.json; echo; echo YEE_END", "YEE_END", timeout=10.0)
+            if "HWKIT_RC=0" in kit_plain and bundle.startswith("/tmp/xyldara-hw-kit/xyldara-hw-report-"):
+                json_region = run_cmd(f"cat {bundle}/hardware.json; echo; echo XYLDARA_END", "XYLDARA_END", timeout=10.0)
                 kit_json = extract_json(strip_ansi(json_region))
                 rep_region = strip_ansi(run_cmd(
-                    f"cat {bundle}/report.md; echo; echo YEE_REPORT_END", "YEE_REPORT_END", timeout=15.0))
-                rep_start = rep_region.find("# YeeYeeOS hardware test report")
+                    f"cat {bundle}/report.md; echo; echo XYLDARA_REPORT_END", "XYLDARA_REPORT_END", timeout=15.0))
+                rep_start = rep_region.find("# XYLDARA OS hardware test report")
                 tail_marker = "`logs/dmesg.txt`"
                 rep_end = rep_region.rfind(tail_marker)
                 report_md = (rep_region[rep_start:rep_end + len(tail_marker)]
@@ -4874,8 +4889,8 @@ def run_test(args: argparse.Namespace) -> int:
                 files_out = strip_ansi(run_cmd(
                     f"cd {bundle} && for f in logs/*; do echo FILE_$(basename $f); done; "
                     "test -s hardware.json && echo STATE_JSON_OK; "
-                    "test -s report.md && echo STATE_REPORT_OK; echo YEE_END", "YEE_END", timeout=8.0))
-                want_logs = ("yee-hwd-summary.txt", "lspci.txt", "lsusb.txt", "dmesg.txt", "system.txt", "firmware.txt",
+                    "test -s report.md && echo STATE_REPORT_OK; echo XYLDARA_END", "XYLDARA_END", timeout=8.0))
+                want_logs = ("xyldara-hwd-summary.txt", "lspci.txt", "lsusb.txt", "dmesg.txt", "system.txt", "firmware.txt",
                              "kernel-errors.txt", "network-devices.txt", "network-ip.txt",
                              "network-nmcli-show.txt", "network-wifi.txt", "network-probe.txt",
                              "network-dmesg.txt", "audio-alsa.txt", "audio-dmesg.txt",
@@ -4885,7 +4900,7 @@ def run_test(args: argparse.Namespace) -> int:
                 logs_found = [n for n in want_logs if ("FILE_" + n) in files_out]
                 files_ok = "STATE_JSON_OK" in files_out and "STATE_REPORT_OK" in files_out
                 want_sections = (
-                    "## Tester notes", "## Hardware: yee-hwd --summary", "## System: identity",
+                    "## Tester notes", "## Hardware: xyldara-hwd --summary", "## System: identity",
                     "## PCI devices (lspci -nnk)", "## USB devices (lsusb)",
                     "## Network: devices (nmcli device status)", "## Network: addresses and routes (ip)",
                     "## Network: Wi-Fi radio and scan (nmcli)", "## Network: DNS and connectivity probe",
@@ -4899,7 +4914,7 @@ def run_test(args: argparse.Namespace) -> int:
                 j = kit_json if isinstance(kit_json, dict) else {}
                 product = str(j.get("system", {}).get("product", ""))
                 json_ok = (
-                    j.get("tool") == "yee-hwd" and j.get("schema") == 1
+                    j.get("tool") == "xyldara-hwd" and j.get("schema") == 1
                     and bool(j.get("system", {}).get("vendor")) and bool(product)
                     and bool(j.get("cpu", {}).get("cores"))
                     and len(j.get("gpus", [])) >= 1 and len(j.get("audio", {}).get("cards", [])) >= 1
@@ -4912,7 +4927,7 @@ def run_test(args: argparse.Namespace) -> int:
                     and files_ok
                     and len(logs_found) == len(want_logs)
                     and all(s in report_md for s in want_sections)
-                    and "YeeYeeOS hardware report" in report_md
+                    and "XYLDARA OS hardware report" in report_md
                     and "  Machine: " in report_md
                     and "enp0s2" in report_md and "10.0.2.15" in report_md
                     and "Built-in Audio Analog Stereo" in report_md
@@ -4944,7 +4959,7 @@ def run_test(args: argparse.Namespace) -> int:
             # live ISO again. The check requires the systemd reboot target and
             # kernel "reboot: Restarting system" lines, a second boot to the
             # login screen, a second sign-in (mouse click on the password field
-            # plus root/yeeyee), and the desktop again before Power off.
+            # plus root/xyldara), and the desktop again before Power off.
             # Coordinates on the 1280x800 screen: dock Power (814, 749),
             # Restart button in the Power panel (814, 627).
             restart_ok = False
@@ -4957,10 +4972,10 @@ def run_test(args: argparse.Namespace) -> int:
                     and region_ok and keyboard_ok and proxy_ok and hardware_ok and display_ok
                     and display_clock_ok and display_screen_ok
                     and refresh_ok and f5_ok and hwkit_ok and snap_resize_ok):
-                rs_panel_ppm = artifacts / "yee-power-panel-restart.ppm"
-                rs_panel_png = artifacts / "yee-power-panel-restart.png"
-                boot2_ppm = artifacts / "yee-desktop-restarted.ppm"
-                boot2_png = artifacts / "yee-desktop-restarted.png"
+                rs_panel_ppm = artifacts / "xyldara-power-panel-restart.ppm"
+                rs_panel_png = artifacts / "xyldara-power-panel-restart.png"
+                boot2_ppm = artifacts / "xyldara-desktop-restarted.ppm"
+                boot2_png = artifacts / "xyldara-desktop-restarted.png"
                 qmp_mouse(814, 749)  # Power button in the dock
                 time.sleep(0.9)
                 panel_open, panel_diff = grab(rs_panel_ppm, rs_panel_png, ppm, 0.02)
@@ -5004,19 +5019,19 @@ def run_test(args: argparse.Namespace) -> int:
                     shell2 = False
                     if banner2:
                         for _ in range(3):
-                            out2 = run_cmd("echo YEE_REBOOT_SHELL_OK", "YEE_REBOOT_SHELL_OK", timeout=6.0)
-                            if "YEE_REBOOT_SHELL_OK" in out2:
+                            out2 = run_cmd("echo XYLDARA_REBOOT_SHELL_OK", "XYLDARA_REBOOT_SHELL_OK", timeout=6.0)
+                            if "XYLDARA_REBOOT_SHELL_OK" in out2:
                                 shell2 = True
                                 break
                             time.sleep(1.0)
-                    greeter_ppm = artifacts / "yee-login-restarted.ppm"
-                    greeter_png = artifacts / "yee-login-restarted.png"
+                    greeter_ppm = artifacts / "xyldara-login-restarted.ppm"
+                    greeter_png = artifacts / "xyldara-login-restarted.png"
                     greeter2 = login2 = desktop2 = False
                     login2_ready = wait_journal_count(
-                        "YEEYEEOS_LOGIN_READY version=0.7.0", 1, 60.0) if shell2 else False
+                        "XYLDARA_LOGIN_READY version=0.7.0", 1, 60.0) if shell2 else False
                     if login2_ready:
                         time.sleep(1.0)
-                        greeter2 = proc_running("yee-lockscreen") and not proc_running("yee-shell")
+                        greeter2 = proc_running("xyldara-lockscreen") and not proc_running("xyldara-shell")
                         if greeter2 and qmp_screendump(str(greeter_ppm)) and greeter_ppm.is_file():
                             ppm_to_png(greeter_ppm, greeter_png)
                             greeter2 = greeter_png.stat().st_size > 8000
@@ -5024,11 +5039,11 @@ def run_test(args: argparse.Namespace) -> int:
                             greeter2 = False
                         qmp_mouse(640, 448)  # click the password field
                         time.sleep(0.5)
-                        qmp_type("yeeyee")
+                        qmp_type("xyldara")
                         qmp_key("ret")
-                        login2 = wait_journal_count("YEEYEEOS_LOGIN_SUCCESS", 1, 12.0)
-                    shell2_up = wait_proc("yee-shell", 25.0) if login2 else False
-                    lockscreen2_gone = wait_gone("yee-lockscreen", 10.0) if login2 else False
+                        login2 = wait_journal_count("XYLDARA_LOGIN_SUCCESS", 1, 12.0)
+                    shell2_up = wait_proc("xyldara-shell", 25.0) if login2 else False
+                    lockscreen2_gone = wait_gone("xyldara-lockscreen", 10.0) if login2 else False
                     desktop2_diff = 1.0
                     if login2 and shell2_up and lockscreen2_gone:
                         time.sleep(2.0)
@@ -5054,8 +5069,8 @@ def run_test(args: argparse.Namespace) -> int:
             # Final check: dock Power -> Power off button -> clean VM shutdown.
             # Coordinates on the 1280x800 screen: dock Power (814, 749),
             # Power off button in the Power panel (923, 627).
-            po_panel_ppm = artifacts / "yee-power-panel-poweroff.ppm"
-            po_panel_png = artifacts / "yee-power-panel-poweroff.png"
+            po_panel_ppm = artifacts / "xyldara-power-panel-poweroff.ppm"
+            po_panel_png = artifacts / "xyldara-power-panel-poweroff.png"
             poweroff_ok = False
             poweroff_detail = "Power panel Restart check not passed"
             if restart_ok:
@@ -5131,7 +5146,7 @@ def run_test(args: argparse.Namespace) -> int:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--iso", default=str(ROOT / "build/iso-out/yeeyeeos-0.7.0-dev-x86_64.iso"))
+    parser.add_argument("--iso", default=str(ROOT / "build/iso-out/xyldaraos-0.7.0-dev-x86_64.iso"))
     parser.add_argument("--artifacts", default=str(ROOT / "build/iso-test-artifacts"))
     parser.add_argument("--keep", action="store_true")
     return run_test(parser.parse_args())

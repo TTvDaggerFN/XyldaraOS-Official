@@ -1,20 +1,20 @@
-YeeYeeOS Linux 0.7.0 Developer Preview (System Integration)
-YeeYeeDevelopment  -  Linux handles the hardware; YeeYee builds the experience.
+XYLDARA OS 0.7.0 Developer Preview (System Integration)
+YeeYeeDevelopment  -  Beyond the Expected.
 
 This is a live development image. It boots from the ISO and keeps nothing
-you change in RAM after reboot. tty1 starts the YeeYeeOS login manager on
-labwc (Wayland); after sign-in it starts the Qt 6/QML YeeYeeOS desktop.
+you change in RAM after reboot. tty1 starts the XYLDARA OS login manager on
+labwc (Wayland); after sign-in it starts the Qt 6/QML XYLDARA OS desktop.
 This serial console stays a root shell. There is no installer yet.
 
-Live image desktop password: yeeyee   (root account, checked with PAM)
+Live image desktop passwords: root: xyldara   xyldara: xyldarauser   (checked with PAM)
 Super+L locks the session. NetworkManager manages wired and Wi-Fi connections:
   nmcli device status   nmcli device wifi list   nmcli radio wifi on
-Or use YeeYee Settings > Network in the desktop.
+Or use Xyldara Control > Network in the desktop.
 
-Try: yee-welcome   yee-hwd --summary   yee-files --list /usr/share/yeeyee
-     yee-settings --network-json   cat /etc/os-release   uname -r
+Try: xyldara-welcome   xyldara-hwd --summary   xyldara-files --list /usr/share/xyldara
+     xyldara-control --network-json   cat /etc/os-release   uname -r
 
 Hardware test kit: Ctrl+Alt+F2 opens a text console next to the desktop
-(login root / yeeyee). Mount a USB stick at /mnt and run
-  yee-hw-report --tone /mnt
+(login root / xyldara). Mount a USB stick at /mnt and run
+  xyldara-hw-report --tone /mnt
 to save a hardware report bundle (report.md, hardware.json, logs/).

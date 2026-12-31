@@ -4,8 +4,8 @@ Reports from physical machines live here. One folder per run:
 
 ```
 docs/test-evidence/hardware/<YYYY-MM-DD>-<machine>/
-  report.md        yee-hw-report bundle: tester notes and all facts
-  hardware.json    yee-hwd --json output from the same run
+  report.md        xyldara-hw-report bundle: tester notes and all facts
+  hardware.json    xyldara-hwd --json output from the same run
   logs/            raw command output and dmesg.txt
   serial.log       optional: ttyS0 capture from a USB-serial adapter
   *.jpg            optional: photos of the screen, labels, ports
@@ -13,7 +13,7 @@ docs/test-evidence/hardware/<YYYY-MM-DD>-<machine>/
 
 The kit that produces the bundle is in
 [docs/HARDWARE_TEST_KIT.md](../../HARDWARE_TEST_KIT.md). Copy the
-`yee-hw-report-*` folder from the USB stick unchanged. Review `report.md` and
+`xyldara-hw-report-*` folder from the USB stick unchanged. Review `report.md` and
 `hardware.json` before you commit: remove Wi-Fi passwords, MAC addresses, DMI
 identifiers, and network names you do not want to publish.
 

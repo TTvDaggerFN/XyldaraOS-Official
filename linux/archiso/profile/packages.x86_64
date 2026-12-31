@@ -1,4 +1,4 @@
-# YeeYeeOS Linux 0.7.0 live image packages (x86_64, UEFI-only development ISO).
+# XYLDARA OS 0.7.0 live image packages (x86_64, UEFI-only development ISO).
 # Base userland, Linux kernel, archiso initramfs hooks, networking, disk tools,
 # firmware/microcode for physical laptops (Lenovo B50 target), and the
 # Wayland + Qt 6/QML desktop: labwc compositor, layer-shell shell, PipeWire,
@@ -47,7 +47,7 @@ linux-firmware-realtek
 linux-firmware-ti
 
 # 0.7.0 desktop: labwc (wlroots stacking compositor with window management),
-# layer-shell for the YeeYeeOS shell, Qt 6 / QML runtime, and PipeWire audio.
+# layer-shell for the XYLDARA OS shell, Qt 6 / QML runtime, and PipeWire audio.
 labwc
 seatd
 wlr-randr
@@ -73,7 +73,7 @@ networkmanager
 
 # Wi-Fi test support: mac80211_hwsim (in linux) creates virtual radios,
 # hostapd runs a simulated access point, iw configures it, and dnsmasq
-# hands out DHCP leases. Used by yee-wifi-sim in QEMU test runs only; nothing
+# hands out DHCP leases. Used by xyldara-wifi-sim in QEMU test runs only; nothing
 # is started at boot.
 hostapd
 iw

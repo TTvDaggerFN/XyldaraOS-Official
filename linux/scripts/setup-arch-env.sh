@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# SPDX-License-Identifier: LicenseRef-YeeYeeOS-Proprietary
+# SPDX-License-Identifier: LicenseRef-XyldaraOS-Proprietary
 # Prepare an Arch Linux build environment under build/arch/root.x86_64 using
 # the official Arch bootstrap tarball and a static proot binary. This lets a
 # non-root Linux host run pacman, mkinitcpio, and compile the Qt 6/QML shell.
@@ -10,9 +10,9 @@ BUILD="$ROOT_DIR/build"
 ARCH_DIR="$BUILD/arch"
 ROOTS="$ARCH_DIR/root.x86_64"
 PROOT="$BUILD/tools/proot"
-BOOTSTRAP_URL="${YEE_BOOTSTRAP_URL:-https://geo.mirror.pkgbuild.com/iso/latest/archlinux-bootstrap-x86_64.tar.zst}"
-PROOT_URL="${YEE_PROOT_URL:-https://proot.gitlab.io/proot/bin/proot}"
-MIRROR="${YEE_ARCH_MIRROR:-https://geo.mirror.pkgbuild.com}"
+BOOTSTRAP_URL="${XYLDARA_BOOTSTRAP_URL:-https://geo.mirror.pkgbuild.com/iso/latest/archlinux-bootstrap-x86_64.tar.zst}"
+PROOT_URL="${XYLDARA_PROOT_URL:-https://proot.gitlab.io/proot/bin/proot}"
+MIRROR="${XYLDARA_ARCH_MIRROR:-https://geo.mirror.pkgbuild.com}"
 
 mkdir -p "$ARCH_DIR" "$BUILD/tools"
 

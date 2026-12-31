@@ -1,27 +1,27 @@
 {
-  "iso": "/workspace/chats/8207515a5ea64b463d6ad46a/build/iso-out/yeeyeeos-0.7.0-dev-x86_64.iso",
-  "iso_sha256": "4e0b1e44f147a71bb5a8568a0d06bea8f34590718c7468b4c0e559a1d9164eb5",
+  "iso": "/workspace/chats/8207515a5ea64b463d6ad46a/build/iso-out/xyldaraos-0.7.0-dev-x86_64.iso",
+  "iso_sha256": "d65ad9c8b62ed2481f756c92bbc0dade6d98233c88bb59d6f6e50aba4d583514",
   "emulator": "qemu-system-x86_64",
   "firmware": "/workspace/homes/8207515a5ea64b463d6ad46a/toolchain/root/usr/share/OVMF",
   "acceleration": "kvm",
   "suite": "linux-iso-boot",
-  "duration_seconds": 1141.74,
+  "duration_seconds": 1151.06,
   "failures": [],
   "checks": [
     {
-      "name": "ISO boots under UEFI/OVMF to systemd and prints the YeeYeeOS Linux 0.7.0 release marker",
+      "name": "ISO boots under UEFI/OVMF to systemd and prints the XYLDARA OS 0.7.0 release marker",
       "ok": true,
       "detail": "marker seen"
     },
     {
-      "name": "Serial autologin reaches a root shell and the YeeYeeOS welcome banner",
+      "name": "Serial autologin reaches a root shell and the XYLDARA OS welcome banner",
       "ok": true,
       "detail": "serial autologin shell + welcome banner"
     },
     {
-      "name": "os-release identifies YeeYeeOS Linux 0.7.0 (Arch Linux base)",
+      "name": "os-release identifies XYLDARA OS 0.7.0 (Arch Linux base)",
       "ok": true,
-      "detail": "os-release matches YeeYeeOS Linux 0.7.0"
+      "detail": "os-release matches XYLDARA OS 0.7.0"
     },
     {
       "name": "Linux kernel and x86_64 userland are running from the live ISO",
@@ -29,29 +29,29 @@
       "detail": "uname Linux x86_64 + /proc/version"
     },
     {
-      "name": "Hostname, live-ISO kernel command line, and YeeYeeOS tools are installed",
+      "name": "Hostname, live-ISO kernel command line, and XYLDARA OS tools are installed",
       "ok": true,
-      "detail": "hostname=yee-live, archisobasedir=yee, 10 YeeYee tools present"
+      "detail": "hostname=xyldara-live, archisobasedir=xyldara, 11 Xyldara tools present"
     },
     {
       "name": "Firmware, microcode, NetworkManager, resolved, labwc, layer-shell-qt, PipeWire and login tools are in the image",
       "ok": true,
-      "detail": "firmware 402 MiB, 8/9 vendor sets, ucode, NetworkManager+resolved+yee-hwd enabled, login/PAM/NetworkManager/labwc/layer-shell/PipeWire tools"
+      "detail": "firmware 402 MiB, 8/9 vendor sets, ucode, NetworkManager+resolved+xyldara-hwd enabled, login/PAM/NetworkManager/labwc/layer-shell/PipeWire tools"
     },
     {
-      "name": "yee-hwd reports CPU, memory, GPU, network, storage, audio and firmware data",
+      "name": "xyldara-hwd reports CPU, memory, GPU, network, storage, audio and firmware data",
       "ok": true,
       "detail": "cpu=2 cores, mem=1447 MiB, gpus=1, ifaces=['enp0s2'], disks=['/dev/sr0'], audio_cards=1, ucode=['intel', 'amd']"
     },
     {
-      "name": "yee-files lists folders from the live image",
+      "name": "xyldara-files lists folders from the live image",
       "ok": true,
-      "detail": "yee-files backend lists /usr/share/yeeyee (shell, settings, files)"
+      "detail": "xyldara-files backend lists /usr/share/xyldara (shell, settings, files)"
     },
     {
-      "name": "The YeeYeeOS login manager shows the login screen on tty1 (labwc + ext-session-lock, session picker with root and yee)",
+      "name": "The XYLDARA OS login manager shows the login screen on tty1 (labwc + ext-session-lock, session picker with root and xyldara)",
       "ok": true,
-      "detail": "login screen rendered (1280x800, lit=55.43%, accent=0.44%), yee-lockscreen running, yee-shell not started, session picker accounts=root,yee"
+      "detail": "login screen rendered (1280x800, lit=55.56%, accent=0.36%), xyldara-lockscreen running, xyldara-shell not started, session picker accounts=root,xyldara"
     },
     {
       "name": "The login screen ignores typing until the password field is clicked, then rejects a wrong password",
@@ -59,34 +59,34 @@
       "detail": "click outside unfocused the field (diff 0.17%), typing ignored=True, click on field focused it (diff 0.17%); wrong password rejected by PAM, login screen stayed up, error shown (diff 1.97%)"
     },
     {
-      "name": "The login screen session picker selects yee: PAM rejects root's password for yee and accepts yee's password, starting the session as yee",
+      "name": "The login screen session picker selects xyldara: PAM rejects root's password for xyldara and accepts xyldara's password, starting the session as xyldara",
       "ok": true,
-      "detail": "clicked the yee chip in the session picker (diff 2.43% vs root login screen), PAM rejected root's password for yee (error diff 1.97%, failed user=yee), yee's own password signed in (user=yee), yee-login switched to yee (uid 1000), greeter exited"
+      "detail": "clicked the xyldara chip in the session picker (diff 2.52% vs root login screen), PAM rejected root's password for xyldara (error diff 2.08%, failed user=xyldara), xyldara's own password signed in (user=xyldara), xyldara-login switched to xyldara (uid 1000), greeter exited"
     },
     {
-      "name": "The yee desktop runs as yee (labwc, yee-shell, PipeWire, runtime dir)",
+      "name": "The xyldara desktop runs as xyldara (labwc, xyldara-shell, PipeWire, runtime dir)",
       "ok": true,
-      "detail": "yee session processes owned by yee (labwc, yee-shell, pipewire, wireplumber), HOME=/home/yee, XDG_RUNTIME_DIR=/run/user/1000 (mode 700), yee desktop 1280x800 lit=26.29% (saved as yee-desktop-yee.png)"
+      "detail": "xyldara session processes owned by xyldara (labwc, xyldara-shell, pipewire, wireplumber), HOME=/home/xyldara, XDG_RUNTIME_DIR=/run/user/1000 (mode 700), xyldara desktop 1280x800 lit=30.60% (saved as xyldara-desktop-xyldara.png)"
     },
     {
-      "name": "Per-user Settings run as yee: clock format, keyboard layout, and proxy stay in /home/yee, the yee shell follows the yee clock, and system-wide changes need root",
+      "name": "Per-user Settings run as xyldara: clock format, keyboard layout, and proxy stay in /home/xyldara, the xyldara shell follows the xyldara clock, and system-wide changes need root",
       "ok": true,
-      "detail": "Settings opened as yee from the Start launcher (window diff 30.93%, yee-settings owner yee); CLI as yee: perUser=True, system-wide hostname/time zone/language refused (host still yee-live, tz UTC); Deutsch chip click -> /home/yee/.config/yeeyee/keyboard.conf layout=de (yee:yee), /etc/vconsole.conf KEYMAP=de lines 0, JSON keyboard 'de', green message pixels 769, UI diff 0.48%; proxy field + Apply click -> /home/yee/.config/yeeyee/proxy.conf http_proxy/https_proxy=http://proxy.lab:8080 (yee:yee), /etc/yeeyee/proxy.conf and /etc/profile.d/yee-proxy.sh not written, JSON proxy 'http://proxy.lab:8080', green pixels 781, UI diff 11.55%; CLI rejects ftp:// and empty: ok; Display 24-hour click -> yee-shell top bar clock 224 -> 296 bright pixels, pill x 981 -> 959, /home/yee/.config/yeeyee/display.conf clock24=0 (yee:yee), /etc/yeeyee/display.conf clock24=0 lines 0, JSON clock24=False, path '/home/yee/.config/yeeyee/display.conf'; yee session audio available=True outputs=1, wlr-randr display 1280x800 scale 1; Alt+F4 closed Settings (desktop diff 0.23%); flags peruser=True deny=True open=True kb=True px=True ck=True closed=True audio=True disp=True"
+      "detail": "Settings opened as xyldara from the Start launcher (window diff 31.71%, xyldara-control owner xyldara); CLI as xyldara: perUser=True, system-wide hostname/time zone/language refused (host still xyldara-live, tz UTC); Deutsch chip click -> /home/xyldara/.config/xyldara/keyboard.conf layout=de (xyldara:xyldara), /etc/vconsole.conf KEYMAP=de lines 0, JSON keyboard 'de', green message pixels 769, UI diff 0.48%; proxy field + Apply click -> /home/xyldara/.config/xyldara/proxy.conf http_proxy/https_proxy=http://proxy.lab:8080 (xyldara:xyldara), /etc/xyldara/proxy.conf and /etc/profile.d/xyldara-proxy.sh not written, JSON proxy 'http://proxy.lab:8080', green pixels 781, UI diff 11.53%; CLI rejects ftp:// and empty: ok; Display 24-hour click -> xyldara-shell top bar clock 233 -> 313 bright pixels, pill x 981 -> 959, /home/xyldara/.config/xyldara/display.conf clock24=0 (xyldara:xyldara), /etc/xyldara/display.conf clock24=0 lines 0, JSON clock24=False, path '/home/xyldara/.config/xyldara/display.conf'; xyldara session audio available=True outputs=1, wlr-randr display 1280x800 scale 1; Alt+F4 closed Settings (desktop diff 0.22%); flags peruser=True deny=True open=True kb=True px=True ck=True closed=True audio=True disp=True"
     },
     {
-      "name": "A second yee sign-in applies the per-user keyboard layout, proxy, and clock; ending the yee session returns to the login screen",
+      "name": "A second xyldara sign-in applies the per-user keyboard layout, proxy, and clock; ending the xyldara session returns to the login screen",
       "ok": true,
-      "detail": "ended the yee session (YEEYEEOS_SESSION_END user=yee, login screen back diff 0.11%, no yee process); clicked the yee chip and signed in again: yee-shell environment has http_proxy/https_proxy/HTTP_PROXY/HTTPS_PROXY=http://proxy.lab:8080, user labwc environment XKB_DEFAULT_LAYOUT=de lines 1, yee desktop 1280x800, top bar clock 224 -> 321 bright pixels (12-hour); ended the second session: login screen back=True, no yee process=True"
+      "detail": "ended the xyldara session (XYLDARA_SESSION_END user=xyldara, login screen back diff 0.16%, no xyldara process); clicked the xyldara chip and signed in again: xyldara-shell environment has http_proxy/https_proxy/HTTP_PROXY/HTTPS_PROXY=http://proxy.lab:8080, user labwc environment XKB_DEFAULT_LAYOUT=de lines 1, xyldara desktop 1280x800, top bar clock 233 -> 323 bright pixels (12-hour); ended the second session: login screen back=True, no xyldara process=True"
     },
     {
-      "name": "The session picker signs in as root after the yee sessions and starts the root desktop session",
+      "name": "The session picker signs in as root after the xyldara sessions and starts the root desktop session",
       "ok": true,
-      "detail": "clicked the root chip in the session picker, clicked the password field, PAM accepted root/yeeyee, yee-session started as root, login greeter exited, yee-shell runs as root"
+      "detail": "clicked the root chip in the session picker, clicked the password field, PAM accepted root/xyldara, xyldara-session started as root, login greeter exited, xyldara-shell runs as root"
     },
     {
-      "name": "labwc and the layer-shell yee-shell run on tty1 with Wayland + software Qt Quick",
+      "name": "labwc and the layer-shell xyldara-shell run on tty1 with Wayland + software Qt Quick",
       "ok": true,
-      "detail": "labwc + layer-shell yee-shell on Wayland (software Qt Quick), ready marker seen"
+      "detail": "labwc + layer-shell xyldara-shell on Wayland (software Qt Quick), ready marker seen"
     },
     {
       "name": "PipeWire and WirePlumber audio services are running",
@@ -94,7 +94,7 @@
       "detail": "pipewire + wireplumber running"
     },
     {
-      "name": "NetworkManager manages the wired device with DHCP (yee-settings --network-json)",
+      "name": "NetworkManager manages the wired device with DHCP (xyldara-control --network-json)",
       "ok": true,
       "detail": "NetworkManager 1.58.1-3 active, enp0s2 connected, ip4=['10.0.2.15/24'], mac='52:54:00:12:34:56', connection='Wired connection 1'"
     },
@@ -104,174 +104,174 @@
       "detail": "disconnect rc=0 & device down=True, connect rc=0 & DHCP back=True, wifi radio off/on=True"
     },
     {
-      "name": "The YeeYeeOS desktop renders over labwc (1280x800 screendump)",
+      "name": "The XYLDARA OS desktop renders over labwc (1280x800 screendump)",
       "ok": true,
-      "detail": "1280x800, lit=26.29%, accent=0.35%, bright=2.05%"
+      "detail": "1280x800, lit=30.60%, accent=0.30%, bright=2.27%"
     },
     {
-      "name": "Start launcher opens with F10 (labwc keybind -> yee-shell)",
+      "name": "Start launcher opens with F10 (labwc keybind -> xyldara-shell)",
       "ok": true,
-      "detail": "lit 26.29% -> 42.00%"
+      "detail": "lit 30.60% -> 46.17%"
     },
     {
-      "name": "Enter in the Start launcher opens YeeYee Settings as a labwc window",
+      "name": "Enter in the Start launcher opens Xyldara Control as a labwc window",
       "ok": true,
-      "detail": "window rendered, screen diff 30.9% vs desktop"
+      "detail": "window rendered, screen diff 31.7% vs desktop"
     },
     {
-      "name": "YeeYee Settings switches to the Network pane (NetworkManager devices list)",
+      "name": "Xyldara Control switches to the Network pane (NetworkManager devices list)",
       "ok": true,
       "detail": "Network pane rendered (screen diff 17.8% vs System pane)"
     },
     {
-      "name": "Mouse clicks on the Disconnect and Connect buttons in YeeYee Settings work",
+      "name": "Mouse clicks on the Disconnect and Connect buttons in Xyldara Control work",
       "ok": true,
       "detail": "Disconnect click -> device down=True (UI diff 16.6%); Connect click -> DHCP back=True (UI diff 0.8%)"
     },
     {
-      "name": "The mouse Wi-Fi button in YeeYee Settings turns the Wi-Fi radio off and on",
+      "name": "The mouse Wi-Fi button in Xyldara Control turns the Wi-Fi radio off and on",
       "ok": true,
-      "detail": "Wi-Fi click -> radio off=True (UI diff 0.8%), click again -> radio on=True (UI diff 0.05%)"
+      "detail": "Wi-Fi click -> radio off=True (UI diff 0.8%), click again -> radio on=True (UI diff 0.07%)"
     },
     {
       "name": "Alt+F4 closes the Settings window and returns to the desktop",
       "ok": true,
-      "detail": "yee-settings exited; screen diff 0.0% vs desktop"
+      "detail": "xyldara-control exited; screen diff 0.0% vs desktop"
     },
     {
       "name": "The Start launcher search box filters the app rows and Enter opens the matching app",
       "ok": true,
-      "detail": "F10 + typed 'fil' -> launcher row 1 bright pixels 1189 -> 997 (Files row in the first slot), row 2 745 -> 0 (filtered launcher diff 4.3% vs the full launcher); Enter opened YeeYee Files (diff 11.4% vs desktop) and Alt+F4 returned to the desktop (diff 0.0%)"
+      "detail": "F10 + typed 'fil' -> launcher row 1 bright pixels 1189 -> 997 (Files row in the first slot), row 2 745 -> 0 (filtered launcher diff 4.3% vs the full launcher); Enter opened Xyldara Files (diff 14.0% vs desktop) and Alt+F4 returned to the desktop (diff 0.0%)"
     },
     {
-      "name": "Super+E launches YeeYee Files and its window renders",
+      "name": "Super+E launches Xyldara Files and its window renders",
       "ok": true,
-      "detail": "window rendered, screen diff 11.4% vs desktop"
+      "detail": "window rendered, screen diff 14.0% vs desktop"
     },
     {
-      "name": "Super+L locks the session with the YeeYeeOS lock screen (ext-session-lock)",
+      "name": "Super+L locks the session with the XYLDARA OS lock screen (ext-session-lock)",
       "ok": true,
-      "detail": "lock screen active, screen diff 49.7% vs desktop, lit=54.31%, accent=0.23%"
+      "detail": "lock screen active, screen diff 53.9% vs desktop, lit=54.30%, accent=0.16%"
     },
     {
       "name": "The lock screen ignores typing until the password field is clicked; wrong stays locked, right unlocks",
       "ok": true,
-      "detail": "click outside unfocused (diff 0.17%), typing ignored=True; click on field + wrong password rejected by PAM (error diff 2.17%), still locked=True; click on field + correct password unlocked, desktop restored (diff 0.0%)"
+      "detail": "click outside unfocused (diff 0.17%), typing ignored=True; click on field + wrong password rejected by PAM (error diff 1.95%), still locked=True; click on field + correct password unlocked, desktop restored (diff 0.0%)"
     },
     {
       "name": "The Power panel opens by mouse click and its Lock button locks the session",
       "ok": true,
-      "detail": "Power panel open (screen diff 4.4% vs desktop); Lock click -> lock screen active (diff 49.7% vs desktop); password unlock -> desktop restored (diff 0.0%)"
+      "detail": "Power panel open (screen diff 4.4% vs desktop); Lock click -> lock screen active (diff 53.9% vs desktop); password unlock -> desktop restored (diff 0.0%)"
     },
     {
-      "name": "Mouse click on the dock Start button opens the Start launcher and its Settings row opens YeeYee Settings",
+      "name": "Mouse click on the dock Start button opens the Start launcher and its Settings row opens Xyldara Control",
       "ok": true,
-      "detail": "Start click opened the launcher (diff 16.6% vs desktop); Settings row click opened YeeYee Settings (diff 30.9% vs desktop)"
+      "detail": "Start click opened the launcher (diff 16.6% vs desktop); Settings row click opened Xyldara Control (diff 31.7% vs desktop)"
     },
     {
-      "name": "Mouse click on the dock Settings button opens YeeYee Settings",
+      "name": "Mouse click on the dock Settings button opens Xyldara Control",
       "ok": true,
-      "detail": "dock Settings click opened YeeYee Settings (diff 31.4% vs desktop)"
+      "detail": "dock Settings click opened Xyldara Control (diff 32.1% vs desktop)"
     },
     {
       "name": "Mouse clicks on the titlebar buttons maximize, restore, and minimize the Settings window",
       "ok": true,
-      "detail": "maximize -> screen diff 33.0% vs the window, titlebar button glyph pixels [14, 42, 13]; maximize click again -> frame (139, 82, 1140, 667) (diff 0.41% vs the window); minimize -> hidden (diff 0.03% vs desktop), running=True; Alt+Tab -> frame (139, 82, 1140, 667) (diff 0.49%)"
+      "detail": "maximize -> screen diff 33.4% vs the window, titlebar button glyph pixels [14, 42, 13]; maximize click again -> frame (139, 82, 1140, 667) (diff 0.41% vs the window); minimize -> hidden (diff 0.03% vs desktop), running=True; Alt+Tab -> frame (139, 82, 1140, 667) (diff 0.48%)"
     },
     {
       "name": "Mouse drag on the Settings titlebar moves the window, and a drag on its right edge resizes it",
       "ok": true,
-      "detail": "titlebar drag (+60,+15) -> frame (199, 96, 1200, 681) (diff 20.1% vs before); right-edge drag (-120,0) -> frame (199, 96, 1080, 681) (diff 4.9%; vacated strip 36703 px changed vs the moved window, 0 px vs the desktop)"
+      "detail": "titlebar drag (+60,+15) -> frame (199, 96, 1200, 681) (diff 20.5% vs before); right-edge drag (-120,0) -> frame (199, 96, 1080, 681) (diff 5.4%; vacated strip 40703 px changed vs the moved window, 0 px vs the desktop)"
     },
     {
       "name": "Mouse click on the Settings titlebar close button closes the window and returns to the desktop",
       "ok": true,
-      "detail": "Close button click -> yee-settings exited, screen diff 0.0% vs desktop"
+      "detail": "Close button click -> xyldara-control exited, screen diff 0.0% vs desktop"
     },
     {
       "name": "Mouse drags snap the Settings window to the left/right edges and corners, and corner drags resize it",
       "ok": true,
-      "detail": "right edge -> frame (640, 52, 1279, 697) (diff 19.8% vs desktop); unsnap -> frame (138, 82, 1139, 667) (diff 2.47%); left edge -> frame (0, 52, 639, 697) (diff 21.0% vs desktop); unsnap left -> frame (138, 82, 1139, 667); top-left corner -> frame (0, 52, 639, 374) (diff 9.8% vs desktop); unsnap quarter -> frame (138, 81, 1139, 666); top edge -> no red border=True, diff 46.1% vs desktop, glyph px [14, 42, 13]; maximize button -> frame (138, 81, 1139, 666) (diff 30.3% vs desktop); bottom-right corner (-80,-40) -> frame (138, 81, 1059, 626) (strips changed 20812/6717 px, vs desktop 0/0 px); top-left corner (+40,+20) -> frame (178, 101, 1059, 626) (strips changed 966/5318 px, vs desktop 0/0 px); closed=True"
+      "detail": "right edge -> frame (640, 52, 1279, 697) (diff 20.5% vs desktop); unsnap -> frame (138, 82, 1139, 667) (diff 2.48%); left edge -> frame (0, 52, 639, 697) (diff 20.7% vs desktop); unsnap left -> frame (138, 82, 1139, 667); top-left corner -> frame (0, 52, 639, 374) (diff 9.9% vs desktop); unsnap quarter -> frame (138, 81, 1139, 666); top edge -> no red border=True, diff 47.2% vs desktop, glyph px [14, 42, 13]; maximize button -> frame (138, 81, 1139, 666) (diff 31.1% vs desktop); bottom-right corner (-80,-40) -> frame (138, 81, 1059, 626) (strips changed 24307/8656 px, vs desktop 0/0 px); top-left corner (+40,+20) -> frame (178, 101, 1059, 626) (strips changed 917/5384 px, vs desktop 0/0 px); closed=True"
     },
     {
-      "name": "Mouse click on the dock Files button opens YeeYee Files",
+      "name": "Mouse click on the dock Files button opens Xyldara Files",
       "ok": true,
-      "detail": "dock Files click opened YeeYee Files (diff 11.8% vs desktop)"
+      "detail": "dock Files click opened Xyldara Files (diff 14.3% vs desktop)"
     },
     {
-      "name": "F2 in YeeYee Files renames a file with the keyboard",
+      "name": "F2 in Xyldara Files renames a file with the keyboard",
       "ok": true,
       "detail": "notes.txt row click + F2 -> rename dialog (UI diff 53.6%, red button pixels 3460); typed 'renamed.txt' + Enter -> /root/lab/renamed.txt has the old content and notes.txt is gone; green status pixels 424"
     },
     {
-      "name": "Copy button in YeeYee Files copies a file and a folder with the mouse",
+      "name": "Copy button in Xyldara Files copies a file and a folder with the mouse",
       "ok": true,
       "detail": "renamed.txt selected; Copy\u2026 click + typed '/root/lab/docs' -> dialog (UI diff 53.6%, red button pixels 3541); Copy button click -> /root/lab/docs/renamed.txt has the content, green status pixels 453; docs folder row click + Copy\u2026 + '/root' + Copy click -> /root/docs has inner.txt and renamed.txt (recursive copy), green status pixels 231, UI diff 0.12% vs after the file copy"
     },
     {
-      "name": "Move button in YeeYee Files moves a file with a typed path and Enter",
+      "name": "Move button in Xyldara Files moves a file with a typed path and Enter",
       "ok": true,
-      "detail": "draft.txt row click + Move\u2026 click + typed '/root/lab/docs' (red button pixels 3532) + Enter -> /root/lab/docs/draft.txt has 'move me' and /root/lab/draft.txt is gone; green status pixels 405, UI diff 2.23% vs before the move"
+      "detail": "draft.txt row click + Move\u2026 click + typed '/root/lab/docs' (red button pixels 3532) + Enter -> /root/lab/docs/draft.txt has 'move me' and /root/lab/draft.txt is gone; green status pixels 405, UI diff 2.22% vs before the move"
     },
     {
-      "name": "Delete key in YeeYee Files deletes a file after a mouse click on Delete",
+      "name": "Delete key in Xyldara Files deletes a file after a mouse click on Delete",
       "ok": true,
       "detail": "temp.txt row click + Delete key -> confirmation dialog (red button pixels 3508), mouse click on Delete -> /root/lab/temp.txt is gone and the other entries remain; green status pixels 236, UI diff 0.33% vs before the delete"
     },
     {
-      "name": "Trash in YeeYee Files moves a file to the Trash and Undo restores it",
+      "name": "Trash in Xyldara Files moves a file to the Trash and Undo restores it",
       "ok": true,
       "detail": "trashme.txt row click + Trash button -> /root/.local/share/Trash/files/trashme.txt with a .trashinfo (Path=/root/lab/trashme.txt), green status pixels 336; Undo click -> file restored and the Trash entry removed, green status pixels 318, UI diff 3.49%"
     },
     {
-      "name": "Multi-select copy in YeeYee Files replaces an existing file after the Replace prompt, and Undo restores it",
+      "name": "Multi-select copy in Xyldara Files replaces an existing file after the Replace prompt, and Undo restores it",
       "ok": true,
       "detail": "renamed.txt click + Ctrl+click undo.txt + Copy\u2026 '/root/lab/docs' + Copy -> Replace prompt (UI diff 54.2%, red button pixels 3468); Replace click -> docs/undo.txt copied and docs/renamed.txt replaced (old copy in Trash), green status pixels 424; Ctrl+Z -> docs/undo.txt removed and the old docs/renamed.txt restored from Trash, green status pixels 298, UI diff 0.11%"
     },
     {
-      "name": "Drag and drop in YeeYee Files moves a file row onto a folder row",
+      "name": "Drag and drop in Xyldara Files moves a file row onto a folder row",
       "ok": true,
       "detail": "drag undo.txt row 3 onto the docs folder row -> /root/lab/docs/undo.txt has 'undo me' and /root/lab/undo.txt is gone; green status pixels 390, UI diff 2.10%"
     },
     {
-      "name": "Rubber-band selection in YeeYee Files selects the rows under the band, and Trash + Ctrl+Z work on both",
+      "name": "Rubber-band selection in Xyldara Files selects the rows under the band, and Trash + Ctrl+Z work on both",
       "ok": true,
-      "detail": "rubber band from the empty list area over rows 1-2 (mid-drag UI diff 5.54%, 37400 changed pixels in the band); Trash click -> both files in the Trash with Path= info and docs/renamed.txt still present, green status pixels 279, UI diff 4.05%; Ctrl+Z -> both files restored and Trash entries removed, green status pixels 261, UI diff 3.41%"
+      "detail": "rubber band from the empty list area over rows 1-2 (mid-drag UI diff 5.54%, 37400 changed pixels in the band); Trash click -> both files in the Trash with Path= info and docs/renamed.txt still present, green status pixels 279, UI diff 4.06%; Ctrl+Z -> both files restored and Trash entries removed, green status pixels 261, UI diff 3.42%"
     },
     {
-      "name": "Drag and drop onto a folder row with a name conflict in YeeYee Files opens the Replace prompt, and Ctrl+Z restores both files",
+      "name": "Drag and drop onto a folder row with a name conflict in Xyldara Files opens the Replace prompt, and Ctrl+Z restores both files",
       "ok": true,
       "detail": "drag renamed.txt row 1 onto the docs folder row while docs/renamed.txt exists -> Replace prompt (UI diff 53.2%, red button pixels 3464); Replace click -> docs/renamed.txt has the dragged file ('root copy'), the old copy is in the Trash with Path=/root/lab/docs/renamed.txt, green status pixels 488, UI diff 52.9%; Ctrl+Z -> both files restored and the Trash entry removed, green status pixels 362, UI diff 0.31%"
     },
     {
-      "name": "Delete in YeeYee Files moves the file to the session undo area; Undo restores it and closing Files removes the area",
+      "name": "Delete in Xyldara Files moves the file to the session undo area; Undo restores it and closing Files removes the area",
       "ok": true,
-      "detail": "trashme.txt row 2 + Delete key -> confirmation dialog (red button pixels 3508, UI diff 54.4%); Delete click -> file gone from /root/lab, not in the Trash, held in ~/.local/share/yee-files/undo, green status pixels 268; Undo click -> file restored with its content and the held copy removed, green status pixels 343, UI diff 3.43%; closing Files removed the session undo folder"
+      "detail": "trashme.txt row 2 + Delete key -> confirmation dialog (red button pixels 3508, UI diff 54.4%); Delete click -> file gone from /root/lab, not in the Trash, held in ~/.local/share/xyldara-files/undo, green status pixels 268; Undo click -> file restored with its content and the held copy removed, green status pixels 343, UI diff 3.43%; closing Files removed the session undo folder"
     },
     {
-      "name": "New folder button in YeeYee Files creates a folder with a typed name, and Undo removes it",
+      "name": "New folder button in Xyldara Files creates a folder with a typed name, and Undo removes it",
       "ok": true,
-      "detail": "New folder click -> dialog (red button pixels 3523, UI diff 53.5%); typed 'projects' + Enter -> /root/lab/projects exists and the other entries remain, green status pixels 295, UI diff 53.0%; Ctrl+Z -> the empty folder is removed again, green status pixels 342, UI diff 3.48%"
+      "detail": "New folder click -> dialog (red button pixels 3523, UI diff 53.5%); typed 'projects' + Enter -> /root/lab/projects exists and the other entries remain, green status pixels 295, UI diff 53.0%; Ctrl+Z -> the empty folder is removed again, green status pixels 342, UI diff 3.49%"
     },
     {
-      "name": "Search box in YeeYee Files finds a file in a subfolder and opens its folder with the file selected",
+      "name": "Search box in Xyldara Files finds a file in a subfolder and opens its folder with the file selected",
       "ok": true,
       "detail": "search box click + typed 'inner' + Enter -> one result row listed with its folder (green status pixels 467, UI diff 0.85%); result click -> preview bright pixels 387; Enter -> /root/lab/docs opened with inner.txt selected (preview bright pixels 387, UI diff 5.6%)"
     },
     {
-      "name": "Mouse click on the Scan button in YeeYee Settings lists the simulated Wi-Fi network (yee-wifi-sim)",
+      "name": "Mouse click on the Scan button in Xyldara Control lists the simulated Wi-Fi network (xyldara-wifi-sim)",
       "ok": true,
-      "detail": "Scan click -> 'YeeYee-Lab' listed (signal 100%, security WPA2), green result-message pixels 254, UI diff 16.0% vs before the scan"
+      "detail": "Scan click -> 'Xyldara-Lab' listed (signal 100%, security WPA2), green result-message pixels 254, UI diff 16.0% vs before the scan"
     },
     {
       "name": "Mouse clicks and typing in the Wi-Fi join form reject a wrong password and join the simulated network",
       "ok": true,
-      "detail": "network row click -> join form (diff 13.4%, Connect button pixels 2210); wrong password -> nmcli finished=True, wlan0 state disconnected, red message pixels 2077; correct password -> nmcli finished=True, wlan0 connected as 'YeeYee-Lab' ip4 ['192.168.60.18/24'], wifi in_use=True, green message pixels 431, UI diff 13.5%"
+      "detail": "network row click -> join form (diff 13.4%, Connect button pixels 2210); wrong password -> nmcli finished=True, wlan0 state disconnected, red message pixels 2077; correct password -> nmcli finished=True, wlan0 connected as 'Xyldara-Lab' ip4 ['192.168.60.18/24'], wifi in_use=True, green message pixels 438, UI diff 13.5%"
     },
     {
       "name": "Mouse clicks on the Audio pane Volume down and Volume up buttons lower and raise the output volume (wpctl)",
       "ok": true,
-      "detail": "Audio pane opened; wpctl volume 0.40 -> click Volume down -> 0.35 (expected 0.35), click Volume up -> 0.4 (expected 0.40); meter green pixels 2332 -> 2044 -> 2332, UI diff 0.49% then 0.67%"
+      "detail": "Audio pane opened; wpctl volume 0.40 -> click Volume down -> 0.35 (expected 0.35), click Volume up -> 0.4 (expected 0.40); meter green pixels 2332 -> 2044 -> 2332, UI diff 0.48% then 0.67%"
     },
     {
       "name": "Mouse click on the Audio pane Mute button mutes and unmutes the output (wpctl)",
@@ -281,17 +281,17 @@
     {
       "name": "Mouse click on an output device row in the Audio pane changes the default output sink (WirePlumber, hot-plug list)",
       "ok": true,
-      "detail": "null sink yee_lab_output (node 58) listed automatically (hot-plug, no click) with the Default badge on the Built-in row (green pixels 120 / 0); mouse click on the YeeYee Lab Output row -> default sink 'yee_lab_output', volume 100%, Default badge moved (green pixels 0 / 120, UI diff 3.86%); mouse click on the Built-in Audio row -> default sink 'alsa_output.pci-0000_00_03.0.analog-stereo' (green pixels 120 / 0, UI diff 5.96%); pw-cli destroy 58 -> outputs=[('alsa_output.pci-0000_00_03.0.analog-stereo', 'Built-in Audio Analog Stereo', True, 49)], lab row bright pixels 485 -> 0 (UI diff 9.15%)"
+      "detail": "null sink xyldara_lab_output (node 57) listed automatically (hot-plug, no click) with the Default badge on the Built-in row (green pixels 120 / 0); mouse click on the Xyldara Lab Output row -> default sink 'xyldara_lab_output', volume 100%, Default badge moved (green pixels 0 / 120, UI diff 3.83%); mouse click on the Built-in Audio row -> default sink 'alsa_output.pci-0000_00_03.0.analog-stereo' (green pixels 120 / 0, UI diff 5.92%); pw-cli destroy 57 -> outputs=[('alsa_output.pci-0000_00_03.0.analog-stereo', 'Built-in Audio Analog Stereo', True, 49)], lab row bright pixels 523 -> 0 (UI diff 9.16%)"
     },
     {
       "name": "Mouse clicks on the Audio pane input Volume down, Volume up, and Mute buttons change the default input (wpctl)",
       "ok": true,
-      "detail": "input source 'alsa_input.pci-0000_00_03.0.analog-stereo'; wpctl volume 1.00 -> click Input down -> 0.95 (expected 0.95), click up -> 1.0; meter green pixels 5844 -> 5556 -> 5844 (UI diff 0.37% / 0.58%); Mute click -> muted=True (green pixels 0), Unmute click -> muted=False (green pixels 5844; UI diff 1.13% / 0.84%)"
+      "detail": "input source 'alsa_input.pci-0000_00_03.0.analog-stereo'; wpctl volume 1.00 -> click Input down -> 0.95 (expected 0.95), click up -> 1.0; meter green pixels 5844 -> 5556 -> 5844 (UI diff 0.37% / 0.58%); Mute click -> muted=True (green pixels 0), Unmute click -> muted=False (green pixels 5844; UI diff 1.13% / 0.83%)"
     },
     {
       "name": "A playback stream appears in the Audio pane Applications list and its mouse buttons change stream volume and mute (wpctl)",
       "ok": true,
-      "detail": "pw-cat stream (node 58, app 'pw-cat') listed under APPLICATIONS without a click (bright pixels 701, UI diff 2.25%); Vol down click -> 0.95 (expected 0.95), back -> 1.0; Mute click -> muted=True, Unmute click -> muted=False; after pkill the list is empty again and the UI diff vs the listed row is 2.42%"
+      "detail": "pw-cat stream (node 57, app 'pw-cat') listed under APPLICATIONS without a click (bright pixels 701, UI diff 2.25%); Vol down click -> 0.95 (expected 0.95), back -> 1.0; Mute click -> muted=True, Unmute click -> muted=False; after pkill the list is empty again and the UI diff vs the listed row is 2.43%"
     },
     {
       "name": "Mouse click on the Settings sidebar System row opens the System pane",
@@ -301,12 +301,12 @@
     {
       "name": "Computer name field and Apply button in the System pane change the hostname",
       "ok": true,
-      "detail": "click field + Ctrl+A + typed 'yee-lab' + Apply click -> kernel hostname yee-lab, yee-settings --system-json hostname 'yee-lab', green message pixels 289, UI diff 0.23%; CLI restore to yee-live: ok"
+      "detail": "click field + Ctrl+A + typed 'xyldara-lab' + Apply click -> kernel hostname xyldara-lab, xyldara-control --system-json hostname 'xyldara-lab', green message pixels 289, UI diff 0.23%; CLI restore to xyldara-live: ok"
     },
     {
       "name": "Time zone and language buttons in the System pane change the system time zone and locale",
       "ok": true,
-      "detail": "Europe/Berlin chip click -> timedatectl tz='Europe/Berlin', date %Z=CET/CEST, /etc/localtime links to Europe/Berlin, green message pixels 414, UI diff 0.73%; America/Chicago chip click -> tz='America/Chicago', date %Z=CST/CDT, /etc/localtime links to America/Chicago, green message pixels 445, UI diff 0.81%; Deutsch chip click -> /etc/locale.conf LANG=de_DE.UTF-8, locale -a lists de_DE, JSON locale 'de_DE.UTF-8', green message pixels 579, UI diff 0.60%; CLI rejects unknown zone/locale: ok; CLI restore to UTC / C.UTF-8: ok"
+      "detail": "Europe/Berlin chip click -> timedatectl tz='Europe/Berlin', date %Z=CET/CEST, /etc/localtime links to Europe/Berlin, green message pixels 414, UI diff 0.72%; America/Chicago chip click -> tz='America/Chicago', date %Z=CST/CDT, /etc/localtime links to America/Chicago, green message pixels 445, UI diff 0.82%; Deutsch chip click -> /etc/locale.conf LANG=de_DE.UTF-8, locale -a lists de_DE, JSON locale 'de_DE.UTF-8', green message pixels 579, UI diff 0.60%; CLI rejects unknown zone/locale: ok; CLI restore to UTC / C.UTF-8: ok"
     },
     {
       "name": "Keyboard layout buttons in the System pane change the console keymap and the next-session desktop layout",
@@ -316,12 +316,12 @@
     {
       "name": "Network proxy field and Apply/Clear buttons in the System pane set and clear the system proxy",
       "ok": true,
-      "detail": "scroll + proxy field (typed 'proxy.lab:8080') + Apply click -> /etc/yeeyee/proxy.conf http_proxy/https_proxy set, /etc/profile.d/yee-proxy.sh present, new login shell env http_proxy='http://proxy.lab:8080', green message pixels 697, UI diff 0.80%; CLI rejects ftp/empty/bad: ok; Clear click -> files removed, new login shell proxy empty, JSON proxy '', green message pixels 448, UI diff 0.53%"
+      "detail": "scroll + proxy field (typed 'proxy.lab:8080') + Apply click -> /etc/xyldara/proxy.conf http_proxy/https_proxy set, /etc/profile.d/xyldara-proxy.sh present, new login shell env http_proxy='http://proxy.lab:8080', green message pixels 697, UI diff 0.80%; CLI rejects ftp/empty/bad: ok; Clear click -> files removed, new login shell proxy empty, JSON proxy '', green message pixels 448, UI diff 0.53%"
     },
     {
       "name": "Mouse click on the Settings sidebar Hardware row opens the Hardware pane",
       "ok": true,
-      "detail": "Hardware row click -> pane redrawn (screen diff 18.1% vs previous pane), selection accent pixels 54 on the Hardware row, 0 on the previous row"
+      "detail": "Hardware row click -> pane redrawn (screen diff 18.0% vs previous pane), selection accent pixels 54 on the Hardware row, 0 on the previous row"
     },
     {
       "name": "Mouse click on the Settings sidebar Display row opens the Display pane",
@@ -331,32 +331,32 @@
     {
       "name": "Top bar clock buttons in the Display pane change the shell clock live",
       "ok": true,
-      "detail": "Display TOP BAR CLOCK: Seconds click -> clock_seconds=True, clock bright pixels 241 -> 331, pill left x 981 -> 955 (pane diff 0.63%); second click -> 223 pixels, pill x 981; 24-hour click -> clock24=False (302 pixels, pill x 959); click again -> clock24=True (223 pixels, pill x 981)"
+      "detail": "Display TOP BAR CLOCK: Seconds click -> clock_seconds=True, clock bright pixels 234 -> 354, pill left x 981 -> 955 (pane diff 0.61%); second click -> 259 pixels, pill x 981; 24-hour click -> clock24=False (338 pixels, pill x 959); click again -> clock24=True (259 pixels, pill x 981)"
     },
     {
       "name": "Display pane resolution and scale buttons change the labwc output (wlr-randr) and restore it",
       "ok": true,
-      "detail": "Display SCREEN: Virtual-1 1280x800 scale 1.0 with 22 modes; 1024 \u00d7 768 click -> 1024x768, screendump (1024, 768), green message px 419; 1280 \u00d7 800 click -> 1280x800, screendump (1280, 800), green message px 430; 75% click -> scale 0.75, UI diff 36.2%, green message px 140; 100% click -> scale 1.0, screendump (1280, 800), diff vs restored mode 0.20%, diff vs pane screenshot 0.27%"
+      "detail": "Display SCREEN: Virtual-1 1280x800 scale 1.0 with 22 modes; 1024 \u00d7 768 click -> 1024x768, screendump (1024, 768), green message px 419; 1280 \u00d7 800 click -> 1280x800, screendump (1280, 800), green message px 430; 75% click -> scale 0.75, UI diff 38.9%, green message px 140; 100% click -> scale 1.0, screendump (1280, 800), diff vs restored mode 0.20%, diff vs pane screenshot 0.24%"
     },
     {
       "name": "Mouse click on the Settings Refresh button re-reads the output volume (wpctl) and updates the timestamp",
       "ok": true,
-      "detail": "wpctl volume 0.40 -> set 0.25 out-of-band, click Refresh -> pane shows 0.25; meter green pixels 2332 -> 1452 -> 2332 (restored 0.40); timestamp pixels changed 114 / 25; screen diff 0.34%"
+      "detail": "wpctl volume 0.40 -> set 0.25 out-of-band, click Refresh -> pane shows 0.25; meter green pixels 2332 -> 1452 -> 2332 (restored 0.40); timestamp pixels changed 86 / 58; screen diff 0.34%"
     },
     {
       "name": "F5 in the Settings window re-reads the output volume (wpctl) and shows the same pane as the Refresh button",
       "ok": true,
-      "detail": "wpctl volume 0.40 -> set 0.25 out-of-band, press F5 -> pane shows 0.25; meter green pixels 2332 -> 1452 -> 2332 (restored 0.40); timestamp pixels changed 61 / 29; screen diff 0.11%; vs Refresh-button result: 36 timestamp pixels differ, 0 other pixels differ"
+      "detail": "wpctl volume 0.40 -> set 0.25 out-of-band, press F5 -> pane shows 0.25; meter green pixels 2332 -> 1452 -> 2332 (restored 0.40); timestamp pixels changed 31 / 31; screen diff 0.10%; vs Refresh-button result: 27 timestamp pixels differ, 0 other pixels differ"
     },
     {
-      "name": "yee-hw-report collects yee-hwd, network, audio, and rendering facts into a report bundle (tty2 console enabled)",
+      "name": "xyldara-hw-report collects xyldara-hwd, network, audio, and rendering facts into a report bundle (tty2 console enabled)",
       "ok": true,
-      "detail": "getty@tty2=active; bundle /tmp/yee-hw-kit/yee-hw-report-20261231-013218; report 27628 chars, 18/18 sections; hardware.json tool=yee-hwd, vendor='QEMU', product='Standard PC (Q35 + ICH9, 2009)', cpu=2, gpus=1, audio_cards=1; logs 23/23; files_ok=True; tone=pw-play rc=0; render=pixman/connected 1280x800"
+      "detail": "getty@tty2=active; bundle /tmp/xyldara-hw-kit/xyldara-hw-report-20261231-035000; report 26825 chars, 18/18 sections; hardware.json tool=xyldara-hwd, vendor='QEMU', product='Standard PC (Q35 + ICH9, 2009)', cpu=2, gpus=1, audio_cards=1; logs 23/23; files_ok=True; tone=pw-play rc=0; render=pixman/connected 1280x800"
     },
     {
       "name": "Mouse click on the Restart button in the Power panel reboots the VM back to the desktop",
       "ok": true,
-      "detail": "Restart click -> systemd [Reached target System Reboot, Finished System Reboot], kernel 'reboot: Restarting system'=True, QEMU still running=True (reboot in 5.1 s); second boot=True, serial shell=True, login screen=True, second sign-in=True, desktop restored (diff 0.0%)"
+      "detail": "Restart click -> systemd [Reached target System Reboot, Finished System Reboot], kernel 'reboot: Restarting system'=True, QEMU still running=True (reboot in 3.9 s); second boot=True, serial shell=True, login screen=True, second sign-in=True, desktop restored (diff 0.0%)"
     },
     {
       "name": "Mouse click on the Power off button in the Power panel shuts the VM down cleanly",

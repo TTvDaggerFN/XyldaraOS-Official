@@ -1,5 +1,5 @@
-// SPDX-License-Identifier: LicenseRef-YeeYeeOS-Proprietary
-// YeeYee Files 0.7.0: folder browser and file previewer for the live desktop.
+// SPDX-License-Identifier: LicenseRef-XyldaraOS-Proprietary
+// Xyldara Files 0.7.0: folder browser and file previewer for the live desktop.
 // Copy, Move, Rename, Delete, Trash, and Undo work on the selected file or
 // folder through the toolbar buttons, F2, the Delete key, and Ctrl+Z.
 // Ctrl+click adds items to the selection, Ctrl+A selects all, dragging on the
@@ -20,7 +20,7 @@ Window {
     minimumWidth: 940
     minimumHeight: 460
     visible: true
-    title: "YeeYee Files"
+    title: "Xyldara Files"
     color: "#101317"
 
     property color cMetal: "#AEB6C2"
@@ -628,19 +628,17 @@ Window {
                 width: 26
                 height: 26
                 radius: 7
-                color: win.cRed
+                color: "#1B2027"
+                border.width: 1
+                border.color: "#3A424E"
                 anchors.verticalCenter: parent.verticalCenter
-                Text {
+                XyldaraEmblem {
                     anchors.centerIn: parent
-                    text: "Y"
-                    color: "#FFFFFF"
-                    font.family: "DejaVu Sans"
-                    font.pixelSize: 14
-                    font.weight: Font.Bold
+                    size: 15
                 }
             }
             Text {
-                text: "YeeYee Files"
+                text: "Xyldara Files"
                 color: win.cWhite
                 font.family: "DejaVu Sans"
                 font.pixelSize: 16

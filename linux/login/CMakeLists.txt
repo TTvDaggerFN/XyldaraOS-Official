@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(yee-lockscreen VERSION 0.7.0 LANGUAGES C CXX)
+project(xyldara-lockscreen VERSION 0.7.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -27,20 +27,20 @@ add_custom_command(
     COMMENT "Generating ext-session-lock-v1 protocol code"
     VERBATIM)
 
-add_executable(yee-lockscreen
+add_executable(xyldara-lockscreen
     src/main.cpp
     ${GEN_DIR}/ext-session-lock-v1-protocol.c)
 
-target_include_directories(yee-lockscreen PRIVATE
+target_include_directories(xyldara-lockscreen PRIVATE
     ${GEN_DIR}
     ${WAYLAND_CLIENT_INCLUDE_DIRS}
     ${XKBCOMMON_INCLUDE_DIRS})
 
-target_link_libraries(yee-lockscreen PRIVATE
+target_link_libraries(xyldara-lockscreen PRIVATE
     Qt6::Core
     Qt6::Gui
     ${WAYLAND_CLIENT_LIBRARIES}
     ${XKBCOMMON_LIBRARIES}
     ${PAM_LIBRARY})
 
-target_compile_options(yee-lockscreen PRIVATE -Wall -Wextra -Wno-unused-parameter)
+target_compile_options(xyldara-lockscreen PRIVATE -Wall -Wextra -Wno-unused-parameter)

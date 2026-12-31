@@ -1,10 +1,10 @@
-// SPDX-License-Identifier: LicenseRef-YeeYeeOS-Proprietary
-// yee-hwd: YeeYeeOS hardware detection tool.
+// SPDX-License-Identifier: LicenseRef-XyldaraOS-Proprietary
+// xyldara-hwd: XYLDARA OS hardware detection tool.
 //
 // Collects CPU, memory, GPU, storage, network, audio, and firmware facts from
-// /proc, /sys, lspci, lsblk, and ip, and writes a JSON report. YeeYee Settings
-// reads the report; the yee-hwd systemd service writes it to
-// /run/yeeyee/hardware.json at boot.
+// /proc, /sys, lspci, lsblk, and ip, and writes a JSON report. Xyldara Control
+// reads the report; the xyldara-hwd systemd service writes it to
+// /run/xyldara/hardware.json at boot.
 #include <QCoreApplication>
 #include <QDir>
 #include <QFile>
@@ -305,7 +305,7 @@ static QJsonObject detect()
 
     QJsonObject report;
     report.insert(QStringLiteral("schema"), 1);
-    report.insert(QStringLiteral("tool"), QStringLiteral("yee-hwd"));
+    report.insert(QStringLiteral("tool"), QStringLiteral("xyldara-hwd"));
     report.insert(QStringLiteral("version"), QStringLiteral("0.7.0"));
     report.insert(QStringLiteral("system"), system);
     report.insert(QStringLiteral("cpu"), cpu);
@@ -324,7 +324,7 @@ static void printSummary(QTextStream &out, const QJsonObject &report)
     const QJsonObject system = report.value(QStringLiteral("system")).toObject();
     const QJsonObject cpu = report.value(QStringLiteral("cpu")).toObject();
     const QJsonObject memory = report.value(QStringLiteral("memory")).toObject();
-    out << "YeeYeeOS hardware report\n";
+    out << "XYLDARA OS hardware report\n";
     out << "  System:  " << system.value(QStringLiteral("os")).toString() << "\n";
     out << "  Kernel:  " << system.value(QStringLiteral("kernel")).toString() << " ("
         << system.value(QStringLiteral("arch")).toString() << ")\n";
@@ -361,10 +361,10 @@ static void printSummary(QTextStream &out, const QJsonObject &report)
 int main(int argc, char **argv)
 {
     QCoreApplication app(argc, argv);
-    app.setApplicationName(QStringLiteral("yee-hwd"));
+    app.setApplicationName(QStringLiteral("xyldara-hwd"));
     app.setApplicationVersion(QStringLiteral("0.7.0"));
 
-    QString outputPath = QStringLiteral("/run/yeeyee/hardware.json");
+    QString outputPath = QStringLiteral("/run/xyldara/hardware.json");
     bool toStdout = false;
     bool summary = false;
     const QStringList args = app.arguments();
@@ -377,14 +377,14 @@ int main(int argc, char **argv)
         } else if (arg == QLatin1String("--output") && i + 1 < args.size()) {
             outputPath = args.at(++i);
         } else if (arg == QLatin1String("--version")) {
-            QTextStream(stdout) << "yee-hwd 0.7.0\n";
+            QTextStream(stdout) << "xyldara-hwd 0.7.0\n";
             return 0;
         } else if (arg == QLatin1String("--help") || arg == QLatin1String("-h")) {
-            QTextStream(stdout) << "Usage: yee-hwd [--json] [--summary] [--output PATH]\n"
-                                   "Writes the YeeYeeOS hardware report (default /run/yeeyee/hardware.json).\n";
+            QTextStream(stdout) << "Usage: xyldara-hwd [--json] [--summary] [--output PATH]\n"
+                                   "Writes the XYLDARA OS hardware report (default /run/xyldara/hardware.json).\n";
             return 0;
         } else {
-            QTextStream(stderr) << "yee-hwd: unknown argument " << arg << "\n";
+            QTextStream(stderr) << "xyldara-hwd: unknown argument " << arg << "\n";
             return 2;
         }
     }
@@ -404,11 +404,11 @@ int main(int argc, char **argv)
     QDir().mkpath(outInfo.absolutePath());
     QFile out(outputPath);
     if (!out.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
-        QTextStream(stderr) << "yee-hwd: cannot write " << outputPath << "\n";
+        QTextStream(stderr) << "xyldara-hwd: cannot write " << outputPath << "\n";
         return 1;
     }
     out.write(json);
     out.close();
-    QTextStream(stdout) << "yee-hwd: wrote " << outputPath << "\n";
+    QTextStream(stdout) << "xyldara-hwd: wrote " << outputPath << "\n";
     return 0;
 }

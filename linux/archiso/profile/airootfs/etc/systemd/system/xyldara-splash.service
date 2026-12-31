@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: LicenseRef-XyldaraOS-Proprietary
+[Unit]
+Description=XYLDARA OS boot splash
+After=systemd-vconsole-setup.service
+Before=getty@tty1.service
+ConditionPathExists=/dev/tty1
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/bin/xyldara-splash
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-label="XYLDARA OS application icon">
+  <title>XYLDARA OS application icon</title>
+  <defs>
+    <linearGradient id="tile" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#232830"/>
+      <stop offset="0.55" stop-color="#15181D"/>
+      <stop offset="1" stop-color="#0B0C0E"/>
+    </linearGradient>
+    <linearGradient id="titanium" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#F2F4F7"/>
+      <stop offset="0.45" stop-color="#C3CAD4"/>
+      <stop offset="0.55" stop-color="#8E98A6"/>
+      <stop offset="1" stop-color="#6E7783"/>
+    </linearGradient>
+    <clipPath id="tileClip"><rect x="0" y="0" width="256" height="256" rx="56"/></clipPath>
+  </defs>
+  <rect x="0" y="0" width="256" height="256" rx="56" fill="url(#tile)"/>
+  <g clip-path="url(#tileClip)">
+    <rect x="0" y="0" width="256" height="120" fill="#D62B2B" opacity="0.10"/>
+  </g>
+  <rect x="4" y="4" width="248" height="248" rx="52" fill="none" stroke="#3A424E" stroke-width="3"/>
+  <g transform="translate(47 47) scale(2.53)">
+    <path fill="url(#titanium)" fill-rule="evenodd" d="M8 8 H26 L56 56 H38 Z M56 8 H38 L8 56 H26 Z"/>
+    <path fill="#D62B2B" d="M32 25 L39 32 L32 39 L25 32 Z"/>
+  </g>
+</svg>

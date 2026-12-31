@@ -1,4 +1,4 @@
-# YeeYeeOS Linux build outputs
+# XYLDARA OS build outputs
 /build/
 /out/
 *.iso
@@ -13,5 +13,5 @@
 *.ppm
 __pycache__/
 *.pyc
-/YeeYeeAI/.cache/
+/XyldaraAI/.cache/
 .DS_Store

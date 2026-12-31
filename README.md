@@ -48,6 +48,8 @@ compatibility aliases (see [docs/MIGRATION.md](docs/MIGRATION.md)).
 
 ![XYR Sample app running in the Xyldara Runtime sandbox](docs/screenshots/xyldara-xyr-sample-0.7.0.png)
 
+![XYR Sample app running in the sandbox on the xyldara desktop](docs/screenshots/xyldara-xyr-sample-xyldara-0.7.0.png)
+
 ## What works today (0.7.0)
 
 - **Login manager and lock screen (`xyldara-login`, `xyldara-lockscreen`)**:
@@ -313,12 +315,14 @@ compatibility aliases (see [docs/MIGRATION.md](docs/MIGRATION.md)).
   `xyldara-release.service`, `xyldara-welcome` banner, `xyldara-session`; tty1 runs
   `xyldara-login` (login screen → desktop session), ttyS0 auto-logs in root, and
   tty2 (`Ctrl+Alt+F2`) has a text login for the hardware test kit command.
-- **QEMU/OVMF boot and desktop test**: `tests/test-iso-boot.py` passes **75/75**
-  checks in 1161.81 s with KVM: boot + serial shell, os-release/kernel/tools,
+- **QEMU/OVMF boot and desktop test**: `tests/test-iso-boot.py` passes **77/77**
+  checks in 1167.46 s with KVM: boot + serial shell, os-release/kernel/tools,
   firmware/microcode/NetworkManager/resolved/login tools, `xyldara-hwd --json`,
   `xyldara-files --list`, XYR 0.1 package verification (signed, unsigned,
   tampered payload and manifest), XYR sandbox isolation and permissions, the
-  sandboxed Qt Quick sample window, login screen (labwc + ext-session-lock, PAM, session
+  sandboxed Qt Quick sample window, XYR as the non-root `xyldara` user (uid
+  1000 in the sandbox, storage directory owned by `xyldara`), the sandboxed
+  sample window on the `xyldara` desktop session, login screen (labwc + ext-session-lock, PAM, session
   picker with `root` and `xyldara`), typing ignored while the field is unfocused,
   wrong password rejected, clicking the `xyldara` chip and xyldara's password starting
   the desktop as `xyldara` (root's password rejected for xyldara; labwc, xyldara-shell,
@@ -417,6 +421,12 @@ compatibility aliases (see [docs/MIGRATION.md](docs/MIGRATION.md)).
     hostname, host home, `/usr` and `/app` writes, `lo` only, no host
     processes or Wayland socket), the granted network and storage
     permissions, and runs the sample as a labwc window on the desktop.
+  - Runs without root too: the same checks run as the non-root `xyldara`
+    account (uid 1000 inside the bubblewrap user namespace). Its storage
+    directory is `/home/xyldara/.local/share/xyldara/data/<id>` (owned
+    `xyldara:xyldara`, mode 0700), and the sample runs on the `xyldara`
+    desktop session as a xyldara-owned window through the
+    `/run/user/1000/wayland-0` socket.
   - Limits: preview only; no package authoring tool, no Store or permission
     prompt UI, no revocation or key rotation, no fine-grained
     filesystem/network filtering, and no Windows compatibility layer.
@@ -548,9 +558,9 @@ for this ISO yet. The kit and the evidence template are ready.
   revocation store or key rotation (the ISO build key is ephemeral per build,
   so packages signed by an older build do not verify in a newer ISO), no
   fine-grained filesystem or network filtering, and no Store. XYR sandbox
-  runs are tested as root from the serial console and on the root desktop;
-  unprivileged-user runs were not tested. There is no Windows compatibility
-  backend ([docs/XYR.md](docs/XYR.md)).
+  runs are tested as root (serial console and root desktop) and as the
+  non-root `xyldara` account (serial console and xyldara desktop session).
+  There is no Windows compatibility backend ([docs/XYR.md](docs/XYR.md)).
 - Xyldara Setup, Xyldara Store, Xyldara Browser, Xyldara Defender, Xyldara AI
   integration into the OS.
 - Bluetooth (no BlueZ service) and a user management UI: the live image has

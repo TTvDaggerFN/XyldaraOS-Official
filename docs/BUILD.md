@@ -883,7 +883,7 @@ screenshots).
 
 ### Recorded result (2026-12-31, 0.7.0 with Xyldara Runtime preview)
 
-- `tests/test-iso-boot.py`: **75/75 checks passed in 1161.81 s** with KVM and
+- `tests/test-iso-boot.py`: **77/77 checks passed in 1167.46 s** with KVM and
   OVMF, Linux 7.3.11-arch1-2 x86_64, hostname `xyldara-live`, ISO label/UUID
   `2026-01-01-00-00-00-00`, desktop 1280x800, `compositor=labwc`,
   `shell=xyldara-shell`, `platform=wayland`, Qt Quick software backend.
@@ -1329,7 +1329,7 @@ screenshots).
   `enp0s2` (virtio_net), storage `/dev/sr0` (rom), 1 audio card (HDA Intel),
   microcode `intel` + `amd`, `linux_firmware: true`.
 - `xyldara-files --list /usr/share/xyldara`: `shell`, `settings`, `files`.
-- Xyldara Runtime (XYR) 0.1 (checks 71 to 74): `xyldara-xyr version` reports
+- Xyldara Runtime (XYR) 0.1 (checks 71 to 76): `xyldara-xyr version` reports
   0.1.0, `bwrap` 0.13.1 and `openssl` 4.1.1 are in the image, and
   `xyldara-xyr-sample.xyldara`, `xyldara-xyr-probe.xyldara`,
   `xyldara-xyr-probe-open.xyldara`, and the trusted key
@@ -1353,7 +1353,20 @@ screenshots).
   `WAYLAND_DISPLAY=/run/xyr/wayland-0`, `XDG_RUNTIME_DIR=/run/xyr`,
   `QT_QPA_PLATFORM=wayland`, `XYR_PERMISSIONS=graphics`, `XYR_SANDBOX=1`, and
   `XYR_SIGNED=trusted`, and Alt+F4 closes the app and `xyldara-xyr` and
-  returns to the desktop (diff 0.0%).
+  returns to the desktop (diff 0.0%). Non-root (check 75): `runuser -l
+  xyldara` verifies the signed sample, runs the no-permission probe (uid 1000
+  in the sandbox, `shadow=blocked`, `host_home=blocked`, `usr_write=blocked`,
+  `app_write=blocked`, `ifaces=lo`, 5 processes, `wayland=none`, no data dir),
+  and runs `probe-open` with `--allow-unsigned` (uid 1000, `lo,enp0s2`,
+  `/home/xyldara/.local/share/xyldara/data/org.xyldara.xyr-probe-open` owned
+  `xyldara:xyldara` mode 700, note persisted as `xyldara:xyldara`, `/etc/shadow`
+  still blocked). xyldara desktop (check 76): the sample started as `xyldara`
+  with `/run/user/1000`/`wayland-0` opens a xyldara-owned labwc window on the
+  xyldara desktop (diff 14.8% vs that desktop, saved as
+  `xyldara-xyr-sample-xyldara.png`), its sandbox environment has
+  `HOME=/home/app`, `WAYLAND_DISPLAY=/run/xyr/wayland-0`, `QT_QUICK_BACKEND=software`,
+  `XYR_PERMISSIONS=graphics`, and `XYR_SIGNED=trusted`, and Alt+F4 returns to
+  the xyldara desktop (diff 0.0%).
 - Desktop: `xyldara-desktop.png` lit=30.60%, accent=0.30%, bright=2.27%; F10
   Start launcher lit 30.60% → 46.17%; Enter opens Settings (diff 31.7% vs
   desktop); Down, Down switches to the Network pane (diff 17.8% vs System);
@@ -1540,8 +1553,10 @@ screenshots).
   highlighted, green `Display scale changed to 75%.`), and
   `xyldara-control-display-scale-back-0.7.0.png` (100% again: green `Display
   scale changed to 100%.`).
-- Xyldara Runtime (XYR) screenshot: `docs/screenshots/xyldara-xyr-sample-0.7.0.png`
-  (the signed XYR Sample window on the desktop in the bubblewrap sandbox:
+- Xyldara Runtime (XYR) screenshots: `docs/screenshots/xyldara-xyr-sample-0.7.0.png`
+  (the signed XYR Sample window on the root desktop in the bubblewrap sandbox)
+  and `docs/screenshots/xyldara-xyr-sample-xyldara-0.7.0.png` (the same window
+  started as the non-root `xyldara` account on the xyldara desktop; both show
   `org.xyldara.xyr-sample`, `XYR Sample`, `graphics`, `trusted · platform
   wayland`).
 - Evidence: `docs/test-evidence/linux-iso-boot-0.7.0.json`,

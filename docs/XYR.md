@@ -166,11 +166,11 @@ namespaces (or setuid `bwrap` when installed setuid).
   build, so packages signed by an older build do not verify in a newer ISO.
 - **Limits:** the archive is unpacked into `/tmp` (RAM-backed on the live
   image) with no size quota; package builds are not reproducible across keys;
-  `--allow-unsigned` is intended for local development only; XYR runs inside
-  the caller's session, so the test exercises it as root from the serial
-  console and as a desktop client in the root session, not in an
-  unprivileged user session; a hostile package that exploits a kernel or
-  bubblewrap flaw is out of scope.
+  `--allow-unsigned` is intended for local development only; the test runs
+  XYR as root on the serial console and the root desktop, and as the non-root
+  `xyldara` account from the serial console and on the `xyldara` desktop
+  session (bubblewrap user namespaces); a hostile package that exploits a
+  kernel or bubblewrap flaw is out of scope.
 
 ## How to build and verify
 
@@ -179,7 +179,7 @@ The ISO build (`linux/scripts/build-iso.sh`) compiles `xyldara-xyr` and
 that the binaries, `bwrap`, `openssl`, the three packages, and the trusted
 key are in the live root.
 
-`tests/test-iso-boot.py` checks (names 71 to 74):
+`tests/test-iso-boot.py` checks (names 71 to 76):
 
 1. `xyldara-xyr version`, `info`, and `verify` for the signed sample and
    probe; the unsigned `probe-open` rejected with exit code 4 and accepted
@@ -200,22 +200,46 @@ key are in the live root.
    `WAYLAND_DISPLAY=/run/xyr/wayland-0`, `XYR_PERMISSIONS=graphics`, and
    `XYR_SIGNED=trusted`, and Alt+F4 closes the app and `xyldara-xyr` and
    returns to the desktop. Screenshot: `docs/screenshots/xyldara-xyr-sample-0.7.0.png`.
+5. XYR as the non-root `xyldara` user (`runuser -l xyldara`): `verify` of the
+   signed sample succeeds; `run` of the signed no-permission probe reports
+   uid 1000 inside the sandbox, blocked `/etc/shadow`, hostname, host home,
+   `/usr` and `/app` writes, only `lo`, no Wayland socket, 5 processes in the
+   PID namespace, a writable tmpfs `$HOME`, and no per-app data directory;
+   `run --allow-unsigned` of `probe-open` reports uid 1000, `lo,enp0s2`,
+   keeps `/etc/shadow` blocked, and persists its note in
+   `/home/xyldara/.local/share/xyldara/data/org.xyldara.xyr-probe-open`
+   (owned `xyldara:xyldara`, mode 700; the note is owned `xyldara:xyldara`).
+6. The signed Qt Quick sample started as `xyldara` with the xyldara session's
+   Wayland socket (`/run/user/1000`, `wayland-0`) opens a xyldara-owned labwc
+   window on the xyldara desktop; the sandboxed process environment shows
+   `HOME=/home/app`, `WAYLAND_DISPLAY=/run/xyr/wayland-0`,
+   `XDG_RUNTIME_DIR=/run/xyr`, `QT_QPA_PLATFORM=wayland`,
+   `QT_QUICK_BACKEND=software`, `XYR_PERMISSIONS=graphics`, and
+   `XYR_SIGNED=trusted`; Alt+F4 closes the app and `xyldara-xyr` and returns to
+   the xyldara desktop. Screenshot:
+   `docs/screenshots/xyldara-xyr-sample-xyldara-0.7.0.png`.
 
-Recorded result (2026-12-31): **75/75 checks passed in 1161.81 s** with the
-XYR checks above (checks 71, 72, 73, and 74 in the run order), ISO
+Recorded result (2026-12-31): **77/77 checks passed in 1167.46 s** with the
+XYR checks above (checks 71 to 76 in the run order), ISO
 `xyldaraos-0.7.0-dev-x86_64.iso` SHA-256
 `7be411dd033545766c3ac3d74ef7fd1c6d08a695b2fc2b131c1285520849a0de`; evidence in
 `docs/test-evidence/linux-iso-boot-0.7.0.json` and
 `docs/test-evidence/linux-iso-boot-0.7.0-serial.log`. In that run the
-no-permission probe reported `shadow=blocked`, `hostname=blocked`,
+root no-permission probe reported `shadow=blocked`, `hostname=blocked`,
 `host_home=blocked`, `usr_write=blocked`, `app_write=blocked`,
 `ifaces=lo`, `wayland=none`, and 5 processes in the PID namespace; the
-`probe-open` run saw `lo,enp0s2` and persisted its note in
+root `probe-open` run saw `lo,enp0s2` and persisted its note in
 `/root/.local/share/xyldara/data/org.xyldara.xyr-probe-open` (mode 700); the
-sample window differed 14.8% from the desktop and Alt+F4 restored the
-desktop (diff 0.0%).
+root sample window differed 14.8% from the desktop and Alt+F4 restored the
+desktop (diff 0.0%). The non-root `xyldara` probe reported the same blocks
+with uid 1000 and `ifaces=lo` (5 processes, no data dir); the `xyldara`
+`probe-open` run saw `lo,enp0s2` and owned
+`/home/xyldara/.local/share/xyldara/data/org.xyldara.xyr-probe-open`
+(`xyldara:xyldara`, mode 700). The sample started as `xyldara` on the xyldara
+desktop differed 14.8% from that desktop; the sample and `xyldara-xyr`
+processes were owned by `xyldara`, and Alt+F4 restored the desktop (diff
+0.0%).
 
-Not tested: unprivileged-user XYR runs, XYR from inside a non-root desktop
-session, packages larger than a few KiB, malformed archives beyond the
+Not tested: packages larger than a few KiB, malformed archives beyond the
 tamper cases above (for example symlink/hardlink entries, path traversal,
 oversized manifests), concurrent runs, and real hardware.

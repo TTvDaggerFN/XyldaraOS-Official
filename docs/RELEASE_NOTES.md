@@ -109,18 +109,26 @@ the multi-user session picker, and per-user settings.
   identity, permissions, and signature state), signed
   `xyldara-xyr-probe.xyldara` (no permissions), and unsigned
   `xyldara-xyr-probe-open.xyldara` (`network`, `storage`).
+- Runs without root as the `xyldara` account: verification, the
+  no-permission sandbox (uid 1000 inside, `/etc/shadow`, host home, `/usr` and
+  `/app` writes, network, and Wayland socket blocked), and the
+  network/storage permissions with the data directory under
+  `/home/xyldara/.local/share/xyldara/data/<id>` owned by `xyldara` (mode
+  0700). The signed sample also runs on the `xyldara` desktop session as a
+  xyldara-owned labwc window through the `/run/user/1000` Wayland socket.
 - Not in 0.1: package authoring tool, Store, permission prompt UI, key
   rotation or revocation, fine-grained filesystem/network filtering, Windows
-  compatibility, unprivileged-user runs. Details: [XYR.md](XYR.md).
+  compatibility. Details: [XYR.md](XYR.md).
 
 ### Tests
 
 See [BUILD.md](BUILD.md) for the detailed 0.7.0 test record. The build with
-the XYR 0.1 preview and the QEMU/OVMF test run (**75/75 checks in 1161.81 s**,
-including XYR checks 71 to 74) are recorded in
+the XYR 0.1 preview and the QEMU/OVMF test run (**77/77 checks in 1167.46 s**,
+including XYR checks 71 to 76) are recorded in
 `docs/test-evidence/linux-iso-boot-0.7.0.json` and
 `docs/test-evidence/linux-iso-boot-0.7.0-serial.log`; the XYR sample
-screenshot is `docs/screenshots/xyldara-xyr-sample-0.7.0.png`.
+screenshots are `docs/screenshots/xyldara-xyr-sample-0.7.0.png` (root desktop)
+and `docs/screenshots/xyldara-xyr-sample-xyldara-0.7.0.png` (xyldara desktop).
 
 ### Known issues and not yet done
 

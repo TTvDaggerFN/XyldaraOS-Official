@@ -319,7 +319,10 @@ builds the experience, services, runtime, and ecosystem.
   against trusted keys in `/etc/xyldara/xyr/trusted/` and runs the entry
   point through `bubblewrap` with only the manifest's `graphics`, `network`,
   and `storage` permissions; the signed Qt Quick `xyldara-xyr-sample` and the
-  console probes ship in `/usr/share/xyldara/apps/`. Design, limits, and
+  console probes ship in `/usr/share/xyldara/apps/`. QEMU tests cover root,
+  the non-root `xyldara` account (uid 1000 inside the bubblewrap user
+  namespace, storage under `/home/xyldara`), and the `xyldara` desktop session
+  (sample window through `/run/user/1000/wayland-0`). Design, limits, and
   tests: `docs/XYR.md`. Backends: native Linux only in 0.1; Windows
   compatibility only through an optional, separately tested backend (not
   started).

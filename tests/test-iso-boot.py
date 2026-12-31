@@ -384,6 +384,8 @@ def run_test(args: argparse.Namespace) -> int:
         "XYR sandbox with no permissions isolates /etc, host home, /usr and /app writes, processes, and network (bubblewrap)",
         "XYR permissions grant the network namespace and a persistent per-app storage directory",
         "XYR runs the signed Qt Quick sample package in the sandbox as a labwc window (Wayland)",
+        "XYR runs as the non-root xyldara user: the no-permission probe is isolated and the network/storage probe uses /home/xyldara/.local/share/xyldara/data/org.xyldara.xyr-probe-open owned by xyldara (bubblewrap user namespaces)",
+        "XYR runs the signed Qt Quick sample package from the xyldara desktop session as a xyldara-owned labwc window (Wayland socket /run/user/1000, no root)",
     ]
 
     def fail_rest(reason: str) -> None:
@@ -950,6 +952,85 @@ def run_test(args: argparse.Namespace) -> int:
                 f"mode700={has_output_line(xyr_open, 'open_mode=700')}")
             check(names[73], xyr_perms_ok, xyr_perms_detail)
 
+            # Xyldara Runtime (XYR) as the non-root xyldara account
+            # (runuser -l xyldara): verification, the no-permission sandbox, and
+            # network/storage permissions work without root; the storage
+            # directory lives under /home/xyldara and belongs to xyldara.
+            xyr_user_probe = strip_ansi(run_cmd(
+                "echo; runuser -l xyldara -c 'id -un; id -u; "
+                "xyldara-xyr verify /usr/share/xyldara/apps/xyldara-xyr-sample.xyldara; echo verify_rc=$?; "
+                "xyldara-xyr run /usr/share/xyldara/apps/xyldara-xyr-probe.xyldara; echo user_probe_rc=$?'; "
+                "test -e /home/xyldara/.local/share/xyldara/data/org.xyldara.xyr-probe && echo user_probe_datadir=present || echo user_probe_datadir=absent; "
+                "echo XYLDARA_END", "XYLDARA_END", timeout=40.0))
+            xyr_user_procs = xyr_probe_value(xyr_user_probe, "procs")
+            try:
+                xyr_user_procs_n = int(xyr_user_procs)
+            except ValueError:
+                xyr_user_procs_n = -1
+            xyr_user_open = strip_ansi(run_cmd(
+                "echo; runuser -l xyldara -c 'xyldara-xyr run --allow-unsigned "
+                "/usr/share/xyldara/apps/xyldara-xyr-probe-open.xyldara; echo user_open_rc=$?'; "
+                "stat -c 'user_dir=%U:%G %a' /home/xyldara/.local/share/xyldara/data/org.xyldara.xyr-probe-open 2>/dev/null || echo user_dir=missing; "
+                "stat -c 'user_note=%U:%G' /home/xyldara/.local/share/xyldara/data/org.xyldara.xyr-probe-open/xyr-note 2>/dev/null || echo user_note=missing; "
+                "echo XYLDARA_END", "XYLDARA_END", timeout=40.0))
+            xyr_user_ifaces = xyr_probe_value(xyr_user_open, "ifaces")
+            xyr_user_ok = (
+                has_output_line(xyr_user_probe, "xyldara")
+                and has_output_line(xyr_user_probe, "1000")
+                and has_output_line(xyr_user_probe, "XYR_VERIFY_OK id=org.xyldara.xyr-sample version=0.1.0 permissions=graphics signature=trusted:xyldara-live.pem")
+                and has_output_line(xyr_user_probe, "verify_rc=0")
+                and re.search(r"^XYR_RUN_READY id=org\.xyldara\.xyr-probe version=0\.1\.0 permissions=none signature=trusted:xyldara-live\.pem sandbox=bwrap pid=\d+\r?$", xyr_user_probe, re.M) is not None
+                and has_output_line(xyr_user_probe, "user_probe_rc=0")
+                and xyr_probe_value(xyr_user_probe, "uid") == "1000"
+                and xyr_probe_value(xyr_user_probe, "id") == "org.xyldara.xyr-probe"
+                and xyr_probe_value(xyr_user_probe, "permissions") == "none"
+                and xyr_probe_value(xyr_user_probe, "signed") == "trusted"
+                and xyr_probe_value(xyr_user_probe, "sandbox") == "1"
+                and xyr_probe_value(xyr_user_probe, "home") == "/home/app"
+                and xyr_probe_value(xyr_user_probe, "shadow") == "blocked"
+                and xyr_probe_value(xyr_user_probe, "hostname") == "blocked"
+                and xyr_probe_value(xyr_user_probe, "host_home") == "blocked"
+                and xyr_probe_value(xyr_user_probe, "usr_write") == "blocked"
+                and xyr_probe_value(xyr_user_probe, "app_write") == "blocked"
+                and xyr_probe_value(xyr_user_probe, "ifaces") == "lo"
+                and xyr_probe_value(xyr_user_probe, "wayland") == "none"
+                and xyr_probe_value(xyr_user_probe, "home_write") == "allowed"
+                and xyr_probe_value(xyr_user_probe, "note") == "present"
+                and 0 <= xyr_user_procs_n <= 10
+                and has_output_line(xyr_user_probe, "user_probe_datadir=absent")
+                and re.search(r"^XYR_RUN_READY id=org\.xyldara\.xyr-probe-open version=0\.1\.0 permissions=network,storage signature=unsigned sandbox=bwrap pid=\d+\r?$", xyr_user_open, re.M) is not None
+                and has_output_line(xyr_user_open, "user_open_rc=0")
+                and xyr_probe_value(xyr_user_open, "uid") == "1000"
+                and xyr_probe_value(xyr_user_open, "permissions") == "network,storage"
+                and xyr_probe_value(xyr_user_open, "signed") == "unsigned"
+                and "lo" in xyr_user_ifaces.split(",") and "enp0s2" in xyr_user_ifaces.split(",")
+                and xyr_probe_value(xyr_user_open, "shadow") == "blocked"
+                and xyr_probe_value(xyr_user_open, "host_home") == "blocked"
+                and xyr_probe_value(xyr_user_open, "usr_write") == "blocked"
+                and xyr_probe_value(xyr_user_open, "app_write") == "blocked"
+                and xyr_probe_value(xyr_user_open, "home_write") == "allowed"
+                and xyr_probe_value(xyr_user_open, "note") == "present"
+                and has_output_line(xyr_user_open, "user_dir=xyldara:xyldara 700")
+                and has_output_line(xyr_user_open, "user_note=xyldara:xyldara")
+            )
+            xyr_user_detail = (
+                f"XYR as xyldara (non-root): signed sample verified, no-permission probe (uid {xyr_probe_value(xyr_user_probe, 'uid')} "
+                f"in the sandbox, shadow={xyr_probe_value(xyr_user_probe, 'shadow')}, host_home={xyr_probe_value(xyr_user_probe, 'host_home')}, "
+                f"usr_write={xyr_probe_value(xyr_user_probe, 'usr_write')}, app_write={xyr_probe_value(xyr_user_probe, 'app_write')}, "
+                f"ifaces={xyr_probe_value(xyr_user_probe, 'ifaces')}, procs={xyr_user_procs}, no data dir); network/storage probe "
+                f"with --allow-unsigned (uid {xyr_probe_value(xyr_user_open, 'uid')}, ifaces={xyr_user_ifaces}, "
+                f"/home/xyldara/.local/share/xyldara/data/org.xyldara.xyr-probe-open owned xyldara:xyldara mode 700, "
+                f"note persisted as xyldara:xyldara, /etc/shadow still blocked)"
+                if xyr_user_ok else
+                f"XYR non-root mismatch: verify_rc0={has_output_line(xyr_user_probe, 'verify_rc=0')}, "
+                f"probe_rc0={has_output_line(xyr_user_probe, 'user_probe_rc=0')}, open_rc0={has_output_line(xyr_user_open, 'user_open_rc=0')}, "
+                f"probe uid={xyr_probe_value(xyr_user_probe, 'uid')}, shadow={xyr_probe_value(xyr_user_probe, 'shadow')}, "
+                f"home_write={xyr_probe_value(xyr_user_probe, 'home_write')}, note={xyr_probe_value(xyr_user_probe, 'note')}, "
+                f"open uid={xyr_probe_value(xyr_user_open, 'uid')}, ifaces={xyr_user_ifaces}, "
+                f"dir700={has_output_line(xyr_user_open, 'user_dir=xyldara:xyldara 700')}, "
+                f"note_owner={has_output_line(xyr_user_open, 'user_note=xyldara:xyldara')}, procs={xyr_user_procs}")
+            check(names[75], xyr_user_ok, xyr_user_detail)
+
             # ---- Login manager: login screen on tty1 (labwc + ext-session-lock). ----
             login_ppm = artifacts / "xyldara-login.ppm"
             login_png = artifacts / "xyldara-login.png"
@@ -1160,6 +1241,89 @@ def run_test(args: argparse.Namespace) -> int:
                     f"(saved as xyldara-desktop-xyldara.png)")
             check(names[11], xyldara_desktop_ok,
                   xyldara_desktop_detail if xyldara_desktop_ok else f"xyldara desktop session failed ({xyldara_desktop_detail})")
+
+            # Xyldara Runtime (XYR) on the xyldara desktop: the signed Qt Quick
+            # sample package runs as xyldara with the xyldara session's Wayland
+            # socket (/run/user/1000, wayland-0). XYR binds that socket into the
+            # sandbox as /run/xyr/wayland-0 (graphics permission) and the sample
+            # opens a xyldara-owned labwc window; Alt+F4 closes it again.
+            xyr_u_gui_ok = False
+            xyr_u_gui_detail = "xyldara desktop not ready"
+            if xyldara_desktop_ok:
+                u_start = len(text())
+                send("echo; runuser -l xyldara -c 'XDG_RUNTIME_DIR=/run/user/1000 WAYLAND_DISPLAY=wayland-0 "
+                     "QT_QUICK_BACKEND=software /usr/local/bin/xyldara-xyr run "
+                     "/usr/share/xyldara/apps/xyldara-xyr-sample.xyldara' & echo XYLDARA_XYR_USER_BG")
+                u_ready = wait_for("XYR_SAMPLE_READY id=org.xyldara.xyr-sample version=0.1.0 platform=wayland", 25.0, u_start)
+                u_proc = wait_proc("xyldara-xyr-sample", 8.0) if u_ready else False
+                time.sleep(1.8 if u_ready else 0.2)
+                u_ppm = artifacts / "xyldara-xyr-sample-xyldara.ppm"
+                u_png = artifacts / "xyldara-xyr-sample-xyldara.png"
+                u_shot = qmp_screendump(str(u_ppm)) and u_ppm.is_file()
+                u_diff = 1.0
+                if u_shot:
+                    ppm_to_png(u_ppm, u_png)
+                    try:
+                        u_diff = ppm_diff_ratio(xyldara_desk_ppm, u_ppm)
+                    except Exception:  # noqa: BLE001
+                        u_diff = 1.0
+                u_env = ""
+                if u_proc:
+                    u_env = strip_ansi(run_cmd(
+                        "echo; pid=$(pgrep -f '^([^ ]*/)?xyldara-xyr-sample( |$)' | head -n 1); "
+                        "if [ -n \"$pid\" ]; then echo \"xyr_sample_user=$(stat -c %U /proc/$pid)\"; "
+                        "tr '\\0' '\\n' < /proc/$pid/environ | grep -E '^(XYR_[A-Z_]+|WAYLAND_DISPLAY|XDG_RUNTIME_DIR|HOME|QT_QPA_PLATFORM|QT_QUICK_BACKEND)=' | sort; fi; "
+                        "ppid=$(pgrep -f '^([^ ]*/)?xyldara-xyr( |$)' | head -n 1); "
+                        "[ -n \"$ppid\" ] && echo \"xyr_parent_user=$(stat -c %U /proc/$ppid)\"; "
+                        "echo XYLDARA_END", "XYLDARA_END", timeout=6.0))
+                u_env_ok = (
+                    has_output_line(u_env, "xyr_sample_user=xyldara")
+                    and has_output_line(u_env, "xyr_parent_user=xyldara")
+                    and has_output_line(u_env, "HOME=/home/app")
+                    and has_output_line(u_env, "QT_QPA_PLATFORM=wayland")
+                    and has_output_line(u_env, "QT_QUICK_BACKEND=software")
+                    and has_output_line(u_env, "WAYLAND_DISPLAY=/run/xyr/wayland-0")
+                    and has_output_line(u_env, "XDG_RUNTIME_DIR=/run/xyr")
+                    and has_output_line(u_env, "XYR_APP_ID=org.xyldara.xyr-sample")
+                    and has_output_line(u_env, "XYR_APP_NAME=XYR Sample")
+                    and has_output_line(u_env, "XYR_APP_VERSION=0.1.0")
+                    and has_output_line(u_env, "XYR_PERMISSIONS=graphics")
+                    and has_output_line(u_env, "XYR_SANDBOX=1")
+                    and has_output_line(u_env, "XYR_SIGNED=trusted")
+                )
+                u_gone = False
+                u_xyr_gone = False
+                u_back_diff = 1.0
+                if u_ready:
+                    qmp_key("alt", "f4")
+                    u_gone = wait_gone("xyldara-xyr-sample", 8.0)
+                    u_xyr_gone = wait_gone("xyldara-xyr", 8.0)
+                    if not (u_gone and u_xyr_gone):
+                        run_cmd("echo; pkill -x xyldara-xyr; sleep 1; echo XYLDARA_END", "XYLDARA_END", timeout=6.0)
+                    time.sleep(1.2)
+                    u_back_ppm = artifacts / "xyldara-xyr-desktop-xyldara-back.ppm"
+                    if qmp_screendump(str(u_back_ppm)) and u_back_ppm.is_file():
+                        try:
+                            u_back_diff = ppm_diff_ratio(xyldara_desk_ppm, u_back_ppm)
+                        except Exception:  # noqa: BLE001
+                            u_back_diff = 1.0
+                u_png_ok = u_shot and u_png.is_file() and u_png.stat().st_size > 8000
+                xyr_u_gui_ok = (u_ready and u_proc and u_shot and u_png_ok and u_diff >= 0.05 and u_env_ok
+                                and u_gone and u_xyr_gone and u_back_diff < 0.02)
+                if xyr_u_gui_ok:
+                    xyr_u_gui_detail = (
+                        f"XYR sample window on the xyldara desktop from the non-root xyldara session: ready marker seen, "
+                        f"window diff {u_diff:.1%} vs xyldara desktop (saved as xyldara-xyr-sample-xyldara.png); "
+                        f"xyldara-owned sample and xyldara-xyr processes, sandbox env HOME=/home/app, "
+                        f"WAYLAND_DISPLAY=/run/xyr/wayland-0, XYR_PERMISSIONS=graphics, XYR_SIGNED=trusted; "
+                        f"Alt+F4 closed the app and returned to the xyldara desktop (diff {u_back_diff:.1%})")
+                else:
+                    xyr_u_gui_detail = (
+                        f"ready={u_ready} proc={u_proc} shot={u_shot} diff={u_diff:.1%} env_ok={u_env_ok} "
+                        f"gone={u_gone} xyr_gone={u_xyr_gone} back_diff={u_back_diff:.1%}; "
+                        f"user_owner={has_output_line(u_env, 'xyr_sample_user=xyldara')}")
+            check(names[76], xyr_u_gui_ok,
+                  xyr_u_gui_detail if xyr_u_gui_ok else f"XYR xyldara desktop run failed ({xyr_u_gui_detail})")
 
             # Per-user Settings in the xyldara session (multi-user login): Xyldara
             # Settings started from the xyldara desktop runs as xyldara. Personal

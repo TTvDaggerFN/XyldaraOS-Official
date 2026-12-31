@@ -216,9 +216,9 @@ the multi-user session picker, and per-user settings.
   test rules (`XYD-TEST-MARKER` pattern, `XYD-TEST-HASH` SHA-256, `XYD-EICAR`
   SHA-256). A rule-less or tampered database is refused (exit 3).
 - Signed integrity baseline: `/usr/share/xyldara/defender/integrity.sha256`
-  (+ `.sig`) lists SHA-256 hashes for 24 key XYLDARA OS files (main
+  (+ `.sig`) lists SHA-256 hashes for 26 key XYLDARA OS files (main
   binaries, `/usr/lib/os-release`, browser/Defender config, store repo
-  index and keys, Defender QML, AI CLI/backend/QML). `integrity` reports
+  index and keys, Defender QML, AI CLI/backend/QML, perf binary/QML). `integrity` reports
   `ok`, `checked`, `mismatches`, and `missing` (exit 4 on a mismatch or
   missing file).
 - Scanning: `scan [--json] [--quarantine] <path>...` hashes regular files
@@ -242,7 +242,7 @@ the multi-user session picker, and per-user settings.
   list|restore|delete`, and `log [--json] [count]`. Exit codes: 0 ok, 2
   usage, 3 operation failed or untrusted signature, 4 detection found.
 - Limits: 3-rule test signature database (not a malware feed, no update
-  service), plain ASCII pattern matching in files up to 4 MiB, 24-file
+  service), plain ASCII pattern matching in files up to 4 MiB, 26-file
   baseline, RAM-only quarantine/log/state on the live ISO, root needed for
   quarantine changes, no firewall UI, real-time protection, scheduled or
   boot-time scan, delete button in the window, or Start launcher row.
@@ -287,16 +287,53 @@ the multi-user session picker, and per-user settings.
   path is tested with a stub provider, not in the ISO. Details:
   [AI.md](AI.md).
 
+### Xyldara Performance 0.1 preview (0.9.0 roadmap item)
+
+- `xyldara-perf` (Qt 6/QML, `/usr/local/bin`, `yee-perf` alias,
+  `xyldara-perf.desktop` desktop entry): a local, read-only performance
+  report for the live system.
+- Boot breakdown from `systemd-analyze time` (components it reports, total,
+  `graphical.target` time) and up to five slowest services from
+  `systemd-analyze blame`. In the live ISO the components are kernel and
+  userspace.
+- System snapshot: OS pretty name, hostname, kernel, architecture, CPU model
+  and count, memory total/available/used, swap, uptime, load averages, and
+  root disk total/free GiB (read-only from `/proc`, `/etc/os-release`, and
+  `statvfs`).
+- Eight local benchmarks with low QEMU sanity thresholds: CPU integer
+  (`cpu_int`, ≥ 20 Mops/s), CPU float (`cpu_float`, ≥ 10 Mflop/s), memory
+  copy (`memory_copy`, ≥ 200 MiB/s), tmpfs write with `fsync`
+  (`tmpfs_write`, ≥ 20 MiB/s), tmpfs read (`tmpfs_read`, ≥ 100 MiB/s), ISO
+  image read (`iso_read`, ≥ 5 MiB/s), process spawn (`process_spawn`,
+  ≤ 500 ms), and app start (`app_start`, ≤ 2000 ms). The only writes are
+  temporary files under `/tmp` that the tool removes.
+- CLI: `xyldara-perf version`, `info [--json]`, `bench [--json]`, `report
+  [--json]`. Exit codes: 0 ok, 2 usage, 3 operation failed, 4 threshold
+  failure. Environment: `XYLDARA_PERF_QML`, `XYLDARA_PERF_TMP_DIR`,
+  `XYLDARA_PERF_FILE`.
+- Xyldara Performance window (Qt Quick, 1000×560, labwc): **Boot** panel
+  (kernel, userspace, initrd, firmware, loader, total, graphical target,
+  slowest service) and **System** facts (CPU, cores and load, memory,
+  uptime); **Benchmarks** panel with eight rows (value and OK/FAIL badge)
+  and **Run benchmarks**; green/red status footer with `Read-only · local
+  only`.
+- Limits: the thresholds are low QEMU sanity limits, not performance
+  targets; results stay in memory (no history, export, or comparison); the
+  boot breakdown needs `systemd-analyze`; `iso_read` reads at most 32 MiB of
+  one file; tmpfs benchmarks use RAM only; no real-storage, sustained-load,
+  or real-hardware benchmark; one window action; no Start launcher row.
+  Details: [PERFORMANCE.md](PERFORMANCE.md).
+
 ### Tests
 
 See [BUILD.md](BUILD.md) for the detailed 0.7.0 test record. The build with
 the XYR 0.1 preview, the Xyldara Store 0.1 preview, the Xyldara Browser 0.1
 preview, the Xyldara Defender 0.1 preview, the Xyldara AI OS integration 0.1
-preview, and the QEMU/OVMF test run
-(**86/86 checks in 1309.9 s**) are recorded in
+preview, the Xyldara Performance 0.1 preview, and the QEMU/OVMF test run
+(**88/88 checks in 1344.23 s**) are recorded in
 `docs/test-evidence/linux-iso-boot-0.7.0.json` and
 `docs/test-evidence/linux-iso-boot-0.7.0-serial.log` (ISO SHA-256
-`de54d5ef061018e7530925d9d4821927067ea54bd93e6738e7450988bd7e57b6`). The run
+`79d8e29c5ba97e1dca2e06e81833a90debc317194cec02fe2f90b56105b7b0a9`). The run
 includes the XYR checks (verification, sandbox, permissions, non-root,
 desktop sample, authoring CLI) and the two Store checks: the Store CLI
 (signed live and temporary repositories, text/JSON catalog, non-root
@@ -319,7 +356,15 @@ Integrity check, Alt+F4), and the two AI checks: the AI CLI (version/info,
 read-only OS facts, offline math, time, system facts, text counts,
 capability guard, honest no-model fallback, non-root `xyldara` answers, and
 usage errors) and the AI window (quick prompts, typed free-form question
-with the honest no-model reply, Alt+F4). AI screenshots:
+with the honest no-model reply, Alt+F4), and the two Performance checks:
+the Performance CLI (version, JSON info with boot breakdown and system
+snapshot, JSON and text report with 8 benchmarks within thresholds,
+non-root `xyldara` report, clean `/tmp`, usage errors) and the Performance
+window (boot and system facts, **Run benchmarks** fills all 8 rows with OK
+badges, Alt+F4). Performance screenshots:
+`docs/screenshots/xyldara-perf-0.7.0.png`,
+`docs/screenshots/xyldara-perf-run-0.7.0.png`, and
+`docs/screenshots/xyldara-perf-desktop-back-0.7.0.png`; AI screenshots:
 `docs/screenshots/xyldara-ai-0.7.0.png`,
 `docs/screenshots/xyldara-ai-system-0.7.0.png`,
 `docs/screenshots/xyldara-ai-calc-0.7.0.png`,
@@ -365,13 +410,21 @@ and `xyldara-store-removed-0.7.0.png`; Browser screenshots:
   non-root browser sessions are not tested in QEMU.
 - Xyldara Defender 0.1: the live signature database is a 3-rule test set
   (no malware feed or update service); pattern rules are plain ASCII
-  substrings in files up to 4 MiB; the integrity baseline covers 24 files;
+  substrings in files up to 4 MiB; the integrity baseline covers 26 files;
   quarantine, log, and state are RAM-only on the live ISO; quarantine changes
   need root; there is no firewall UI, real-time protection, scheduled or
   boot-time scan, delete button in the window, or Start launcher row. The
   QEMU run covers the CLI (root and non-root scan/refusal paths) and the root
   desktop window; the untrusted baseline signature path, missing baseline
   files, and a non-root window session are not tested.
+- Xyldara Performance 0.1: the thresholds are low QEMU sanity limits, not
+  performance targets; results are in memory only; the boot breakdown needs
+  `systemd-analyze` and reports only kernel and userspace in the live ISO;
+  `iso_read` reads at most 32 MiB of one file; tmpfs benchmarks use RAM
+  only; there is no real-storage, sustained-load, or real-hardware
+  benchmark; the window has one action and no Start launcher row. The QEMU
+  run covers the CLI as root and as `xyldara` and the root desktop window;
+  a non-root window session is not tested. See [PERFORMANCE.md](PERFORMANCE.md).
 - Real hardware validation (Lenovo B50): not done; only QEMU/OVMF with KVM
   has run this ISO.
 - Xyldara AI: 108/108 unit tests pass (90 core tests and 18 OS integration

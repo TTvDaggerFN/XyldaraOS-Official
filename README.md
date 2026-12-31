@@ -31,8 +31,9 @@ compatibility aliases (see [docs/MIGRATION.md](docs/MIGRATION.md)).
   packages, Xyldara Store (signed repositories, install/update/remove),
   Xyldara Browser (a private Qt WebEngine browser with tracker blocking),
   Xyldara Defender (signature scan, integrity check, quarantine, and
-  audit log), and Xyldara AI (a local read-only OS assistant; no language
-  model is bundled). No installer yet.
+  audit log), Xyldara AI (a local read-only OS assistant; no language
+  model is bundled), and Xyldara Performance (boot time, system snapshot, and
+  local benchmarks). No installer yet.
 
 ![XYLDARA OS 0.7.0 login screen](docs/screenshots/xyldara-login-0.7.0.png)
 
@@ -57,6 +58,8 @@ compatibility aliases (see [docs/MIGRATION.md](docs/MIGRATION.md)).
 ![Xyldara Defender window after a scan](docs/screenshots/xyldara-defender-scan-0.7.0.png)
 
 ![Xyldara AI window with read-only OS facts and offline answers](docs/screenshots/xyldara-ai-system-0.7.0.png)
+
+![Xyldara Performance window after running the benchmarks](docs/screenshots/xyldara-perf-run-0.7.0.png)
 
 ![XYR Sample app running in the Xyldara Runtime sandbox](docs/screenshots/xyldara-xyr-sample-0.7.0.png)
 
@@ -323,7 +326,7 @@ compatibility aliases (see [docs/MIGRATION.md](docs/MIGRATION.md)).
 - **Xyldara Defender (`xyldara-defender`)**: a 0.1 preview of a local
   security tool. It verifies a signed signature database (Ed25519, 3 test
   rules: one ASCII pattern and two SHA-256 hashes) and a signed integrity
-  baseline (24 key XYLDARA OS files), scans files and folders for threats,
+  baseline (26 key XYLDARA OS files), scans files and folders for threats,
   moves detected files into a root-only quarantine (mode 0700 folder, 0600
   stored bytes and metadata), restores or deletes quarantine entries, and
   writes an audit log (JSON Lines). The window (Qt Quick, 1000×560) has
@@ -350,6 +353,16 @@ compatibility aliases (see [docs/MIGRATION.md](docs/MIGRATION.md)).
   `17 * 23`, `What can you do?`), an input field, and **Ask**, with a
   green/red status line. CLI: `xyldara-ai version`, `info [--json]`,
   `status [--json]`, `ask [--json] <question>`. See [docs/AI.md](docs/AI.md).
+- **Xyldara Performance (`xyldara-perf`)**: a 0.1 preview of the performance
+  testing item. It reads the boot breakdown from `systemd-analyze` (kernel,
+  userspace, total, graphical target, slowest services), a system snapshot
+  (CPU, cores, load, memory, uptime), and runs eight local benchmarks (CPU
+  integer and float, memory copy, tmpfs write and read, ISO image read,
+  process spawn, app start) against low QEMU sanity thresholds. The window
+  (Qt Quick, 1000×560) shows boot and system facts, benchmark rows with
+  OK/FAIL badges, and a **Run benchmarks** button, with a green/red status
+  line. CLI: `xyldara-perf version`, `info [--json]`, `bench [--json]`,
+  `report [--json]`. See [docs/PERFORMANCE.md](docs/PERFORMANCE.md).
 - **Hardware detection (`xyldara-hwd`)**: a Qt 6 Core tool and enabled oneshot
   service (`xyldara-hwd.service`) that writes `/run/xyldara/hardware.json`. It
   reports system identity, CPU, memory, GPUs, storage, network PCI devices and
@@ -386,8 +399,8 @@ compatibility aliases (see [docs/MIGRATION.md](docs/MIGRATION.md)).
   `xyldara-release.service`, `xyldara-welcome` banner, `xyldara-session`; tty1 runs
   `xyldara-login` (login screen → desktop session), ttyS0 auto-logs in root, and
   tty2 (`Ctrl+Alt+F2`) has a text login for the hardware test kit command.
-- **QEMU/OVMF boot and desktop test**: `tests/test-iso-boot.py` passes **86/86**
-  checks in 1309.9 s with KVM: boot + serial shell, os-release/kernel/tools,
+- **QEMU/OVMF boot and desktop test**: `tests/test-iso-boot.py` passes **88/88**
+  checks in 1344.23 s with KVM: boot + serial shell, os-release/kernel/tools,
   firmware/microcode/NetworkManager/resolved/login tools, `xyldara-hwd --json`,
   `xyldara-files --list`, XYR 0.1 package verification (signed, unsigned,
   tampered payload and manifest), XYR sandbox isolation and permissions, the
@@ -413,7 +426,10 @@ compatibility aliases (see [docs/MIGRATION.md](docs/MIGRATION.md)).
   counts, capability limits, and honest no-model fallback, plus non-root
   answers; the AI window shows read-only OS facts, answers quick prompts,
   gives the no-model reply to typed free-form input, and closes with Alt+F4),
-  login screen (labwc + ext-session-lock, PAM, session
+  Xyldara Performance 0.1 (CLI: boot breakdown, system snapshot, 8 local
+  benchmarks within thresholds, non-root report, clean /tmp, usage errors;
+  window: boot and system facts, **Run benchmarks** fills the rows with OK
+  badges, Alt+F4), login screen (labwc + ext-session-lock, PAM, session
   picker with `root` and `xyldara`), typing ignored while the field is unfocused,
   wrong password rejected, clicking the `xyldara` chip and xyldara's password starting
   the desktop as `xyldara` (root's password rejected for xyldara; labwc, xyldara-shell,
@@ -577,6 +593,7 @@ linux/store/             xyldara-store: Xyldara Store (signed repositories, cata
 linux/browser/           xyldara-browser: Xyldara Browser (Qt WebEngine private browser, tracker blocklist, window)
 linux/defender/          xyldara-defender: Xyldara Defender (signature scan, integrity check, quarantine, audit log, window)
 linux/ai/                xyldara-ai: Xyldara AI OS integration (Qt Quick window; CLI wrapper for the Python backend)
+linux/perf/              xyldara-perf: Xyldara Performance (boot breakdown, system snapshot, local benchmarks, window)
 linux/hwd/               xyldara-hwd: hardware detection tool and --json report
 linux/login/             xyldara-lockscreen: login greeter and session lock screen (Wayland client)
 linux/xyr/               xyldara-xyr: Xyldara Runtime (XYR) package verifier and bubblewrap sandbox
@@ -718,7 +735,7 @@ for this ISO yet. The kit and the evidence template are ready.
   root session. See [docs/BROWSER.md](docs/BROWSER.md).
 - Xyldara Defender 0.1 limits: the live signature database is a 3-rule test
   set (not a malware feed) with no update service; pattern rules are plain
-  ASCII substrings in files up to 4 MiB; the integrity baseline covers 24
+  ASCII substrings in files up to 4 MiB; the integrity baseline covers 26
   files, not the whole system; quarantine, log, and state live in RAM for the
   live session; quarantine changes need root; there is no firewall UI,
   real-time or scheduled scan, delete button in the window, or Start launcher
@@ -731,6 +748,12 @@ for this ISO yet. The kit and the evidence template are ready.
   while the backend runs and has no conversation history; no cloud, voice,
   memory, or Start launcher row (start it from a shell or the desktop entry).
   See [docs/AI.md](docs/AI.md).
+- Xyldara Performance 0.1 limits: the thresholds are low QEMU sanity limits,
+  not performance targets; results stay in memory; the boot breakdown relies
+  on `systemd-analyze` and reports only kernel and userspace in the live ISO;
+  `iso_read` reads at most 32 MiB of one file and the tmpfs benchmarks use
+  RAM only; no real-storage or real-hardware benchmark; no Start launcher
+  row. See [docs/PERFORMANCE.md](docs/PERFORMANCE.md).
 - Xyldara Setup is not started.
 - Bluetooth (no BlueZ service) and a user management UI: the live image has
   two fixed accounts, `root` and `xyldara`, chosen in the login screen's session
@@ -770,8 +793,10 @@ See [docs/ROADMAP.md](docs/ROADMAP.md):
   0.1 preview done in QEMU (read-only OS facts and `get_os_status` tool,
   offline answers, honest no-model fallback, local-only routing, window and
   CLI; no model bundled).
-- **0.9.0 Installation and Testing** — graphical installer, recovery, hardware
-  compatibility, performance and security testing.
+- **0.9.0 Installation and Testing** — performance testing 0.1 preview done
+  in QEMU (boot breakdown, system snapshot, 8 local benchmarks, window and
+  CLI); graphical installer, recovery, hardware compatibility, and security
+  testing are still open.
 - **1.0.0 Initial Public Release** — stable ISO, complete desktop, docs,
   installation guide, release packaging.
 
@@ -796,6 +821,7 @@ from 0.5.0 onward. See [docs/MIGRATION.md](docs/MIGRATION.md).
 - [Xyldara Browser 0.1](docs/BROWSER.md)
 - [Xyldara Defender 0.1](docs/DEFENDER.md)
 - [Xyldara AI OS integration 0.1](docs/AI.md)
+- [Xyldara Performance 0.1](docs/PERFORMANCE.md)
 - [Hardware compatibility](docs/HARDWARE_COMPATIBILITY.md)
 - [Licensing](docs/LICENSING.md)
 - [Xyldara AI 0.2.0](XyldaraAI/README.md)

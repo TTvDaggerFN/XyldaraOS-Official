@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Xyldara Performance
+Name[de]=Xyldara Leistung
+Comment=Local performance report: boot time, system snapshot, and benchmarks
+Comment[de]=Lokaler Leistungsbericht: Startzeit, Systemdaten und Benchmarks
+Exec=/usr/local/bin/xyldara-perf
+Icon=xyldara-app-icon
+Terminal=false
+Categories=Utility;System;
+Keywords=xyldara;performance;benchmark;boot;local;
+StartupNotify=true

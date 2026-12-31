@@ -143,6 +143,7 @@ build_component linux/login xyldara-lockscreen ""
 build_component linux/xyr xyldara-xyr ""
 build_component linux/xyr-sample xyldara-xyr-sample ""
 build_component linux/ai xyldara-ai ai
+build_component linux/perf xyldara-perf perf
 
 # Xyldara AI OS integration: install the Xyldara AI 0.2.0 Python backend
 # (standard library only) at /usr/share/xyldara/ai for the xyldara-ai window
@@ -161,7 +162,7 @@ chmod 755 "$AIROOT/usr/share/xyldara/ai/xyai"
 # installations that call the old /usr/local/bin/yee-* names keep working.
 for pair in             "yee-shell:xyldara-shell" "yee-settings:xyldara-control" \
             "yee-files:xyldara-files" "yee-store:xyldara-store" "yee-browser:xyldara-browser" \
-            "yee-defender:xyldara-defender" "yee-ai:xyldara-ai" \
+            "yee-defender:xyldara-defender" "yee-ai:xyldara-ai" "yee-perf:xyldara-perf" \
             "yee-hwd:xyldara-hwd" \
             "yee-lockscreen:xyldara-lockscreen" "yee-login:xyldara-login" \
             "yee-session:xyldara-session" "yee-welcome:xyldara-welcome" \
@@ -257,6 +258,11 @@ for unit in \
     "$AIROOT/usr/share/xyldara/ai/XyldaraEmblem.qml" \
     "$AIROOT/usr/share/xyldara/ai/xyai" \
     "$AIROOT/usr/share/xyldara/ai/xyldara_ai/os_integration.py" \
+    "$AIROOT/usr/local/bin/xyldara-perf" \
+    "$AIROOT/usr/share/applications/xyldara-perf.desktop" \
+    "$AIROOT/usr/share/xyldara/perf/main.qml" \
+    "$AIROOT/usr/share/xyldara/perf/PerfButton.qml" \
+    "$AIROOT/usr/share/xyldara/perf/XyldaraEmblem.qml" \
     "$AIROOT/usr/bin/python3" \
     "$AIROOT/usr/local/bin/xyldara-browser" \
     "$AIROOT/usr/lib/libQt6WebEngineCore.so.6" \

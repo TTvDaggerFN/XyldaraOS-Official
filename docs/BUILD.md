@@ -881,9 +881,9 @@ not used:
 Artifacts go to `build/iso-test-artifacts/` (serial log, JSON results, PPM/PNG
 screenshots).
 
-### Recorded result (2026-12-31, 0.7.0 with Xyldara Runtime, Store, Browser, Defender, and AI previews)
+### Recorded result (2026-12-31, 0.7.0 with Xyldara Runtime, Store, Browser, Defender, AI, and Performance previews)
 
-- `tests/test-iso-boot.py`: **86/86 checks passed in 1309.9 s** with KVM and
+- `tests/test-iso-boot.py`: **88/88 checks passed in 1344.23 s** with KVM and
   OVMF, Linux 7.3.11-arch1-2 x86_64, hostname `xyldara-live`, ISO label/UUID
   `2026-01-01-00-00-00-00`, desktop 1280x800, `compositor=labwc`,
   `shell=xyldara-shell`, `platform=wayland`, Qt Quick software backend.
@@ -1487,7 +1487,7 @@ screenshots).
   shipped blocklist has 16 domains.
 - Xyldara Defender 0.1 (two checks, CLI and window): the build log builds
   `xyldara-defender` and prints `[defender] signatures: 3 rules (1 pattern,
-  2 sha256); integrity baseline: 24 files`; the image ships the binary, the
+  2 sha256); integrity baseline: 26 files`; the image ships the binary, the
   `yee-defender` alias, `xyldara-defender.desktop`, QML under
   `/usr/share/xyldara/defender/`, `/etc/xyldara/defender/signatures.json`
   (+ `.sig`), `/etc/xyldara/defender/trusted/xyldara-defender-live.pem`,
@@ -1502,10 +1502,10 @@ screenshots).
   root moved both files (rc 4) into mode 600 `.bin` files in the mode 700
   quarantine folder; `quarantine list` showed both entries; restore returned
   `marker.txt` (rc 0, second restore rc 3, entry not found); delete removed
-  `hash.txt` (list entries=0); `integrity` gave `ok=1 checked=24
+  `hash.txt` (list entries=0); `integrity` gave `ok=1 checked=26
   mismatches=0 missing=0` (rc 0), a line appended to `/usr/lib/os-release`
   gave `XYLDARA_DEFENDER_MISMATCH path=/usr/lib/os-release ...` and `ok=0
-  checked=24 mismatches=1` (rc 4), and the restored file passed again; a
+  checked=26 mismatches=1` (rc 4), and the restored file passed again; a
   byte appended to `signatures.json` gave `signature database is not trusted`
   (rc 3) and the restored file scanned clean (rc 0); `log` showed scan,
   quarantine, restore, delete, and integrity events; unknown command and
@@ -1513,7 +1513,7 @@ screenshots).
   (1000×560, frame `(139, 82, 1140, 667)`, scan folder
   `/home/xyldara/defender-demo` with `clean/note.txt`, `hash.txt`, and
   `marker.txt`): `XYLDARA_DEFENDER_READY version=0.1.0 signatureRules=3
-  integrityFiles=20 scanPath=/home/xyldara/defender-demo`; Scan (screen
+  integrityFiles=26 scanPath=/home/xyldara/defender-demo`; Scan (screen
   1068,190) printed `XYLDARA_DEFENDER_SCAN files=3 threats=2 clean=0` and
   listed two detections with red Quarantine buttons (3133 red pixels each,
   diff 6.9% vs the initial window, saved as `xyldara-defender-scan.png`);
@@ -1526,8 +1526,8 @@ screenshots).
   back in the scan folder, emptied the Quarantine panel, and showed green
   `Restored hash.txt.` (green 393, diff 2.2%, saved as
   `xyldara-defender-restored.png`); Integrity check (936,190) printed
-  `XYLDARA_DEFENDER_INTEGRITY ok=1 checked=24 mismatches=0 missing=0` and
-  showed green `Integrity check passed: 24 files verified.` (green 869, 1537
+  `XYLDARA_DEFENDER_INTEGRITY ok=1 checked=26 mismatches=0 missing=0` and
+  showed green `Integrity check passed: 26 files verified.` (green 869, 1537
   changed footer pixels, saved as `xyldara-defender-integrity.png`); Alt+F4
   closed the window and returned to the desktop (diff 0.0%, saved as
   `xyldara-defender-desktop-back.png`). The initial window is saved as
@@ -1551,12 +1551,28 @@ screenshots).
   me a joke about cats' + Ask (1068,546) gave the honest no-local-model answer
   (green 641, diff 8.9%); Alt+F4 closed the window and returned to the desktop
   (diff 0.0%)
+- Xyldara Performance 0.1 (two checks, CLI and window): the build log builds
+  `xyldara-perf`; the image ships the binary, the `yee-perf` alias,
+  `xyldara-perf.desktop`, and QML under `/usr/share/xyldara/perf/`.
+  Xyldara Performance CLI: boot kernel 2.7 s + userspace 18.4 s = 21.2 s
+  (graphical target 18.4 s, slowest ldconfig.service 10.804 s); 2 CPUs, 1447
+  MiB RAM, load1 0; 8 benchmarks within thresholds in 289.3 ms: CPU integer
+  412.4 Mops/s, CPU float 1899.0 Mflop/s, memory copy 10028.1 MiB/s, tmpfs
+  write 2355.7 MiB/s, tmpfs read 7872.1 MiB/s, ISO image read 395.6 MiB/s,
+  process spawn 2.6 ms, app start 29.5 ms; non-root xyldara report ok; /tmp
+  clean; usage errors exit 2
+  Xyldara Performance window (frame (139, 82, 1140, 667), Qt Quick): ready
+  (boot total and system facts, 8 benchmark rows pending, green status 983,
+  diff 25.6% vs desktop); Run benchmarks (screen 602,531) filled all 8 rows
+  with OK badges (badge pixels changed 6710, value pixels changed 2903, green
+  status 1357, diff 2.0% vs initial); Alt+F4 closed the window and returned to
+  the desktop (diff 0.0%)
 - Desktop: `xyldara-desktop.png` lit=30.60%, accent=0.30%, bright=2.27%; F10
   Start launcher lit 30.60% → 46.17%; Enter opens Settings (diff 31.7% vs
   desktop); Down, Down switches to the Network pane (diff 17.8% vs System);
   Alt+F4 restores the desktop (diff 0.0%); Super+E opens Files (diff 14.0%).
-- ISO: `xyldaraos-0.7.0-dev-x86_64.iso`, 1,357,123,584 bytes (1.26 GiB),
-  SHA-256 `de54d5ef061018e7530925d9d4821927067ea54bd93e6738e7450988bd7e57b6`.
+- ISO: `xyldaraos-0.7.0-dev-x86_64.iso`, 1,357,164,544 bytes (1.26 GiB),
+  SHA-256 `79d8e29c5ba97e1dca2e06e81833a90debc317194cec02fe2f90b56105b7b0a9`.
 - Viewed screenshots: `docs/screenshots/xyldara-login-0.7.0.png`,
   `xyldara-login-unfocused-0.7.0.png` (grey field ring), `xyldara-login-focused-0.7.0.png`
   (red focus ring), `xyldara-login-error-0.7.0.png`, `xyldara-login-xyldara-0.7.0.png`
@@ -1780,8 +1796,16 @@ screenshots).
   quarantine row `hash.txt` with Restore, green `Quarantined hash.txt.`),
   `docs/screenshots/xyldara-defender-restored-0.7.0.png` (empty quarantine,
   green `Restored hash.txt.`), `docs/screenshots/xyldara-defender-integrity-0.7.0.png`
-  (green `Integrity check passed: 24 files verified.`), and
+  (green `Integrity check passed: 26 files verified.`), and
   `docs/screenshots/xyldara-defender-desktop-back-0.7.0.png` (desktop after
+  Alt+F4).
+- Xyldara Performance screenshots: `docs/screenshots/xyldara-perf-0.7.0.png`
+  (initial window: BOOT and SYSTEM facts, benchmark rows with `—` and grey
+  badges, green `Ready. Boot total 21.2 s. Press Run benchmarks.`),
+  `docs/screenshots/xyldara-perf-run-0.7.0.png` (after **Run benchmarks**:
+  values and green OK badges in all eight rows, green `All 8 benchmarks are
+  within the test thresholds. Boot total 21.2 s.`), and
+  `docs/screenshots/xyldara-perf-desktop-back-0.7.0.png` (desktop after
   Alt+F4).
 - Xyldara AI screenshots: `docs/screenshots/xyldara-ai-0.7.0.png`
   (initial window: read-only OS facts, welcome bubble, quick prompts, green
@@ -1888,7 +1912,7 @@ screenshots).
 - Xyldara Defender 0.1 limits: the live signature database is a 3-rule test
   set (not a malware feed) with no update service; pattern rules are plain
   ASCII substring matches in files up to 4 MiB; files larger than 4 MiB are
-  checked only by SHA-256 rules; the integrity baseline covers 24 files, not
+  checked only by SHA-256 rules; the integrity baseline covers 26 files, not
   the whole system; the quarantine, log, and state folder are RAM-only on
   the live ISO; quarantine changes need root (a normal user can scan and
   read info, signatures, integrity, and log, tested for scan); there is no
@@ -1910,6 +1934,14 @@ screenshots).
   and has no Start launcher row or keybind. QEMU covers the root desktop
   window and the CLI as root and as `xyldara` (answers only); a non-root
   window session is not tested.
+- Xyldara Performance 0.1 limits: the thresholds are low QEMU sanity limits,
+  not performance targets; results stay in memory (no history or export);
+  the boot breakdown relies on `systemd-analyze` and reports only kernel and
+  userspace in the live ISO; `iso_read` reads at most 32 MiB of one file and
+  the tmpfs benchmarks use RAM only; there is no real-storage or
+  real-hardware benchmark. QEMU covers the CLI as root and as `xyldara` and
+  the root desktop window (Run benchmarks, Alt+F4); a non-root window
+  session is not tested.
 - There is no installer yet. The live image signs in through PAM as `root`
   (`xyldara`) or `xyldara` (`xyldarauser`) from the login screen's session picker;
   the login screen shows both passwords as a developer preview hint. Xyldara

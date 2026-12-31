@@ -393,7 +393,7 @@ builds the experience, services, runtime, and ecosystem.
   verifies a signed Ed25519 signature database
   (`/etc/xyldara/defender/signatures.json` + `.sig`, 3 test rules: one ASCII
   pattern and two SHA-256 hashes) and a signed integrity baseline
-  (`/usr/share/xyldara/defender/integrity.sha256` + `.sig`, 24 key XYLDARA OS
+  (`/usr/share/xyldara/defender/integrity.sha256` + `.sig`, 26 key XYLDARA OS
   files) against `/etc/xyldara/defender/trusted/*.pem` with `openssl`. `scan
   [--json] [--quarantine] <path>...` hashes regular files and reads files up
   to 4 MiB for pattern rules; `--quarantine` moves detected files to
@@ -413,7 +413,7 @@ builds the experience, services, runtime, and ecosystem.
   `signatures.json` refusal, audit log, usage errors) and window check (Scan,
   Quarantine row 0, Restore, Integrity check, Alt+F4). Limits: 3-rule test
   signature database (no malware feed or update service), ASCII pattern
-  matching in files up to 4 MiB, 24-file baseline, RAM-only state, no
+  matching in files up to 4 MiB, 26-file baseline, RAM-only state, no
   firewall UI, real-time protection, scheduled scan, delete button in the
   window, or Start launcher row. See `docs/DEFENDER.md`.
 - **Xyldara AI (OS integration):** 0.1 preview (done in QEMU): `xyldara-ai`
@@ -434,6 +434,20 @@ builds the experience, services, runtime, and ecosystem.
   deterministic answers only (no bundled model), read-only facts (no user
   files, commands, or settings), RAM-only conversation, no Start launcher
   row or keybind. See `docs/AI.md`.
+- **Xyldara Performance (performance testing):** 0.1 preview (done in QEMU):
+  `xyldara-perf` (`linux/perf/`, Qt 6/QML window and CLI) measures a boot
+  breakdown from `systemd-analyze` (kernel, userspace, total, graphical
+  target, slowest services), a read-only system snapshot (CPU, memory, load,
+  uptime, root disk), and eight local benchmarks (CPU integer, CPU float,
+  memory copy, tmpfs write, tmpfs read, ISO image read, process spawn, app
+  start) against low sanity thresholds. `info`, `bench`, and `report` with
+  `--json`; exit 0 ok, 2 usage, 4 threshold failure. The 1000×560 window
+  shows boot and system facts, eight benchmark rows with OK/FAIL badges,
+  **Run benchmarks**, and a green/red footer; desktop entry
+  `xyldara-perf.desktop`; alias `yee-perf`. QEMU tests: CLI check and window
+  check. Limits: QEMU sanity thresholds only (no history, no real-storage or
+  real-hardware benchmarks), one window action, no Start launcher row. See
+  `docs/PERFORMANCE.md`.
 - **Xyldara Store:** signed repositories, discovery, install/update/remove.
   0.1 preview (done in QEMU): `xyldara-store` (`linux/store/`) reads local
   repository directories from `/etc/xyldara/store/sources.conf`, accepts only

@@ -404,6 +404,8 @@ def run_test(args: argparse.Namespace) -> int:
         "Xyldara Defender window scans a folder, quarantines and restores a detected file, runs the integrity check, and returns to the desktop",
         "Xyldara AI OS integration answers OS facts, time, arithmetic, text counts, and capability limits offline with read-only tools and stays local-only (CLI)",
         "Xyldara AI window shows read-only OS facts, answers quick prompts offline, says that no local model is installed for free-form input, and returns to the desktop",
+        "Xyldara Performance measures boot time, system load, and local benchmarks within sanity thresholds (CLI)",
+        "Xyldara Performance window shows boot and system facts, runs the benchmarks with a mouse click, and returns to the desktop",
     ]
 
     def fail_rest(reason: str) -> None:
@@ -697,7 +699,7 @@ def run_test(args: argparse.Namespace) -> int:
             check(names[3], kern_ok, "uname Linux x86_64 + /proc/version" if kern_ok else "kernel evidence missing")
 
             tools_list = ("xyldara-welcome", "xyldara-release", "xyldara-splash", "xyldara-login", "xyldara-session", "xyldara-shell",
-                          "xyldara-hwd", "xyldara-hw-report", "xyldara-control", "xyldara-files", "xyldara-store", "xyldara-browser", "xyldara-defender", "xyldara-ai", "xyldara-lockscreen")
+                          "xyldara-hwd", "xyldara-hw-report", "xyldara-control", "xyldara-files", "xyldara-store", "xyldara-browser", "xyldara-defender", "xyldara-ai", "xyldara-perf", "xyldara-lockscreen")
             ident = run_cmd(
                 "hostname; cat /proc/cmdline; for t in " + " ".join(tools_list) + "; do command -v $t; done; echo XYLDARA_END",
                 "XYLDARA_END")
@@ -723,19 +725,20 @@ def run_test(args: argparse.Namespace) -> int:
                 "for s in systemd-networkd iwd; do "
                 "systemctl is-enabled $s >/dev/null 2>&1 && echo \"$s=still_enabled\" || echo \"$s=retired\"; done; "
                 "test ! -e /etc/systemd/network/20-wired.network && echo netprofiles=removed || echo netprofiles=present; "
-                "for b in labwc xyldara-shell xyldara-hwd xyldara-control xyldara-files xyldara-store xyldara-browser xyldara-defender xyldara-ai xyldara-lockscreen xyldara-login "
+                "for b in labwc xyldara-shell xyldara-hwd xyldara-control xyldara-files xyldara-store xyldara-browser xyldara-defender xyldara-ai xyldara-perf xyldara-lockscreen xyldara-login "
                 "NetworkManager nmcli wpa_supplicant pipewire wireplumber wpctl python3; do "
                 "command -v $b >/dev/null && echo \"bin_$b=yes\" || echo \"bin_$b=no\"; done; "
                 "test -f /etc/pam.d/xyldara-login && echo pam_config=yes || echo pam_config=no; "
                 "test -f /etc/pam.d/yee-login && echo legacy_pam=yes || echo legacy_pam=no; "
-                "test -L /usr/local/bin/yee-shell && test -L /usr/local/bin/yee-settings && test -L /usr/local/bin/yee-store && test -L /usr/local/bin/yee-browser && test -L /usr/local/bin/yee-defender && test -L /usr/local/bin/yee-ai && echo legacy_aliases=yes || echo legacy_aliases=no; "
+                "test -L /usr/local/bin/yee-shell && test -L /usr/local/bin/yee-settings && test -L /usr/local/bin/yee-store && test -L /usr/local/bin/yee-browser && test -L /usr/local/bin/yee-defender && test -L /usr/local/bin/yee-ai && test -L /usr/local/bin/yee-perf && echo legacy_aliases=yes || echo legacy_aliases=no; "
                 "test -f /usr/share/xyldara/branding/xyldara-emblem.svg && test -f /usr/share/xyldara/branding/xyldara-boot-splash.svg && test -f /usr/share/icons/hicolor/scalable/apps/xyldara-app-icon.svg && echo brand_assets=yes || echo brand_assets=no; "
-                "test -f /usr/share/applications/xyldara-control.desktop && test -f /usr/share/applications/xyldara-files.desktop && test -f /usr/share/applications/xyldara-store.desktop && test -f /usr/share/applications/xyldara-browser.desktop && test -f /usr/share/applications/xyldara-defender.desktop && test -f /usr/share/applications/xyldara-ai.desktop && echo desktop_entries=yes || echo desktop_entries=no; "
+                "test -f /usr/share/applications/xyldara-control.desktop && test -f /usr/share/applications/xyldara-files.desktop && test -f /usr/share/applications/xyldara-store.desktop && test -f /usr/share/applications/xyldara-browser.desktop && test -f /usr/share/applications/xyldara-defender.desktop && test -f /usr/share/applications/xyldara-ai.desktop && test -f /usr/share/applications/xyldara-perf.desktop && echo desktop_entries=yes || echo desktop_entries=no; "
                 "test -f /usr/share/xyldara/store/repo/index.json && test -f /usr/share/xyldara/store/repo/index.json.sig && test -f /etc/xyldara/store/trusted/xyldara-live.pem && grep -qx '/usr/share/xyldara/store/repo' /etc/xyldara/store/sources.conf && echo store_repo=yes || echo store_repo=no; "
                 "test -f /etc/xyldara/browser/blocklist.conf && test -f /usr/lib/qt6/QtWebEngineProcess && echo browser_engine=yes || echo browser_engine=no; "
                 "ldconfig -p | grep -q libQt6WebEngineCore && echo webengine_lib=yes || echo webengine_lib=no; "
                 "test -f /etc/xyldara/defender/signatures.json && test -f /etc/xyldara/defender/signatures.json.sig && test -f /etc/xyldara/defender/trusted/xyldara-defender-live.pem && test -f /usr/share/xyldara/defender/integrity.sha256 && test -f /usr/share/xyldara/defender/integrity.sha256.sig && echo defender_db=yes || echo defender_db=no; "
                 "test -f /usr/share/xyldara/ai/xyai && test -f /usr/share/xyldara/ai/xyldara_ai/os_integration.py && test -f /usr/share/xyldara/ai/main.qml && command -v python3 >/dev/null && echo ai_backend=yes || echo ai_backend=no; "
+                "test -f /usr/share/xyldara/perf/main.qml && test -f /usr/share/xyldara/perf/PerfButton.qml && test -f /usr/share/xyldara/perf/XyldaraEmblem.qml && echo perf_files=yes || echo perf_files=no; "
                 "test -f /etc/xyldara-login/labwc/rc.xml && echo login_config=yes || echo login_config=no; "
                 "nmcli --version 2>/dev/null | grep -q 'nmcli tool' && echo nmcli_version=yes || echo nmcli_version=no; "
                 "ldconfig -p | grep -q libLayerShellQtInterface && echo layershell=yes || echo layershell=no; "
@@ -747,7 +750,7 @@ def run_test(args: argparse.Namespace) -> int:
             m_fw = re.search(r"^fw_mb=(\d+)", fw, re.M)
             fw_mb = int(m_fw.group(1)) if m_fw else 0
             bins_list = ("labwc", "xyldara-shell", "xyldara-hwd", "xyldara-control", "xyldara-files",
-                         "xyldara-store", "xyldara-browser", "xyldara-defender", "xyldara-ai", "xyldara-lockscreen", "xyldara-login", "NetworkManager", "nmcli",
+                         "xyldara-store", "xyldara-browser", "xyldara-defender", "xyldara-ai", "xyldara-perf", "xyldara-lockscreen", "xyldara-login", "NetworkManager", "nmcli",
                          "wpa_supplicant", "pipewire", "wireplumber", "wpctl", "python3")
             bins_ok = all(has_output_line(fw, f"bin_{b}=yes") for b in bins_list)
             fw_ok = (
@@ -775,6 +778,7 @@ def run_test(args: argparse.Namespace) -> int:
                 and has_output_line(fw, "webengine_lib=yes")
                 and has_output_line(fw, "defender_db=yes")
                 and has_output_line(fw, "ai_backend=yes")
+                and has_output_line(fw, "perf_files=yes")
             )
             check(names[5], fw_ok,
                   f"firmware {fw_mb} MiB, {fw_hits}/9 vendor sets, ucode, NetworkManager+resolved+xyldara-hwd enabled, "
@@ -3190,7 +3194,7 @@ def run_test(args: argparse.Namespace) -> int:
                 and has_output_line(defender_files_out, "defender_files=yes")
                 and has_output_line(defender_files_out, "XYLDARA_DEFENDER_INFO name=Xyldara Defender version=0.1.0")
                 and has_output_line(defender_files_out, "XYLDARA_DEFENDER_INFO signatures=/etc/xyldara/defender/signatures.json name=\"XYLDARA Defender Test Signatures\" rules=3 key=xyldara-defender-live.pem")
-                and has_output_line(defender_files_out, "XYLDARA_DEFENDER_INFO integrity=/usr/share/xyldara/defender/integrity.sha256 files=24 key=xyldara-defender-live.pem")
+                and has_output_line(defender_files_out, "XYLDARA_DEFENDER_INFO integrity=/usr/share/xyldara/defender/integrity.sha256 files=26 key=xyldara-defender-live.pem")
                 and has_output_line(defender_files_out, "XYLDARA_DEFENDER_INFO quarantine=/var/lib/xyldara/defender/quarantine entries=0")
                 and has_output_line(defender_files_out, "XYLDARA_DEFENDER_SIGNATURES file=/etc/xyldara/defender/signatures.json name=\"XYLDARA Defender Test Signatures\" rules=3 key=xyldara-defender-live.pem")
                 and has_output_line(defender_files_out, "XYLDARA_DEFENDER_RULE id=XYD-TEST-MARKER kind=pattern name=\"XYLDARA Defender test marker\"")
@@ -3208,7 +3212,7 @@ def run_test(args: argparse.Namespace) -> int:
                     and sig.get("name") == "XYLDARA Defender Test Signatures"
                     and sig.get("rules") == 3
                     and sig.get("trustedKey") == "xyldara-defender-live.pem"
-                    and integ.get("files") == 24
+                    and integ.get("files") == 26
                     and integ.get("trustedKey") == "xyldara-defender-live.pem"
                     and quar.get("entries") == 0
                 )
@@ -3269,11 +3273,11 @@ def run_test(args: argparse.Namespace) -> int:
                 and has_output_line(defender_delete_out, "qlist2_rc=0")
             )
             defender_integrity_ok = (
-                has_output_line(defender_int_out, "XYLDARA_DEFENDER_INTEGRITY ok=1 checked=24 mismatches=0 missing=0")
+                has_output_line(defender_int_out, "XYLDARA_DEFENDER_INTEGRITY ok=1 checked=26 mismatches=0 missing=0")
                 and has_output_line(defender_int_out, "integrity_rc=0")
                 and re.search(r"^XYLDARA_DEFENDER_MISMATCH path=/usr/lib/os-release expected=[0-9a-f]{64} actual=[0-9a-f]{64}\r?$",
                               defender_int_out, re.M) is not None
-                and has_output_line(defender_int_out, "XYLDARA_DEFENDER_INTEGRITY ok=0 checked=24 mismatches=1 missing=0")
+                and has_output_line(defender_int_out, "XYLDARA_DEFENDER_INTEGRITY ok=0 checked=26 mismatches=1 missing=0")
                 and has_output_line(defender_int_out, "tamper_rc=4")
                 and has_output_line(defender_int_out, "fixed_rc=0")
                 and "signature database is not trusted" in defender_int_out
@@ -3299,12 +3303,12 @@ def run_test(args: argparse.Namespace) -> int:
             )
             defender_cli_detail = (
                 "Xyldara Defender CLI: signed signature database (3 rules: pattern, test-file hash, EICAR "
-                "hash) and signed integrity baseline (24 files) verified; clean scan 1 file (rc 0) as root "
+                "hash) and signed integrity baseline (26 files) verified; clean scan 1 file (rc 0) as root "
                 "and as xyldara; bad scan found 2 threats (XYD-TEST-HASH, XYD-TEST-MARKER; rc 4, JSON scan "
                 "too); non-root scan --quarantine refused (rc 3, files kept); root scan --quarantine moved "
                 "both files (mode 600 in a 0700 directory); restore returned marker.txt (rc 0, second "
                 "restore rc 3); delete removed hash.txt; tampered /usr/lib/os-release detected (ok=0 "
-                "checked=24 mismatches=1, rc 4) and the restored file verified again; a tampered "
+                "checked=26 mismatches=1, rc 4) and the restored file verified again; a tampered "
                 "signatures.json was refused (rc 3); the audit log records scan, quarantine, restore, "
                 "delete, and integrity events; unknown command and missing scan path exited 2, missing "
                 "quarantine id exited 3"
@@ -3349,7 +3353,7 @@ def run_test(args: argparse.Namespace) -> int:
                 return log
 
             defender_ready_re = re.compile(
-                r"^XYLDARA_DEFENDER_READY version=0\.1\.0 signatureRules=3 integrityFiles=24 "
+                r"^XYLDARA_DEFENDER_READY version=0\.1\.0 signatureRules=3 integrityFiles=26 "
                 r"scanPath=/home/xyldara/defender-demo\r?$", re.M)
             defender_log_ready = (defender_wait_log(lambda t: defender_ready_re.search(t) is not None, 25.0)
                                   if defender_proc else "")
@@ -3457,7 +3461,7 @@ def run_test(args: argparse.Namespace) -> int:
             defender_i_ppm = artifacts / "xyldara-defender-integrity.ppm"
             defender_i_png = artifacts / "xyldara-defender-integrity.png"
             defender_i_re = re.compile(
-                r"^XYLDARA_DEFENDER_INTEGRITY ok=1 checked=24 mismatches=0 missing=0\r?$", re.M)
+                r"^XYLDARA_DEFENDER_INTEGRITY ok=1 checked=26 mismatches=0 missing=0\r?$", re.M)
             qmp_mouse(936, 190)
             defender_log_i = (defender_wait_log(lambda t: defender_i_re.search(t) is not None, 20.0)
                               if defender_gui_r_ok else "")
@@ -3505,7 +3509,7 @@ def run_test(args: argparse.Namespace) -> int:
                 f"hash.txt to quarantine (id {defender_qid}, row 1 button red {defender_q_red1}, green status "
                 f"{defender_q_green}, diff {defender_q_diff:.1%}); Restore (1054,294) returned hash.txt to the scan "
                 f"folder (green status {defender_r_green}, diff {defender_r_diff:.1%}); Integrity check (936,190) "
-                f"printed ok=1 checked=24 (green status {defender_i_green}, footer changed pixels "
+                f"printed ok=1 checked=26 (green status {defender_i_green}, footer changed pixels "
                 f"{defender_i_changed}); Alt+F4 closed the window and returned to the desktop "
                 f"(diff {defender_back_diff:.1%})"
                 if defender_gui_ok else
@@ -3901,6 +3905,277 @@ def run_test(args: argparse.Namespace) -> int:
                 f"closed={ai_closed} back_diff={ai_back_diff:.1%}"
             )
             check(names[85], ai_gui_ok, ai_gui_detail)
+
+            # ---- Xyldara Performance 0.1 CLI check: boot breakdown
+            # (systemd-analyze), system snapshot, and 8 local benchmarks with
+            # low sanity thresholds. Read-only; the only writes are temporary
+            # files under /tmp that the tool removes.
+            perf_files_out = strip_ansi(run_cmd(
+                "echo; xyldara-perf version; echo perf_version_rc=$?; "
+                "test -x /usr/local/bin/xyldara-perf && test -L /usr/local/bin/yee-perf && "
+                "test -f /usr/share/applications/xyldara-perf.desktop && "
+                "test -f /usr/share/xyldara/perf/main.qml && test -f /usr/share/xyldara/perf/PerfButton.qml && "
+                "test -f /usr/share/xyldara/perf/XyldaraEmblem.qml && echo perf_files=yes || echo perf_files=no; "
+                "echo PERF_FILES_END", "PERF_FILES_END", timeout=15.0))
+            perf_info_out = strip_ansi(run_cmd(
+                "echo; xyldara-perf info --json; echo; echo PERF_INFO_END", "PERF_INFO_END", timeout=30.0))
+            perf_info = extract_json(perf_info_out)
+            perf_report_out = strip_ansi(run_cmd(
+                "echo; xyldara-perf report --json; echo perf_report_rc=$?; echo; echo PERF_REPORT_END",
+                "PERF_REPORT_END", timeout=120.0))
+            perf_report = extract_json(perf_report_out)
+            perf_text_out = strip_ansi(run_cmd(
+                "echo; xyldara-perf report; echo perf_text_rc=$?; echo PERF_TEXT_END",
+                "PERF_TEXT_END", timeout=120.0))
+            perf_user_out = strip_ansi(run_cmd(
+                "echo; runuser -l xyldara -c 'xyldara-perf report --json' > /tmp/xyldara-perf-user.json; "
+                "echo perf_user_rc=$?; cat /tmp/xyldara-perf-user.json; echo; rm -f /tmp/xyldara-perf-user.json; "
+                "xyldara-perf bogus >/dev/null 2>&1; echo perf_bogus_rc=$?; "
+                "xyldara-perf report --bogus >/dev/null 2>&1; echo perf_badopt_rc=$?; "
+                "echo tmp_leftover=$(ls /tmp/xyldara-perf-*.tmp 2>/dev/null | wc -l); echo PERF_USER_END",
+                "PERF_USER_END", timeout=150.0))
+            perf_user = extract_json(perf_user_out)
+            perf_files_ok = (
+                has_output_line(perf_files_out, "xyldara-perf 0.1.0 (Xyldara Performance, XYLDARA OS)")
+                and has_output_line(perf_files_out, "perf_version_rc=0")
+                and has_output_line(perf_files_out, "perf_files=yes")
+            )
+            perf_expected_bench = {
+                "cpu_int": ("Mops/s", "min"), "cpu_float": ("Mflop/s", "min"),
+                "memory_copy": ("MiB/s", "min"), "tmpfs_write": ("MiB/s", "min"),
+                "tmpfs_read": ("MiB/s", "min"), "iso_read": ("MiB/s", "min"),
+                "process_spawn": ("ms", "max"), "app_start": ("ms", "max"),
+            }
+            perf_info_ok = False
+            if isinstance(perf_info, dict):
+                p_tool = perf_info.get("tool") if isinstance(perf_info.get("tool"), dict) else {}
+                p_sys = perf_info.get("system") if isinstance(perf_info.get("system"), dict) else {}
+                p_boot = perf_info.get("boot") if isinstance(perf_info.get("boot"), dict) else {}
+                p_services = p_boot.get("services") if isinstance(p_boot.get("services"), list) else []
+                try:
+                    perf_info_ok = (
+                        perf_info.get("ok") is True
+                        and p_tool.get("name") == "Xyldara Performance"
+                        and p_tool.get("version") == "0.1.0"
+                        and p_tool.get("preview") is True
+                        and p_tool.get("read_only") is True
+                        and p_tool.get("local_only") is True
+                        and p_sys.get("hostname") == "xyldara-live"
+                        and bool(p_sys.get("kernel"))
+                        and p_sys.get("architecture") == "x86_64"
+                        and bool(p_sys.get("cpu_model"))
+                        and p_sys.get("cpu_count") == 2
+                        and 1200 <= int(p_sys.get("memory_total_mib", 0)) <= 1600
+                        and 0 < int(p_sys.get("memory_available_mib", 0)) <= int(p_sys.get("memory_total_mib", 0))
+                        and int(p_sys.get("memory_used_mib", 0)) > 0
+                        and int(p_sys.get("uptime_seconds", 0)) > 0
+                        and float(p_sys.get("root_total_gib", 0)) > 0
+                        and 0 <= float(p_sys.get("load1", -1)) < 100
+                        and p_boot.get("analyze_ok") is True
+                        and float(p_boot.get("kernel_s", 0)) > 0
+                        and float(p_boot.get("userspace_s", 0)) > 0
+                        and float(p_boot.get("total_s", 0)) > 0
+                        and float(p_boot.get("total_s", 0)) >= float(p_boot.get("kernel_s", 0)) + float(p_boot.get("userspace_s", 0)) - 0.2
+                        and float(p_boot.get("graphical_target_s", 0)) > 0
+                        and len(p_services) >= 3
+                        and all(isinstance(s, dict) and "." in str(s.get("name", "")) and float(s.get("seconds", 0)) > 0
+                                for s in p_services[:3])
+                    )
+                except (TypeError, ValueError):
+                    perf_info_ok = False
+            perf_bench_ok = False
+            perf_bench = {}
+            if isinstance(perf_report, dict):
+                pb = perf_report.get("benchmarks") if isinstance(perf_report.get("benchmarks"), list) else []
+                perf_bench = {b.get("name"): b for b in pb if isinstance(b, dict)}
+                p_tool = perf_report.get("tool") if isinstance(perf_report.get("tool"), dict) else {}
+                p_boot = perf_report.get("boot") if isinstance(perf_report.get("boot"), dict) else {}
+                try:
+                    perf_bench_ok = (
+                        perf_report.get("ok") is True
+                        and perf_report.get("passed") == 8 and perf_report.get("failed") == 0
+                        and float(perf_report.get("duration_ms", 0)) > 0
+                        and p_tool.get("name") == "Xyldara Performance"
+                        and p_boot.get("analyze_ok") is True
+                        and set(perf_bench) == set(perf_expected_bench)
+                        and has_output_line(perf_report_out, "perf_report_rc=0")
+                        and all(
+                            perf_bench[n].get("ok") is True
+                            and perf_bench[n].get("unit") == u
+                            and perf_bench[n].get("direction") == d
+                            and float(perf_bench[n].get("value", 0)) > 0
+                            and float(perf_bench[n].get("threshold", 0)) > 0
+                            and float(perf_bench[n].get("ms", -1)) >= 0
+                            and (float(perf_bench[n]["value"]) >= float(perf_bench[n]["threshold"]) if d == "min"
+                                 else float(perf_bench[n]["value"]) <= float(perf_bench[n]["threshold"]))
+                            for n, (u, d) in perf_expected_bench.items()
+                        )
+                    )
+                except (TypeError, ValueError, KeyError):
+                    perf_bench_ok = False
+            if isinstance(perf_report, dict):
+                (artifacts / "xyldara-perf-report.json").write_text(json.dumps(perf_report, indent=2) + "\n")
+            perf_text_ok = (
+                has_output_line(perf_text_out, 'XYLDARA_PERF_INFO name="Xyldara Performance" version=0.1.0')
+                and re.search(r'^XYLDARA_PERF_SYSTEM hostname=xyldara-live kernel=\S+ arch=x86_64 cpu="[^"]+" cpu_count=2 '
+                              r'memory_total_mib=\d+ memory_available_mib=\d+ memory_used_mib=\d+ swap_total_mib=\d+ '
+                              r'uptime_seconds=\d+ load1=[\d.]+ root_total_gib=[\d.]+ root_free_gib=[\d.]+\r?$',
+                              perf_text_out, re.M) is not None
+                and re.search(r'^XYLDARA_PERF_BOOT analyze=1 kernel_s=[\d.]+ userspace_s=[\d.]+ initrd_s=[\d.-]+ '
+                              r'firmware_s=[\d.-]+ loader_s=[\d.-]+ total_s=[\d.]+ graphical_target_s=[\d.]+ services=[1-5]\r?$',
+                              perf_text_out, re.M) is not None
+                and len(re.findall(r'^XYLDARA_PERF_BENCH name=', perf_text_out, re.M)) == 8
+                and re.search(r'^XYLDARA_PERF_REPORT ok=1 passed=8 failed=0 duration_ms=[\d.]+\r?$', perf_text_out, re.M) is not None
+                and has_output_line(perf_text_out, "perf_text_rc=0")
+            )
+            perf_user_ok = (
+                isinstance(perf_user, dict) and perf_user.get("ok") is True
+                and perf_user.get("passed") == 8 and perf_user.get("failed") == 0
+                and isinstance(perf_user.get("tool"), dict) and perf_user["tool"].get("name") == "Xyldara Performance"
+                and "perf_user_rc=0" in perf_user_out and "tmp_leftover=0" in perf_user_out
+            )
+            perf_usage_ok = "perf_bogus_rc=2" in perf_user_out and "perf_badopt_rc=2" in perf_user_out
+            perf_cli_ok = (
+                perf_files_ok and perf_info_ok and perf_bench_ok and perf_text_ok and perf_user_ok and perf_usage_ok
+            )
+            if perf_cli_ok:
+                _ps = perf_info["system"]
+                _pb = perf_info["boot"]
+                _psvc = _pb["services"][0]
+                _bv = {n: float(perf_bench[n]["value"]) for n in perf_expected_bench}
+                perf_cli_detail = (
+                    f"Xyldara Performance CLI: boot kernel {_pb['kernel_s']} s + userspace {_pb['userspace_s']} s = "
+                    f"{_pb['total_s']} s (graphical target {_pb['graphical_target_s']} s, slowest {_psvc['name']} "
+                    f"{_psvc['seconds']} s); {_ps['cpu_count']} CPUs, {int(_ps['memory_total_mib'])} MiB RAM, load1 "
+                    f"{_ps['load1']}; 8 benchmarks within thresholds in {perf_report['duration_ms']} ms: CPU integer "
+                    f"{_bv['cpu_int']} Mops/s, CPU float {_bv['cpu_float']} Mflop/s, memory copy {_bv['memory_copy']} MiB/s, "
+                    f"tmpfs write {_bv['tmpfs_write']} MiB/s, tmpfs read {_bv['tmpfs_read']} MiB/s, ISO image read "
+                    f"{_bv['iso_read']} MiB/s, process spawn {_bv['process_spawn']} ms, app start {_bv['app_start']} ms; "
+                    f"non-root xyldara report ok; /tmp clean; usage errors exit 2"
+                )
+            else:
+                perf_cli_detail = (
+                    f"Xyldara Performance CLI mismatch: files={perf_files_ok} info={perf_info_ok} "
+                    f"report={perf_bench_ok} text={perf_text_ok} user={perf_user_ok} usage={perf_usage_ok}"
+                )
+            check(names[86], perf_cli_ok, perf_cli_detail)
+
+            # ---- Xyldara Performance window: 1000x560 Qt Quick window on the
+            # root desktop. Content origin screen (140,108); header 58 px;
+            # left panel x 16..344; right panel x 360..984, y 70..502;
+            # Run benchmarks button center window (462, 423) -> screen (602, 531).
+            # Footer status screen (164..900, 626..666).
+            send("echo; rm -f /tmp/xyldara-perf-gui.log; "
+                 f"XDG_RUNTIME_DIR={sess_rt} WAYLAND_DISPLAY={sess_wd} QT_QUICK_BACKEND=software "
+                 "/usr/local/bin/xyldara-perf >/tmp/xyldara-perf-gui.log 2>&1 & echo XYLDARA_PERF_BG")
+            perf_proc = wait_proc("xyldara-perf", 15.0)
+
+            def perf_log() -> str:
+                return strip_ansi(run_cmd("echo; cat /tmp/xyldara-perf-gui.log 2>/dev/null; echo; echo PERF_LOG_END",
+                                          "PERF_LOG_END", timeout=8.0))
+
+            def perf_wait_log(predicate, timeout: float = 25.0) -> str:
+                deadline = time.monotonic() + timeout
+                log = ""
+                while time.monotonic() < deadline:
+                    log = perf_log()
+                    if predicate(log):
+                        return log
+                    time.sleep(0.8)
+                return log
+
+            perf_ready_re = re.compile(
+                r'^XYLDARA_PERF_READY version=0\.1\.0 boot_total_s=[\d.]+ cpu_count=2 memory_total_mib=\d+ benchmarks=8\r?$',
+                re.M)
+            perf_log_ready = (perf_wait_log(lambda t: perf_ready_re.search(t) is not None, 25.0)
+                              if perf_proc else "")
+            time.sleep(1.0)
+            perf_init_ppm = artifacts / "xyldara-perf.ppm"
+            perf_init_png = artifacts / "xyldara-perf.png"
+            perf_init_shot = (qmp_screendump(str(perf_init_ppm)) and perf_init_ppm.is_file()
+                              if perf_proc else False)
+            perf_init_diff = 0.0
+            perf_frame = None
+            perf_init_green = -1
+            if perf_init_shot:
+                ppm_to_png(perf_init_ppm, perf_init_png)
+                perf_init_diff = ppm_diff_ratio(ppm, perf_init_ppm)
+                perf_frame = window_frame(perf_init_ppm)
+                perf_init_green = color_pixels(perf_init_ppm, 164, 626, 900, 666, "green")
+            perf_frame_ok = (
+                perf_frame is not None
+                and 995 <= perf_frame[2] - perf_frame[0] <= 1005
+                and 580 <= perf_frame[3] - perf_frame[1] <= 590
+            )
+            perf_ready_ok = (
+                perf_proc and perf_ready_re.search(perf_log_ready) is not None
+                and perf_init_shot and perf_init_png.is_file()
+                and perf_init_png.stat().st_size > 8000 and perf_init_diff >= 0.05
+                and perf_frame_ok and perf_init_green > 20
+            )
+
+            perf_run_ppm = artifacts / "xyldara-perf-run.ppm"
+            perf_run_png = artifacts / "xyldara-perf-run.png"
+            qmp_mouse(602, 531)
+            perf_run_re = re.compile(r'^XYLDARA_PERF_RUN ok=1 passed=8 failed=0 duration_ms=[\d.]+\r?$', re.M)
+            perf_log_run = (perf_wait_log(lambda t: perf_run_re.search(t) is not None, 45.0)
+                            if perf_ready_ok else "")
+            time.sleep(0.8)
+            perf_run_shot = (qmp_screendump(str(perf_run_ppm)) and perf_run_ppm.is_file()
+                             if perf_ready_ok else False)
+            perf_run_diff = 0.0
+            perf_run_green = -1
+            perf_badge_changed = -1
+            perf_value_changed = -1
+            if perf_run_shot:
+                ppm_to_png(perf_run_ppm, perf_run_png)
+                perf_run_diff = ppm_diff_ratio(perf_init_ppm, perf_run_ppm)
+                perf_run_green = color_pixels(perf_run_ppm, 164, 626, 900, 666, "green")
+                perf_badge_changed = changed_pixels(perf_init_ppm, perf_run_ppm, 1052, 226, 1108, 414)
+                perf_value_changed = changed_pixels(perf_init_ppm, perf_run_ppm, 870, 226, 1042, 414)
+            perf_gui_run_ok = (
+                perf_run_shot and perf_run_png.is_file() and perf_run_png.stat().st_size > 8000
+                and perf_run_re.search(perf_log_run) is not None
+                and perf_run_diff >= 0.003 and perf_run_green > 20
+                and perf_badge_changed > 80 and perf_value_changed > 80
+            )
+
+            perf_closed = False
+            perf_back_diff = 1.0
+            perf_back_ppm = artifacts / "xyldara-perf-desktop-back.ppm"
+            perf_back_png = artifacts / "xyldara-perf-desktop-back.png"
+            if perf_proc:
+                qmp_key("alt", "f4")
+                perf_closed = wait_gone("xyldara-perf", 12.0)
+                if not perf_closed:
+                    run_cmd("echo; pkill -x xyldara-perf; sleep 1; echo XYLDARA_END",
+                            "XYLDARA_END", timeout=8.0)
+                time.sleep(1.2)
+                if qmp_screendump(str(perf_back_ppm)) and perf_back_ppm.is_file():
+                    ppm_to_png(perf_back_ppm, perf_back_png)
+                    perf_back_diff = ppm_diff_ratio(ppm, perf_back_ppm)
+            run_cmd("echo; rm -f /tmp/xyldara-perf-gui.log; echo XYLDARA_END",
+                    "XYLDARA_END", timeout=8.0)
+
+            perf_gui_ok = (
+                perf_ready_ok and perf_gui_run_ok and perf_closed and perf_back_diff < 0.02
+            )
+            perf_gui_detail = (
+                f"Xyldara Performance window (frame {perf_frame}, Qt Quick): ready (boot total and system facts, "
+                f"8 benchmark rows pending, green status {perf_init_green}, diff {perf_init_diff:.1%} vs desktop); "
+                f"Run benchmarks (screen 602,531) filled all 8 rows with OK badges (badge pixels changed "
+                f"{perf_badge_changed}, value pixels changed {perf_value_changed}, green status {perf_run_green}, diff "
+                f"{perf_run_diff:.1%} vs initial); Alt+F4 closed the window and returned to the desktop (diff "
+                f"{perf_back_diff:.1%})"
+                if perf_gui_ok else
+                f"Xyldara Performance window mismatch: proc={perf_proc} ready={perf_ready_ok} "
+                f"(log={perf_ready_re.search(perf_log_ready) is not None}, shot={perf_init_shot}, "
+                f"diff={perf_init_diff:.1%}, frame={perf_frame}, green={perf_init_green}) run={perf_gui_run_ok} "
+                f"(marker={perf_run_re.search(perf_log_run) is not None}, shot={perf_run_shot}, "
+                f"diff={perf_run_diff:.1%}, green={perf_run_green}, badge={perf_badge_changed}, "
+                f"value={perf_value_changed}) closed={perf_closed} back_diff={perf_back_diff:.1%}"
+            )
+            check(names[87], perf_gui_ok, perf_gui_detail)
 
             # Start launcher search box: F10 opens the launcher with the search
             # field focused (screen box 342..937, 628..659). Typing "fil"

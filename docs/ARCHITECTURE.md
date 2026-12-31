@@ -29,7 +29,7 @@ builds the experience, services, runtime, and ecosystem.
 | Wi-Fi / network stack | `NetworkManager` 1.58 + `wpa_supplicant` + `systemd-resolved` (`dns=systemd-resolved`) | `NetworkManager` and `systemd-resolved` enabled; `iwd`, `systemd-networkd` (masked against the Arch preset), and `dhcpcd` removed. Wired DHCP, Wi-Fi radio control, and Wi-Fi scan/join verified in QEMU (scan and join against a simulated AP from `yee-wifi-sim`: `mac80211_hwsim` + `hostapd` + `dnsmasq`); real Wi-Fi hardware untested |
 | Audio | PipeWire 1.6 + WirePlumber 0.5 (`pipewire`, `pipewire-pulse`, `pipewire-alsa`, `wireplumber`) | Started by `yee-session`, which waits for the PipeWire socket before starting WirePlumber; XF86 volume/mute keys call `wpctl`; the YeeYee Settings Audio pane lists the output sinks, the default input source, and the playback streams (`pw-dump`, with `wpctl status` as fallback) and changes the default output (WirePlumber `wpctl set-default`), volume (5% steps), and mute (`wpctl`) for the output, the input, and each stream, with a 1.5 s hot-plug watch; `--audio-json` includes `outputs`, `input`, and `streams`, and `--audio-action` accepts `set-default <id>`, `input-volume-up`, `input-volume-down`, `toggle-input-mute`, `stream-volume-up <id>`, `stream-volume-down <id>`, `toggle-stream-mute <id>` |
 | Login manager / lock screen | YeeYee own: `yee-login` + `yee-lockscreen` | `yee-login` (tty1) runs labwc with `/etc/yee-login/labwc/rc.xml` and `yee-lockscreen --login`; PAM service `yee-login` (`pam_unix`) checks the account selected in the login screen's session picker (`root` and normal users from `/etc/passwd`; the live image has `root` and `yee`). `yee-login` starts `yee-session` as that account: `root` in the tty1 logind session, other accounts through `runuser -l` with their own `/run/user/<uid>` and the `seatd` seat backend (`seatd.service` enabled, group `seat`). Lock screen uses `ext-session-lock-v1` (Super+L / Power panel Lock) and stays bound to the user that runs it. Qt offscreen + wl_shm drawing, xkbcommon keyboard, wl_pointer focus for the password field and the user chips |
-| Settings | `yee-settings` | Panes over live data (System, Hardware, Network, Audio, Display); Network pane has NetworkManager controls (Disconnect/Connect of managed Ethernet/Wi-Fi devices, Wi-Fi radio, Scan, network list, join form; result message in a fixed bar above the scrolling list, join form, scrolled into view when a network is selected); the Audio pane has WirePlumber controls (output-device list with a green Default badge where a click makes that sink the default output, Volume down, Volume up, Mute/Unmute, level meter, live percentage, input volume and mute, per-stream Vol -/Vol +/Mute, hot-plug watch); the System pane has a COMPUTER NAME field with Apply (`hostnamectl set-hostname`, live session only) and a REGIONAL card with TIME ZONE chips (UTC, Europe/Berlin, America/New_York, America/Chicago, Asia/Tokyo) and LANGUAGE chips (C.UTF-8, English (US), Deutsch) that call `timedatectl set-timezone` and `localectl set-locale LANG=<locale>` (with fallbacks that write `/etc/localtime` and `/etc/locale.conf`), a KEYBOARD card with English (US) and Deutsch chips (`localectl set-keymap <layout>`, fallback writes `/etc/vconsole.conf`, plus `XKB_DEFAULT_LAYOUT=<layout>` in `/etc/xdg/labwc/environment` for new labwc sessions), and a NETWORK PROXY card with a proxy field and Apply/Clear buttons (`/etc/yeeyee/proxy.conf` holds `http_proxy=`/`https_proxy=` and `/etc/profile.d/yee-proxy.sh` exports them for new login shells; only `http://` and `https://` URLs are accepted, with an optional port 1-65535, and a typed value without a scheme gets `http://`; Clear removes both files); `--system-json` reports `timezone`, `locale`, `zones`, `locales`, `keyboard`, `keyboards`, `proxy`, and `--system-action` accepts `set-hostname`, `set-timezone`, `set-locale`, `set-keymap`, `set-proxy`, and `clear-proxy`); the Display pane has a SCREEN card (active labwc output, its modes, and the scale from `wlr-randr`; a click runs `wlr-randr --mode` or `--scale` for the live session only) and TOP BAR CLOCK buttons that write `/etc/yeeyee/display.conf` (24-hour clock, seconds; `--display-json`/`--display-action` covers `set-clock24`, `set-seconds`, `set-mode`, and `set-scale`) and the shell clock reads that file every second; Hardware and the other Display facts are read-only. Clicks on the sidebar rows switch panes, and Refresh re-reads hardware, runtime, NetworkManager, and WirePlumber data |
+| Settings | `yee-settings` | Panes over live data (System, Hardware, Network, Audio, Display); Network pane has NetworkManager controls (Disconnect/Connect of managed Ethernet/Wi-Fi devices, Wi-Fi radio, Scan, network list, join form; result message in a fixed bar above the scrolling list, join form, scrolled into view when a network is selected); the Audio pane has WirePlumber controls (output-device list with a green Default badge where a click makes that sink the default output, Volume down, Volume up, Mute/Unmute, level meter, live percentage, input volume and mute, per-stream Vol -/Vol +/Mute, hot-plug watch); the System pane has a COMPUTER NAME field with Apply (`hostnamectl set-hostname`, live session only) and a REGIONAL card with TIME ZONE chips (UTC, Europe/Berlin, America/New_York, America/Chicago, Asia/Tokyo) and LANGUAGE chips (C.UTF-8, English (US), Deutsch) that call `timedatectl set-timezone` and `localectl set-locale LANG=<locale>` (with fallbacks that write `/etc/localtime` and `/etc/locale.conf`), a KEYBOARD card with English (US) and Deutsch chips (`localectl set-keymap <layout>`, fallback writes `/etc/vconsole.conf`, plus `XKB_DEFAULT_LAYOUT=<layout>` in `/etc/xdg/labwc/environment` for new labwc sessions), and a NETWORK PROXY card with a proxy field and Apply/Clear buttons (`/etc/yeeyee/proxy.conf` holds `http_proxy=`/`https_proxy=` and `/etc/profile.d/yee-proxy.sh` exports them for new login shells; only `http://` and `https://` URLs are accepted, with an optional port 1-65535, and a typed value without a scheme gets `http://`; Clear removes both files); `--system-json` reports `timezone`, `locale`, `zones`, `locales`, `keyboard`, `keyboards`, `proxy`, and `--system-action` accepts `set-hostname`, `set-timezone`, `set-locale`, `set-keymap`, `set-proxy`, and `clear-proxy`); the Display pane has a SCREEN card (active labwc output, its modes, and the scale from `wlr-randr`; a click runs `wlr-randr --mode` or `--scale` for the live session only) and TOP BAR CLOCK buttons that write `/etc/yeeyee/display.conf` (24-hour clock, seconds; `--display-json`/`--display-action` covers `set-clock24`, `set-seconds`, `set-mode`, and `set-scale`) and the shell clock reads that file every second (a normal user's settings are saved under `~/.config/yeeyee` and override `/etc` for that user; see below); Hardware and the other Display facts are read-only. Clicks on the sidebar rows switch panes, and Refresh re-reads hardware, runtime, NetworkManager, and WirePlumber data |
 
 ## 0.7.0 desktop session
 
@@ -95,8 +95,14 @@ builds the experience, services, runtime, and ecosystem.
   session `dbus-daemon` in `$XDG_RUNTIME_DIR/bus` when no bus exists (normal
   accounts have no logind-started user bus), exports `DBUS_SESSION_BUS_ADDRESS`,
   starts `pipewire`, waits up to 5 s for the `$XDG_RUNTIME_DIR/pipewire-0`
-  socket, starts `wireplumber` (the Arch user units skip root, so it runs the
-  daemons directly), and runs `labwc`, whose autostart starts `yee-shell`.
+  socket,   starts `wireplumber` (the Arch user units skip root, so it runs the
+  daemons directly), applies the account's per-user settings when present
+  (`~/.config/yeeyee/proxy.conf` exports `http_proxy`, `https_proxy`,
+  `HTTP_PROXY`, `HTTPS_PROXY`, and `no_proxy` to the session;
+  `~/.config/yeeyee/keyboard.conf` is merged into
+  `~/.config/labwc/environment` as `XKB_DEFAULT_LAYOUT=<layout>` for labwc,
+  keeping the lines of `/etc/xdg/labwc/environment`), and runs `labwc`, whose
+  autostart starts `yee-shell`.
   When `labwc` exits, `yee-session` stops WirePlumber, PipeWire, and the
   session bus it started so the next account starts clean. The serial
   console (`ttyS0`) remains a plain root shell.
@@ -119,9 +125,10 @@ builds the experience, services, runtime, and ecosystem.
   (top layer, bottom-anchored, 680 px wide, 102 px closed / 440 px open,
   exclusive zone 102). C++ reads `layerWindows` and applies the LayerShellQt
   role to each window before `show()`.
-  The top bar re-reads `/etc/yeeyee/display.conf` every second (24-hour or
-  12-hour time, optional seconds); the Start launcher's search box filters
-  the rows as you type.
+  The top bar re-reads the display settings every second: the per-user
+  `~/.config/yeeyee/display.conf` first, then `/etc/yeeyee/display.conf`
+  (24-hour or 12-hour time, optional seconds); the Start launcher's search
+  box filters the rows as you type.
 - Start launcher and focus: closed, the dock is `KeyboardInteractivityNone`
   so application windows keep keyboard focus. While a panel is open, the dock
   switches to `KeyboardInteractivityExclusive` and calls `requestActivate()`,
@@ -181,7 +188,23 @@ builds the experience, services, runtime, and ecosystem.
   (`clock24=1|0`, `clock_seconds=1|0`, defaults 24-hour without seconds) and
   `displayAction("set-clock24"|"set-seconds", "0"|"1")` writes it;
   `--system-json`, `--system-action`, `--display-json`, and
-  `--display-action` expose the same code to scripts. In QML a full-window
+  `--display-action` expose the same code to scripts. Per-user settings:
+  when `yee-settings` runs as a normal user (`geteuid() != 0`),
+  `systemJson()`/`displayJson()` report `"perUser": true` and the personal
+  settings are saved under `$XDG_CONFIG_HOME/yeeyee` (default
+  `~/.config/yeeyee`) instead of `/etc`: the top-bar clock goes to
+  `display.conf` (the shell reads it before `/etc/yeeyee/display.conf`), the
+  keyboard layout to `keyboard.conf` (the session script passes it to labwc
+  on the next sign-in), and the network proxy to `proxy.conf` (no
+  `/etc/profile.d/yee-proxy.sh`; `yee-session` exports it to new sessions of
+  that user). `readKeyboard()`, `readProxy()`, and `readDisplayConf()` return
+  the user file when present and fall back to the `/etc` default. The
+  system-wide actions `set-hostname`, `set-timezone`, and `set-locale` return
+  "System-wide changes need the root account." for a normal user and leave
+  the system untouched; `root` keeps writing the `/etc` files above. Audio
+  and display mode/scale actions run against the caller's own session
+  (`XDG_RUNTIME_DIR`, `WAYLAND_DISPLAY`), so they also work for `yee` in the
+  yee session. In QML a full-window
   `keyCatcher` item gets active focus to handle Up/Down/Left/Right pane
   switching and F5 refresh; the content item calls the same `handleKey()` for
   keys a focused child (the Wi-Fi password field or the computer name field)
@@ -272,8 +295,9 @@ builds the experience, services, runtime, and ecosystem.
 
 | Layer | Choice | State |
 | --- | --- | --- |
-| More Settings change controls | Other system settings (locale, time zone, network proxy, and similar) | Done in 0.7.0 for system-wide settings: time zone, language, keyboard layout (console keymap and labwc layout for new sessions), and network proxy (saved config and profile script for new login shells) joined the resolution/scale controls with `wlr-randr`, the computer name field, clock format, network, and audio controls; settings stay system-wide (per-user settings are not started) |
-| Multi-user login | PAM accounts beyond `root`, session picker | Done in 0.7.0 (QEMU): the live image has `root` (`yeeyee`) and `yee` (`yeeuser`, uid 1000, `/home/yee`); the login screen has a session picker (click a chip or Left/Right), PAM checks the selected account, and `yee-login` starts `yee-session` as that account (`root` in the tty1 logind session, `yee` via `runuser -l` with `/run/user/1000` and `seatd`). Not started: a user management UI, password change, per-user settings, persistent accounts (the live image is RAM-only), and running Settings as an unprivileged account (NetworkManager/polkit and hostname/time controls still need root) |
+| More Settings change controls | Other system settings (locale, time zone, network proxy, and similar) | Done in 0.7.0: time zone, language, keyboard layout (console keymap and labwc layout for new sessions), and network proxy (saved config and profile script for new login shells) joined the resolution/scale controls with `wlr-randr`, the computer name field, clock format, network, and audio controls |
+| Per-user settings | Settings saved for the signed-in account instead of system-wide | Done in 0.7.0 (QEMU): as a normal user, the top-bar clock, keyboard layout, and network proxy are saved under `~/.config/yeeyee` (owner `yee:yee`) instead of `/etc`; the yee shell shows the user's clock, and `yee-session` applies the user's keyboard layout (user labwc environment file) and proxy (session environment) on the next sign-in of that account. `root` keeps writing the `/etc` system defaults; computer name, time zone, language, and console keymap stay system-wide and answer "System-wide changes need the root account." for a normal user |
+| Multi-user login | PAM accounts beyond `root`, session picker | Done in 0.7.0 (QEMU): the live image has `root` (`yeeyee`) and `yee` (`yeeuser`, uid 1000, `/home/yee`); the login screen has a session picker (click a chip or Left/Right), PAM checks the selected account, and `yee-login` starts `yee-session` as that account (`root` in the tty1 logind session, `yee` via `runuser -l` with `/run/user/1000` and `seatd`). Per-user clock format, keyboard layout, and proxy are done (see Per-user settings); not started: a user management UI, password change, persistent accounts (the live image is RAM-only), and running system-wide controls (NetworkManager/polkit, hostname, time zone, language, console keymap) as an unprivileged account (they still need root) |
 
 ## YeeYee layers (planned)
 
@@ -328,11 +352,14 @@ builds the experience, services, runtime, and ecosystem.
    selected account (`root` / `yeeyee` or `yee` / `yeeuser`) is checked with
    PAM and the chosen name goes into the result file.
 7. After sign-in, `yee-session` runs as the selected account: it starts
-   `pipewire`, waits for its socket, then starts `wireplumber` and `labwc`;
-   labwc's autostart starts `yee-shell`, which loads the QML shell over
-   layer-shell and writes the `YEEYEEOS_SHELL_READY ...` marker. Non-root
-   sessions use `runuser -l`, `/run/user/<uid>`, a private session bus, and
-   `seatd` for DRM/input. ttyS0 stays a root shell.
+   `pipewire`, waits for its socket, then starts `wireplumber`; it applies the
+   account's per-user settings when present (`~/.config/yeeyee/proxy.conf`
+   exports the proxy, `keyboard.conf` becomes the user labwc environment
+   file), then starts `labwc`; labwc's autostart starts `yee-shell`, which
+   loads the QML shell over layer-shell, reads the user clock file first, and
+   writes the `YEEYEEOS_SHELL_READY ...` marker. Non-root sessions use
+   `runuser -l`, `/run/user/<uid>`, a private session bus, and `seatd` for
+   DRM/input. ttyS0 stays a root shell.
 8. `NetworkManager` (with `wpa_supplicant`) and `systemd-resolved` run in the
    background. `systemd-networkd` is masked so the Arch preset cannot enable
    it; `iwd` and `dhcpcd` are not installed.

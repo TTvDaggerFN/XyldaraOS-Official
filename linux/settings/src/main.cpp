@@ -10,8 +10,12 @@
 // sets the computer name with hostnamectl and the time zone and language with
 // timedatectl / localectl; the Display pane writes top-bar clock options to
 // /etc/yeeyee/display.conf for the YeeYee shell and reads and changes the
-// labwc output mode and scale with wlr-randr. Results are reported back to
-// QML.
+// labwc output mode and scale with wlr-randr. When the app runs as a normal
+// user (not root), the personal settings (top-bar clock, keyboard layout,
+// network proxy) are saved under $XDG_CONFIG_HOME/yeeyee (default
+// ~/.config/yeeyee) and apply to that user only; system-wide changes
+// (computer name, time zone, language) need the root account. Results are
+// reported back to QML.
 #include <QCoreApplication>
 #include <QDebug>
 #include <QDir>
@@ -28,6 +32,8 @@
 #include <QRegularExpression>
 #include <QScreen>
 #include <QUrl>
+
+#include <unistd.h>
 
 #include <algorithm>
 
@@ -585,8 +591,12 @@ bool writeLocaleConf(const QString &locale)
     return ok;
 }
 
+bool requireRoot(QString *message);
+
 bool setTimezone(const QString &raw, QString *message)
 {
+    if (!requireRoot(message))
+        return false;
     const QString zone = raw.trimmed();
     static const QRegularExpression zoneRe(
         QStringLiteral("^[A-Za-z0-9_+\\-]+(/[A-Za-z0-9_+\\-]+)*$"));
@@ -623,6 +633,8 @@ bool setTimezone(const QString &raw, QString *message)
 
 bool setLocale(const QString &raw, QString *message)
 {
+    if (!requireRoot(message))
+        return false;
     const QString locale = raw.trimmed();
     if (!localeIds().contains(locale)) {
         *message = QStringLiteral("Unknown language. Pick one of the listed languages.");
@@ -646,9 +658,74 @@ bool setLocale(const QString &raw, QString *message)
     return true;
 }
 
+// Per-user settings (multi-user login): when YeeYee Settings runs as a normal
+// user, personal settings are saved under $XDG_CONFIG_HOME/yeeyee (default
+// ~/.config/yeeyee) and override the system defaults under /etc for that user
+// only. root keeps writing the system-wide files under /etc.
+bool isRootUser()
+{
+    return geteuid() == 0;
+}
+
+bool requireRoot(QString *message)
+{
+    if (isRootUser())
+        return true;
+    *message = QStringLiteral("System-wide changes need the root account.");
+    return false;
+}
+
+QString userConfigDir()
+{
+    QString base = qEnvironmentVariable("XDG_CONFIG_HOME");
+    if (base.isEmpty()) {
+        const QString home = qEnvironmentVariable("HOME");
+        base = (home.isEmpty() ? QDir::homePath() : home) + QStringLiteral("/.config");
+    }
+    return base + QStringLiteral("/yeeyee");
+}
+
+QString userKeyboardConfPath()
+{
+    return userConfigDir() + QStringLiteral("/keyboard.conf");
+}
+
+QString readUserKeyboard()
+{
+    QFile file(userKeyboardConfPath());
+    if (file.open(QIODevice::ReadOnly)) {
+        const QStringList lines = QString::fromUtf8(file.readAll()).split(QLatin1Char('\n'));
+        for (const QString &raw : lines) {
+            const QString line = raw.trimmed();
+            if (line.startsWith(QLatin1String("layout="))) {
+                const QString value = line.mid(7).trimmed();
+                if (!value.isEmpty())
+                    return value;
+            }
+        }
+    }
+    return QString();
+}
+
+bool writeUserKeyboard(const QString &layout)
+{
+    const QString path = userKeyboardConfPath();
+    if (!QDir().mkpath(QFileInfo(path).absolutePath()))
+        return false;
+    QFile file(path);
+    if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate | QIODevice::Text))
+        return false;
+    const QByteArray data = QStringLiteral("layout=%1\n").arg(layout).toUtf8();
+    const bool ok = file.write(data) == data.size();
+    file.close();
+    return ok;
+}
+
 // Keyboard layout for the System pane: console keymap through localectl
 // (/etc/vconsole.conf) and the labwc desktop layout for new sessions
-// (/etc/xdg/labwc/environment, XKB_DEFAULT_LAYOUT).
+// (/etc/xdg/labwc/environment, XKB_DEFAULT_LAYOUT). A normal user sets a
+// per-user desktop layout in ~/.config/yeeyee/keyboard.conf (yee-session
+// passes it to labwc on the next sign-in); the console keymap needs root.
 const QStringList &keyboardIds()
 {
     static const QStringList ids = {QStringLiteral("us"), QStringLiteral("de")};
@@ -664,6 +741,11 @@ QString keyboardLabel(const QString &id)
 
 QString readKeyboard()
 {
+    if (!isRootUser()) {
+        const QString user = readUserKeyboard();
+        if (!user.isEmpty())
+            return user;
+    }
     QFile file(QStringLiteral("/etc/vconsole.conf"));
     if (file.open(QIODevice::ReadOnly)) {
         const QStringList lines = QString::fromUtf8(file.readAll()).split(QLatin1Char('\n'));
@@ -741,6 +823,15 @@ bool setKeyboard(const QString &raw, QString *message)
         *message = QStringLiteral("Unknown keyboard layout. Pick one of the listed layouts.");
         return false;
     }
+    if (!isRootUser()) {
+        if (!writeUserKeyboard(layout)) {
+            *message = QStringLiteral("Could not save the keyboard layout for this user.");
+            return false;
+        }
+        *message = QStringLiteral("Keyboard layout set to %1. It applies to new sessions of this user.")
+                       .arg(keyboardLabel(layout));
+        return true;
+    }
     const ToolOutput result = runTool(
         QStringLiteral("localectl"), {QStringLiteral("set-keymap"), layout}, 8000,
         QStringLiteral("localectl is not installed or cannot start."),
@@ -760,10 +851,15 @@ bool setKeyboard(const QString &raw, QString *message)
     return true;
 }
 
-// Network proxy for the System pane: saved in /etc/yeeyee/proxy.conf and
-// exported to new login shells through /etc/profile.d/yee-proxy.sh.
+// Network proxy for the System pane: root saves the system proxy in
+// /etc/yeeyee/proxy.conf and exports it to new login shells through
+// /etc/profile.d/yee-proxy.sh. A normal user saves a per-user proxy in
+// ~/.config/yeeyee/proxy.conf; yee-session exports it to new sessions of
+// that user.
 QString proxyConfPath()
 {
+    if (!isRootUser())
+        return userConfigDir() + QStringLiteral("/proxy.conf");
     return QStringLiteral("/etc/yeeyee/proxy.conf");
 }
 
@@ -805,8 +901,14 @@ bool normalizeProxy(const QString &raw, QString *url, QString *error)
 
 QString readProxy()
 {
-    QFile file(proxyConfPath());
-    if (file.open(QIODevice::ReadOnly)) {
+    // A normal user's own proxy overrides the system proxy in /etc.
+    QStringList files{proxyConfPath()};
+    if (!isRootUser())
+        files.append(QStringLiteral("/etc/yeeyee/proxy.conf"));
+    for (const QString &path : files) {
+        QFile file(path);
+        if (!file.open(QIODevice::ReadOnly))
+            continue;
         const QStringList lines = QString::fromUtf8(file.readAll()).split(QLatin1Char('\n'));
         for (const QString &raw : lines) {
             const QString line = raw.trimmed();
@@ -825,6 +927,7 @@ bool setProxy(const QString &raw, QString *message)
         *message = error;
         return false;
     }
+    const bool root = isRootUser();
     const QString conf = proxyConfPath();
     if (!QDir().mkpath(QFileInfo(conf).absolutePath())) {
         *message = QStringLiteral("Could not save the proxy.");
@@ -838,51 +941,70 @@ bool setProxy(const QString &raw, QString *message)
     const QByteArray data = QStringLiteral("http_proxy=%1\nhttps_proxy=%1\n").arg(url).toUtf8();
     const bool confOk = file.write(data) == data.size();
     file.close();
-    QFile script(proxyProfilePath());
-    bool scriptOk = script.open(QIODevice::WriteOnly | QIODevice::Truncate | QIODevice::Text);
-    if (scriptOk) {
-        const QByteArray body = QStringLiteral(
-            "#!/bin/sh\n"
-            "# YeeYeeOS system network proxy (Settings > System).\n"
-            "export http_proxy='%1'\n"
-            "export https_proxy='%1'\n"
-            "export HTTP_PROXY='%1'\n"
-            "export HTTPS_PROXY='%1'\n"
-            "export no_proxy='localhost,127.0.0.1,::1'\n"
-            "export NO_PROXY='localhost,127.0.0.1,::1'\n").arg(url).toUtf8();
-        scriptOk = script.write(body) == body.size();
-        script.close();
-        script.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner
-                              | QFileDevice::ReadGroup | QFileDevice::ReadOther);
+    bool scriptOk = true;
+    if (root) {
+        QFile script(proxyProfilePath());
+        scriptOk = script.open(QIODevice::WriteOnly | QIODevice::Truncate | QIODevice::Text);
+        if (scriptOk) {
+            const QByteArray body = QStringLiteral(
+                "#!/bin/sh\n"
+                "# YeeYeeOS system network proxy (Settings > System).\n"
+                "export http_proxy='%1'\n"
+                "export https_proxy='%1'\n"
+                "export HTTP_PROXY='%1'\n"
+                "export HTTPS_PROXY='%1'\n"
+                "export no_proxy='localhost,127.0.0.1,::1'\n"
+                "export NO_PROXY='localhost,127.0.0.1,::1'\n").arg(url).toUtf8();
+            scriptOk = script.write(body) == body.size();
+            script.close();
+            script.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner
+                                  | QFileDevice::ReadGroup | QFileDevice::ReadOther);
+        }
     }
     if (!confOk || !scriptOk) {
         *message = QStringLiteral("Could not save the proxy.");
         return false;
     }
-    *message = QStringLiteral("Proxy set to %1. It applies to new login shells.").arg(url);
+    *message = root
+        ? QStringLiteral("Proxy set to %1. It applies to new login shells.").arg(url)
+        : QStringLiteral("Proxy set to %1. It applies to new sessions of this user.").arg(url);
     return true;
 }
 
 bool clearProxy(QString *message)
 {
-    QFile::remove(proxyProfilePath());
+    const bool root = isRootUser();
+    if (root)
+        QFile::remove(proxyProfilePath());
     QFile::remove(proxyConfPath());
-    *message = QStringLiteral("Proxy cleared. New login shells go direct.");
+    *message = root
+        ? QStringLiteral("Proxy cleared. New login shells go direct.")
+        : QStringLiteral("Proxy cleared for this user. New sessions use the system setting.");
     return true;
 }
 
-// Shared top-bar clock options: the YeeYee shell reads the same file.
+// Shared top-bar clock options: the YeeYee shell reads the same file. root
+// writes the system default /etc/yeeyee/display.conf; a normal user writes
+// ~/.config/yeeyee/display.conf, which overrides the system default for that
+// user (the shell reads the user file first).
+QString userDisplayConfPath()
+{
+    return userConfigDir() + QStringLiteral("/display.conf");
+}
+
 QString displayConfPath()
 {
     const QString override = qEnvironmentVariable("YEE_DISPLAY_CONF");
-    return override.isEmpty() ? QStringLiteral("/etc/yeeyee/display.conf") : override;
+    if (!override.isEmpty())
+        return override;
+    if (!isRootUser())
+        return userDisplayConfPath();
+    return QStringLiteral("/etc/yeeyee/display.conf");
 }
 
-void readDisplayConf(bool *clock24, bool *seconds)
+void parseDisplayConfFile(const QString &path, bool *clock24, bool *seconds)
 {
-    *clock24 = true;
-    *seconds = false;
-    QFile file(displayConfPath());
+    QFile file(path);
     if (!file.open(QIODevice::ReadOnly))
         return;
     const QStringList lines = QString::fromUtf8(file.readAll()).split(QLatin1Char('\n'));
@@ -893,6 +1015,20 @@ void readDisplayConf(bool *clock24, bool *seconds)
         else if (line.startsWith(QLatin1String("clock_seconds=")))
             *seconds = line.mid(14).trimmed() == QLatin1String("1");
     }
+}
+
+void readDisplayConf(bool *clock24, bool *seconds)
+{
+    *clock24 = true;
+    *seconds = false;
+    const QString override = qEnvironmentVariable("YEE_DISPLAY_CONF");
+    if (!override.isEmpty()) {
+        parseDisplayConfFile(override, clock24, seconds);
+        return;
+    }
+    parseDisplayConfFile(QStringLiteral("/etc/yeeyee/display.conf"), clock24, seconds);
+    if (!isRootUser())
+        parseDisplayConfFile(userDisplayConfPath(), clock24, seconds);
 }
 
 bool writeDisplayConf(bool clock24, bool seconds)
@@ -1478,6 +1614,7 @@ public:
         obj.insert(QStringLiteral("locale"), readLocale());
         obj.insert(QStringLiteral("keyboard"), readKeyboard());
         obj.insert(QStringLiteral("proxy"), readProxy());
+        obj.insert(QStringLiteral("perUser"), !isRootUser());
         QJsonArray zones;
         for (const QString &zone : timezoneIds()) {
             QJsonObject entry;
@@ -1536,6 +1673,10 @@ public:
             emit systemFinished(false, QStringLiteral("Unknown system action."));
             return;
         }
+        if (!isRootUser()) {
+            emit systemFinished(false, QStringLiteral("System-wide changes need the root account."));
+            return;
+        }
         QString name;
         QString error;
         if (!validHostname(arg, &name, &error)) {
@@ -1586,6 +1727,8 @@ public:
             *message = QStringLiteral("Unknown system action.");
             return false;
         }
+        if (!requireRoot(message))
+            return false;
         QString name;
         QString error;
         if (!validHostname(arg, &name, &error)) {
@@ -1616,6 +1759,7 @@ public:
         QJsonObject obj;
         obj.insert(QStringLiteral("clock24"), clock24);
         obj.insert(QStringLiteral("clock_seconds"), seconds);
+        obj.insert(QStringLiteral("perUser"), !isRootUser());
         obj.insert(QStringLiteral("path"), displayConfPath());
         const ScreenOutput screen = readScreenOutput();
         QJsonObject output;

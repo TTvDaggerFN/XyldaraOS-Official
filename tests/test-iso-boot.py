@@ -320,8 +320,10 @@ def run_test(args: argparse.Namespace) -> int:
         "The YeeYeeOS login manager shows the login screen on tty1 (labwc + ext-session-lock, session picker with root and yee)",
         "The login screen ignores typing until the password field is clicked, then rejects a wrong password",
         "The login screen session picker selects yee: PAM rejects root's password for yee and accepts yee's password, starting the session as yee",
-        "The yee desktop runs as yee (labwc, yee-shell, PipeWire, runtime dir); ending the yee session returns to the login screen",
-        "The session picker signs in as root after the yee session and starts the root desktop session",
+        "The yee desktop runs as yee (labwc, yee-shell, PipeWire, runtime dir)",
+        "Per-user Settings run as yee: clock format, keyboard layout, and proxy stay in /home/yee, the yee shell follows the yee clock, and system-wide changes need root",
+        "A second yee sign-in applies the per-user keyboard layout, proxy, and clock; ending the yee session returns to the login screen",
+        "The session picker signs in as root after the yee sessions and starts the root desktop session",
         "labwc and the layer-shell yee-shell run on tty1 with Wayland + software Qt Quick",
         "PipeWire and WirePlumber audio services are running",
         "NetworkManager manages the wired device with DHCP (yee-settings --network-json)",
@@ -926,9 +928,7 @@ def run_test(args: argparse.Namespace) -> int:
 
             # The yee desktop runs as the selected account: labwc, yee-shell,
             # PipeWire and WirePlumber are owned by yee, with yee's HOME, user
-            # environment and its own runtime directory /run/user/1000. Then
-            # end the yee session from the serial console: the login screen
-            # must come back and no yee process may stay behind.
+            # environment and its own runtime directory /run/user/1000.
             yee_desktop_ok = False
             yee_desktop_detail = "yee sign-in not reached"
             if yee_login_ok:
@@ -977,6 +977,288 @@ def run_test(args: argparse.Namespace) -> int:
                         and yee_stats["accent_ratio"] >= 0.0004
                         and yee_desk_png.stat().st_size > 8000
                     )
+                yee_desktop_ok = yee_ready and yee_desk_ok
+                yee_desktop_detail = (
+                    f"yee session processes owned by yee (labwc, yee-shell, pipewire, wireplumber), "
+                    f"HOME=/home/yee, XDG_RUNTIME_DIR=/run/user/1000 (mode 700), yee desktop "
+                    f"{yee_stats['width']}x{yee_stats['height']} lit={yee_stats['lit_ratio']:.2%} "
+                    f"(saved as yee-desktop-yee.png)")
+            check(names[11], yee_desktop_ok,
+                  yee_desktop_detail if yee_desktop_ok else f"yee desktop session failed ({yee_desktop_detail})")
+
+            # Per-user Settings in the yee session (multi-user login): YeeYee
+            # Settings started from the yee desktop runs as yee. Personal
+            # settings (top-bar clock format, keyboard layout, network proxy)
+            # are saved under /home/yee/.config/yeeyee and the root-owned /etc
+            # files stay untouched; the yee shell follows the yee clock.
+            # System-wide controls (computer name, time zone, language) refuse
+            # with a clear message. Audio and display use yee's own session
+            # through its runtime directory and Wayland socket.
+            YEE_SIDEBAR_X = 236
+            YEE_CLOCK_BOX = (1090, 6, 1172, 46)
+            YEE_PILL_BOX = (900, 8, 1110, 44)
+            yee_settings_ok = False
+            yee_settings_detail = "yee desktop not reached"
+            yee_base_clock = -1
+            yee_base_pill = -1
+            if yee_login_ok and yee_desktop_ok:
+                def yee_cli(cmd: str, timeout: float = 12.0) -> str:
+                    return strip_ansi(run_cmd(
+                        "echo; runuser -l yee -c '" + cmd + "'; echo YEE_END",
+                        "YEE_END", timeout=timeout))
+
+                def yee_shot(ppm: Path, png: Path) -> bool:
+                    shot_ok = qmp_screendump(str(ppm)) and ppm.is_file()
+                    if shot_ok:
+                        ppm_to_png(ppm, png)
+                    return shot_ok and png.stat().st_size > 8000
+
+                yee_base_clock = bright_pixels(yee_desk_ppm, *YEE_CLOCK_BOX)
+                yee_base_pill = left_bright_x(yee_desk_ppm, *YEE_PILL_BOX)
+
+                # CLI as yee: per-user mode, system-wide actions refused.
+                ys0_out = yee_cli("yee-settings --system-json")
+                ys0 = extract_json(ys0_out)
+                ys0 = ys0 if isinstance(ys0, dict) else {}
+                ys_peruser_ok = (
+                    ys0.get("perUser") is True and ys0.get("keyboard") == "us"
+                    and ys0.get("proxy") == "" and ys0.get("timezone") == "UTC"
+                )
+                yd_out = yee_cli(
+                    "yee-settings --system-action set-hostname yee-nope; echo hostrc=$?; "
+                    "yee-settings --system-action set-timezone Europe/Berlin; echo tzrc=$?; "
+                    "yee-settings --system-action set-locale de_DE.UTF-8; echo locrc=$?; "
+                    "echo host=$(cat /proc/sys/kernel/hostname); "
+                    "echo tz=$(timedatectl show -p Timezone --value); "
+                    "echo lang=$(awk \"/^LANG=de_DE/{n++} END{print n+0}\" /etc/locale.conf 2>/dev/null || echo 0); "
+                    "echo etcmap=$(awk \"/^KEYMAP=de$/{n++} END{print n+0}\" /etc/vconsole.conf 2>/dev/null || echo 0)")
+                yd_ok = (
+                    has_output_line(yd_out, "System-wide changes need the root account.")
+                    and has_output_line(yd_out, "hostrc=1") and has_output_line(yd_out, "tzrc=1")
+                    and has_output_line(yd_out, "locrc=1")
+                    and has_output_line(yd_out, "host=yee-live") and has_output_line(yd_out, "tz=UTC")
+                    and has_output_line(yd_out, "lang=0") and has_output_line(yd_out, "etcmap=0")
+                )
+
+                # Open YeeYee Settings from the Start launcher in the yee desktop.
+                qmp_key("f10")
+                time.sleep(1.0)
+                qmp_key("ret")
+                time.sleep(2.5)
+                ys_owner = ""
+                ys_open_ok = False
+                ys_open_deadline = time.monotonic() + 20.0
+                while time.monotonic() < ys_open_deadline:
+                    ys_owner = strip_ansi(run_cmd(
+                        "echo; u=$(ps -eo user=,comm= | awk '$2==\"yee-settings\"{print $1}' | sort -u | tr '\\n' ','); "
+                        "echo ys_owner=$u; echo YEE_END", "YEE_END", timeout=6.0))
+                    if has_output_line(ys_owner, "ys_owner=yee,"):
+                        ys_open_ok = True
+                        break
+                    time.sleep(0.8)
+                ys_sys_ppm = artifacts / "yee-settings-yee-system.ppm"
+                ys_sys_png = artifacts / "yee-settings-yee-system.png"
+                ys_sys_shot = yee_shot(ys_sys_ppm, ys_sys_png) if ys_open_ok else False
+                ys_open_diff = (ppm_diff_ratio(yee_desk_ppm, ys_sys_ppm)
+                                if (ys_sys_shot and yee_desk_ppm.is_file()) else 0.0)
+
+                # System pane: Deutsch keyboard chip -> per-user keyboard.conf.
+                YEE_KB_CHIP_DE = (499, 591)
+                YEE_KB_MSG_BOX = (360, 604, 900, 626)
+                ys_kb_ppm = artifacts / "yee-settings-yee-keyboard.ppm"
+                ys_kb_png = artifacts / "yee-settings-yee-keyboard.png"
+                yee_kb_ok = False
+                ys_kb_out = ""
+                if ys_sys_shot:
+                    qmp_mouse(*YEE_KB_CHIP_DE)
+                    time.sleep(1.8)
+                    ys_kb_shot = yee_shot(ys_kb_ppm, ys_kb_png)
+                    ys_kb_green = color_pixels(ys_kb_ppm, *YEE_KB_MSG_BOX, "green") if ys_kb_shot else -1
+                    ys_kb_diff = (ppm_diff_ratio(ys_sys_ppm, ys_kb_ppm)
+                                  if (ys_kb_shot and ys_sys_ppm.is_file()) else 0.0)
+                    ykbd_plain = strip_ansi(run_cmd(
+                        "echo; echo ykbd=$(grep -c '^layout=de$' /home/yee/.config/yeeyee/keyboard.conf 2>/dev/null); "
+                        "echo ykowner=$(stat -c '%U:%G' /home/yee/.config/yeeyee/keyboard.conf 2>/dev/null); "
+                        "echo etcmap=$(grep -c '^KEYMAP=de$' /etc/vconsole.conf 2>/dev/null || true); echo YEE_END",
+                        "YEE_END", timeout=8.0))
+                    ykj_out = yee_cli("yee-settings --system-json")
+                    ykj = extract_json(ykj_out)
+                    ykj = ykj if isinstance(ykj, dict) else {}
+                    yee_kb_ok = (
+                        ys_kb_shot and ys_kb_green >= 10 and ys_kb_diff >= 0.0005
+                        and has_output_line(ykbd_plain, "ykbd=1")
+                        and has_output_line(ykbd_plain, "ykowner=yee:yee")
+                        and has_output_line(ykbd_plain, "etcmap=0")
+                        and ykj.get("keyboard") == "de" and ykj.get("perUser") is True
+                    )
+                    ys_kb_out = (f"Deutsch chip click -> /home/yee/.config/yeeyee/keyboard.conf "
+                                 f"layout=de (yee:yee), /etc/vconsole.conf KEYMAP=de lines 0, "
+                                 f"JSON keyboard {ykj.get('keyboard')!r}, green message pixels {ys_kb_green}, "
+                                 f"UI diff {ys_kb_diff:.2%}")
+
+                # System pane: network proxy field + Apply -> per-user proxy.conf.
+                YEE_PROXY_SCROLL_TO = (700, 450)
+                YEE_PROXY_FIELD = (495, 408)
+                YEE_PROXY_APPLY = (670, 408)
+                YEE_PROXY_MSG_BOX = (360, 432, 900, 452)
+                ys_px_ppm = artifacts / "yee-settings-yee-proxy.ppm"
+                ys_px_png = artifacts / "yee-settings-yee-proxy.png"
+                yee_px_ok = False
+                ys_px_out = ""
+                if yee_kb_ok:
+                    qmp_pointer(*YEE_PROXY_SCROLL_TO)
+                    qmp_wheel(4)
+                    time.sleep(0.9)
+                    qmp_mouse(*YEE_PROXY_FIELD)
+                    time.sleep(0.5)
+                    qmp_key("ctrl", "a")
+                    time.sleep(0.25)
+                    qmp_type("proxy.lab:8080")
+                    time.sleep(0.5)
+                    qmp_mouse(*YEE_PROXY_APPLY)
+                    time.sleep(1.6)
+                    ys_px_shot = yee_shot(ys_px_ppm, ys_px_png)
+                    ys_px_green = color_pixels(ys_px_ppm, *YEE_PROXY_MSG_BOX, "green") if ys_px_shot else -1
+                    ys_px_diff = (ppm_diff_ratio(ys_kb_ppm, ys_px_ppm)
+                                  if (ys_px_shot and ys_kb_ppm.is_file()) else 0.0)
+                    ys_px_file = strip_ansi(run_cmd(
+                        "echo; echo ypconf=$(grep -c '^http_proxy=http://proxy.lab:8080$' /home/yee/.config/yeeyee/proxy.conf 2>/dev/null); "
+                        "echo ypsconf=$(grep -c '^https_proxy=http://proxy.lab:8080$' /home/yee/.config/yeeyee/proxy.conf 2>/dev/null); "
+                        "echo etcpx=$(test -e /etc/yeeyee/proxy.conf && echo yes || echo no); "
+                        "echo profpx=$(test -e /etc/profile.d/yee-proxy.sh && echo yes || echo no); "
+                        "echo pxpwn=$(stat -c '%U:%G' /home/yee/.config/yeeyee/proxy.conf 2>/dev/null); echo YEE_END",
+                        "YEE_END", timeout=8.0))
+                    ypj_out = yee_cli("yee-settings --system-json")
+                    ypj = extract_json(ypj_out)
+                    ypj = ypj if isinstance(ypj, dict) else {}
+                    ypn_out = yee_cli("yee-settings --system-action set-proxy ftp://proxy.lab:8080; echo r1=$?; "
+                                      "yee-settings --system-action set-proxy; echo r2=$?")
+                    ypj2_out = yee_cli("yee-settings --system-json")
+                    ypj2 = extract_json(ypj2_out)
+                    ypj2 = ypj2 if isinstance(ypj2, dict) else {}
+                    yee_px_ok = (
+                        ys_px_shot and ys_px_green >= 10 and ys_px_diff >= 0.0005
+                        and has_output_line(ys_px_file, "ypconf=1") and has_output_line(ys_px_file, "ypsconf=1")
+                        and has_output_line(ys_px_file, "etcpx=no") and has_output_line(ys_px_file, "profpx=no")
+                        and has_output_line(ys_px_file, "pxpwn=yee:yee")
+                        and ypj.get("proxy") == "http://proxy.lab:8080"
+                        and has_output_line(ypn_out, "r1=1") and has_output_line(ypn_out, "r2=1")
+                        and ypj2.get("proxy") == "http://proxy.lab:8080"
+                    )
+                    ys_px_out = (f"proxy field + Apply click -> /home/yee/.config/yeeyee/proxy.conf "
+                                 f"http_proxy/https_proxy=http://proxy.lab:8080 (yee:yee), /etc/yeeyee/proxy.conf "
+                                 f"and /etc/profile.d/yee-proxy.sh not written, JSON proxy "
+                                 f"{ypj.get('proxy')!r}, green pixels {ys_px_green}, UI diff {ys_px_diff:.2%}; "
+                                 f"CLI rejects ftp:// and empty: {'ok' if (has_output_line(ypn_out, 'r1=1') and has_output_line(ypn_out, 'r2=1')) else 'failed'}")
+
+                # Display pane: 24-hour clock button -> per-user display.conf
+                # and the yee shell top bar clock switches to 12-hour format.
+                ys_ck_ppm = artifacts / "yee-settings-yee-clock.ppm"
+                ys_ck_png = artifacts / "yee-settings-yee-clock.png"
+                yee_ck_ok = False
+                ys_ck_out = ""
+                ys_after_shot = False
+                ys_after_diff = 1.0
+                ys_closed_ok = False
+                if yee_px_ok:
+                    qmp_mouse(YEE_SIDEBAR_X, 386)  # Display row in the Settings sidebar
+                    time.sleep(1.1)
+                    qmp_mouse(442, 572)  # 24-hour clock button in the TOP BAR CLOCK card
+                    time.sleep(2.3)
+                    ys_ck_shot = yee_shot(ys_ck_ppm, ys_ck_png)
+                    ys_ck_clock = bright_pixels(ys_ck_ppm, *YEE_CLOCK_BOX) if ys_ck_shot else -1
+                    ys_ck_pill = left_bright_x(ys_ck_ppm, *YEE_PILL_BOX) if ys_ck_shot else -1
+                    ys_ck_file = strip_ansi(run_cmd(
+                        "echo; echo yd24=$(grep -c '^clock24=0$' /home/yee/.config/yeeyee/display.conf 2>/dev/null); "
+                        "echo ydsec=$(grep -c '^clock_seconds=0$' /home/yee/.config/yeeyee/display.conf 2>/dev/null); "
+                        "echo etc24=$(awk '/^clock24=0$/{n++} END{print n+0}' /etc/yeeyee/display.conf 2>/dev/null || echo 0); "
+                        "echo ydown=$(stat -c '%U:%G' /home/yee/.config/yeeyee/display.conf 2>/dev/null); echo YEE_END",
+                        "YEE_END", timeout=8.0))
+                    ydj_out = yee_cli("yee-settings --display-json")
+                    ydj = extract_json(ydj_out)
+                    ydj = ydj if isinstance(ydj, dict) else {}
+                    yee_ck_ok = (
+                        ys_ck_shot and ys_ck_clock >= yee_base_clock + 30
+                        and ys_ck_pill >= 0 and yee_base_pill >= 0 and ys_ck_pill <= yee_base_pill - 15
+                        and has_output_line(ys_ck_file, "yd24=1") and has_output_line(ys_ck_file, "ydsec=1")
+                        and has_output_line(ys_ck_file, "etc24=0")
+                        and has_output_line(ys_ck_file, "ydown=yee:yee")
+                        and ydj.get("clock24") is False and ydj.get("perUser") is True
+                        and ydj.get("path") == "/home/yee/.config/yeeyee/display.conf"
+                    )
+                    ys_ck_out = (f"Display 24-hour click -> yee-shell top bar clock "
+                                 f"{yee_base_clock} -> {ys_ck_clock} bright pixels, pill x "
+                                 f"{yee_base_pill} -> {ys_ck_pill}, /home/yee/.config/yeeyee/display.conf "
+                                 f"clock24=0 (yee:yee), /etc/yeeyee/display.conf clock24=0 lines 0, "
+                                 f"JSON clock24={ydj.get('clock24')}, path {ydj.get('path')!r}")
+                    # Keep yee's 12-hour clock (the second yee sign-in checks
+                    # it) and close the window.
+                    qmp_key("alt", "f4")
+                    time.sleep(1.2)
+                    ys_after_ppm = artifacts / "yee-desktop-yee-after-settings.ppm"
+                    ys_after_png = artifacts / "yee-desktop-yee-after-settings.png"
+                    ys_after_shot = yee_shot(ys_after_ppm, ys_after_png)
+                    ys_after_diff = (ppm_diff_ratio(yee_desk_ppm, ys_after_ppm)
+                                     if ys_after_shot else 1.0)
+                    yd24c = strip_ansi(run_cmd(
+                        "echo; echo yd24c=$(grep -c '^clock24=0$' /home/yee/.config/yeeyee/display.conf 2>/dev/null); echo YEE_END",
+                        "YEE_END", timeout=6.0))
+                    ys_closed_ok = (
+                        ys_after_shot and not proc_running("yee-settings")
+                        and ys_after_diff < 0.01 and has_output_line(yd24c, "yd24c=1")
+                    )
+
+                # Audio and display facts as yee (yee's own PipeWire session
+                # and yee's labwc Wayland socket).
+                ya_out = yee_cli("XDG_RUNTIME_DIR=/run/user/1000 "
+                                 "DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus "
+                                 "yee-settings --audio-json")
+                ya = extract_json(ya_out)
+                ya = ya if isinstance(ya, dict) else {}
+                ya_input = ya.get("input") if isinstance(ya.get("input"), dict) else {}
+                ya_ok = (
+                    ya.get("available") is True and bool(ya.get("outputs"))
+                    and ya_input.get("available") is True
+                )
+                ydisp_out = yee_cli("XDG_RUNTIME_DIR=/run/user/1000 WAYLAND_DISPLAY=wayland-0 "
+                                    "yee-settings --display-json")
+                ydisp = extract_json(ydisp_out)
+                ydisp_o = (ydisp.get("output") if isinstance(ydisp, dict) else None)
+                ydisp_o = ydisp_o if isinstance(ydisp_o, dict) else {}
+                ydisp_ok = (
+                    ydisp_o.get("available") is True
+                    and ydisp_o.get("width") == 1280 and ydisp_o.get("height") == 800
+                    and ydisp_o.get("scale") == 1.0
+                )
+
+                yee_settings_ok = (
+                    ys_peruser_ok and yd_ok and ys_open_ok and ys_sys_shot and ys_open_diff >= 0.10
+                    and yee_kb_ok and yee_px_ok and yee_ck_ok and ys_closed_ok and ya_ok and ydisp_ok
+                )
+                yee_settings_detail = (
+                    f"Settings opened as yee from the Start launcher (window diff {ys_open_diff:.2%}, "
+                    f"yee-settings owner yee); CLI as yee: perUser={ys0.get('perUser')}, "
+                    f"system-wide hostname/time zone/language refused (host still yee-live, tz UTC); "
+                    f"{ys_kb_out}; {ys_px_out}; {ys_ck_out}; yee session audio available="
+                    f"{ya.get('available')} outputs={len(ya.get('outputs') or [])}, "
+                    f"wlr-randr display {ydisp_o.get('width')}x{ydisp_o.get('height')} "
+                    f"scale {ydisp_o.get('scale')}; Alt+F4 closed Settings (desktop diff "
+                    f"{ys_after_diff:.2%}); flags peruser={ys_peruser_ok} deny={yd_ok} "
+                    f"open={ys_open_ok and ys_sys_shot and ys_open_diff >= 0.10} kb={yee_kb_ok} "
+                    f"px={yee_px_ok} ck={yee_ck_ok} closed={ys_closed_ok} audio={ya_ok} "
+                    f"disp={ydisp_ok}")
+            check(names[12], yee_settings_ok,
+                  yee_settings_detail if yee_settings_ok else f"per-user Settings in the yee session failed ({yee_settings_detail})")
+
+            # Second yee sign-in: yee-session applies the per-user settings from
+            # the first yee session: the proxy (http_proxy/https_proxy in the
+            # yee session environment), the keyboard layout (XKB_DEFAULT_LAYOUT
+            # in the user labwc environment file), and the yee shell clock
+            # format. Ending the session returns to the login screen with no
+            # yee process left.
+            yee_reapply_ok = False
+            yee_reapply_detail = "yee per-user settings check not passed"
+            if yee_login_ok and yee_settings_ok:
                 ready_base = journal_count("YEEYEEOS_LOGIN_READY version=0.7.0")
                 end_base = journal_count("YEEYEEOS_SESSION_END")
                 run_cmd("echo; pkill -TERM -u yee; sleep 0.3; echo YEE_KILLED", "YEE_KILLED", timeout=10.0)
@@ -995,26 +1277,100 @@ def run_test(args: argparse.Namespace) -> int:
                 yee_left = run_cmd("echo; pgrep -u yee -a || echo no_yee_procs; echo YEE_END", "YEE_END", timeout=6.0)
                 yee_gone = has_output_line(yee_left, "no_yee_procs")
                 greeter_back = proc_running("yee-lockscreen") and not proc_running("yee-shell")
-                yee_desktop_ok = (
-                    yee_ready and yee_desk_ok and login_back and session_end
-                    and back_ok and yee_gone and greeter_back
-                )
-                yee_desktop_detail = (
-                    f"yee session processes owned by yee (labwc, yee-shell, pipewire, wireplumber), "
-                    f"HOME=/home/yee, XDG_RUNTIME_DIR=/run/user/1000 (mode 700), yee desktop "
-                    f"{yee_stats['width']}x{yee_stats['height']} lit={yee_stats['lit_ratio']:.2%} "
-                    f"(saved as yee-desktop-yee.png); ended yee session: YEEYEEOS_SESSION_END user=yee, "
-                    f"login screen back (diff {back_diff:.2%} vs first login screen), no yee process left"
-                )
-            check(names[11], yee_desktop_ok,
-                  yee_desktop_detail if yee_desktop_ok else f"yee desktop session failed ({yee_desktop_detail})")
+                first_logout_ok = login_back and session_end and back_ok and yee_gone and greeter_back
 
-            # Session picker, second sign-in: a mouse click on the root chip
-            # selects root again, and root's password starts the root desktop
-            # session. The rest of the test runs in this root session.
+                yee2_ok = False
+                second_shot = False
+                yee2_clock = -1
+                yee2_stats = None
+                logout2_ok = False
+                login_back2 = False
+                yee2_env_out = ""
+                if first_logout_ok:
+                    yee2_success_base = journal_count("YEEYEEOS_LOGIN_SUCCESS")
+                    qmp_mouse(LOGIN_YEE_CHIP_X, LOGIN_CHIP_Y)
+                    time.sleep(0.6)
+                    second_ppm = artifacts / "yee-login-yee-second.ppm"
+                    second_png = artifacts / "yee-login-yee-second.png"
+                    second_shot = qmp_screendump(str(second_ppm)) and second_ppm.is_file()
+                    if second_shot:
+                        ppm_to_png(second_ppm, second_png)
+                    qmp_mouse(640, LOGIN_FIELD_Y)
+                    time.sleep(0.5)
+                    qmp_type("yeeuser")
+                    qmp_key("ret")
+                    yee2_signed = wait_journal_count("YEEYEEOS_LOGIN_SUCCESS", yee2_success_base + 1, 12.0)
+                    yee2_ready = False
+                    yee2_deadline = time.monotonic() + 60.0
+                    while time.monotonic() < yee2_deadline and yee2_signed:
+                        yee2_env_out = strip_ansi(run_cmd(
+                            "echo; "
+                            "echo shell=$(ps -eo user=,comm= | awk '$2==\"yee-shell\"{print $1}' | sort -u | tr '\\n' ','); "
+                            "pid=$(pgrep -u yee -x yee-shell | head -n 1); "
+                            "if [ -n \"$pid\" ]; then tr '\\0' '\\n' < /proc/$pid/environ | grep -E '^(http_proxy|https_proxy|HTTP_PROXY|HTTPS_PROXY)='; fi; "
+                            "echo labwc_env=$(grep -c '^XKB_DEFAULT_LAYOUT=de$' /home/yee/.config/labwc/environment 2>/dev/null || true); "
+                            "echo YEE_END",
+                            "YEE_END", timeout=10.0))
+                        yee2_ready = (
+                            has_output_line(yee2_env_out, "shell=yee,")
+                            and has_output_line(yee2_env_out, "http_proxy=http://proxy.lab:8080")
+                            and has_output_line(yee2_env_out, "https_proxy=http://proxy.lab:8080")
+                            and has_output_line(yee2_env_out, "HTTP_PROXY=http://proxy.lab:8080")
+                            and has_output_line(yee2_env_out, "HTTPS_PROXY=http://proxy.lab:8080")
+                            and has_output_line(yee2_env_out, "labwc_env=1")
+                        )
+                        if yee2_ready:
+                            break
+                        time.sleep(1.0)
+                    time.sleep(1.0)
+                    yee2_desk_ppm = artifacts / "yee-desktop-yee-peruser.ppm"
+                    yee2_desk_png = artifacts / "yee-desktop-yee-peruser.png"
+                    yee2_desk_shot = qmp_screendump(str(yee2_desk_ppm)) and yee2_desk_ppm.is_file()
+                    if yee2_desk_shot:
+                        ppm_to_png(yee2_desk_ppm, yee2_desk_png)
+                        yee2_stats = ppm_stats(yee2_desk_ppm)
+                        yee2_clock = bright_pixels(yee2_desk_ppm, *YEE_CLOCK_BOX)
+                    yee2_ok = (
+                        yee2_ready and yee2_desk_shot and yee2_desk_png.stat().st_size > 8000
+                        and yee2_stats is not None
+                        and yee2_stats["lit_ratio"] >= 0.08 and yee2_stats["accent_ratio"] >= 0.0004
+                        and yee_base_clock >= 150 and yee2_clock >= yee_base_clock + 30
+                    )
+                    # End the second yee session as well.
+                    ready2_base = journal_count("YEEYEEOS_LOGIN_READY version=0.7.0")
+                    end2_base = journal_count("YEEYEEOS_SESSION_END")
+                    run_cmd("echo; pkill -TERM -u yee; sleep 0.3; echo YEE_KILLED", "YEE_KILLED", timeout=10.0)
+                    login_back2 = wait_journal_count(
+                        "YEEYEEOS_LOGIN_READY version=0.7.0", ready2_base + 1, 30.0)
+                    session_end2 = wait_journal_count("YEEYEEOS_SESSION_END user=yee", end2_base + 1, 6.0) if login_back2 else False
+                    time.sleep(1.0)
+                    left2 = run_cmd("echo; pgrep -u yee -a || echo no_yee_procs; echo YEE_END", "YEE_END", timeout=6.0)
+                    logout2_ok = (
+                        login_back2 and session_end2 and has_output_line(left2, "no_yee_procs")
+                        and proc_running("yee-lockscreen") and not proc_running("yee-shell")
+                    )
+                yee2_size = (f"{yee2_stats['width']}x{yee2_stats['height']}" if yee2_stats else "n/a")
+                yee_reapply_ok = first_logout_ok and yee2_ok and logout2_ok
+                yee_reapply_detail = (
+                    f"ended the yee session (YEEYEEOS_SESSION_END user=yee, login screen back diff "
+                    f"{back_diff:.2%}, no yee process); clicked the yee chip and signed in again: "
+                    f"yee-shell environment has http_proxy/https_proxy/HTTP_PROXY/HTTPS_PROXY="
+                    f"{'http://proxy.lab:8080' if has_output_line(yee2_env_out, 'HTTPS_PROXY=http://proxy.lab:8080') else 'missing'}, "
+                    f"user labwc environment XKB_DEFAULT_LAYOUT=de lines "
+                    f"{'1' if has_output_line(yee2_env_out, 'labwc_env=1') else '0'}, yee desktop "
+                    f"{yee2_size}, top bar clock {yee_base_clock} -> {yee2_clock} bright pixels "
+                    f"(12-hour); ended the second session: login screen back={login_back2 if first_logout_ok else False}, "
+                    f"no yee process={logout2_ok}")
+            check(names[13], yee_reapply_ok,
+                  yee_reapply_detail if yee_reapply_ok else f"yee per-user settings on the next sign-in failed ({yee_reapply_detail})")
+
+            # Session picker, root sign-in after the yee sessions: a mouse
+            # click on the root chip selects root again, and root's password
+            # starts the root desktop session. The rest of the test runs in
+            # this root session.
             login_success = False
             login_success_detail = "yee session or returned login screen not ready"
-            if yee_login_ok and yee_desktop_ok:
+            if yee_login_ok and yee_desktop_ok and yee_settings_ok and yee_reapply_ok:
                 root_success_base = journal_count("YEEYEEOS_LOGIN_SUCCESS")
                 qmp_mouse(LOGIN_ROOT_CHIP_X, LOGIN_CHIP_Y)  # click the "root" chip
                 time.sleep(0.5)
@@ -1046,7 +1402,7 @@ def run_test(args: argparse.Namespace) -> int:
                     "clicked the root chip in the session picker, clicked the password field, PAM accepted "
                     "root/yeeyee, yee-session started as root, login greeter exited, yee-shell runs as root"
                 )
-            check(names[12], login_success,
+            check(names[14], login_success,
                   login_success_detail if login_success else f"root sign-in from the picker failed ({login_success_detail})")
 
             # Wait for the desktop session (labwc + yee-shell on Wayland).
@@ -1076,7 +1432,7 @@ def run_test(args: argparse.Namespace) -> int:
                     if procs_ok:
                         break
                     time.sleep(1.0)
-            check(names[13], procs_ok,
+            check(names[15], procs_ok,
                   "labwc + layer-shell yee-shell on Wayland (software Qt Quick), ready marker seen"
                   if procs_ok else "desktop session evidence missing")
 
@@ -1094,7 +1450,7 @@ def run_test(args: argparse.Namespace) -> int:
                     audio_detail = "pipewire + wireplumber running"
                     break
                 time.sleep(1.0)
-            check(names[14], audio_ok, audio_detail)
+            check(names[16], audio_ok, audio_detail)
 
             # NetworkManager: service active, wired device connected through DHCP.
             net_ok = False
@@ -1114,7 +1470,7 @@ def run_test(args: argparse.Namespace) -> int:
                         net_detail = f"MAC address missing or malformed ({net_detail})"
                 else:
                     net_detail = f"incomplete state (active={nm_state_ok}, snapshot={snap})"
-            check(names[15], net_ok,
+            check(names[17], net_ok,
                   net_detail if net_ok else f"NetworkManager state missing ({net_detail})")
 
             # Network actions: disconnect, reconnect, Wi-Fi radio off/on.
@@ -1147,7 +1503,7 @@ def run_test(args: argparse.Namespace) -> int:
                     f"disconnect rc=0 & device down={down_ok}, connect rc=0 & DHCP back={up_ok}, "
                     f"wifi radio off/on={radio_ok}"
                 )
-            check(names[16], net_actions_ok,
+            check(names[18], net_actions_ok,
                   net_actions_detail if net_actions_ok else f"network actions failed ({net_actions_detail})")
 
             # Rendered desktop screendump.
@@ -1172,7 +1528,7 @@ def run_test(args: argparse.Namespace) -> int:
                               f"accent={stats['accent_ratio']:.2%}, bright={stats['bright_ratio']:.2%}")
                 except Exception as exc:  # noqa: BLE001
                     detail = f"screendump parse error: {exc}"
-            check(names[17], desktop_ok, detail if desktop_ok else f"desktop screendump invalid ({detail})")
+            check(names[19], desktop_ok, detail if desktop_ok else f"desktop screendump invalid ({detail})")
 
             # F10 opens the Start launcher (labwc keybind -> SIGUSR1 -> yee-shell).
             panel_ppm = artifacts / "yee-start-panel.ppm"
@@ -1195,7 +1551,7 @@ def run_test(args: argparse.Namespace) -> int:
                         menu_ok = False
                 if not menu_ok:
                     menu_detail = "Start panel did not open with F10"
-            check(names[18], menu_ok, menu_detail if menu_ok else f"Start launcher failed ({menu_detail})")
+            check(names[20], menu_ok, menu_detail if menu_ok else f"Start launcher failed ({menu_detail})")
 
             # Enter in the Start launcher launches YeeYee Settings.
             settings_ppm = artifacts / "yee-settings.ppm"
@@ -1230,7 +1586,7 @@ def run_test(args: argparse.Namespace) -> int:
                         except Exception as exc:  # noqa: BLE001
                             settings_open = False
                             settings_detail = f"screendump error: {exc}"
-            check(names[19], settings_open,
+            check(names[21], settings_open,
                   settings_detail if settings_open else f"YeeYee Settings did not open from the Start launcher ({settings_detail})")
 
             # Keyboard navigation to the Network pane (Down, Down) in YeeYee Settings.
@@ -1253,7 +1609,7 @@ def run_test(args: argparse.Namespace) -> int:
                         )
                     except Exception as exc:  # noqa: BLE001
                         network_pane_detail = f"screendump error: {exc}"
-            check(names[20], network_pane_ok,
+            check(names[22], network_pane_ok,
                   network_pane_detail if network_pane_ok else f"Network pane did not open ({network_pane_detail})")
 
             # Mouse clicks on the Network pane: Disconnect, Connect, Wi-Fi radio.
@@ -1330,9 +1686,9 @@ def run_test(args: argparse.Namespace) -> int:
                         f"Wi-Fi click -> radio off={woff_ok} (UI diff {woff_diff:.1%}), "
                         f"click again -> radio on={won_ok} (UI diff {won_diff:.2%})"
                     )
-            check(names[21], mouse_disc_ok,
+            check(names[23], mouse_disc_ok,
                   mouse_disc_detail if mouse_disc_ok else f"Network pane mouse Disconnect/Connect failed ({mouse_disc_detail})")
-            check(names[22], mouse_wifi_ok,
+            check(names[24], mouse_wifi_ok,
                   mouse_wifi_detail if mouse_wifi_ok else f"Network pane mouse Wi-Fi button failed ({mouse_wifi_detail})")
 
             # Alt+F4 closes the Settings window and returns to the desktop.
@@ -1353,7 +1709,7 @@ def run_test(args: argparse.Namespace) -> int:
                             close_detail = f"screendump error: {exc}"
                 if not gone:
                     close_detail = "yee-settings still running after Alt+F4"
-            check(names[23], close_ok, close_detail if close_ok else f"Alt+F4 close failed ({close_detail})")
+            check(names[25], close_ok, close_detail if close_ok else f"Alt+F4 close failed ({close_detail})")
 
             # Start launcher search box: F10 opens the launcher with the search
             # field focused (screen box 342..937, 628..659). Typing "fil"
@@ -1416,7 +1772,7 @@ def run_test(args: argparse.Namespace) -> int:
                     f"launcher diff {s_diff:.1%} vs the full launcher); Enter opened YeeYee Files "
                     f"(diff {sf_diff:.1%} vs desktop) and Alt+F4 returned to the desktop "
                     f"(diff {back_s:.1%})")
-            check(names[24], search_ok, search_detail if search_ok else f"Start launcher search failed ({search_detail})")
+            check(names[26], search_ok, search_detail if search_ok else f"Start launcher search failed ({search_detail})")
 
             # Super+E launches YeeYee Files.
             files_ppm = artifacts / "yee-files.ppm"
@@ -1446,7 +1802,7 @@ def run_test(args: argparse.Namespace) -> int:
                     qmp_key("alt", "f4")
                     wait_gone("yee-files", 8.0)
                     time.sleep(1.0)
-            check(names[25], files_open,
+            check(names[27], files_open,
                   files_detail if files_open else f"YeeYee Files did not open ({files_detail})")
 
             # Super+L locks the session (ext-session-lock lock screen).
@@ -1483,7 +1839,7 @@ def run_test(args: argparse.Namespace) -> int:
                         lock_detail = f"screendump error: {exc}"
                 elif not locked:
                     lock_detail = "lock screen did not start on Super+L"
-            check(names[26], lock_ok,
+            check(names[28], lock_ok,
                   lock_detail if lock_ok else f"Lock screen failed ({lock_detail})")
 
             # Lock screen: typing is ignored until the field is clicked, a
@@ -1543,7 +1899,7 @@ def run_test(args: argparse.Namespace) -> int:
                     f"still locked={still_locked}; click on field + correct password unlocked, "
                     f"desktop restored (diff {back_diff:.1%})"
                 )
-            check(names[27], lock_auth_ok,
+            check(names[29], lock_auth_ok,
                   lock_auth_detail if lock_auth_ok else f"Lock screen authentication failed ({lock_auth_detail})")
 
             # Power panel via mouse: click the dock Power button, then Lock.
@@ -1604,7 +1960,7 @@ def run_test(args: argparse.Namespace) -> int:
                         power_lock_detail = (
                             f"Lock click did not show the lock screen (active={locked2}, running={lock_running2})"
                         )
-            check(names[28], power_ok and power_lock_ok,
+            check(names[30], power_ok and power_lock_ok,
                   f"{power_detail}; {power_lock_detail}" if (power_ok and power_lock_ok)
                   else f"Power panel Lock failed ({power_detail}; {power_lock_detail})")
 
@@ -1638,7 +1994,7 @@ def run_test(args: argparse.Namespace) -> int:
                             qmp_key("alt", "f4")
                             wait_gone("yee-settings", 10.0)
                             time.sleep(1.0)
-            check(names[29], start_row_ok,
+            check(names[31], start_row_ok,
                   start_row_detail if start_row_ok else f"Dock Start / launcher row failed ({start_row_detail})")
 
             # Dock Settings button opens YeeYee Settings.
@@ -1655,7 +2011,7 @@ def run_test(args: argparse.Namespace) -> int:
                     win_ok, win_diff = grab(dock_settings_ppm, dock_settings_png, ppm, 0.20)
                     dock_settings_ok = win_ok
                     dock_settings_detail = f"dock Settings click opened YeeYee Settings (diff {win_diff:.1%} vs desktop)"
-            check(names[30], dock_settings_ok,
+            check(names[32], dock_settings_ok,
                   dock_settings_detail if dock_settings_ok else f"Dock Settings button failed ({dock_settings_detail})")
 
             # Titlebar buttons (labwc server-side decoration, YeeYee theme):
@@ -1753,7 +2109,7 @@ def run_test(args: argparse.Namespace) -> int:
                         min_detail = "minimize screendump failed"
                 titlebar_buttons_ok = max_ok and restore_ok and min_ok
                 titlebar_buttons_detail = f"{max_detail}; {restore_detail}; {min_detail}"
-            check(names[31], titlebar_buttons_ok,
+            check(names[33], titlebar_buttons_ok,
                   titlebar_buttons_detail if titlebar_buttons_ok
                   else f"Titlebar maximize/minimize buttons failed ({titlebar_buttons_detail})")
 
@@ -1833,7 +2189,7 @@ def run_test(args: argparse.Namespace) -> int:
                     qmp_key("alt", "f4")  # leave a clean desktop for later checks
                     wait_gone("yee-settings", 8.0)
                     time.sleep(1.0)
-            check(names[32], move_resize_ok,
+            check(names[34], move_resize_ok,
                   move_resize_detail if move_resize_ok else f"Window move/resize failed ({move_resize_detail})")
 
             # Titlebar Close button: a mouse click closes the Settings window.
@@ -1860,7 +2216,7 @@ def run_test(args: argparse.Namespace) -> int:
                     qmp_key("alt", "f4")
                     wait_gone("yee-settings", 8.0)
                     time.sleep(1.0)
-            check(names[33], tb_close_ok,
+            check(names[35], tb_close_ok,
                   tb_close_detail if tb_close_ok else f"Titlebar Close button failed ({tb_close_detail})")
 
             # labwc drag-to-edge snapping and corner resizing with the mouse.
@@ -2062,7 +2418,7 @@ def run_test(args: argparse.Namespace) -> int:
                                       and corner_ok and unsnap_quarter_ok and top_ok
                                       and restored_ok and br_ok and tl_ok and snap_closed)
                     snap_resize_detail = "; ".join(notes) + f"; closed={snap_closed}"
-            check(names[34], snap_resize_ok,
+            check(names[36], snap_resize_ok,
                   snap_resize_detail if snap_resize_ok else f"Window snapping/corner resize failed ({snap_resize_detail})")
 
             # Dock Files button opens YeeYee Files.
@@ -2079,7 +2435,7 @@ def run_test(args: argparse.Namespace) -> int:
                     win_ok, win_diff = grab(dock_files_ppm, dock_files_png, ppm, 0.05)
                     dock_files_ok = win_ok
                     dock_files_detail = f"dock Files click opened YeeYee Files (diff {win_diff:.1%} vs desktop)"
-            check(names[35], dock_files_ok,
+            check(names[37], dock_files_ok,
                   dock_files_detail if dock_files_ok else f"Dock Files button failed ({dock_files_detail})")
 
             # YeeYee Files operations: rename with F2, copy with the Copy…
@@ -2356,13 +2712,13 @@ def run_test(args: argparse.Namespace) -> int:
                         f"{dd_red}), mouse click on Delete -> /root/lab/temp.txt is gone and the other "
                         f"entries remain; green status pixels {dl_green}, UI diff {dl_diff:.2%} vs "
                         f"before the delete")
-            check(names[36], rename_ok,
+            check(names[38], rename_ok,
                   rename_detail if rename_ok else f"F2 rename in YeeYee Files failed ({rename_detail})")
-            check(names[37], copy_ok,
+            check(names[39], copy_ok,
                   copy_detail if copy_ok else f"Copy in YeeYee Files failed ({copy_detail})")
-            check(names[38], move_ok,
+            check(names[40], move_ok,
                   move_detail if move_ok else f"Move in YeeYee Files failed ({move_detail})")
-            check(names[39], delete_ok,
+            check(names[41], delete_ok,
                   delete_detail if delete_ok else f"Delete in YeeYee Files failed ({delete_detail})")
 
             # Remaining Files actions: Trash + Undo, multi-select with a
@@ -2515,11 +2871,11 @@ def run_test(args: argparse.Namespace) -> int:
                     f"drag undo.txt row 3 onto the docs folder row -> /root/lab/docs/undo.txt has "
                     f"'undo me' and /root/lab/undo.txt is gone; green status pixels {dg_green}, UI "
                     f"diff {dg_diff:.2%}")
-            check(names[40], trash_undo_ok,
+            check(names[42], trash_undo_ok,
                   trash_detail if trash_undo_ok else f"Trash/Undo in YeeYee Files failed ({trash_detail})")
-            check(names[41], replace_ok,
+            check(names[43], replace_ok,
                   replace_detail if replace_ok else f"Replace prompt/Undo in YeeYee Files failed ({replace_detail})")
-            check(names[42], drag_ok,
+            check(names[44], drag_ok,
                   drag_detail if drag_ok else f"Drag and drop in YeeYee Files failed ({drag_detail})")
 
             # Remaining Files limits: rubber-band selection, a Replace prompt
@@ -2856,16 +3212,16 @@ def run_test(args: argparse.Namespace) -> int:
                 delete_undo_detail += "; closing Files did not remove the session undo folder"
             delete_undo_ok = delete_undo_ok and undo_area_cleared
 
-            check(names[43], rubber_ok,
+            check(names[45], rubber_ok,
                   rubber_detail if rubber_ok else f"Rubber-band selection in YeeYee Files failed ({rubber_detail})")
-            check(names[44], drag_replace_ok,
+            check(names[46], drag_replace_ok,
                   drag_replace_detail if drag_replace_ok else f"Drag Replace prompt in YeeYee Files failed ({drag_replace_detail})")
-            check(names[45], delete_undo_ok,
+            check(names[47], delete_undo_ok,
                   (delete_undo_detail + "; closing Files removed the session undo folder")
                   if delete_undo_ok else f"Delete undo in YeeYee Files failed ({delete_undo_detail})")
-            check(names[46], newfolder_ok,
+            check(names[48], newfolder_ok,
                   newfolder_detail if newfolder_ok else f"New folder in YeeYee Files failed ({newfolder_detail})")
-            check(names[47], file_search_ok,
+            check(names[49], file_search_ok,
                   file_search_detail if file_search_ok else f"File search in YeeYee Files failed ({file_search_detail})")
 
             # Simulated Wi-Fi access point: mac80211_hwsim radios + hostapd +
@@ -2976,7 +3332,7 @@ def run_test(args: argparse.Namespace) -> int:
                                 scan_detail = "screendump failed after the Scan click"
                         else:
                             scan_detail = "screendump failed in the Network pane"
-            check(names[48], scan_ok,
+            check(names[50], scan_ok,
                   scan_detail if scan_ok else f"Wi-Fi Scan button failed ({scan_detail})")
 
             # Wi-Fi join form: scroll the list into view with the mouse wheel,
@@ -3077,7 +3433,7 @@ def run_test(args: argparse.Namespace) -> int:
                             f"{join_dev.get('ip4') if join_dev else []}, wifi in_use="
                             f"{join_net.get('in_use') if join_net else None}, green message pixels "
                             f"{joined_green}, UI diff {joined_diff:.1%}")
-            check(names[49], join_ok,
+            check(names[51], join_ok,
                   join_detail if join_ok else f"Wi-Fi join form failed ({join_detail})")
 
             # Audio pane: mouse clicks on Volume down, Volume up, and Mute
@@ -3207,7 +3563,7 @@ def run_test(args: argparse.Namespace) -> int:
                             f"{green0} -> {green1} -> {green2}, UI diff {diff1:.2%} then {diff2:.2%}")
                 else:
                     volume_detail = "Audio pane screenshot missing or blank"
-            check(names[50], volume_ok,
+            check(names[52], volume_ok,
                   volume_detail if volume_ok else f"Audio pane volume buttons failed ({volume_detail})")
 
             if volume_ok:
@@ -3259,7 +3615,7 @@ def run_test(args: argparse.Namespace) -> int:
                         f"volume {mv0:.2f} kept ({sm1[0] if sm1 else 'n/a'} / {sm2[0] if sm2 else 'n/a'}); "
                         f"card green pixels {green_m1} / {green_m2}, state-text red pixels {red_m1} / "
                         f"{red_m2}, UI diff {diff_m:.2%}")
-            check(names[51], mute_ok,
+            check(names[53], mute_ok,
                   mute_detail if mute_ok else f"Audio pane Mute button failed ({mute_detail})")
 
             # Output-device picker: the emulated machine has one HDA output,
@@ -3446,7 +3802,7 @@ def run_test(args: argparse.Namespace) -> int:
                                 picker_detail = f"click back on the Built-in Audio row failed ({picker_detail})"
                             elif not stop_ok:
                                 picker_detail = f"null sink destroy failed ({picker_detail})"
-            check(names[52], picker_ok,
+            check(names[54], picker_ok,
                   picker_detail if picker_ok else f"Audio pane output picker failed ({picker_detail})")
 
             # Input (default source) controls: the emulated HDA duplex codec
@@ -3668,9 +4024,9 @@ def run_test(args: argparse.Namespace) -> int:
                             f"{sv2[0] if sv2 else 'n/a'}; Mute click -> muted={sv3[1] if sv3 else 'n/a'}, "
                             f"Unmute click -> muted={sv4[1] if sv4 else 'n/a'}; after pkill the list is "
                             f"empty again and the UI diff vs the listed row is {gone_diff:.2%}")
-            check(names[53], input_ok,
+            check(names[55], input_ok,
                   input_detail if input_ok else f"Audio pane input controls failed ({input_detail})")
-            check(names[54], apps_ok,
+            check(names[56], apps_ok,
                   apps_detail if apps_ok else f"Audio pane application mixer failed ({apps_detail})")
 
             # Remaining Settings panes: mouse clicks on the sidebar System,
@@ -3717,7 +4073,7 @@ def run_test(args: argparse.Namespace) -> int:
                 if hardware_ok:
                     display_ok, display_detail = check_pane(
                         "Display", 386, 248, hardware_ppm, display_ppm, display_png)
-            check(names[55], system_ok,
+            check(names[57], system_ok,
                   system_detail if system_ok else f"Settings System pane click failed ({system_detail})")
 
             # System pane control: COMPUTER NAME field (500,300), Apply button
@@ -3771,7 +4127,7 @@ def run_test(args: argparse.Namespace) -> int:
                     f"{'yee-lab' if probe_ok else 'not changed'}, yee-settings --system-json hostname "
                     f"{hs_host!r}, green message pixels {hs_green}, UI diff {hs_diff:.2%}; CLI restore "
                     f"to yee-live: {'ok' if restored else 'failed'}")
-            check(names[56], hostname_ok,
+            check(names[58], hostname_ok,
                   hostname_detail if hostname_ok else f"System pane computer name control failed ({hostname_detail})")
 
             # System pane regional controls: the REGIONAL card sits below the
@@ -3910,7 +4266,7 @@ def run_test(args: argparse.Namespace) -> int:
                     f"{locale_green}, UI diff {locale_diff:.2%}; CLI rejects unknown zone/locale: "
                     f"{'ok' if neg_ok else 'failed'}; CLI restore to UTC / C.UTF-8: "
                     f"{'ok' if restored else 'failed'}")
-            check(names[57], region_ok,
+            check(names[59], region_ok,
                   region_detail if region_ok else f"System pane time zone and language controls failed ({region_detail})")
 
             # System pane keyboard layout: the KEYBOARD card sits below the
@@ -3980,7 +4336,7 @@ def run_test(args: argparse.Namespace) -> int:
                     f"UI diff {kb_diff:.2%}; CLI rejects unknown layout: "
                     f"{'ok' if kb_neg_ok else 'failed'}; CLI restore to us: "
                     f"{'ok' if kb_restored else 'failed'}")
-            check(names[58], keyboard_ok,
+            check(names[60], keyboard_ok,
                   keyboard_detail if keyboard_ok else f"System pane keyboard layout control failed ({keyboard_detail})")
 
             # System pane network proxy: the NETWORK PROXY card sits below the
@@ -4091,11 +4447,11 @@ def run_test(args: argparse.Namespace) -> int:
                     f"{'ok' if px_neg_ok else 'failed'}; Clear click -> files removed, new login shell "
                     f"proxy empty, JSON proxy {pc_json.get('proxy', 'n/a')!r}, green message pixels "
                     f"{pc_green}, UI diff {pc_diff:.2%}")
-            check(names[59], proxy_ok,
+            check(names[61], proxy_ok,
                   proxy_detail if proxy_ok else f"System pane network proxy control failed ({proxy_detail})")
-            check(names[60], hardware_ok,
+            check(names[62], hardware_ok,
                   hardware_detail if hardware_ok else f"Settings Hardware pane click failed ({hardware_detail})")
-            check(names[61], display_ok,
+            check(names[63], display_ok,
                   display_detail if display_ok else f"Settings Display pane click failed ({display_detail})")
 
             # Display pane controls: TOP BAR CLOCK buttons (they sit below
@@ -4185,7 +4541,7 @@ def run_test(args: argparse.Namespace) -> int:
                     f"(pane diff {pane_diff_s:.2%}); second click -> {clock_o} pixels, pill x {pill_o}; "
                     f"24-hour click -> clock24={d3.get('clock24')} ({clock_12} pixels, pill x {pill_12}); "
                     f"click again -> clock24={d4.get('clock24')} ({clock_24} pixels, pill x {pill_24})")
-            check(names[62], display_clock_ok,
+            check(names[64], display_clock_ok,
                   display_clock_detail if display_clock_ok
                   else f"Display pane top-bar clock controls failed ({display_clock_detail})")
 
@@ -4318,7 +4674,7 @@ def run_test(args: argparse.Namespace) -> int:
                             "wlr-randr --output Virtual-1 --mode 1280x800 --scale 1; echo YEE_END",
                             "YEE_END", timeout=8.0)
                     time.sleep(1.5)
-            check(names[63], display_screen_ok,
+            check(names[65], display_screen_ok,
                   display_screen_detail if display_screen_ok
                   else f"Display pane resolution/scale controls failed ({display_screen_detail})")
 
@@ -4387,7 +4743,7 @@ def run_test(args: argparse.Namespace) -> int:
                         f"{s1[0] if s1 else 'n/a'}; meter green pixels {green0} -> {green1} -> {green2} "
                         f"(restored {v0:.2f}); timestamp pixels changed {stamp1} / {stamp2}; "
                         f"screen diff {pane_diff1:.2%}")
-            check(names[64], refresh_ok,
+            check(names[66], refresh_ok,
                   refresh_detail if refresh_ok else f"Settings Refresh click failed ({refresh_detail})")
 
             # F5 in the Settings window: the key calls the same refresh() as
@@ -4471,7 +4827,7 @@ def run_test(args: argparse.Namespace) -> int:
                         f"(restored {v0:.2f}); timestamp pixels changed {stamp1} / {stamp2}; "
                         f"screen diff {pane_diff1:.2%}; vs Refresh-button result: {same_stamp} timestamp "
                         f"pixels differ, {same_other} other pixels differ")
-            check(names[65], f5_ok,
+            check(names[67], f5_ok,
                   f5_detail if f5_ok else f"Settings F5 key failed ({f5_detail})")
 
             # Close Settings and stop the simulated radios before Restart.
@@ -4581,7 +4937,7 @@ def run_test(args: argparse.Namespace) -> int:
                     f"getty@tty2={tty2_note}; "
                     f"bundle={bundle or 'none'}; HWKIT_RC={'0' if 'HWKIT_RC=0' in kit_plain else 'nonzero or missing'}"
                 )
-            check(names[66], hwkit_ok, hwkit_detail if hwkit_ok else f"hardware test kit failed ({hwkit_detail})")
+            check(names[68], hwkit_ok, hwkit_detail if hwkit_ok else f"hardware test kit failed ({hwkit_detail})")
 
             # Restart via mouse: dock Power -> Restart -> systemctl reboot.
             # QEMU runs without -no-reboot, so the guest resets and boots the
@@ -4692,7 +5048,7 @@ def run_test(args: argparse.Namespace) -> int:
                         f"second boot={boot2}, serial shell={shell2}, login screen={greeter2}, "
                         f"second sign-in={login2}, desktop restored (diff {desktop2_diff:.1%})"
                     )
-            check(names[67], restart_ok,
+            check(names[69], restart_ok,
                   restart_detail if restart_ok else f"Power panel Restart failed ({restart_detail})")
 
             # Final check: dock Power -> Power off button -> clean VM shutdown.
@@ -4737,7 +5093,7 @@ def run_test(args: argparse.Namespace) -> int:
                             f"Power off click -> QEMU exited in {shutdown_secs:.1f} s with code {rc}; "
                             f"serial shutdown markers: {', '.join(markers) or 'none'}"
                         )
-            check(names[68], poweroff_ok,
+            check(names[70], poweroff_ok,
                   poweroff_detail if poweroff_ok else f"Power off failed ({poweroff_detail})")
         else:
             for name in names[2:]:

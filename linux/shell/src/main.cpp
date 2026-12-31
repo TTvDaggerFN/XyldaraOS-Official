@@ -67,15 +67,31 @@ public:
     // "clock24=1|0" and "clock_seconds=1|0". Returns the file text, or an
     // empty string when the file is missing or unreadable.
     // YEE_DISPLAY_CONF overrides the path (used by tests and harnesses).
+    // A per-user file ($XDG_CONFIG_HOME/yeeyee/display.conf, default
+    // ~/.config/yeeyee/display.conf) overrides /etc/yeeyee/display.conf.
     Q_INVOKABLE QString readDisplayConf() const
     {
         const QString overridePath = qEnvironmentVariable("YEE_DISPLAY_CONF");
-        const QString path = overridePath.isEmpty()
-            ? QStringLiteral("/etc/yeeyee/display.conf") : overridePath;
-        QFile file(path);
-        if (!file.open(QIODevice::ReadOnly | QIODevice::Text))
-            return QString();
-        return QString::fromUtf8(file.read(4096));
+        if (!overridePath.isEmpty()) {
+            QFile file(overridePath);
+            if (!file.open(QIODevice::ReadOnly | QIODevice::Text))
+                return QString();
+            return QString::fromUtf8(file.read(4096));
+        }
+        QString configBase = qEnvironmentVariable("XDG_CONFIG_HOME");
+        if (configBase.isEmpty()) {
+            const QString home = qEnvironmentVariable("HOME");
+            configBase = (home.isEmpty() ? QDir::homePath() : home) + QStringLiteral("/.config");
+        }
+        const QStringList paths = {
+            configBase + QStringLiteral("/yeeyee/display.conf"),
+            QStringLiteral("/etc/yeeyee/display.conf")};
+        for (const QString &path : paths) {
+            QFile file(path);
+            if (file.open(QIODevice::ReadOnly | QIODevice::Text))
+                return QString::fromUtf8(file.read(4096));
+        }
+        return QString();
     }
 
     void setDockWindow(QQuickWindow *dock) { m_dock = dock; }

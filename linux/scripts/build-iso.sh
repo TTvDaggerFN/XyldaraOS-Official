@@ -149,6 +149,7 @@ for unit in \
     "$AIROOT/usr/share/yeeyee/sounds/test-tone.wav" \
     "$AIROOT/usr/local/bin/yee-settings" \
     "$AIROOT/usr/local/bin/yee-files" \
+    "$AIROOT/home/yee/.bashrc" \
     "$AIROOT/usr/share/yeeyee/shell/main.qml" \
     "$AIROOT/usr/share/yeeyee/settings/main.qml" \
     "$AIROOT/usr/share/yeeyee/settings/NetButton.qml" \
@@ -190,6 +191,19 @@ fi
 # (dbus-broker, systemd-networkd, iwd) can execute binaries and load libraries.
 find "$AIROOT" -type d -exec chmod 755 {} +
 
+# The build runs through proot, so mksquashfs stores every file as root:root.
+# A pseudo-file modify list gives the yee account (uid 1000) its home
+# directory and skel files, so yee can save per-user settings (clock format,
+# keyboard layout, proxy) under /home/yee/.config.
+: > "$WORK/yee-home.pf"
+printf 'home/yee m 700 1000 1000\n' >> "$WORK/yee-home.pf"
+( cd "$AIROOT" && find home/yee -mindepth 1 -type d -printf '%p m 755 1000 1000\n' >> "$WORK/yee-home.pf" )
+( cd "$AIROOT" && find home/yee -mindepth 1 -type f -printf '%p m 644 1000 1000\n' >> "$WORK/yee-home.pf" )
+if [ "$(wc -l < "$WORK/yee-home.pf")" -lt 2 ]; then
+    echo "[build] ERROR: yee home pseudo-file list is empty" >&2
+    exit 1
+fi
+
 echo "[build] phase 3: creating squashfs, EFI system partition, and ISO"
 "$PROOT" -0 -r "$ROOTS" -b /proc -b /dev -b /sys -b "$WORK:/work" -b "$OUT:/out" -b "$PROFILE:/profile" -w / /bin/bash -c "
     set -e
@@ -209,7 +223,7 @@ echo "[build] phase 3: creating squashfs, EFI system partition, and ISO"
     cp -a \"\$AIROOT/boot/vmlinuz-linux\" \"\$AIROOT/boot/initramfs-linux.img\" \"\$BOOT/\"
     rm -f \"\$AIROOT/boot/vmlinuz-linux\" \"\$AIROOT/boot/initramfs-linux.img\"
 
-    mksquashfs \"\$AIROOT\" \"\$ISOF/yee/x86_64/airootfs.sfs\" -noappend -comp zstd -Xcompression-level 15 -b 1M
+    mksquashfs \"\$AIROOT\" \"\$ISOF/yee/x86_64/airootfs.sfs\" -noappend -comp zstd -Xcompression-level 15 -b 1M -pf /work/yee-home.pf
     (cd \"\$ISOF/yee/x86_64\" && sha512sum airootfs.sfs > airootfs.sha512)
 
     cp \"\$BOOT/vmlinuz-linux\" \"\$BOOT/initramfs-linux.img\" \"\$ISOF/yee/boot/x86_64/\"

@@ -80,9 +80,17 @@ Status date: 2026-12-30. Only tested configurations are listed as verified.
   outside unfocuses the field and typing is ignored until it is clicked),
   rejection of a wrong password, session start, Super+L locking, unlocking,
   and locking from the Power panel's Lock button (opened by clicking Power
-  in the dock) were verified in QEMU. Limits: the accounts and `/home/yee`
-  live in RAM only; there is no user management UI, no password change, and
-  Settings/hardware-kit actions were tested as `root` only.
+  in the dock) were verified in QEMU. Per-user settings: `yee-settings` runs
+  as `yee` in the yee session; the top-bar clock, keyboard layout, and
+  network proxy are saved under `/home/yee/.config/yeeyee` (owner
+  `yee:yee`) and the next yee sign-in applies the keyboard layout (user
+  labwc environment file), the proxy (session environment), and the 12-hour
+  clock; system-wide controls (computer name, time zone, language, console
+  keymap) answer "System-wide changes need the root account." for `yee`,
+  and the audio and display controls work in yee's own session. Limits: the
+  accounts and `/home/yee` live in RAM only; there is no user management UI,
+  no password change, NetworkManager changes still expect root, and the
+  hardware-kit test command was tested as `root` only.
 - **Hardware detection:** `yee-hwd.service` writes `/run/yeeyee/hardware.json`
   at boot. `yee-hwd --summary` prints a short text report and
   `yee-hwd --json` prints the full JSON report (system, CPU, memory, GPUs,

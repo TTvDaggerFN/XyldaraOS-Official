@@ -66,16 +66,18 @@ ecosystem on top.
     proves PAM checks the selected account: `yeeyee` is rejected for `yee`.
     The login screen shows both as a "Developer preview live image" hint (the
     lock screen does not). The accounts live in RAM only; there is no user
-    management UI, no password change, and settings stay system-wide.
+    management UI and no password change.
   - Session per account: `root` runs `yee-session` in the tty1 logind
     session. `yee` runs through `runuser -l yee` with its own runtime
     directory `/run/user/1000` (mode 0700), a private session D-Bus started by
     `yee-session`, and `seatd` (`seatd.service` enabled at boot, socket
     `/run/seatd.sock` root:seat) to open the DRM and input devices, because
     the tty1 logind session belongs to root. The yee desktop renders the same
-    shell and wallpaper as root. Running Settings as `yee` is not part of the
-    tested scope: its NetworkManager, hostname, time zone, keyboard, and
-    proxy actions still expect root.
+    shell and wallpaper as root. Settings as `yee` saves the top-bar clock,
+    keyboard layout, and proxy under `~/.config/yeeyee` (they apply to new
+    sessions of that user); audio and display controls act on yee's own
+    session. System-wide actions (hostname, time zone, language, console
+    keymap, and NetworkManager) still need `root`.
   - The lock screen is started with **Super+L** or the Power panel's **Lock**
     button. While locked, labwc blocks its own keybinds; Esc clears the
     password field, Enter submits.
@@ -298,15 +300,20 @@ ecosystem on top.
   `yee-release.service`, `yee-welcome` banner, `yee-session`; tty1 runs
   `yee-login` (login screen → desktop session), ttyS0 auto-logs in root, and
   tty2 (`Ctrl+Alt+F2`) has a text login for the hardware test kit command.
-- **QEMU/OVMF boot and desktop test**: `tests/test-iso-boot.py` passes **69/69**
-  checks in 964 s with KVM: boot + serial shell, os-release/kernel/tools,
+- **QEMU/OVMF boot and desktop test**: `tests/test-iso-boot.py` passes **71/71**
+  checks in 1142 s with KVM: boot + serial shell, os-release/kernel/tools,
   firmware/microcode/NetworkManager/resolved/login tools, `yee-hwd --json`,
   `yee-files --list`, login screen (labwc + ext-session-lock, PAM, session
   picker with `root` and `yee`), typing ignored while the field is unfocused,
   wrong password rejected, clicking the `yee` chip and yee's password starting
   the desktop as `yee` (root's password rejected for yee; labwc, yee-shell,
-  PipeWire and WirePlumber owned by `yee`; ending the yee session returns to
-  the login screen), clicking the `root` chip and signing in as `root` starts
+  PipeWire and WirePlumber owned by `yee`), per-user Settings as `yee` (clock
+  format, keyboard layout, and proxy saved under `/home/yee/.config/yeeyee`
+  with `/etc` unchanged; the yee shell shows the 12-hour clock; audio and
+  display from yee's own session; system-wide changes refused), a second yee
+  sign-in applying the per-user proxy environment, user labwc keyboard
+  layout, and 12-hour clock (ending the yee session returns to the login
+  screen each time), clicking the `root` chip and signing in as `root` starts
   `yee-session`, labwc + layer-shell `yee-shell` on Wayland, PipeWire + WirePlumber, NetworkManager wired DHCP,
   disconnect/reconnect + Wi-Fi radio actions, rendered 1280x800 desktop, F10
   Start launcher, typing `fil` in the launcher search box (the rows filter to
@@ -462,21 +469,29 @@ for this ISO yet. The kit and the evidence template are ready.
 - YeeYee Settings limits: change controls exist for networking, audio
   (default output, default input, per-application playback streams,
   output-device picker) with a hot-plug watch, the computer name (live
-  session only), the time zone and language (`timedatectl`/`localectl`, live
-  session only; the language applies to new sessions), the keyboard layout
-  (`localectl set-keymap` for the console keymap and `XKB_DEFAULT_LAYOUT`
-  for labwc; the desktop layout applies to new sessions, the live session
-  keeps its layout), the network proxy (saved in `/etc/yeeyee/proxy.conf`
-  and exported by `/etc/profile.d/yee-proxy.sh` to new login shells only;
-  running programs and the live desktop session keep their environment),
-  the top-bar clock format, and the display mode and scale (mode chips and
-  100%/75% scale through `wlr-randr`, live session only). The Hardware pane
-  and the other Display facts stay read-only; output changes reset at logout
-  or reboot, and scales above 100% are not offered because the 1000-px
-  Settings window does not fit a smaller logical screen. The computer name,
-  time zone, language, and clock format reset at reboot. Per-user settings
-  are not implemented (settings are system-wide; the live image has the
-  `root` and `yee` accounts).
+  session only, root only), the time zone and language
+  (`timedatectl`/`localectl`, live session only, root only; the language
+  applies to new sessions), the keyboard layout (`localectl set-keymap` for
+  the console keymap and `XKB_DEFAULT_LAYOUT` for labwc as root; for a
+  normal user a per-user desktop layout in `~/.config/yeeyee/keyboard.conf`
+  that applies to new sessions of that user, the live session keeps its
+  layout), the network proxy (root: `/etc/yeeyee/proxy.conf` and
+  `/etc/profile.d/yee-proxy.sh` for new login shells; normal user:
+  `~/.config/yeeyee/proxy.conf`, exported by `yee-session` to new sessions
+  of that user), the top-bar clock format (root:
+  `/etc/yeeyee/display.conf`; normal user: `~/.config/yeeyee/display.conf`,
+  which the yee shell reads before `/etc`), and the display mode and scale
+  (mode chips and 100%/75% scale through `wlr-randr`, live session only, in
+  the caller's own session). The Hardware pane and the other Display facts
+  stay read-only; output changes reset at logout or reboot, and scales
+  above 100% are not offered because the 1000-px Settings window does not
+  fit a smaller logical screen. The computer name, time zone, language, and
+  console keymap reset at reboot and answer "System-wide changes need the
+  root account." for a normal user. Network (NetworkManager/polkit) changes
+  still expect root. A normal user's proxy and keyboard layout apply to the
+  next session of that user, not the live session; running programs and the
+  live desktop session keep their environment. The live image has the two
+  accounts `root` and `yee`.
 - YeeYee Files limits: a drag moves rows onto a folder row in the same
   folder only (no drag between windows or drag copy); the search box looks
   below the open folder by name only (no content search or filters), and
@@ -488,8 +503,8 @@ for this ISO yet. The kit and the evidence template are ready.
   Browser, YeeYee Defender, YeeYee AI integration into the OS.
 - Bluetooth (no BlueZ service) and a user management UI: the live image has
   two fixed accounts, `root` and `yee`, chosen in the login screen's session
-  picker; accounts, passwords, and `/home/yee` live in RAM only, and there
-  is no account creation, password change, or per-user Settings.
+  picker; accounts, passwords, and `/home/yee` (owned by `yee`) live in RAM
+  only, and there is no account creation or password change UI.
 - Graphical installer, recovery environment, disk installation, persistence,
   YeeYeeFS management layer.
 - Windows compatibility (no Wine/Proton backend yet; no compatibility claims).
@@ -507,11 +522,12 @@ See [docs/ROADMAP.md](docs/ROADMAP.md):
 - **0.5.0 Linux Foundation** — done: build environment, bootable console ISO.
 - **0.6.0 Desktop Foundation** — done in QEMU: Wayland session, first Qt 6/QML
   shell screen, Start overview, Power panel, firmware/microcode/network tools.
-- **0.7.0 System Integration** — in progress in QEMU: labwc window management,
+- **0.7.0 System Integration** — done in QEMU: labwc window management,
   layer-shell desktop shell, Start launcher, YeeYee Settings, YeeYee Files,
   hardware detection service, PipeWire audio, login manager and lock screen,
-  multi-user login with a session picker (`root` and `yee`), NetworkManager
-  with a network UI in YeeYee Settings.
+  multi-user login with a session picker (`root` and `yee`), per-user
+  settings, NetworkManager with a network UI in YeeYee Settings. Real
+  hardware validation of the 0.7.0 ISO is the only open 0.7.0 item.
 - **0.8.0 YeeYee Ecosystem** — YYR, `.yee` packages, Store, Browser, Defender.
 - **0.9.0 Installation and Testing** — graphical installer, recovery, hardware
   compatibility, performance and security testing.

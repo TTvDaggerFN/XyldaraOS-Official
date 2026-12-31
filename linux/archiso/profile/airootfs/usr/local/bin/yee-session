@@ -49,6 +49,31 @@ done
 wireplumber >/dev/null 2>&1 &
 wp_pid=$!
 
+# Per-user settings (YeeYee Settings as this user): a per-user network proxy
+# is exported to new sessions of this user, and a per-user keyboard layout is
+# passed to labwc through the user's labwc environment file (merged with the
+# system file) so the desktop layout applies on the next sign-in.
+cfg="${XDG_CONFIG_HOME:-$HOME/.config}/yeeyee"
+if [ -f "$cfg/proxy.conf" ]; then
+    proxy=$(sed -n 's/^http_proxy=//p' "$cfg/proxy.conf" | head -n 1)
+    if [ -n "$proxy" ]; then
+        export http_proxy="$proxy" https_proxy="$proxy"
+        export HTTP_PROXY="$proxy" HTTPS_PROXY="$proxy"
+        export no_proxy='localhost,127.0.0.1,::1' NO_PROXY='localhost,127.0.0.1,::1'
+    fi
+fi
+if [ -f "$cfg/keyboard.conf" ]; then
+    layout=$(sed -n 's/^layout=//p' "$cfg/keyboard.conf" | head -n 1)
+    if [ -n "$layout" ]; then
+        labwc_env="${XDG_CONFIG_HOME:-$HOME/.config}/labwc/environment"
+        mkdir -p "$(dirname "$labwc_env")"
+        {
+            [ -f /etc/xdg/labwc/environment ] && grep -v '^XKB_DEFAULT_LAYOUT=' /etc/xdg/labwc/environment
+            printf 'XKB_DEFAULT_LAYOUT=%s\n' "$layout"
+        } > "$labwc_env"
+    fi
+fi
+
 session_user=$(id -un)
 printf 'YEEYEEOS_SESSION_START version=0.7.0 compositor=labwc shell=yee-shell user=%s\n' "$session_user" > /dev/console 2>/dev/null || true
 printf '<4>YEEYEEOS_SESSION_START version=0.7.0 compositor=labwc shell=yee-shell user=%s\n' "$session_user" > /dev/kmsg 2>/dev/null || true

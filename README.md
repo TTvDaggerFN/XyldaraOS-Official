@@ -46,6 +46,8 @@ compatibility aliases (see [docs/MIGRATION.md](docs/MIGRATION.md)).
 
 ![Xyldara Files window over labwc](docs/screenshots/xyldara-files-0.7.0.png)
 
+![XYR Sample app running in the Xyldara Runtime sandbox](docs/screenshots/xyldara-xyr-sample-0.7.0.png)
+
 ## What works today (0.7.0)
 
 - **Login manager and lock screen (`xyldara-login`, `xyldara-lockscreen`)**:
@@ -311,10 +313,12 @@ compatibility aliases (see [docs/MIGRATION.md](docs/MIGRATION.md)).
   `xyldara-release.service`, `xyldara-welcome` banner, `xyldara-session`; tty1 runs
   `xyldara-login` (login screen → desktop session), ttyS0 auto-logs in root, and
   tty2 (`Ctrl+Alt+F2`) has a text login for the hardware test kit command.
-- **QEMU/OVMF boot and desktop test**: `tests/test-iso-boot.py` passes **71/71**
-  checks in 1151 s with KVM: boot + serial shell, os-release/kernel/tools,
+- **QEMU/OVMF boot and desktop test**: `tests/test-iso-boot.py` passes **75/75**
+  checks in 1161.81 s with KVM: boot + serial shell, os-release/kernel/tools,
   firmware/microcode/NetworkManager/resolved/login tools, `xyldara-hwd --json`,
-  `xyldara-files --list`, login screen (labwc + ext-session-lock, PAM, session
+  `xyldara-files --list`, XYR 0.1 package verification (signed, unsigned,
+  tampered payload and manifest), XYR sandbox isolation and permissions, the
+  sandboxed Qt Quick sample window, login screen (labwc + ext-session-lock, PAM, session
   picker with `root` and `xyldara`), typing ignored while the field is unfocused,
   wrong password rejected, clicking the `xyldara` chip and xyldara's password starting
   the desktop as `xyldara` (root's password rejected for xyldara; labwc, xyldara-shell,
@@ -389,6 +393,33 @@ compatibility aliases (see [docs/MIGRATION.md](docs/MIGRATION.md)).
   `reboot: Power down`).
   Evidence: [results JSON](docs/test-evidence/linux-iso-boot-0.7.0.json),
   [serial log](docs/test-evidence/linux-iso-boot-0.7.0-serial.log).
+- **Xyldara Runtime (XYR) 0.1 preview** ([docs/XYR.md](docs/XYR.md)):
+  - `xyldara-xyr` verifies `.xyldara` packages (tar with `xyldara.json`,
+    `files.sha256`, optional Ed25519 `manifest.sig`, and `app/`) and runs
+    them in a `bubblewrap` sandbox. `info` and `verify` show or check a
+    package; `run` starts the entry point with `--unshare-all`, a cleared
+    environment, read-only `/usr`, a read-only payload at `/app`, private
+    `/proc`, `/dev`, `/tmp`, and `/home/app`, and only the permissions the
+    manifest lists: `graphics` (Wayland socket at `/run/xyr/wayland-0`),
+    `network` (`--share-net`), and `storage` (persistent
+    `~/.local/share/xyldara/data/<id>` bound as `$HOME`, mode 0700).
+  - Signatures are checked with `openssl pkeyutl` against
+    `/etc/xyldara/xyr/trusted/*.pem`; the ISO build signs the sample
+    packages with a per-build ephemeral Ed25519 key (`xyldara-live.pem` is
+    the only key in the image). Unsigned packages need `--allow-unsigned`;
+    tampered payloads (exit 3) and tampered or bad signatures (exit 4) are
+    always rejected.
+  - The ISO ships `/usr/share/xyldara/apps/xyldara-xyr-sample.xyldara`
+    (signed Qt Quick sample, `graphics`), `xyldara-xyr-probe.xyldara`
+    (signed console probe, no permissions), and `xyldara-xyr-probe-open.xyldara`
+    (unsigned console probe, `network` and `storage`). The QEMU test verifies
+    the packages, the no-permission isolation (blocked `/etc/shadow`,
+    hostname, host home, `/usr` and `/app` writes, `lo` only, no host
+    processes or Wayland socket), the granted network and storage
+    permissions, and runs the sample as a labwc window on the desktop.
+  - Limits: preview only; no package authoring tool, no Store or permission
+    prompt UI, no revocation or key rotation, no fine-grained
+    filesystem/network filtering, and no Windows compatibility layer.
 
 ## Repository layout
 
@@ -399,7 +430,10 @@ linux/settings/          xyldara-control: Xyldara Control window, NetworkManager
 linux/files/             xyldara-files: Xyldara Files browser, file operations, and --list backend
 linux/hwd/               xyldara-hwd: hardware detection tool and --json report
 linux/login/             xyldara-lockscreen: login greeter and session lock screen (Wayland client)
-linux/scripts/           setup-arch-env.sh (Arch + Qt 6 toolchain), build-iso.sh (ISO builder)
+linux/xyr/               xyldara-xyr: Xyldara Runtime (XYR) package verifier and bubblewrap sandbox
+linux/xyr-sample/        xyldara-xyr-sample: Qt Quick sample .xyldara application
+linux/scripts/           setup-arch-env.sh (Arch + Qt 6 toolchain), build-iso.sh (ISO builder),
+                         build-xyr-packages.sh (packs and signs the sample .xyldara packages)
 tests/test-iso-boot.py   QEMU/OVMF boot + desktop test for the ISO
 docs/                    architecture, migration, roadmap, build, branding, licensing, hardware, evidence
 XyldaraAI/                existing Xyldara AI 0.2.0 project (preserved for later OS integration)
@@ -510,8 +544,15 @@ for this ISO yet. The kit and the evidence template are ready.
 - Wi-Fi on real wireless hardware: Scan, the join form, and joining a WPA2
   network are tested against a simulated access point (`xyldara-wifi-sim`) in
   QEMU, but no real Wi-Fi adapter or access point has been tested.
-- Xyldara Setup, Xyldara Runtime (XYR), `.xyldara` packages, Xyldara Store, Xyldara
-  Browser, Xyldara Defender, Xyldara AI integration into the OS.
+- XYR 0.1 limits: no package authoring tool or permission prompt UI, no
+  revocation store or key rotation (the ISO build key is ephemeral per build,
+  so packages signed by an older build do not verify in a newer ISO), no
+  fine-grained filesystem or network filtering, and no Store. XYR sandbox
+  runs are tested as root from the serial console and on the root desktop;
+  unprivileged-user runs were not tested. There is no Windows compatibility
+  backend ([docs/XYR.md](docs/XYR.md)).
+- Xyldara Setup, Xyldara Store, Xyldara Browser, Xyldara Defender, Xyldara AI
+  integration into the OS.
 - Bluetooth (no BlueZ service) and a user management UI: the live image has
   two fixed accounts, `root` and `xyldara`, chosen in the login screen's session
   picker; accounts, passwords, and `/home/xyldara` (owned by `xyldara`) live in RAM
@@ -539,7 +580,10 @@ See [docs/ROADMAP.md](docs/ROADMAP.md):
   multi-user login with a session picker (`root` and `xyldara`), per-user
   settings, NetworkManager with a network UI in Xyldara Control. Real
   hardware validation of the 0.7.0 ISO is the only open 0.7.0 item.
-- **0.8.0 Xyldara Ecosystem** — XYR, `.xyldara` packages, Store, Browser, Defender.
+- **0.8.0 Xyldara Ecosystem** — XYR and `.xyldara` packages done as a preview
+  in QEMU (signed packages, bubblewrap sandbox with graphics/network/storage
+  permissions, Qt Quick sample app); Store, Browser, Defender, and AI OS
+  integration are not started.
 - **0.9.0 Installation and Testing** — graphical installer, recovery, hardware
   compatibility, performance and security testing.
 - **1.0.0 Initial Public Release** — stable ISO, complete desktop, docs,
@@ -561,6 +605,7 @@ from 0.5.0 onward. See [docs/MIGRATION.md](docs/MIGRATION.md).
 - [Build and test](docs/BUILD.md)
 - [Branding](docs/BRANDING.md)
 - [Release notes](docs/RELEASE_NOTES.md)
+- [Xyldara Runtime (XYR) and `.xyldara` packages](docs/XYR.md)
 - [Hardware compatibility](docs/HARDWARE_COMPATIBILITY.md)
 - [Licensing](docs/LICENSING.md)
 - [Xyldara AI 0.2.0](XyldaraAI/README.md)

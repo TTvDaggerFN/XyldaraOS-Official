@@ -380,6 +380,10 @@ def run_test(args: argparse.Namespace) -> int:
         "xyldara-hw-report collects xyldara-hwd, network, audio, and rendering facts into a report bundle (tty2 console enabled)",
         "Mouse click on the Restart button in the Power panel reboots the VM back to the desktop",
         "Mouse click on the Power off button in the Power panel shuts the VM down cleanly",
+        "Xyldara Runtime (XYR) verifies signed .xyldara packages, rejects tampered payloads and manifests, and requires --allow-unsigned for unsigned packages",
+        "XYR sandbox with no permissions isolates /etc, host home, /usr and /app writes, processes, and network (bubblewrap)",
+        "XYR permissions grant the network namespace and a persistent per-app storage directory",
+        "XYR runs the signed Qt Quick sample package in the sandbox as a labwc window (Wayland)",
     ]
 
     def fail_rest(reason: str) -> None:
@@ -568,6 +572,10 @@ def run_test(args: argparse.Namespace) -> int:
 
     def has_output_line(region: str, line: str) -> bool:
         return bool(re.search(r"^" + re.escape(line) + r"\r?$", region, re.M))
+
+    def xyr_probe_value(region: str, key: str) -> str:
+        m = re.search(r"^XYR_PROBE " + re.escape(key) + r"=(.*?)\r?$", region, re.M)
+        return m.group(1) if m else ""
 
     def proc_running(name: str) -> bool:
         # pgrep -x cannot match process names longer than 15 characters
@@ -789,6 +797,158 @@ def run_test(args: argparse.Namespace) -> int:
             check(names[7], files_backend_ok,
                   "xyldara-files backend lists /usr/share/xyldara (shell, settings, files)"
                   if files_backend_ok else "xyldara-files backend listing incomplete")
+
+            # ---- Xyldara Runtime (XYR) 0.1: .xyldara package format, Ed25519
+            # signatures, and the bubblewrap sandbox (see docs/XYR.md). ----
+            xyr_prep = run_cmd(
+                "echo; xyldara-xyr version; command -v bwrap; command -v openssl; "
+                "test -x /usr/local/bin/xyldara-xyr && echo xyr_bin=yes || echo xyr_bin=no; "
+                "for p in sample probe probe-open; do f=/usr/share/xyldara/apps/xyldara-xyr-$p.xyldara; "
+                "test -f \"$f\" && echo \"pkg_$p=yes\" || echo \"pkg_$p=no\"; done; "
+                "test -f /etc/xyldara/xyr/trusted/xyldara-live.pem && echo trust=yes || echo trust=no; "
+                "echo XYLDARA_END", "XYLDARA_END", timeout=15.0)
+            xyr_signed = run_cmd(
+                "echo; xyldara-xyr verify /usr/share/xyldara/apps/xyldara-xyr-sample.xyldara 2>&1; echo \"signed_rc=$?\"; "
+                "xyldara-xyr verify /usr/share/xyldara/apps/xyldara-xyr-probe.xyldara 2>&1; echo \"probe_verify_rc=$?\"; "
+                "xyldara-xyr info /usr/share/xyldara/apps/xyldara-xyr-sample.xyldara 2>&1; "
+                "echo XYLDARA_END", "XYLDARA_END", timeout=25.0)
+            xyr_unsigned = run_cmd(
+                "echo; xyldara-xyr verify /usr/share/xyldara/apps/xyldara-xyr-probe-open.xyldara 2>&1; echo \"unsigned_rc=$?\"; "
+                "xyldara-xyr verify --allow-unsigned /usr/share/xyldara/apps/xyldara-xyr-probe-open.xyldara 2>&1; echo \"allow_rc=$?\"; "
+                "echo XYLDARA_END", "XYLDARA_END", timeout=25.0)
+            xyr_tamper = run_cmd(
+                "echo; rm -rf /tmp/xyr-tamper /tmp/xyr-tamper.xyldara /tmp/xyr-manifest.xyldara; "
+                "mkdir -p /tmp/xyr-tamper; "
+                "(cd /tmp/xyr-tamper && tar -xf /usr/share/xyldara/apps/xyldara-xyr-probe.xyldara && "
+                "printf '\\n# tamper\\n' >> app/bin/probe && "
+                "tar --sort=name --owner=0 --group=0 -cf /tmp/xyr-tamper.xyldara xyldara.json files.sha256 manifest.sig app); "
+                "xyldara-xyr verify /tmp/xyr-tamper.xyldara 2>&1; echo \"payload_tamper_rc=$?\"; "
+                "rm -rf /tmp/xyr-tamper; mkdir -p /tmp/xyr-tamper; "
+                "(cd /tmp/xyr-tamper && tar -xf /usr/share/xyldara/apps/xyldara-xyr-probe.xyldara && "
+                "printf ' ' >> xyldara.json && "
+                "tar --sort=name --owner=0 --group=0 -cf /tmp/xyr-manifest.xyldara xyldara.json files.sha256 manifest.sig app); "
+                "xyldara-xyr verify /tmp/xyr-manifest.xyldara 2>&1; echo \"manifest_tamper_rc=$?\"; "
+                "rm -rf /tmp/xyr-tamper /tmp/xyr-tamper.xyldara /tmp/xyr-manifest.xyldara; "
+                "echo XYLDARA_END", "XYLDARA_END", timeout=30.0)
+            xyr_verify_ok = (
+                has_output_line(xyr_prep, "xyldara-xyr 0.1.0 (Xyldara Runtime, XYLDARA OS)")
+                and has_output_line(xyr_prep, "/usr/bin/bwrap")
+                and has_output_line(xyr_prep, "/usr/bin/openssl")
+                and has_output_line(xyr_prep, "xyr_bin=yes")
+                and has_output_line(xyr_prep, "pkg_sample=yes")
+                and has_output_line(xyr_prep, "pkg_probe=yes")
+                and has_output_line(xyr_prep, "pkg_probe-open=yes")
+                and has_output_line(xyr_prep, "trust=yes")
+                and has_output_line(xyr_signed, "XYR_VERIFY_OK id=org.xyldara.xyr-sample version=0.1.0 permissions=graphics signature=trusted:xyldara-live.pem")
+                and has_output_line(xyr_signed, "signed_rc=0")
+                and has_output_line(xyr_signed, "XYR_VERIFY_OK id=org.xyldara.xyr-probe version=0.1.0 permissions=none signature=trusted:xyldara-live.pem")
+                and has_output_line(xyr_signed, "probe_verify_rc=0")
+                and has_output_line(xyr_signed, "XYR_INFO id=org.xyldara.xyr-sample")
+                and has_output_line(xyr_signed, "XYR_INFO name=XYR Sample")
+                and has_output_line(xyr_signed, "XYR_INFO version=0.1.0")
+                and has_output_line(xyr_signed, "XYR_INFO entry=app/bin/xyldara-xyr-sample")
+                and has_output_line(xyr_signed, "XYR_INFO permissions=graphics")
+                and has_output_line(xyr_signed, "XYR_INFO signature=trusted:xyldara-live.pem")
+                and has_output_line(xyr_unsigned, "unsigned_rc=4")
+                and "is unsigned; pass --allow-unsigned" in xyr_unsigned
+                and has_output_line(xyr_unsigned, "XYR_VERIFY_OK id=org.xyldara.xyr-probe-open version=0.1.0 permissions=network,storage signature=unsigned")
+                and has_output_line(xyr_unsigned, "allow_rc=0")
+                and has_output_line(xyr_tamper, "payload_tamper_rc=3")
+                and "checksum mismatch for app/bin/probe" in xyr_tamper
+                and has_output_line(xyr_tamper, "manifest_tamper_rc=4")
+                and "package signature is not valid for any trusted key" in xyr_tamper
+                and "XYR_VERIFY_OK" not in xyr_tamper
+            )
+            xyr_verify_detail = (
+                "XYR 0.1.0: signed sample and probe verified (trusted:xyldara-live.pem), info lists the manifest; "
+                "unsigned probe-open rejected (rc 4) and accepted only with --allow-unsigned; "
+                "tampered payload rejected (rc 3, checksum mismatch for app/bin/probe); "
+                "tampered manifest rejected (rc 4, signature not valid for any trusted key)"
+                if xyr_verify_ok else
+                f"XYR verify mismatch: prep_ok={has_output_line(xyr_prep, 'trust=yes')}, signed_rc0={has_output_line(xyr_signed, 'signed_rc=0')}, "
+                f"unsigned_rc4={has_output_line(xyr_unsigned, 'unsigned_rc=4')}, allow_rc0={has_output_line(xyr_unsigned, 'allow_rc=0')}, "
+                f"payload_tamper_rc3={has_output_line(xyr_tamper, 'payload_tamper_rc=3')}, "
+                f"manifest_tamper_rc4={has_output_line(xyr_tamper, 'manifest_tamper_rc=4')}")
+            check(names[71], xyr_verify_ok, xyr_verify_detail)
+
+            # XYR sandbox with no permissions: the signed probe runs inside
+            # bubblewrap and reports that secrets, host home, system writes,
+            # host processes, and the network are not reachable.
+            xyr_probe = run_cmd(
+                "echo; xyldara-xyr run /usr/share/xyldara/apps/xyldara-xyr-probe.xyldara; echo \"probe_rc=$?\"; "
+                "test -e /root/.local/share/xyldara/data/org.xyldara.xyr-probe && echo datadir=present || echo datadir=absent; "
+                "echo XYLDARA_END", "XYLDARA_END", timeout=30.0)
+            xyr_p_procs = xyr_probe_value(xyr_probe, "procs")
+            try:
+                xyr_procs_n = int(xyr_p_procs)
+            except ValueError:
+                xyr_procs_n = -1
+            xyr_sandbox_ok = (
+                re.search(r"^XYR_RUN_READY id=org\.xyldara\.xyr-probe version=0\.1\.0 permissions=none signature=trusted:xyldara-live\.pem sandbox=bwrap pid=\d+\r?$", xyr_probe, re.M) is not None
+                and has_output_line(xyr_probe, "XYR_PROBE_START")
+                and has_output_line(xyr_probe, "XYR_PROBE_DONE")
+                and has_output_line(xyr_probe, "probe_rc=0")
+                and xyr_probe_value(xyr_probe, "id") == "org.xyldara.xyr-probe"
+                and xyr_probe_value(xyr_probe, "permissions") == "none"
+                and xyr_probe_value(xyr_probe, "signed") == "trusted"
+                and xyr_probe_value(xyr_probe, "sandbox") == "1"
+                and xyr_probe_value(xyr_probe, "uid") == "0"
+                and xyr_probe_value(xyr_probe, "home") == "/home/app"
+                and xyr_probe_value(xyr_probe, "shadow") == "blocked"
+                and xyr_probe_value(xyr_probe, "hostname") == "blocked"
+                and xyr_probe_value(xyr_probe, "host_home") == "blocked"
+                and xyr_probe_value(xyr_probe, "usr_write") == "blocked"
+                and xyr_probe_value(xyr_probe, "app_write") == "blocked"
+                and xyr_probe_value(xyr_probe, "ifaces") == "lo"
+                and xyr_probe_value(xyr_probe, "wayland") == "none"
+                and xyr_probe_value(xyr_probe, "home_write") == "allowed"
+                and xyr_probe_value(xyr_probe, "note") == "present"
+                and 0 <= xyr_procs_n <= 10
+                and has_output_line(xyr_probe, "datadir=absent")
+            )
+            xyr_sandbox_detail = (
+                f"XYR sandbox (bwrap, no permissions): shadow={xyr_probe_value(xyr_probe, 'shadow')}, "
+                f"hostname={xyr_probe_value(xyr_probe, 'hostname')}, host_home={xyr_probe_value(xyr_probe, 'host_home')}, "
+                f"usr_write={xyr_probe_value(xyr_probe, 'usr_write')}, app_write={xyr_probe_value(xyr_probe, 'app_write')}, "
+                f"wayland={xyr_probe_value(xyr_probe, 'wayland')}, network ifaces={xyr_probe_value(xyr_probe, 'ifaces')}, "
+                f"processes in PID namespace={xyr_p_procs}, per-app data dir on the host: absent"
+                if xyr_sandbox_ok else
+                f"XYR sandbox mismatch: shadow={xyr_probe_value(xyr_probe, 'shadow')}, host_home={xyr_probe_value(xyr_probe, 'host_home')}, "
+                f"usr_write={xyr_probe_value(xyr_probe, 'usr_write')}, app_write={xyr_probe_value(xyr_probe, 'app_write')}, "
+                f"ifaces={xyr_probe_value(xyr_probe, 'ifaces')}, procs={xyr_p_procs}, probe_rc0={has_output_line(xyr_probe, 'probe_rc=0')}")
+            check(names[72], xyr_sandbox_ok, xyr_sandbox_detail)
+
+            # XYR permissions: network shares the host network namespace and
+            # storage bind-mounts a persistent per-app directory as $HOME.
+            xyr_open = run_cmd(
+                "echo; xyldara-xyr run --allow-unsigned /usr/share/xyldara/apps/xyldara-xyr-probe-open.xyldara; echo \"open_rc=$?\"; "
+                "stat -c 'open_mode=%a' /root/.local/share/xyldara/data/org.xyldara.xyr-probe-open 2>/dev/null || echo open_mode=missing; "
+                "test -f /root/.local/share/xyldara/data/org.xyldara.xyr-probe-open/xyr-note && echo open_note=persisted || echo open_note=missing; "
+                "echo XYLDARA_END", "XYLDARA_END", timeout=30.0)
+            xyr_o_ifaces = xyr_probe_value(xyr_open, "ifaces")
+            xyr_perms_ok = (
+                re.search(r"^XYR_RUN_READY id=org\.xyldara\.xyr-probe-open version=0\.1\.0 permissions=network,storage signature=unsigned sandbox=bwrap pid=\d+\r?$", xyr_open, re.M) is not None
+                and has_output_line(xyr_open, "open_rc=0")
+                and xyr_probe_value(xyr_open, "permissions") == "network,storage"
+                and xyr_probe_value(xyr_open, "signed") == "unsigned"
+                and "enp0s2" in xyr_o_ifaces.split(",")
+                and "lo" in xyr_o_ifaces.split(",")
+                and xyr_probe_value(xyr_open, "shadow") == "blocked"
+                and xyr_probe_value(xyr_open, "usr_write") == "blocked"
+                and xyr_probe_value(xyr_open, "home_write") == "allowed"
+                and xyr_probe_value(xyr_open, "note") == "present"
+                and has_output_line(xyr_open, "open_mode=700")
+                and has_output_line(xyr_open, "open_note=persisted")
+            )
+            xyr_perms_detail = (
+                f"XYR permissions (network,storage): network interfaces={xyr_o_ifaces} (host namespace), "
+                f"persistent data dir /root/.local/share/xyldara/data/org.xyldara.xyr-probe-open (mode 700) "
+                f"bound as /home/app, probe note persisted; /etc/shadow still blocked"
+                if xyr_perms_ok else
+                f"XYR permissions mismatch: ifaces={xyr_o_ifaces}, open_rc0={has_output_line(xyr_open, 'open_rc=0')}, "
+                f"note={xyr_probe_value(xyr_open, 'note')}, persisted={has_output_line(xyr_open, 'open_note=persisted')}, "
+                f"mode700={has_output_line(xyr_open, 'open_mode=700')}")
+            check(names[73], xyr_perms_ok, xyr_perms_detail)
 
             # ---- Login manager: login screen on tty1 (labwc + ext-session-lock). ----
             login_ppm = artifacts / "xyldara-login.ppm"
@@ -1725,6 +1885,98 @@ def run_test(args: argparse.Namespace) -> int:
                 if not gone:
                     close_detail = "xyldara-control still running after Alt+F4"
             check(names[25], close_ok, close_detail if close_ok else f"Alt+F4 close failed ({close_detail})")
+
+            # Xyldara Runtime (XYR): the signed Qt Quick sample package runs in
+            # the XYR bubblewrap sandbox inside the root desktop session. XYR
+            # binds the session's Wayland socket into the sandbox as
+            # /run/xyr/wayland-0 (graphics permission); the sample opens a
+            # normal labwc window, and Alt+F4 closes it and returns to desktop.
+            xyr_gui_ok = False
+            xyr_gui_detail = "Alt+F4 close check not reached"
+            if close_ok:
+                sample_start = len(text())
+                # Use the root session's own runtime directory and Wayland
+                # socket name, read from the running xyldara-shell process.
+                sess = run_cmd(
+                    "echo; pid=$(pgrep -x xyldara-shell | head -n 1); "
+                    "rt=$(tr '\\0' '\\n' < /proc/$pid/environ 2>/dev/null | sed -n 's/^XDG_RUNTIME_DIR=//p'); "
+                    "wd=$(tr '\\0' '\\n' < /proc/$pid/environ 2>/dev/null | sed -n 's/^WAYLAND_DISPLAY=//p'); "
+                    "echo \"sess_rt=$rt\"; echo \"sess_wd=$wd\"; "
+                    "[ -n \"$rt\" ] && [ -n \"$wd\" ] && [ -S \"$rt/$wd\" ] && echo sess_socket=yes || echo sess_socket=no; "
+                    "echo XYLDARA_END", "XYLDARA_END", timeout=8.0)
+                m_rt = re.search(r"^sess_rt=(.*?)\r?$", sess, re.M)
+                m_wd = re.search(r"^sess_wd=(.*?)\r?$", sess, re.M)
+                sess_rt = m_rt.group(1) if m_rt else ""
+                sess_wd = m_wd.group(1) if m_wd else ""
+                sess_ok = (has_output_line(sess, "sess_socket=yes") and sess_rt != "" and sess_wd != ""
+                           and " " not in sess_rt and " " not in sess_wd)
+                if sess_ok:
+                    send(f"echo; XDG_RUNTIME_DIR={sess_rt} WAYLAND_DISPLAY={sess_wd} QT_QUICK_BACKEND=software "
+                         "/usr/local/bin/xyldara-xyr run /usr/share/xyldara/apps/xyldara-xyr-sample.xyldara & echo XYLDARA_XYR_BG")
+                else:
+                    send("echo XYLDARA_XYR_BG")
+                sample_ready = sess_ok and wait_for("XYR_SAMPLE_READY id=org.xyldara.xyr-sample version=0.1.0 platform=wayland", 25.0, sample_start)
+                sample_proc = wait_proc("xyldara-xyr-sample", 8.0) if sample_ready else False
+                time.sleep(1.8 if sample_ready else 0.2)
+                sample_ppm = artifacts / "xyldara-xyr-sample.ppm"
+                sample_png = artifacts / "xyldara-xyr-sample.png"
+                shot = qmp_screendump(str(sample_ppm)) and sample_ppm.is_file()
+                sdiff = 1.0
+                if shot:
+                    ppm_to_png(sample_ppm, sample_png)
+                    try:
+                        sdiff = ppm_diff_ratio(ppm, sample_ppm)
+                    except Exception:  # noqa: BLE001
+                        sdiff = 1.0
+                xyr_env = ""
+                if sample_proc:
+                    xyr_env = run_cmd(
+                        "echo; pid=$(pgrep -f '^([^ ]*/)?xyldara-xyr-sample( |$)' | head -n 1); "
+                        "if [ -n \"$pid\" ]; then tr '\\0' '\\n' < /proc/$pid/environ | grep -E '^(XYR_[A-Z_]+|WAYLAND_DISPLAY|XDG_RUNTIME_DIR|HOME|QT_QPA_PLATFORM)=' | sort; fi; "
+                        "echo XYLDARA_END", "XYLDARA_END", timeout=6.0)
+                xyr_env_ok = (
+                    has_output_line(xyr_env, "HOME=/home/app")
+                    and has_output_line(xyr_env, "QT_QPA_PLATFORM=wayland")
+                    and has_output_line(xyr_env, "WAYLAND_DISPLAY=/run/xyr/wayland-0")
+                    and has_output_line(xyr_env, "XDG_RUNTIME_DIR=/run/xyr")
+                    and has_output_line(xyr_env, "XYR_APP_ID=org.xyldara.xyr-sample")
+                    and has_output_line(xyr_env, "XYR_APP_NAME=XYR Sample")
+                    and has_output_line(xyr_env, "XYR_APP_VERSION=0.1.0")
+                    and has_output_line(xyr_env, "XYR_PERMISSIONS=graphics")
+                    and has_output_line(xyr_env, "XYR_SANDBOX=1")
+                    and has_output_line(xyr_env, "XYR_SIGNED=trusted")
+                )
+                gone = False
+                xyr_gone = False
+                back_diff = 1.0
+                if sample_ready:
+                    qmp_key("alt", "f4")
+                    gone = wait_gone("xyldara-xyr-sample", 8.0)
+                    xyr_gone = wait_gone("xyldara-xyr", 8.0)
+                    if not (gone and xyr_gone):
+                        run_cmd("echo; pkill -x xyldara-xyr; sleep 1; echo XYLDARA_END", "XYLDARA_END", timeout=6.0)
+                    time.sleep(1.2)
+                    back_ppm = artifacts / "xyldara-xyr-desktop-back.ppm"
+                    if qmp_screendump(str(back_ppm)) and back_ppm.is_file():
+                        try:
+                            back_diff = ppm_diff_ratio(ppm, back_ppm)
+                        except Exception:  # noqa: BLE001
+                            back_diff = 1.0
+                png_ok = shot and sample_png.is_file() and sample_png.stat().st_size > 8000
+                xyr_gui_ok = (sample_ready and sample_proc and shot and png_ok and sdiff >= 0.05 and xyr_env_ok
+                              and gone and xyr_gone and back_diff < 0.02)
+                xyr_gui_detail = (
+                    f"XYR sample window from the signed .xyldara package inside bwrap: ready marker seen, window diff "
+                    f"{sdiff:.1%} vs desktop (saved as xyldara-xyr-sample.png); "
+                    f"sandbox env HOME=/home/app, WAYLAND_DISPLAY=/run/xyr/wayland-0, XYR_PERMISSIONS=graphics, "
+                    f"XYR_SIGNED=trusted ({xyr_env_ok}); Alt+F4 closed the app and xyldara-xyr and returned to the desktop "
+                    f"(diff {back_diff:.1%})")
+                if not xyr_gui_ok:
+                    xyr_gui_detail = (
+                        f"ready={sample_ready} proc={sample_proc} shot={shot} diff={sdiff:.1%} env_ok={xyr_env_ok} "
+                        f"gone={gone} xyr_gone={xyr_gone} back_diff={back_diff:.1%}; "
+                        f"session socket={has_output_line(sess, 'sess_socket=yes')} rt={sess_rt} wd={sess_wd}")
+            check(names[74], xyr_gui_ok, xyr_gui_detail if xyr_gui_ok else f"XYR sample window failed ({xyr_gui_detail})")
 
             # Start launcher search box: F10 opens the launcher with the search
             # field focused (screen box 342..937, 628..659). Typing "fil"

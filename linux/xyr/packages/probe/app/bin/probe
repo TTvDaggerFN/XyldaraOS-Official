@@ -1,0 +1,25 @@
+#!/bin/sh
+# SPDX-License-Identifier: LicenseRef-XyldaraOS-Proprietary
+# XYR sandbox probe: reports what the Xyldara Runtime sandbox exposes.
+p() { echo "XYR_PROBE $1"; }
+echo "XYR_PROBE_START"
+p "id=${XYR_APP_ID:-}"
+p "version=${XYR_APP_VERSION:-}"
+p "permissions=${XYR_PERMISSIONS:-none}"
+p "signed=${XYR_SIGNED:-}"
+p "sandbox=${XYR_SANDBOX:-}"
+p "uid=$(id -u)"
+p "home=$HOME"
+p "runtime=${XDG_RUNTIME_DIR:-}"
+p "display=${WAYLAND_DISPLAY:-}"
+p "procs=$(ls /proc 2>/dev/null | grep -c '^[0-9][0-9]*$')"
+if [ -r /etc/shadow ]; then p "shadow=readable"; else p "shadow=blocked"; fi
+if [ -r /etc/hostname ]; then p "hostname=readable"; else p "hostname=blocked"; fi
+if [ -e /root/.bash_profile ] || [ -e /home/xyldara/.bashrc ]; then p "host_home=visible"; else p "host_home=blocked"; fi
+if echo x > /usr/xyr-probe-test 2>/dev/null; then p "usr_write=allowed"; else p "usr_write=blocked"; fi
+if echo x > /app/xyr-probe-test 2>/dev/null; then p "app_write=allowed"; else p "app_write=blocked"; fi
+p "ifaces=$(ip -o link show 2>/dev/null | awk -F': ' '{print $2}' | tr '\n' ',' | sed 's/,$//')"
+if echo note > "$HOME/xyr-note" 2>/dev/null; then p "home_write=allowed"; else p "home_write=blocked"; fi
+if [ -f "$HOME/xyr-note" ]; then p "note=present"; else p "note=absent"; fi
+if [ -e /run/xyr/wayland-0 ]; then p "wayland=socket"; else p "wayland=none"; fi
+echo "XYR_PROBE_DONE"

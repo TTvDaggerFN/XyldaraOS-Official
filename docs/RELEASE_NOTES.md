@@ -80,12 +80,47 @@ the multi-user session picker, and per-user settings.
   historical records of the pre-rebrand YeeYeeOS releases; they are not
   rewritten.
 
+### Xyldara Runtime (XYR) 0.1 preview (0.8.0 roadmap item)
+
+- `xyldara-xyr` (Qt 6 Core, `/usr/local/bin`): `version`, `info`, `verify`,
+  and `run` for `.xyldara` packages. A package is an uncompressed tar with a
+  closed-set `xyldara.json` manifest, a `files.sha256` list of every payload
+  file, an optional detached Ed25519 `manifest.sig` over the manifest bytes,
+  and `app/`. Archive entries are checked before extraction (regular files
+  and directories only, no `..`, no absolute paths, only known top-level
+  entries); every payload file must match its SHA-256 hash.
+- Signatures: verified with `openssl pkeyutl` against `*.pem` keys in
+  `/etc/xyldara/xyr/trusted/`; the ISO build signs the sample packages with a
+  per-build ephemeral Ed25519 key and installs only the public key
+  `xyldara-live.pem`. Unsigned packages are rejected (exit 4) unless
+  `--allow-unsigned` is given; a present but invalid signature is always
+  rejected. Exit codes: 0 ok, 2 usage, 3 invalid package, 4 untrusted, 5
+  sandbox failed.
+- Sandbox: `bubblewrap` (`--unshare-all`, `--die-with-parent`,
+  `--new-session`, cleared environment, read-only `/usr`, private `/proc`,
+  `/dev`, `/tmp`, payload read-only at `/app`). Permissions from the manifest:
+  `graphics` (the session's Wayland socket bound at `/run/xyr/wayland-0`),
+  `network` (`--share-net` plus resolver files), `storage` (persistent
+  per-app `~/.local/share/xyldara/data/<id>`, mode 0700, bound as
+  `$HOME`). Without `storage`, `$HOME` is a tmpfs. XYR never runs a package
+  without the sandbox.
+- Packages in the ISO (`/usr/share/xyldara/apps/`): signed
+  `xyldara-xyr-sample.xyldara` (Qt Quick sample window showing its XYR
+  identity, permissions, and signature state), signed
+  `xyldara-xyr-probe.xyldara` (no permissions), and unsigned
+  `xyldara-xyr-probe-open.xyldara` (`network`, `storage`).
+- Not in 0.1: package authoring tool, Store, permission prompt UI, key
+  rotation or revocation, fine-grained filesystem/network filtering, Windows
+  compatibility, unprivileged-user runs. Details: [XYR.md](XYR.md).
+
 ### Tests
 
-See [BUILD.md](BUILD.md) for the detailed 0.7.0 test record. The rebrand
-build and the QEMU/OVMF test run are recorded in
+See [BUILD.md](BUILD.md) for the detailed 0.7.0 test record. The build with
+the XYR 0.1 preview and the QEMU/OVMF test run (**75/75 checks in 1161.81 s**,
+including XYR checks 71 to 74) are recorded in
 `docs/test-evidence/linux-iso-boot-0.7.0.json` and
-`docs/test-evidence/linux-iso-boot-0.7.0-serial.log`.
+`docs/test-evidence/linux-iso-boot-0.7.0-serial.log`; the XYR sample
+screenshot is `docs/screenshots/xyldara-xyr-sample-0.7.0.png`.
 
 ### Known issues and not yet done
 

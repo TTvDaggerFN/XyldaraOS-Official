@@ -137,6 +137,8 @@ build_component linux/hwd xyldara-hwd ""
 build_component linux/settings xyldara-control settings
 build_component linux/files xyldara-files files
 build_component linux/login xyldara-lockscreen ""
+build_component linux/xyr xyldara-xyr ""
+build_component linux/xyr-sample xyldara-xyr-sample ""
 
 # Compatibility aliases: scripts and existing YeeYeeOS development
 # installations that call the old /usr/local/bin/yee-* names keep working.
@@ -156,6 +158,9 @@ cp "$AIROOT/etc/pam.d/xyldara-login" "$AIROOT/etc/pam.d/yee-login"
 mkdir -p "$AIROOT/usr/share/xyldara/branding" "$AIROOT/usr/share/icons/hicolor/scalable/apps"
 cp -a "$ROOT_DIR"/branding/*.svg "$AIROOT/usr/share/xyldara/branding/"
 cp "$ROOT_DIR/branding/xyldara-app-icon.svg" "$AIROOT/usr/share/icons/hicolor/scalable/apps/xyldara-app-icon.svg"
+# Xyldara Runtime (XYR): pack and sign the sample .xyldara packages for this
+# build and install the build's signing public key as a trusted key.
+bash "$ROOT_DIR/linux/scripts/build-xyr-packages.sh" "$AIROOT" "$ROOT_DIR" "$EPOCH"
 
 for unit in \
     "$AIROOT/usr/lib/systemd/system/NetworkManager.service" \
@@ -181,6 +186,14 @@ for unit in \
     "$AIROOT/usr/share/xyldara/sounds/test-tone.wav" \
     "$AIROOT/usr/local/bin/xyldara-control" \
     "$AIROOT/usr/local/bin/xyldara-files" \
+    "$AIROOT/usr/local/bin/xyldara-xyr" \
+    "$AIROOT/usr/local/bin/xyldara-xyr-sample" \
+    "$AIROOT/usr/bin/bwrap" \
+    "$AIROOT/usr/bin/openssl" \
+    "$AIROOT/usr/share/xyldara/apps/xyldara-xyr-sample.xyldara" \
+    "$AIROOT/usr/share/xyldara/apps/xyldara-xyr-probe.xyldara" \
+    "$AIROOT/usr/share/xyldara/apps/xyldara-xyr-probe-open.xyldara" \
+    "$AIROOT/etc/xyldara/xyr/trusted/xyldara-live.pem" \
     "$AIROOT/home/xyldara/.bashrc" \
     "$AIROOT/usr/share/xyldara/shell/main.qml" \
     "$AIROOT/usr/share/xyldara/settings/main.qml" \

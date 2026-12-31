@@ -22,7 +22,7 @@ builds the experience, services, runtime, and ecosystem.
 | Display protocol | Wayland | Active on tty1 |
 | Compositor / window management | `labwc` 0.20.3 (wlroots stacking compositor) | Runs on tty1 with SSD titlebars, default labwc key/mouse bindings, 4 virtual desktops; Xyldara theme in `/usr/share/themes/Xyldara/openbox-3/`. Drag-to-edge snapping (left/right half of the usable area), corner snapping (a quarter), top-edge maximize, and corner resizing (width and height together) are exercised by the boot test with the mouse |
 | Desktop technology | Qt 6 and QML | `xyldara-shell` (Qt Quick software rendering, Qt LayerShellQt) draws the desktop, top bar, and dock as layer-shell surfaces |
-| Applications | Qt 6 / QML | `xyldara-control`, `xyldara-files`, `xyldara-hwd` (Qt 6 Core) installed in `/usr/local/bin` |
+| Applications | Qt 6 / QML | `xyldara-control`, `xyldara-files`, `xyldara-hwd` (Qt 6 Core) installed in `/usr/local/bin`; `xyldara-xyr` (Xyldara Runtime 0.1 preview) and the Qt Quick sample `xyldara-xyr-sample` (see `docs/XYR.md`) |
 | Graphics | virtio-gpu/DRM with wlroots pixman renderer and Mesa included; hardware GL/Vulkan not exercised | Software rendering only in tests |
 | CPU microcode / firmware | `intel-ucode`, `amd-ucode`, `linux-firmware` default set without `linux-firmware-amd` (1.5 GiB non-GPU AMD) | Installed in the live root (402 MiB of firmware) |
 | Hardware detection | `xyldara-hwd` + enabled oneshot `xyldara-hwd.service`; `/usr/local/bin/xyldara-hw-report` | Writes `/run/xyldara/hardware.json` at boot; `--json` and `--summary` for tools and consoles. `xyldara-hw-report` writes a hardware test bundle (`report.md`, `hardware.json`, `logs/`) for physical-machine runs; `getty@tty2.service` gives a text console next to the tty1 desktop |
@@ -291,7 +291,13 @@ builds the experience, services, runtime, and ecosystem.
   `XYLDARA_LOCK_ACTIVE version=0.7.0 mode=lock compositor=labwc user=root` /
   `XYLDARA_LOCK_FAILED` / `XYLDARA_LOCK_UNLOCKED` in lock mode (stderr and
   kernel log; failures add `XYLDARA_LOGIN_ERROR`/`XYLDARA_LOCK_ERROR ...
-  reason=`).
+  reason=`). `xyldara-xyr` prints `XYR_VERIFY_OK id=... version=...
+  permissions=... signature=...` for `verify`, `XYR_INFO key=value` lines for
+  `info`, and `XYR_RUN_READY id=... version=... permissions=... signature=...
+  sandbox=bwrap pid=...` before starting a sandboxed package (errors go to
+  stderr as `xyldara-xyr: <message>` with exit codes 2 usage, 3 invalid
+  package, 4 untrusted, 5 sandbox failed); the sample prints `XYR_SAMPLE_READY
+  id=org.xyldara.xyr-sample version=0.1.0 platform=wayland`.
 
 ## Planned layers (later releases)
 
@@ -308,8 +314,15 @@ builds the experience, services, runtime, and ecosystem.
   system. Not started; design must be documented before code.
 - **Xyldara Runtime (XYR):** proprietary application runtime for `.xyldara`
   packages with manifests, signatures, permissions, and sandboxed execution.
-  Backends planned: native Linux and Xyldara applications first; Windows
-  compatibility only through an optional, separately tested backend.
+  0.1 preview (done in QEMU): `xyldara-xyr` verifies a tar package
+  (`xyldara.json`, `files.sha256`, optional Ed25519 `manifest.sig`, `app/`)
+  against trusted keys in `/etc/xyldara/xyr/trusted/` and runs the entry
+  point through `bubblewrap` with only the manifest's `graphics`, `network`,
+  and `storage` permissions; the signed Qt Quick `xyldara-xyr-sample` and the
+  console probes ship in `/usr/share/xyldara/apps/`. Design, limits, and
+  tests: `docs/XYR.md`. Backends: native Linux only in 0.1; Windows
+  compatibility only through an optional, separately tested backend (not
+  started).
 - **Xyldara Setup:** first-boot wizard for network, hardware, drivers (with
   explicit approval, never silent installs), account, locale, time zone,
   privacy, and updates.

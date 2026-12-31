@@ -78,3 +78,8 @@ networkmanager
 hostapd
 iw
 dnsmasq
+
+# 0.8.0 XYR preview: bubblewrap provides the unprivileged sandbox for Xyldara
+# Runtime (.xyldara) packages; openssl verifies the Ed25519 package signatures.
+bubblewrap
+openssl

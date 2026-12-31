@@ -881,9 +881,9 @@ not used:
 Artifacts go to `build/iso-test-artifacts/` (serial log, JSON results, PPM/PNG
 screenshots).
 
-### Recorded result (2026-12-31, 0.7.0 XYLDARA OS rebrand)
+### Recorded result (2026-12-31, 0.7.0 with Xyldara Runtime preview)
 
-- `tests/test-iso-boot.py`: **71/71 checks passed in 1151.06 s** with KVM and
+- `tests/test-iso-boot.py`: **75/75 checks passed in 1161.81 s** with KVM and
   OVMF, Linux 7.3.11-arch1-2 x86_64, hostname `xyldara-live`, ISO label/UUID
   `2026-01-01-00-00-00-00`, desktop 1280x800, `compositor=labwc`,
   `shell=xyldara-shell`, `platform=wayland`, Qt Quick software backend.
@@ -1329,12 +1329,37 @@ screenshots).
   `enp0s2` (virtio_net), storage `/dev/sr0` (rom), 1 audio card (HDA Intel),
   microcode `intel` + `amd`, `linux_firmware: true`.
 - `xyldara-files --list /usr/share/xyldara`: `shell`, `settings`, `files`.
+- Xyldara Runtime (XYR) 0.1 (checks 71 to 74): `xyldara-xyr version` reports
+  0.1.0, `bwrap` 0.13.1 and `openssl` 4.1.1 are in the image, and
+  `xyldara-xyr-sample.xyldara`, `xyldara-xyr-probe.xyldara`,
+  `xyldara-xyr-probe-open.xyldara`, and the trusted key
+  `/etc/xyldara/xyr/trusted/xyldara-live.pem` are installed. `verify`
+  reports `XYR_VERIFY_OK ... signature=trusted:xyldara-live.pem` for the
+  signed sample and probe; `info` lists the manifest; the unsigned
+  `probe-open` exits 4 and is accepted only with `--allow-unsigned`; a
+  tampered payload exits 3 (`checksum mismatch for app/bin/probe`); a
+  tampered manifest exits 4 (signature not valid for any trusted key). `run`
+  of the no-permission probe prints `XYR_RUN_READY ... sandbox=bwrap`:
+  `/etc/shadow`, `/etc/hostname`, the host home, and `/usr` and `/app` writes
+  are blocked, the network namespace has only `lo`, there is no Wayland
+  socket, 5 processes are in the PID namespace, `$HOME` is a writable tmpfs,
+  and no per-app data directory is created on the host. `run
+  --allow-unsigned` of `probe-open` sees `lo,enp0s2` and keeps `/etc/shadow`
+  blocked; its note persists in
+  `/root/.local/share/xyldara/data/org.xyldara.xyr-probe-open` (mode 700).
+  The signed Qt Quick sample runs in the XYR sandbox as a labwc window
+  (`XYR_SAMPLE_READY ... platform=wayland`, window diff 14.8% vs the
+  desktop), its process environment has `HOME=/home/app`,
+  `WAYLAND_DISPLAY=/run/xyr/wayland-0`, `XDG_RUNTIME_DIR=/run/xyr`,
+  `QT_QPA_PLATFORM=wayland`, `XYR_PERMISSIONS=graphics`, `XYR_SANDBOX=1`, and
+  `XYR_SIGNED=trusted`, and Alt+F4 closes the app and `xyldara-xyr` and
+  returns to the desktop (diff 0.0%).
 - Desktop: `xyldara-desktop.png` lit=30.60%, accent=0.30%, bright=2.27%; F10
   Start launcher lit 30.60% → 46.17%; Enter opens Settings (diff 31.7% vs
   desktop); Down, Down switches to the Network pane (diff 17.8% vs System);
   Alt+F4 restores the desktop (diff 0.0%); Super+E opens Files (diff 14.0%).
-- ISO: `xyldaraos-0.7.0-dev-x86_64.iso`, 1,147,146,240 bytes (1.07 GiB),
-  SHA-256 `d65ad9c8b62ed2481f756c92bbc0dade6d98233c88bb59d6f6e50aba4d583514`.
+- ISO: `xyldaraos-0.7.0-dev-x86_64.iso`, 1,147,219,968 bytes (1.07 GiB),
+  SHA-256 `7be411dd033545766c3ac3d74ef7fd1c6d08a695b2fc2b131c1285520849a0de`.
 - Viewed screenshots: `docs/screenshots/xyldara-login-0.7.0.png`,
   `xyldara-login-unfocused-0.7.0.png` (grey field ring), `xyldara-login-focused-0.7.0.png`
   (red focus ring), `xyldara-login-error-0.7.0.png`, `xyldara-login-xyldara-0.7.0.png`
@@ -1515,6 +1540,10 @@ screenshots).
   highlighted, green `Display scale changed to 75%.`), and
   `xyldara-control-display-scale-back-0.7.0.png` (100% again: green `Display
   scale changed to 100%.`).
+- Xyldara Runtime (XYR) screenshot: `docs/screenshots/xyldara-xyr-sample-0.7.0.png`
+  (the signed XYR Sample window on the desktop in the bubblewrap sandbox:
+  `org.xyldara.xyr-sample`, `XYR Sample`, `graphics`, `trusted · platform
+  wayland`).
 - Evidence: `docs/test-evidence/linux-iso-boot-0.7.0.json`,
   `docs/test-evidence/linux-iso-boot-0.7.0-serial.log`, and the screenshots
   above. Earlier 0.6.0 and 0.5.0 evidence remains in `docs/test-evidence/`

@@ -1,0 +1,9 @@
+{
+  "format": 1,
+  "id": "org.xyldara.xyr-sample",
+  "name": "XYR Sample",
+  "version": "0.1.0",
+  "description": "Sample Qt Quick application for the Xyldara Runtime (XYR)",
+  "entry": "app/bin/xyldara-xyr-sample",
+  "permissions": ["graphics"]
+}

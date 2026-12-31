@@ -1,0 +1,9 @@
+{
+  "format": 1,
+  "id": "org.xyldara.xyr-probe",
+  "name": "XYR Sandbox Probe",
+  "version": "0.1.0",
+  "description": "Console probe that reports what the XYR sandbox exposes",
+  "entry": "app/bin/probe",
+  "permissions": []
+}

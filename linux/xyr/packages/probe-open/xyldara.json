@@ -1,0 +1,9 @@
+{
+  "format": 1,
+  "id": "org.xyldara.xyr-probe-open",
+  "name": "XYR Open Probe",
+  "version": "0.1.0",
+  "description": "Console probe with the network and storage permissions",
+  "entry": "app/bin/probe",
+  "permissions": ["network", "storage"]
+}

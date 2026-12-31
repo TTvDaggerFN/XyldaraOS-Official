@@ -27,8 +27,9 @@ compatibility aliases (see [docs/MIGRATION.md](docs/MIGRATION.md)).
   lock screen, a Start launcher that opens Xyldara Control and Xyldara Files,
   NetworkManager with network controls, time zone, language, keyboard
   layout, and network proxy controls in Xyldara Control, the `xyldara-hwd`
-  hardware report, and PipeWire audio. No
-  installer yet.
+  hardware report, PipeWire audio, Xyldara Runtime (XYR) sandboxed `.xyldara`
+  packages, and Xyldara Store (signed repositories, install/update/remove).
+  No installer yet.
 
 ![XYLDARA OS 0.7.0 login screen](docs/screenshots/xyldara-login-0.7.0.png)
 
@@ -45,6 +46,8 @@ compatibility aliases (see [docs/MIGRATION.md](docs/MIGRATION.md)).
 ![XYLDARA OS lock screen](docs/screenshots/xyldara-lockscreen-0.7.0.png)
 
 ![Xyldara Files window over labwc](docs/screenshots/xyldara-files-0.7.0.png)
+
+![Xyldara Store window with the signed catalog](docs/screenshots/xyldara-store-0.7.0.png)
 
 ![XYR Sample app running in the Xyldara Runtime sandbox](docs/screenshots/xyldara-xyr-sample-0.7.0.png)
 
@@ -279,6 +282,24 @@ compatibility aliases (see [docs/MIGRATION.md](docs/MIGRATION.md)).
   line reports the result. Changes last for the live session.
   `xyldara-files --list PATH` prints the folder listing as JSON for scripts and
   tests.
+- **Xyldara Store (`xyldara-store`)**: a 0.1 preview of the signed application
+  store. It reads repository directories from
+  `/etc/xyldara/store/sources.conf` (the live ISO ships
+  `/usr/share/xyldara/store/repo`) and accepts an index only when its Ed25519
+  signature (`index.json.sig`) verifies with a key in
+  `/etc/xyldara/store/trusted/`. Before install or update it checks the
+  package size and SHA-256 against the signed index and then verifies the
+  package with `xyldara-xyr verify`. The live repository lists `XYR Sample`,
+  `XYR Sandbox Probe`, and a signed copy of `XYR Open Probe`. CLI: `refresh`,
+  `list [--json]`, `info <id> [--json]`, `install <id>`, `update [<id>]`,
+  `remove <id>`, `run <id>` (through the XYR sandbox), and `build-index
+  --sign` for repository authors. Installs copy the package to
+  `/var/lib/xyldara/store/apps/<id>.xyldara` and record it in
+  `/var/lib/xyldara/store/installed.json`; install, update, and remove need
+  root. The **Xyldara Store** window (Qt Quick, 1000×560) shows the catalog
+  with state badges (`Available`, `Installed`, `Update`), **Install**,
+  **Update**, and **Remove** row buttons, a **Refresh** button, a green/red
+  status line, and a summary bar. See [docs/STORE.md](docs/STORE.md).
 - **Hardware detection (`xyldara-hwd`)**: a Qt 6 Core tool and enabled oneshot
   service (`xyldara-hwd.service`) that writes `/run/xyldara/hardware.json`. It
   reports system identity, CPU, memory, GPUs, storage, network PCI devices and
@@ -315,8 +336,8 @@ compatibility aliases (see [docs/MIGRATION.md](docs/MIGRATION.md)).
   `xyldara-release.service`, `xyldara-welcome` banner, `xyldara-session`; tty1 runs
   `xyldara-login` (login screen → desktop session), ttyS0 auto-logs in root, and
   tty2 (`Ctrl+Alt+F2`) has a text login for the hardware test kit command.
-- **QEMU/OVMF boot and desktop test**: `tests/test-iso-boot.py` passes **78/78**
-  checks in 1170.47 s with KVM: boot + serial shell, os-release/kernel/tools,
+- **QEMU/OVMF boot and desktop test**: `tests/test-iso-boot.py` passes **80/80**
+  checks in 1183.32 s with KVM: boot + serial shell, os-release/kernel/tools,
   firmware/microcode/NetworkManager/resolved/login tools, `xyldara-hwd --json`,
   `xyldara-files --list`, XYR 0.1 package verification (signed, unsigned,
   tampered payload and manifest), XYR sandbox isolation and permissions, the
@@ -324,7 +345,12 @@ compatibility aliases (see [docs/MIGRATION.md](docs/MIGRATION.md)).
   1000 in the sandbox, storage directory owned by `xyldara`), the sandboxed
   sample window on the `xyldara` desktop session, XYR package authoring with
   `keygen` and `pack` (signed and unsigned packages, rejected unsafe source
-  trees, trusted-key check), login screen (labwc + ext-session-lock, PAM, session
+  trees, trusted-key check), Xyldara Store 0.1 (signed live repository plus a
+  temporary signed repository, text and JSON catalog, non-root refusal,
+  install/update/remove with sandboxed runs, tampered index and package
+  rejection, untrusted package signature rejection, and root cleanup; the
+  Store window lists the catalog and installs, refreshes, and removes the
+  probe package with mouse clicks, then Alt+F4 returns to the desktop), login screen (labwc + ext-session-lock, PAM, session
   picker with `root` and `xyldara`), typing ignored while the field is unfocused,
   wrong password rejected, clicking the `xyldara` chip and xyldara's password starting
   the desktop as `xyldara` (root's password rejected for xyldara; labwc, xyldara-shell,
@@ -436,9 +462,46 @@ compatibility aliases (see [docs/MIGRATION.md](docs/MIGRATION.md)).
     `<source-dir>/app` with the same checks as `verify`. A package signed
     with a key whose public half is copied to `/etc/xyldara/xyr/trusted/`
     verifies as trusted. Both commands work as root and as `xyldara`.
-  - Limits: preview only; no Store or permission prompt UI, no revocation or
-    key rotation, no fine-grained filesystem/network filtering, and no
-    Windows compatibility layer.
+  - Limits: preview only; no permission prompt UI, no revocation or key
+    rotation, no fine-grained filesystem/network filtering, and no Windows
+    compatibility layer. The Store is a separate 0.1 preview (below).
+- **Xyldara Store 0.1 preview** ([docs/STORE.md](docs/STORE.md)):
+  - `xyldara-store` reads repository directories from
+    `/etc/xyldara/store/sources.conf` (default
+    `/usr/share/xyldara/store/repo`) and verifies each `index.json` with
+    Ed25519 `index.json.sig` against public keys in
+    `/etc/xyldara/store/trusted/`. Before install or update it checks the
+    package size and SHA-256 against the signed index and then verifies the
+    package itself with `xyldara-xyr verify`. Installed packages are copied
+    to `/var/lib/xyldara/store/apps/<id>.xyldara` and recorded in
+    `/var/lib/xyldara/store/installed.json`. Installs, updates, and removals
+    need root; `refresh`/`list`/`info`/`run`/`build-index` work as a normal
+    user.
+  - CLI: `version`, `refresh`, `list [--json]`, `info <id> [--json]`,
+    `install <id>`, `update [<id>]`, `remove <id>`, `run <id> [-- args]`, and
+    `build-index [--sign KEY.pem] [--name NAME] <repo-dir>` (verifies every
+    `.xyldara` package, keeps the highest version per id, writes `index.json`,
+    and signs it). Markers `XYR_STORE_*`; exit codes 2 usage, 3 invalid
+    repository/index or package mismatch, 4 untrusted signature, 5 operation
+    failed.
+  - The ISO's live repository (`XYLDARA OS Live Repository`, index signed by
+    the build's ephemeral key, trusted as `xyldara-live.pem`) ships `XYR
+    Sample` (`graphics`), `XYR Sandbox Probe` (no permissions), and a signed
+    copy of `XYR Open Probe` (`network`, `storage`); `build-xyr-packages.sh`
+    builds the packages, index, trusted key, and `sources.conf`.
+  - The Store window (Qt Quick, 1000×560, labwc) shows the catalog with
+    state badges and Install/Update/Remove buttons, a Refresh button, a
+    status line, and a summary bar. Tested in QEMU: the window opens on the
+    root desktop, row 0 Install installs `org.xyldara.xyr-probe` (checked
+    with `xyldara-store list` and a sandboxed `xyldara-store run`), Refresh
+    reloads the catalog, row 0 Remove removes it, and Alt+F4 returns to the
+    desktop. Screenshots: `docs/screenshots/xyldara-store-0.7.0.png`,
+    `xyldara-store-installed-0.7.0.png`,
+    `xyldara-store-refreshed-0.7.0.png`, `xyldara-store-removed-0.7.0.png`.
+  - Limits: local repository directories only (no remote transport or
+    download UI), RAM-only installs on the live ISO, no launcher row yet, no
+    dependencies or rollback, no key rotation or revocation list, and no
+    permission prompt UI; see [docs/STORE.md](docs/STORE.md).
 
 ## Repository layout
 
@@ -447,6 +510,7 @@ linux/archiso/profile/   archiso profile: packages, branding, boot config, live 
 linux/shell/             xyldara-shell: layer-shell desktop, top bar, dock, Start launcher
 linux/settings/          xyldara-control: Xyldara Control window, NetworkManager backend, CLI
 linux/files/             xyldara-files: Xyldara Files browser, file operations, and --list backend
+linux/store/             xyldara-store: Xyldara Store (signed repositories, catalog, install/update/remove, window)
 linux/hwd/               xyldara-hwd: hardware detection tool and --json report
 linux/login/             xyldara-lockscreen: login greeter and session lock screen (Wayland client)
 linux/xyr/               xyldara-xyr: Xyldara Runtime (XYR) package verifier and bubblewrap sandbox
@@ -563,14 +627,22 @@ for this ISO yet. The kit and the evidence template are ready.
 - Wi-Fi on real wireless hardware: Scan, the join form, and joining a WPA2
   network are tested against a simulated access point (`xyldara-wifi-sim`) in
   QEMU, but no real Wi-Fi adapter or access point has been tested.
-- XYR 0.1 limits: no permission prompt UI, no Store, no package repository,
-  no revocation store or key rotation (the ISO build key is ephemeral per
-  build, so packages signed by an older build do not verify in a newer ISO),
-  and no fine-grained filesystem or network filtering. XYR sandbox
+- XYR 0.1 limits: no permission prompt UI, no revocation store or key
+  rotation (the ISO build key is ephemeral per build, so packages signed by
+  an older build do not verify in a newer ISO), and no fine-grained
+  filesystem or network filtering. XYR sandbox
   runs are tested as root (serial console and root desktop) and as the
   non-root `xyldara` account (serial console and xyldara desktop session).
   There is no Windows compatibility backend ([docs/XYR.md](docs/XYR.md)).
-- Xyldara Setup, Xyldara Store, Xyldara Browser, Xyldara Defender, Xyldara AI
+- Xyldara Store 0.1 limits: repositories are local directories only (no
+  HTTP transport or download UI), installs and the installed state are
+  RAM-only on the live ISO, there is no Start launcher row or dock button
+  yet, no dependency resolution or rollback, no key rotation or revocation
+  list, and the GUI catalog does not scroll (three live packages). The CLI
+  install/update/remove and trust checks are tested; the window is tested
+  for install, refresh, and remove of the probe package. See
+  [docs/STORE.md](docs/STORE.md).
+- Xyldara Setup, Xyldara Browser, Xyldara Defender, Xyldara AI
   integration into the OS.
 - Bluetooth (no BlueZ service) and a user management UI: the live image has
   two fixed accounts, `root` and `xyldara`, chosen in the login screen's session
@@ -601,8 +673,9 @@ See [docs/ROADMAP.md](docs/ROADMAP.md):
   hardware validation of the 0.7.0 ISO is the only open 0.7.0 item.
 - **0.8.0 Xyldara Ecosystem** — XYR and `.xyldara` packages done as a preview
   in QEMU (signed packages, bubblewrap sandbox with graphics/network/storage
-  permissions, Qt Quick sample app); Store, Browser, Defender, and AI OS
-  integration are not started.
+  permissions, Qt Quick sample app); Xyldara Store 0.1 preview done in QEMU
+  (signed repositories, catalog, CLI and window install/update/remove);
+  Browser, Defender, and AI OS integration are not started.
 - **0.9.0 Installation and Testing** — graphical installer, recovery, hardware
   compatibility, performance and security testing.
 - **1.0.0 Initial Public Release** — stable ISO, complete desktop, docs,
@@ -625,6 +698,7 @@ from 0.5.0 onward. See [docs/MIGRATION.md](docs/MIGRATION.md).
 - [Branding](docs/BRANDING.md)
 - [Release notes](docs/RELEASE_NOTES.md)
 - [Xyldara Runtime (XYR) and `.xyldara` packages](docs/XYR.md)
+- [Xyldara Store 0.1](docs/STORE.md)
 - [Hardware compatibility](docs/HARDWARE_COMPATIBILITY.md)
 - [Licensing](docs/LICENSING.md)
 - [Xyldara AI 0.2.0](XyldaraAI/README.md)

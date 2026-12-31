@@ -136,14 +136,16 @@ build_component linux/shell xyldara-shell shell
 build_component linux/hwd xyldara-hwd ""
 build_component linux/settings xyldara-control settings
 build_component linux/files xyldara-files files
+build_component linux/store xyldara-store store
 build_component linux/login xyldara-lockscreen ""
 build_component linux/xyr xyldara-xyr ""
 build_component linux/xyr-sample xyldara-xyr-sample ""
 
 # Compatibility aliases: scripts and existing YeeYeeOS development
 # installations that call the old /usr/local/bin/yee-* names keep working.
-for pair in "yee-shell:xyldara-shell" "yee-settings:xyldara-control" \
-            "yee-files:xyldara-files" "yee-hwd:xyldara-hwd" \
+for pair in             "yee-shell:xyldara-shell" "yee-settings:xyldara-control" \
+            "yee-files:xyldara-files" "yee-store:xyldara-store" \
+            "yee-hwd:xyldara-hwd" \
             "yee-lockscreen:xyldara-lockscreen" "yee-login:xyldara-login" \
             "yee-session:xyldara-session" "yee-welcome:xyldara-welcome" \
             "yee-release:xyldara-release" "yee-wifi-sim:xyldara-wifi-sim" \
@@ -159,8 +161,10 @@ mkdir -p "$AIROOT/usr/share/xyldara/branding" "$AIROOT/usr/share/icons/hicolor/s
 cp -a "$ROOT_DIR"/branding/*.svg "$AIROOT/usr/share/xyldara/branding/"
 cp "$ROOT_DIR/branding/xyldara-app-icon.svg" "$AIROOT/usr/share/icons/hicolor/scalable/apps/xyldara-app-icon.svg"
 # Xyldara Runtime (XYR): pack and sign the sample .xyldara packages for this
-# build and install the build's signing public key as a trusted key.
-bash "$ROOT_DIR/linux/scripts/build-xyr-packages.sh" "$AIROOT" "$ROOT_DIR" "$EPOCH"
+# build, install the build's signing public key as a trusted key, and build
+# the signed Xyldara Store repository for the live image.
+XYLDARA_PROOT="$PROOT" XYLDARA_ROOTFS="$AIROOT" \
+    bash "$ROOT_DIR/linux/scripts/build-xyr-packages.sh" "$AIROOT" "$ROOT_DIR" "$EPOCH"
 
 for unit in \
     "$AIROOT/usr/lib/systemd/system/NetworkManager.service" \
@@ -177,6 +181,7 @@ for unit in \
     "$AIROOT/etc/pam.d/yee-login" \
     "$AIROOT/usr/share/applications/xyldara-control.desktop" \
     "$AIROOT/usr/share/applications/xyldara-files.desktop" \
+    "$AIROOT/usr/share/applications/xyldara-store.desktop" \
     "$AIROOT/usr/share/xyldara/branding/xyldara-emblem.svg" \
     "$AIROOT/usr/share/xyldara/branding/xyldara-boot-splash.svg" \
     "$AIROOT/usr/share/icons/hicolor/scalable/apps/xyldara-app-icon.svg" \
@@ -186,6 +191,7 @@ for unit in \
     "$AIROOT/usr/share/xyldara/sounds/test-tone.wav" \
     "$AIROOT/usr/local/bin/xyldara-control" \
     "$AIROOT/usr/local/bin/xyldara-files" \
+    "$AIROOT/usr/local/bin/xyldara-store" \
     "$AIROOT/usr/local/bin/xyldara-xyr" \
     "$AIROOT/usr/local/bin/xyldara-xyr-sample" \
     "$AIROOT/usr/bin/bwrap" \
@@ -194,11 +200,21 @@ for unit in \
     "$AIROOT/usr/share/xyldara/apps/xyldara-xyr-probe.xyldara" \
     "$AIROOT/usr/share/xyldara/apps/xyldara-xyr-probe-open.xyldara" \
     "$AIROOT/etc/xyldara/xyr/trusted/xyldara-live.pem" \
+    "$AIROOT/etc/xyldara/store/trusted/xyldara-live.pem" \
+    "$AIROOT/etc/xyldara/store/sources.conf" \
+    "$AIROOT/usr/share/xyldara/store/repo/index.json" \
+    "$AIROOT/usr/share/xyldara/store/repo/index.json.sig" \
+    "$AIROOT/usr/share/xyldara/store/repo/packages/xyldara-xyr-sample.xyldara" \
+    "$AIROOT/usr/share/xyldara/store/repo/packages/xyldara-xyr-probe.xyldara" \
+    "$AIROOT/usr/share/xyldara/store/repo/packages/xyldara-xyr-probe-open-0.1.0.xyldara" \
     "$AIROOT/home/xyldara/.bashrc" \
     "$AIROOT/usr/share/xyldara/shell/main.qml" \
     "$AIROOT/usr/share/xyldara/settings/main.qml" \
     "$AIROOT/usr/share/xyldara/settings/NetButton.qml" \
     "$AIROOT/usr/share/xyldara/files/main.qml" \
+    "$AIROOT/usr/share/xyldara/store/main.qml" \
+    "$AIROOT/usr/share/xyldara/store/StoreButton.qml" \
+    "$AIROOT/usr/share/xyldara/store/XyldaraEmblem.qml" \
     "$AIROOT/usr/bin/labwc" \
     "$AIROOT/usr/bin/seatd" \
     "$AIROOT/usr/bin/runuser" \

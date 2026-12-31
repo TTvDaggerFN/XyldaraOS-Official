@@ -5,10 +5,12 @@ runtime for `.xyldara` packages. It reads a package, validates its format,
 verifies its Ed25519 signature and file checksums, and runs the entry point
 inside a `bubblewrap` sandbox with only the permissions the manifest declares.
 
-XYR 0.1 has no installer and no store. Packages are authored with
-`xyldara-xyr pack` (keys with `xyldara-xyr keygen`) or built by the OS build
-(`linux/scripts/build-xyr-packages.sh`). It is not a Windows compatibility
-layer and does not claim to be one.
+XYR 0.1 has no installer. Packages are authored with `xyldara-xyr pack` (keys
+with `xyldara-xyr keygen`) or built by the OS build
+(`linux/scripts/build-xyr-packages.sh`). Xyldara Store 0.1 (`docs/STORE.md`)
+reads `.xyldara` packages from signed local repositories and calls
+`xyldara-xyr verify` before install and `xyldara-xyr run` to start them. XYR
+is not a Windows compatibility layer and does not claim to be one.
 
 ## Sources
 
@@ -274,10 +276,10 @@ key are in the live root.
    and an invalid id (exit 3); removing the trusted key makes `verify` fail
    (exit 4); `keygen` and `pack` also work as the non-root `xyldara` user.
 
-Recorded result (2026-12-31): **78/78 checks passed in 1170.47 s** with the
+Recorded result (2026-12-31): **80/80 checks passed in 1183.32 s** with the
 XYR checks above (checks 71 to 77 in the run order), ISO
 `xyldaraos-0.7.0-dev-x86_64.iso` SHA-256
-`bfa9721a02dc82417743d77d32bd8e19bd5c4f375c12451716c14acd4271d656`; evidence in
+`c0c8f8bfdb391195320da755727998ed8e270696e37cee9dcca9ffe9b9c5b83c`; evidence in
 `docs/test-evidence/linux-iso-boot-0.7.0.json` and
 `docs/test-evidence/linux-iso-boot-0.7.0-serial.log`. In that run the
 root no-permission probe reported `shadow=blocked`, `hostname=blocked`,
@@ -306,7 +308,8 @@ the trusted key made `verify` fail (exit 4); as `xyldara`, `keygen` and
 `pack` built an unsigned package (key 600, package 644) that verified with
 `--allow-unsigned` and ran in the sandbox.
 
-Not tested: the Store, package distribution or repositories, key rotation
-and revocation lists, packages larger than a few KiB, malformed archives
+Not tested: package distribution over a network (the Store 0.1 preview uses
+local signed repositories; see `docs/STORE.md`), key rotation and revocation
+lists, packages larger than a few KiB, malformed archives
 beyond the tamper cases above (for example hardlink entries, path traversal,
 oversized manifests), concurrent runs, and real hardware.

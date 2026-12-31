@@ -881,9 +881,9 @@ not used:
 Artifacts go to `build/iso-test-artifacts/` (serial log, JSON results, PPM/PNG
 screenshots).
 
-### Recorded result (2026-12-31, 0.7.0 with Xyldara Runtime preview)
+### Recorded result (2026-12-31, 0.7.0 with Xyldara Runtime and Xyldara Store previews)
 
-- `tests/test-iso-boot.py`: **78/78 checks passed in 1170.47 s** with KVM and
+- `tests/test-iso-boot.py`: **80/80 checks passed in 1183.32 s** with KVM and
   OVMF, Linux 7.3.11-arch1-2 x86_64, hostname `xyldara-live`, ISO label/UUID
   `2026-01-01-00-00-00-00`, desktop 1280x800, `compositor=labwc`,
   `shell=xyldara-shell`, `platform=wayland`, Qt Quick software backend.
@@ -1381,12 +1381,77 @@ screenshots).
   the trusted key made `verify` fail (exit 4); as `xyldara`, `keygen` (key
   600) and `pack` built an unsigned package (644) that verified with
   `--allow-unsigned` and ran in the sandbox.
+- Xyldara Store 0.1 (two checks, CLI and window): the build log shows
+  `XYR_STORE_INDEX entries=3 signature=signed:live-key.pem
+  file=/usr/share/xyldara/store/repo/index.json`; the image ships the signed
+  live repository (`XYLDARA OS Live Repository`: `XYR Sample`, `XYR Sandbox
+  Probe`, signed `XYR Open Probe`), the trusted index key
+  `/etc/xyldara/store/trusted/xyldara-live.pem`, `sources.conf`, and
+  `/usr/share/applications/xyldara-store.desktop` (the desktop-entry and
+  legacy-alias checks include `xyldara-store` and `yee-store`). CLI: `refresh`
+  listed the live repo (3 packages, `trusted:xyldara-live.pem`) and a
+  temporary repo `/tmp/xyldara-store-test/repo` (1 package,
+  `trusted:store-test.pem`; `repos=2 packages=4`); `list` and `list --json`
+  showed the four packages sorted by id (`org.xyldara.store.hello`,
+  `org.xyldara.xyr-probe`, `org.xyldara.xyr-probe-open`,
+  `org.xyldara.xyr-sample`), and `info` and `info --json` described the hello
+  package (size, SHA-256, `permissions=storage`, status, signature, repo);
+  missing info returned `package not found in the catalog` (exit 5) and an
+  unknown command printed usage (exit 2). A non-root `install` was refused
+  (`installing packages needs the root account`, exit 5) while non-root
+  `refresh` and `list` worked. Root installed `org.xyldara.store.hello` 0.1.0
+  (`XYR_STORE_INSTALLED ... file=/var/lib/xyldara/store/apps/org.xyldara.store.hello.xyldara`,
+  file `root:root 644`, `installed.json` recorded it, `list` showed
+  `status=installed installed_version=0.1.0`), and `xyldara-store run` started
+  it in the XYR sandbox (`XYR_RUN_READY ... signature=trusted:store-test.pem
+  sandbox=bwrap`, `STORE_APP version=0.1.0 id=org.xyldara.store.hello
+  signed=trusted`, exit 0). Packing a 0.2.0 package and rebuilding the index
+  (both 0.1.0 and 0.2.0 files present; the higher version is indexed) made
+  `list` show `version=0.2.0 ... status=update installed_version=0.1.0`;
+  `update` printed `XYR_STORE_UPDATED ... from=0.1.0 to=0.2.0` and
+  `XYR_STORE_UPDATE updated=1 uptodate=0`; a second `update` and
+  `update org.xyldara.store.hello` printed `XYR_STORE_UPTODATE ... version=0.2.0`
+  and `updated=0 uptodate=1`; `run` printed `STORE_APP version=0.2.0 ...`
+  (exit 0). A trailing space appended to `index.json` made `refresh` fail
+  with `repository index signature is not valid for any trusted key` (exit
+  4); removing `index.json.sig` failed with `repository index is unsigned`
+  (exit 4); rewriting the 0.2.0 package with one byte changed at the same
+  size made `install` fail with `package checksum does not match the
+  repository index` (exit 3); `build-index` rejected an unsigned package
+  (`package is not signed or not trusted`, exit 4, with and without
+  `--sign`); a package signed by a second key verified during `build-index`
+  only while that key was in `/etc/xyldara/xyr/trusted/`, and after removing
+  the key `install` failed with `package signature is not trusted` (exit 4,
+  no file installed); non-root `remove` and `update` were refused (exit 5);
+  `remove` printed `XYR_STORE_REMOVED`, deleted the file, and `list` showed
+  `status=available installed_version=none`; a second `remove` and `run` of
+  the removed package failed with `package is not installed` (exit 5);
+  cleanup removed the temporary repo, trusted keys, and state, and `refresh`
+  reported `repos=1 packages=3` with the three live packages available and
+  `signature=trusted:xyldara-live.pem`. Window: the 1000×560 window opened on
+  the root desktop with frame `(139, 82, 1140, 667)` (diff 28.4% vs the
+  desktop, saved as `xyldara-store.png`); a mouse click on row 0 **Install**
+  at screen (1044, 264) installed `org.xyldara.xyr-probe` (row button red
+  pixels 3706 → 0, badge `Installed 0.1.0`, grey Remove button, green
+  `Installed org.xyldara.xyr-probe 0.1.0.` with 440 green pixels, screenshot
+  diff 0.9%, saved as `xyldara-store-installed.png`); `xyldara-store list`
+  showed `status=installed installed_version=0.1.0`, the file existed at
+  `/var/lib/xyldara/store/apps/org.xyldara.xyr-probe.xyldara`, and
+  `xyldara-store run org.xyldara.xyr-probe` printed `XYR_RUN_READY ...
+  sandbox=bwrap` and `XYR_PROBE_DONE` (exit 0). A click on **Refresh** at
+  screen (1068, 137) reloaded the catalog (green `Catalog refreshed from
+  signed repositories.`, 541 green pixels, diff 0.9% vs the installed shot,
+  saved as `xyldara-store-refreshed.png`); a second click on row 0 (now
+  **Remove**) removed the probe (button red pixels 3707, green 404, file
+  absent, `status=available installed_version=none`, diff 1.1%, saved as
+  `xyldara-store-removed.png`); Alt+F4 closed the window and returned to the
+  desktop (diff 0.0%).
 - Desktop: `xyldara-desktop.png` lit=30.60%, accent=0.30%, bright=2.27%; F10
   Start launcher lit 30.60% → 46.17%; Enter opens Settings (diff 31.7% vs
   desktop); Down, Down switches to the Network pane (diff 17.8% vs System);
   Alt+F4 restores the desktop (diff 0.0%); Super+E opens Files (diff 14.0%).
-- ISO: `xyldaraos-0.7.0-dev-x86_64.iso`, 1,147,240,448 bytes (1.07 GiB),
-  SHA-256 `bfa9721a02dc82417743d77d32bd8e19bd5c4f375c12451716c14acd4271d656`.
+- ISO: `xyldaraos-0.7.0-dev-x86_64.iso`, 1,147,318,272 bytes (1.07 GiB),
+  SHA-256 `c0c8f8bfdb391195320da755727998ed8e270696e37cee9dcca9ffe9b9c5b83c`.
 - Viewed screenshots: `docs/screenshots/xyldara-login-0.7.0.png`,
   `xyldara-login-unfocused-0.7.0.png` (grey field ring), `xyldara-login-focused-0.7.0.png`
   (red focus ring), `xyldara-login-error-0.7.0.png`, `xyldara-login-xyldara-0.7.0.png`
@@ -1573,6 +1638,16 @@ screenshots).
   started as the non-root `xyldara` account on the xyldara desktop; both show
   `org.xyldara.xyr-sample`, `XYR Sample`, `graphics`, `trusted · platform
   wayland`).
+- Xyldara Store screenshots: `docs/screenshots/xyldara-store-0.7.0.png`
+  (window with the three live packages available: `XYR Sandbox Probe`,
+  `XYR Open Probe`, `XYR Sample`; summary `1 signed repository · 3 packages`),
+  `docs/screenshots/xyldara-store-installed-0.7.0.png` (first row with
+  `Installed 0.1.0` badge, grey `Remove` button, green `Installed
+  org.xyldara.xyr-probe 0.1.0.`), `docs/screenshots/xyldara-store-refreshed-0.7.0.png`
+  (green `Catalog refreshed from signed repositories.`), and
+  `docs/screenshots/xyldara-store-removed-0.7.0.png` (first row back to
+  `Available` and the crimson `Install` button, green `Removed
+  org.xyldara.xyr-probe.`).
 - Evidence: `docs/test-evidence/linux-iso-boot-0.7.0.json`,
   `docs/test-evidence/linux-iso-boot-0.7.0-serial.log`, and the screenshots
   above. Earlier 0.6.0 and 0.5.0 evidence remains in `docs/test-evidence/`
@@ -1642,6 +1717,16 @@ screenshots).
 - The test's QEMU NIC asks for the `efi-virtio.rom` option ROM. On a normal
   host it comes with QEMU; in this sandbox it had to be copied from the
   toolchain's `usr/lib/ipxe/qemu/` into `QEMU_DATADIR`.
+- Xyldara Store 0.1 limits: repositories are local directories only (no
+  HTTP transport or download UI), installs and the installed state are
+  RAM-only on the live ISO, there is no Start launcher row or dock button
+  yet, no dependency resolution or rollback, no key rotation or revocation
+  list, and the window's package list does not scroll (three live packages).
+  The QEMU run covers the CLI (text/JSON catalog, non-root refusal, install,
+  update, remove, sandboxed run, tampered/unsigned index, tampered package,
+  unsigned package in `build-index`, untrusted package signer, cleanup) and
+  the window (open, row 0 Install, Refresh, row 0 Remove, Alt+F4); the
+  window's Update button and non-root clicks are not exercised in QEMU.
 - There is no installer yet. The live image signs in through PAM as `root`
   (`xyldara`) or `xyldara` (`xyldarauser`) from the login screen's session picker;
   the login screen shows both passwords as a developer preview hint. Xyldara

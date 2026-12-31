@@ -63,9 +63,10 @@ the multi-user session picker, and per-user settings.
 ### Compatibility and migration
 
 - Legacy binaries: `/usr/local/bin/yee-shell`, `yee-settings`
-  (→ `xyldara-control`), `yee-files`, `yee-hwd`, `yee-lockscreen`,
-  `yee-login`, `yee-session`, `yee-welcome`, `yee-release`, `yee-wifi-sim`,
-  and `yee-hw-report` are symlinks to the new binaries.
+  (→ `xyldara-control`), `yee-files`, `yee-store` (→ `xyldara-store`),
+  `yee-hwd`, `yee-lockscreen`, `yee-login`, `yee-session`, `yee-welcome`,
+  `yee-release`, `yee-wifi-sim`, and `yee-hw-report` are symlinks to the new
+  binaries.
 - Legacy PAM service `/etc/pam.d/yee-login` is an alias copy of
   `/etc/pam.d/xyldara-login`; `xyldara-lockscreen` falls back to `yee-login`
   when `xyldara-login` is missing.
@@ -124,24 +125,79 @@ the multi-user session picker, and per-user settings.
   unknown permissions are rejected. A signed package is trusted after its
   public key is copied to `/etc/xyldara/xyr/trusted/`. Both commands work as
   root and as `xyldara`.
-- Not in 0.1: Store, package repository, permission prompt UI, key rotation
-  or revocation, fine-grained filesystem/network filtering, Windows
-  compatibility. Details: [XYR.md](XYR.md).
+- Not in XYR 0.1: permission prompt UI, key rotation or revocation,
+  fine-grained filesystem/network filtering, Windows compatibility. Xyldara
+  Store 0.1 is a separate preview (below). Details: [XYR.md](XYR.md).
+
+### Xyldara Store 0.1 preview (0.8.0 roadmap item)
+
+- `xyldara-store` (Qt 6 Core/Gui/Qml/Quick, `/usr/local/bin`, `yee-store`
+  alias): reads repository directories from `/etc/xyldara/store/sources.conf`
+  (default `/usr/share/xyldara/store/repo`) and verifies every repository
+  `index.json` with a detached Ed25519 `index.json.sig` against the public
+  keys in `/etc/xyldara/store/trusted/*.pem`. Before install or update it
+  checks the package size and SHA-256 against the signed index and then
+  verifies the package itself with `xyldara-xyr verify`.
+- CLI: `version`, `refresh`, `list [--json]`, `info <id> [--json]`,
+  `install <id>`, `update [<id>]`, `remove <id>`, `run <id> [-- args]`, and
+  `build-index [--sign KEY.pem] [--name NAME] <repo-dir>` (verifies every
+  `.xyldara` package, picks the highest version per id, writes `index.json`,
+  and signs it). Exit codes: 2 usage, 3 invalid repository/index or package
+  mismatch, 4 untrusted signature, 5 operation failed. Installs, updates,
+  and removals need root; `refresh`/`list`/`info`/`run`/`build-index` work
+  as a normal user. Installed packages are copied to
+  `/var/lib/xyldara/store/apps/<id>.xyldara` and recorded in
+  `/var/lib/xyldara/store/installed.json`.
+- Live repository `XYLDARA OS Live Repository` (`/usr/share/xyldara/store/repo`,
+  trusted key `xyldara-live.pem`): `XYR Sample` (`graphics`), `XYR Sandbox
+  Probe` (no permissions), and a signed copy of `XYR Open Probe` (`network`,
+  `storage`). `build-xyr-packages.sh` packs the packages, signs the index with
+  the build key, installs the trusted key and `sources.conf`, and runs
+  `xyldara-store build-index --sign` inside the live rootfs.
+- Store window (Qt Quick, 1000×560, labwc): header with emblem, title,
+  version pill, last refresh time, and **Refresh**; summary bar; one row per
+  package with emblem tile, name, description, id/version/permission chips, a
+  state badge (`Available`, `Installed <version>`, `Update <version>`), and
+  an **Install**/**Update** (crimson) or **Remove** (grey) button; a green or
+  red status line; footer with the root requirement and `sources.conf` path.
+  Started from a shell or its desktop entry (`xyldara-store.desktop`); the
+  Start launcher does not list it yet.
+- Limits: repositories are local directories only (no HTTP transport or
+  download UI), installs and the installed state last for the live session
+  (RAM), no dependencies or rollback, no key rotation or revocation list, no
+  permission prompt UI, and the catalog list does not scroll (three live
+  packages). Details: [STORE.md](STORE.md).
 
 ### Tests
 
 See [BUILD.md](BUILD.md) for the detailed 0.7.0 test record. The build with
-the XYR 0.1 preview and the QEMU/OVMF test run (**78/78 checks in 1170.47 s**,
-including XYR checks 71 to 77) are recorded in
+the XYR 0.1 preview, the Xyldara Store 0.1 preview, and the QEMU/OVMF test run
+(**80/80 checks in 1183.32 s**) are recorded in
 `docs/test-evidence/linux-iso-boot-0.7.0.json` and
-`docs/test-evidence/linux-iso-boot-0.7.0-serial.log`; the XYR sample
-screenshots are `docs/screenshots/xyldara-xyr-sample-0.7.0.png` (root desktop)
-and `docs/screenshots/xyldara-xyr-sample-xyldara-0.7.0.png` (xyldara desktop).
+`docs/test-evidence/linux-iso-boot-0.7.0-serial.log` (ISO SHA-256
+`c0c8f8bfdb391195320da755727998ed8e270696e37cee9dcca9ffe9b9c5b83c`). The run
+includes the XYR checks (verification, sandbox, permissions, non-root,
+desktop sample, authoring CLI) and the two Store checks: the Store CLI
+(signed live and temporary repositories, text/JSON catalog, non-root
+refusal, install/update/remove with sandboxed runs, tampered index, unsigned
+index, same-size package tamper, unsigned package in `build-index`,
+untrusted package signer, cleanup) and the Store window (open, row 0 Install
+of `org.xyldara.xyr-probe`, Refresh, row 0 Remove, Alt+F4). Store
+screenshots: `docs/screenshots/xyldara-store-0.7.0.png`,
+`xyldara-store-installed-0.7.0.png`, `xyldara-store-refreshed-0.7.0.png`,
+and `xyldara-store-removed-0.7.0.png`; the XYR sample screenshots are
+`docs/screenshots/xyldara-xyr-sample-0.7.0.png` (root desktop) and
+`docs/screenshots/xyldara-xyr-sample-xyldara-0.7.0.png` (xyldara desktop).
 
 ### Known issues and not yet done
 
 - Graphical installer, recovery environment, disk installation, persistence:
   not started (no installer in this release).
+- Xyldara Store 0.1: local repository directories only (no HTTP transport or
+  download UI), RAM-only installs, no Start launcher row or dock button, no
+  dependency resolution or rollback, no key rotation or revocation list, and
+  no permission prompt UI. The QEMU run covers the window's install, refresh,
+  and remove paths; the CLI covers update. The window does not scroll.
 - Real hardware validation (Lenovo B50): not done; only QEMU/OVMF with KVM
   has run this ISO.
 - Xyldara AI: 90/90 unit tests pass after the rename. The AI web UI now uses

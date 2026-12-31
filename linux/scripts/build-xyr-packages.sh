@@ -8,6 +8,13 @@
 # The Ed25519 signing key is generated per build and its private half is
 # discarded; only the public key is installed in /etc/xyldara/xyr/trusted.
 # The unsigned third package exercises the --allow-unsigned path.
+#
+# The same script fills the Xyldara Store repository at
+# /usr/share/xyldara/store/repo: the signed sample and no-permission probe,
+# plus a signed copy of the probe-open package, with a signed index.json.
+# The build's public key becomes a trusted Store key, and sources.conf lists
+# the repository. XYLDARA_PROOT and XYLDARA_ROOTFS let the script run the
+# freshly built `xyldara-store build-index` inside the live rootfs.
 set -euo pipefail
 
 AIROOT="$1"
@@ -66,3 +73,36 @@ cp "$SRC/probe-open/xyldara.json" "$stage/xyldara.json"
 cp "$SRC/probe/app/bin/probe" "$stage/app/bin/probe"
 chmod 755 "$stage/app/bin/probe"
 pack "$stage" "$APPS/xyldara-xyr-probe-open.xyldara" no
+
+# 4. Xyldara Store repository: signed packages, signed Ed25519 index, trusted
+#    index key, and the repository list. The live image ships the signed sample,
+#    the signed no-permission probe, and a signed copy of probe-open (its
+#    network/storage permissions stay declared in the manifest; the standalone
+#    probe-open package in /usr/share/xyldara/apps stays unsigned for the
+#    --allow-unsigned test).
+STORE="$AIROOT/usr/share/xyldara/store"
+STORE_TRUST="$AIROOT/etc/xyldara/store/trusted"
+mkdir -p "$STORE/repo/packages" "$STORE_TRUST"
+stage="$work/store-probe-open"; mkdir -p "$stage/app/bin"
+cp "$SRC/probe-open/xyldara.json" "$stage/xyldara.json"
+cp "$SRC/probe/app/bin/probe" "$stage/app/bin/probe"
+chmod 755 "$stage/app/bin/probe"
+pack "$stage" "$work/store-probe-open.xyldara" yes
+cp "$APPS/xyldara-xyr-sample.xyldara" "$STORE/repo/packages/"
+cp "$APPS/xyldara-xyr-probe.xyldara" "$STORE/repo/packages/"
+cp "$work/store-probe-open.xyldara" "$STORE/repo/packages/xyldara-xyr-probe-open-0.1.0.xyldara"
+cp "$TRUST/xyldara-live.pem" "$STORE_TRUST/xyldara-live.pem"
+chmod 644 "$STORE_TRUST/xyldara-live.pem" "$STORE/repo/packages/"*.xyldara
+printf '# Xyldara Store repositories (one directory per line).\n/usr/share/xyldara/store/repo\n' \
+    > "$AIROOT/etc/xyldara/store/sources.conf"
+chmod 644 "$AIROOT/etc/xyldara/store/sources.conf"
+if [ -n "${XYLDARA_PROOT:-}" ] && [ -n "${XYLDARA_ROOTFS:-}" ]; then
+    "$XYLDARA_PROOT" -0 -r "$XYLDARA_ROOTFS" -b /proc -b /dev -b /sys \
+        -b "$work:/store-sign" -w / \
+        /usr/bin/env PATH=/usr/local/bin:/usr/bin:/bin \
+        /usr/local/bin/xyldara-store build-index --sign /store-sign/live-key.pem \
+        --name "XYLDARA OS Live Repository" /usr/share/xyldara/store/repo
+else
+    echo "[store] XYLDARA_PROOT and XYLDARA_ROOTFS are required to build the signed repository index" >&2
+    exit 1
+fi

@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Xyldara Store
+Name[de]=Xyldara Store
+Comment=Install signed .xyldara applications from signed repositories
+Comment[de]=Signierte .xyldara-Anwendungen aus signierten Quellen installieren
+Exec=/usr/local/bin/xyldara-store
+Icon=xyldara-app-icon
+Terminal=false
+Categories=System;PackageManager;
+Keywords=xyldara;store;packages;apps;install;
+StartupNotify=true

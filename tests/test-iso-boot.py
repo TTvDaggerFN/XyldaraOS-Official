@@ -17,7 +17,9 @@ keyboard), the labwc titlebar buttons, window move/resize/corner resize and
 edge/corner snapping with the mouse, mouse wheel scrolling, a Wi-Fi scan and join against a simulated access
 point (xyldara-wifi-sim), the hardware test kit command `xyldara-hw-report` (with
 `--tone`) and the getty on tty2, the Super+L lock screen, and Restart and
-Power off from the Power panel.
+Power off from the Power panel. Xyldara Store 0.1 covers signed repositories,
+catalog listing, and install, update, and remove through the CLI and the
+Store window.
 """
 from __future__ import annotations
 
@@ -387,6 +389,8 @@ def run_test(args: argparse.Namespace) -> int:
         "XYR runs as the non-root xyldara user: the no-permission probe is isolated and the network/storage probe uses /home/xyldara/.local/share/xyldara/data/org.xyldara.xyr-probe-open owned by xyldara (bubblewrap user namespaces)",
         "XYR runs the signed Qt Quick sample package from the xyldara desktop session as a xyldara-owned labwc window (Wayland socket /run/user/1000, no root)",
         "XYR pack and keygen author .xyldara packages (signed and unsigned), reject unsafe source trees, and verify signed packages with a trusted key, as root and as xyldara",
+        "Xyldara Store installs, updates, and removes signed packages from signed repositories (CLI): signer trust, tamper rejection, and root-only changes",
+        "Xyldara Store window lists the signed catalog and installs, refreshes, and removes the no-permission probe package with mouse clicks",
     ]
 
     def fail_rest(reason: str) -> None:
@@ -680,7 +684,7 @@ def run_test(args: argparse.Namespace) -> int:
             check(names[3], kern_ok, "uname Linux x86_64 + /proc/version" if kern_ok else "kernel evidence missing")
 
             tools_list = ("xyldara-welcome", "xyldara-release", "xyldara-splash", "xyldara-login", "xyldara-session", "xyldara-shell",
-                          "xyldara-hwd", "xyldara-hw-report", "xyldara-control", "xyldara-files", "xyldara-lockscreen")
+                          "xyldara-hwd", "xyldara-hw-report", "xyldara-control", "xyldara-files", "xyldara-store", "xyldara-lockscreen")
             ident = run_cmd(
                 "hostname; cat /proc/cmdline; for t in " + " ".join(tools_list) + "; do command -v $t; done; echo XYLDARA_END",
                 "XYLDARA_END")
@@ -706,14 +710,15 @@ def run_test(args: argparse.Namespace) -> int:
                 "for s in systemd-networkd iwd; do "
                 "systemctl is-enabled $s >/dev/null 2>&1 && echo \"$s=still_enabled\" || echo \"$s=retired\"; done; "
                 "test ! -e /etc/systemd/network/20-wired.network && echo netprofiles=removed || echo netprofiles=present; "
-                "for b in labwc xyldara-shell xyldara-hwd xyldara-control xyldara-files xyldara-lockscreen xyldara-login "
+                "for b in labwc xyldara-shell xyldara-hwd xyldara-control xyldara-files xyldara-store xyldara-lockscreen xyldara-login "
                 "NetworkManager nmcli wpa_supplicant pipewire wireplumber wpctl; do "
                 "command -v $b >/dev/null && echo \"bin_$b=yes\" || echo \"bin_$b=no\"; done; "
                 "test -f /etc/pam.d/xyldara-login && echo pam_config=yes || echo pam_config=no; "
                 "test -f /etc/pam.d/yee-login && echo legacy_pam=yes || echo legacy_pam=no; "
-                "test -L /usr/local/bin/yee-shell && test -L /usr/local/bin/yee-settings && echo legacy_aliases=yes || echo legacy_aliases=no; "
+                "test -L /usr/local/bin/yee-shell && test -L /usr/local/bin/yee-settings && test -L /usr/local/bin/yee-store && echo legacy_aliases=yes || echo legacy_aliases=no; "
                 "test -f /usr/share/xyldara/branding/xyldara-emblem.svg && test -f /usr/share/xyldara/branding/xyldara-boot-splash.svg && test -f /usr/share/icons/hicolor/scalable/apps/xyldara-app-icon.svg && echo brand_assets=yes || echo brand_assets=no; "
-                "test -f /usr/share/applications/xyldara-control.desktop && test -f /usr/share/applications/xyldara-files.desktop && echo desktop_entries=yes || echo desktop_entries=no; "
+                "test -f /usr/share/applications/xyldara-control.desktop && test -f /usr/share/applications/xyldara-files.desktop && test -f /usr/share/applications/xyldara-store.desktop && echo desktop_entries=yes || echo desktop_entries=no; "
+                "test -f /usr/share/xyldara/store/repo/index.json && test -f /usr/share/xyldara/store/repo/index.json.sig && test -f /etc/xyldara/store/trusted/xyldara-live.pem && grep -qx '/usr/share/xyldara/store/repo' /etc/xyldara/store/sources.conf && echo store_repo=yes || echo store_repo=no; "
                 "test -f /etc/xyldara-login/labwc/rc.xml && echo login_config=yes || echo login_config=no; "
                 "nmcli --version 2>/dev/null | grep -q 'nmcli tool' && echo nmcli_version=yes || echo nmcli_version=no; "
                 "ldconfig -p | grep -q libLayerShellQtInterface && echo layershell=yes || echo layershell=no; "
@@ -725,7 +730,7 @@ def run_test(args: argparse.Namespace) -> int:
             m_fw = re.search(r"^fw_mb=(\d+)", fw, re.M)
             fw_mb = int(m_fw.group(1)) if m_fw else 0
             bins_list = ("labwc", "xyldara-shell", "xyldara-hwd", "xyldara-control", "xyldara-files",
-                         "xyldara-lockscreen", "xyldara-login", "NetworkManager", "nmcli",
+                         "xyldara-store", "xyldara-lockscreen", "xyldara-login", "NetworkManager", "nmcli",
                          "wpa_supplicant", "pipewire", "wireplumber", "wpctl")
             bins_ok = all(has_output_line(fw, f"bin_{b}=yes") for b in bins_list)
             fw_ok = (
@@ -748,6 +753,7 @@ def run_test(args: argparse.Namespace) -> int:
                 and has_output_line(fw, "legacy_aliases=yes")
                 and has_output_line(fw, "brand_assets=yes")
                 and has_output_line(fw, "desktop_entries=yes")
+                and has_output_line(fw, "store_repo=yes")
             )
             check(names[5], fw_ok,
                   f"firmware {fw_mb} MiB, {fw_hits}/9 vendor sets, ucode, NetworkManager+resolved+xyldara-hwd enabled, "
@@ -2293,6 +2299,419 @@ def run_test(args: argparse.Namespace) -> int:
                         f"gone={gone} xyr_gone={xyr_gone} back_diff={back_diff:.1%}; "
                         f"session socket={has_output_line(sess, 'sess_socket=yes')} rt={sess_rt} wd={sess_wd}")
             check(names[74], xyr_gui_ok, xyr_gui_detail if xyr_gui_ok else f"XYR sample window failed ({xyr_gui_detail})")
+
+            # ---- Xyldara Store 0.1: signed repositories, catalog, install,
+            # update, remove, and trust checks (CLI). The live image ships a
+            # signed repository at /usr/share/xyldara/store/repo (sample,
+            # probe, probe-open) with its index key in
+            # /etc/xyldara/store/trusted. The test adds a temporary repository
+            # signed by its own key, installs a package, updates it, and
+            # exercises tampered indexes, a tampered package, untrusted
+            # package signatures, unsigned packages in build-index, and
+            # non-root refusals. Exit codes: 2 usage, 3 invalid
+            # repository/index or package mismatch, 4 untrusted signature,
+            # 5 operation failed.
+            store_cli_setup = strip_ansi(run_cmd(
+                "echo; rm -rf /tmp/xyldara-store-test /var/lib/xyldara/store; "
+                "mkdir -p /tmp/xyldara-store-test/repo/packages /tmp/xyldara-store-test/src/app/bin; "
+                "printf '#!/bin/sh\\necho STORE_APP version=$XYR_APP_VERSION id=$XYR_APP_ID signed=$XYR_SIGNED\\n' "
+                "> /tmp/xyldara-store-test/src/app/bin/hello; chmod 755 /tmp/xyldara-store-test/src/app/bin/hello; "
+                "xyldara-xyr keygen /tmp/xyldara-store-test/store.pem; echo keygen_rc=$?; "
+                "cp /tmp/xyldara-store-test/store.pub.pem /etc/xyldara/store/trusted/store-test.pem; "
+                "cp /tmp/xyldara-store-test/store.pub.pem /etc/xyldara/xyr/trusted/store-test.pem; "
+                "xyldara-xyr pack --id org.xyldara.store.hello --name 'Store Hello' --version 0.1.0 "
+                "--description 'Store CLI test package' --entry app/bin/hello --permissions storage "
+                "--sign /tmp/xyldara-store-test/store.pem "
+                "--out /tmp/xyldara-store-test/repo/packages/store-hello-0.1.0.xyldara /tmp/xyldara-store-test/src; "
+                "echo pack_rc=$?; "
+                "xyldara-store build-index --sign /tmp/xyldara-store-test/store.pem --name 'Store Test Repository' "
+                "/tmp/xyldara-store-test/repo; echo index_rc=$?; "
+                "printf '/tmp/xyldara-store-test/repo\\n' >> /etc/xyldara/store/sources.conf; "
+                "xyldara-store version; echo version_rc=$?; "
+                "echo XYLDARA_END", "XYLDARA_END", timeout=45.0))
+            store_cli_read = strip_ansi(run_cmd(
+                "echo; xyldara-store refresh; echo refresh_rc=$?; "
+                "xyldara-store list; echo list_rc=$?; "
+                "xyldara-store info org.xyldara.store.hello; echo info_rc=$?; "
+                "xyldara-store info org.xyldara.store.missing; echo missing_rc=$?; "
+                "xyldara-store bogus; echo bogus_rc=$?; "
+                "echo XYLDARA_END", "XYLDARA_END", timeout=25.0))
+            store_cli_json_out = strip_ansi(run_cmd(
+                "echo; xyldara-store list --json; echo; echo STORE_JSON_END", "STORE_JSON_END", timeout=15.0))
+            store_list_json = extract_json(store_cli_json_out)
+            store_cli_info_out = strip_ansi(run_cmd(
+                "echo; xyldara-store info org.xyldara.store.hello --json; echo; echo STORE_INFO_END",
+                "STORE_INFO_END", timeout=15.0))
+            store_info_json = extract_json(store_cli_info_out)
+            store_cli_install = strip_ansi(run_cmd(
+                "echo; runuser -l xyldara -c 'xyldara-store install org.xyldara.store.hello'; echo user_install_rc=$?; "
+                "runuser -l xyldara -c 'xyldara-store refresh'; echo user_refresh_rc=$?; "
+                "runuser -l xyldara -c 'xyldara-store list'; echo user_list_rc=$?; "
+                "xyldara-store install org.xyldara.store.hello; echo install_rc=$?; "
+                "stat -c 'installed_file=%U:%G %a' /var/lib/xyldara/store/apps/org.xyldara.store.hello.xyldara; "
+                "printf 'state_hits='; grep -c 'org.xyldara.store.hello' /var/lib/xyldara/store/installed.json; "
+                "xyldara-store list; echo list_installed_rc=$?; "
+                "xyldara-store info org.xyldara.store.hello | grep -E '^XYR_STORE_INFO (status|installed_version)='; "
+                "xyldara-store run org.xyldara.store.hello; echo run_rc=$?; "
+                "xyldara-store install org.xyldara.store.missing; echo unknown_install_rc=$?; "
+                "echo XYLDARA_END", "XYLDARA_END", timeout=45.0))
+            store_cli_update = strip_ansi(run_cmd(
+                "echo; xyldara-xyr pack --id org.xyldara.store.hello --name 'Store Hello' --version 0.2.0 "
+                "--description 'Store CLI test package, second version' --entry app/bin/hello --permissions storage "
+                "--sign /tmp/xyldara-store-test/store.pem "
+                "--out /tmp/xyldara-store-test/repo/packages/store-hello-0.2.0.xyldara /tmp/xyldara-store-test/src; "
+                "echo pack2_rc=$?; "
+                "xyldara-store build-index --sign /tmp/xyldara-store-test/store.pem --name 'Store Test Repository' "
+                "/tmp/xyldara-store-test/repo; echo index2_rc=$?; "
+                "xyldara-store refresh; echo refresh2_rc=$?; "
+                "xyldara-store list; echo list2_rc=$?; "
+                "xyldara-store update; echo update_rc=$?; "
+                "xyldara-store update; echo update_again_rc=$?; "
+                "xyldara-store update org.xyldara.store.hello; echo update_one_rc=$?; "
+                "xyldara-store list; echo list3_rc=$?; "
+                "xyldara-store run org.xyldara.store.hello; echo run2_rc=$?; "
+                "echo XYLDARA_END", "XYLDARA_END", timeout=50.0))
+            store_cli_tamper = strip_ansi(run_cmd(
+                "echo; cd /tmp/xyldara-store-test; "
+                "cp repo/index.json index.json.good; "
+                "printf ' ' >> repo/index.json; "
+                "xyldara-store refresh; echo index_tamper_rc=$?; "
+                "cp index.json.good repo/index.json; rm repo/index.json.sig; "
+                "xyldara-store refresh; echo index_unsigned_rc=$?; "
+                "xyldara-store build-index --sign store.pem --name 'Store Test Repository' repo >/dev/null; echo resign_rc=$?; "
+                "cp repo/packages/store-hello-0.2.0.xyldara hello.good; "
+                "printf 'X' | dd of=repo/packages/store-hello-0.2.0.xyldara bs=1 seek=120 conv=notrunc 2>/dev/null; "
+                "xyldara-store remove org.xyldara.store.hello >/dev/null; "
+                "xyldara-store install org.xyldara.store.hello; echo pkg_tamper_rc=$?; "
+                "cp hello.good repo/packages/store-hello-0.2.0.xyldara; "
+                "xyldara-xyr keygen rogue.pem >/dev/null; "
+                "xyldara-xyr pack --id org.xyldara.store.rogue --name 'Store Rogue' --version 0.1.0 --entry app/bin/hello "
+                "--sign rogue.pem --out repo/packages/store-rogue-0.1.0.xyldara src >/dev/null; echo rogue_pack_rc=$?; "
+                "mkdir -p unsig/packages; "
+                "xyldara-xyr pack --id org.xyldara.store.unsigned --name 'Store Unsigned' --version 0.1.0 --entry app/bin/hello "
+                "--out unsig/packages/store-unsigned-0.1.0.xyldara src >/dev/null; "
+                "xyldara-store build-index --sign store.pem unsig; echo build_unsigned_rc=$?; "
+                "xyldara-store build-index unsig; echo build_unsigned2_rc=$?; "
+                "cp rogue.pub.pem /etc/xyldara/xyr/trusted/rogue.pem; "
+                "xyldara-store build-index --sign store.pem --name 'Store Test Repository' repo; echo rogue_index_rc=$?; "
+                "rm -f /etc/xyldara/xyr/trusted/rogue.pem; "
+                "xyldara-store install org.xyldara.store.rogue; echo rogue_install_rc=$?; "
+                "test -e /var/lib/xyldara/store/apps/org.xyldara.store.rogue.xyldara && echo rogue_file=present || echo rogue_file=absent; "
+                "rm -f repo/packages/store-rogue-0.1.0.xyldara; "
+                "xyldara-store build-index --sign store.pem --name 'Store Test Repository' repo; echo restore_index_rc=$?; "
+                "cd /; echo XYLDARA_END", "XYLDARA_END", timeout=70.0))
+            store_cli_remove = strip_ansi(run_cmd(
+                "echo; xyldara-store install org.xyldara.store.hello; echo reinstall_rc=$?; "
+                "runuser -l xyldara -c 'xyldara-store remove org.xyldara.store.hello'; echo user_remove_rc=$?; "
+                "runuser -l xyldara -c 'xyldara-store update'; echo user_update_rc=$?; "
+                "xyldara-store remove org.xyldara.store.hello; echo remove_rc=$?; "
+                "test -e /var/lib/xyldara/store/apps/org.xyldara.store.hello.xyldara && echo removed_file=present || echo removed_file=absent; "
+                "xyldara-store list; echo list_after_rc=$?; "
+                "xyldara-store remove org.xyldara.store.hello; echo remove_again_rc=$?; "
+                "xyldara-store run org.xyldara.store.hello; echo run_missing_rc=$?; "
+                "echo XYLDARA_END", "XYLDARA_END", timeout=40.0))
+            store_cli_clean = strip_ansi(run_cmd(
+                "echo; grep -v '^/tmp/xyldara-store-test/repo$' /etc/xyldara/store/sources.conf > /tmp/store-sources.tmp; "
+                "cat /tmp/store-sources.tmp > /etc/xyldara/store/sources.conf; rm -f /tmp/store-sources.tmp; "
+                "rm -f /etc/xyldara/store/trusted/store-test.pem /etc/xyldara/xyr/trusted/store-test.pem /etc/xyldara/xyr/trusted/rogue.pem; "
+                "rm -rf /tmp/xyldara-store-test /var/lib/xyldara/store; "
+                "test ! -e /etc/xyldara/store/trusted/store-test.pem && test ! -e /etc/xyldara/xyr/trusted/store-test.pem && "
+                "test ! -e /tmp/xyldara-store-test && test ! -e /var/lib/xyldara/store && echo store_test_clean=yes || echo store_test_clean=no; "
+                "xyldara-store refresh; echo clean_rc=$?; "
+                "xyldara-store list; echo clean_list_rc=$?; "
+                "echo XYLDARA_END", "XYLDARA_END", timeout=25.0))
+            store_live_repo_line = ("XYR_STORE_REPO repo=/usr/share/xyldara/store/repo name=XYLDARA OS Live Repository "
+                                    "entries=3 signature=trusted:xyldara-live.pem")
+            store_cli_setup_ok = (
+                has_output_line(store_cli_setup, "keygen_rc=0")
+                and re.search(r"^XYR_PACK_OK id=org\.xyldara\.store\.hello version=0\.1\.0 permissions=storage signature=signed:store\.pem file=/tmp/xyldara-store-test/repo/packages/store-hello-0\.1\.0\.xyldara sha256=[0-9a-f]{64}\r?$", store_cli_setup, re.M) is not None
+                and has_output_line(store_cli_setup, "pack_rc=0")
+                and re.search(r"^XYR_STORE_INDEX entries=1 signature=signed:store\.pem file=/tmp/xyldara-store-test/repo/index\.json sha256=[0-9a-f]{64}\r?$", store_cli_setup, re.M) is not None
+                and has_output_line(store_cli_setup, "index_rc=0")
+                and has_output_line(store_cli_setup, "xyldara-store 0.1.0 (Xyldara Store, XYLDARA OS)")
+                and has_output_line(store_cli_setup, "version_rc=0")
+            )
+            store_read_ok = (
+                has_output_line(store_cli_read, store_live_repo_line)
+                and has_output_line(store_cli_read, "XYR_STORE_REPO repo=/tmp/xyldara-store-test/repo name=Store Test Repository entries=1 signature=trusted:store-test.pem")
+                and has_output_line(store_cli_read, "XYR_STORE_REFRESH repos=2 packages=4")
+                and has_output_line(store_cli_read, "refresh_rc=0")
+                and has_output_line(store_cli_read, "XYR_STORE_CATALOG repos=2 packages=4")
+                and has_output_line(store_cli_read, "XYR_STORE_PACKAGE id=org.xyldara.store.hello name=Store Hello version=0.1.0 permissions=storage status=available installed_version=none signature=trusted:store-test.pem")
+                and has_output_line(store_cli_read, "XYR_STORE_PACKAGE id=org.xyldara.xyr-probe name=XYR Sandbox Probe version=0.1.0 permissions=none status=available installed_version=none signature=trusted:xyldara-live.pem")
+                and has_output_line(store_cli_read, "XYR_STORE_PACKAGE id=org.xyldara.xyr-probe-open name=XYR Open Probe version=0.1.0 permissions=network,storage status=available installed_version=none signature=trusted:xyldara-live.pem")
+                and has_output_line(store_cli_read, "XYR_STORE_PACKAGE id=org.xyldara.xyr-sample name=XYR Sample version=0.1.0 permissions=graphics status=available installed_version=none signature=trusted:xyldara-live.pem")
+                and has_output_line(store_cli_read, "list_rc=0")
+                and has_output_line(store_cli_read, "XYR_STORE_INFO id=org.xyldara.store.hello")
+                and has_output_line(store_cli_read, "XYR_STORE_INFO name=Store Hello")
+                and has_output_line(store_cli_read, "XYR_STORE_INFO version=0.1.0")
+                and has_output_line(store_cli_read, "XYR_STORE_INFO description=Store CLI test package")
+                and has_output_line(store_cli_read, "XYR_STORE_INFO permissions=storage")
+                and re.search(r"^XYR_STORE_INFO size=\d+\r?$", store_cli_read, re.M) is not None
+                and re.search(r"^XYR_STORE_INFO sha256=[0-9a-f]{64}\r?$", store_cli_read, re.M) is not None
+                and has_output_line(store_cli_read, "XYR_STORE_INFO status=available")
+                and has_output_line(store_cli_read, "XYR_STORE_INFO installed_version=none")
+                and has_output_line(store_cli_read, "XYR_STORE_INFO signature=trusted:store-test.pem")
+                and has_output_line(store_cli_read, "XYR_STORE_INFO repo=/tmp/xyldara-store-test/repo")
+                and has_output_line(store_cli_read, "info_rc=0")
+                and has_output_line(store_cli_read, "xyldara-store: package not found in the catalog: org.xyldara.store.missing")
+                and has_output_line(store_cli_read, "missing_rc=5")
+                and has_output_line(store_cli_read, "xyldara-store: unknown command: bogus")
+                and has_output_line(store_cli_read, "bogus_rc=2")
+            )
+            store_json_ok = False
+            if isinstance(store_list_json, dict) and isinstance(store_info_json, dict):
+                jrepos = store_list_json.get("repos", [])
+                jpkgs = store_list_json.get("packages", [])
+                jids = [p.get("id") for p in jpkgs if isinstance(p, dict)]
+                jhello = next((p for p in jpkgs if isinstance(p, dict) and p.get("id") == "org.xyldara.store.hello"), {})
+                store_json_ok = (
+                    isinstance(jrepos, list) and len(jrepos) == 2
+                    and len(jpkgs) == 4
+                    and jids == ["org.xyldara.store.hello", "org.xyldara.xyr-probe", "org.xyldara.xyr-probe-open", "org.xyldara.xyr-sample"]
+                    and any(r.get("signature") == "trusted:xyldara-live.pem" and r.get("entries") == 3 for r in jrepos)
+                    and any(r.get("signature") == "trusted:store-test.pem" and r.get("entries") == 1 for r in jrepos)
+                    and jhello.get("name") == "Store Hello"
+                    and jhello.get("permissions") == ["storage"]
+                    and jhello.get("description") == "Store CLI test package"
+                    and isinstance(jhello.get("size"), (int, float)) and jhello.get("size", 0) > 0
+                    and re.fullmatch(r"[0-9a-f]{64}", str(jhello.get("sha256", ""))) is not None
+                    and jhello.get("repo") == "/tmp/xyldara-store-test/repo"
+                    and jhello.get("status") == "available"
+                    and store_info_json.get("id") == "org.xyldara.store.hello"
+                    and store_info_json.get("name") == "Store Hello"
+                    and store_info_json.get("version") == "0.1.0"
+                    and store_info_json.get("permissions") == ["storage"]
+                    and store_info_json.get("status") == "available"
+                    and store_info_json.get("installedVersion") == ""
+                    and store_info_json.get("signature") == "trusted:store-test.pem"
+                )
+            store_install_ok = (
+                has_output_line(store_cli_install, "xyldara-store: installing packages needs the root account")
+                and has_output_line(store_cli_install, "user_install_rc=5")
+                and has_output_line(store_cli_install, "user_refresh_rc=0")
+                and has_output_line(store_cli_install, "XYR_STORE_REFRESH repos=2 packages=4")
+                and has_output_line(store_cli_install, "XYR_STORE_CATALOG repos=2 packages=4")
+                and has_output_line(store_cli_install, "user_list_rc=0")
+                and has_output_line(store_cli_install, "XYR_STORE_INSTALLED id=org.xyldara.store.hello version=0.1.0 signature=trusted:store-test.pem file=/var/lib/xyldara/store/apps/org.xyldara.store.hello.xyldara")
+                and has_output_line(store_cli_install, "install_rc=0")
+                and has_output_line(store_cli_install, "installed_file=root:root 644")
+                and has_output_line(store_cli_install, "state_hits=1")
+                and has_output_line(store_cli_install, "XYR_STORE_PACKAGE id=org.xyldara.store.hello name=Store Hello version=0.1.0 permissions=storage status=installed installed_version=0.1.0 signature=trusted:store-test.pem")
+                and has_output_line(store_cli_install, "XYR_STORE_INFO status=installed")
+                and has_output_line(store_cli_install, "XYR_STORE_INFO installed_version=0.1.0")
+                and re.search(r"^XYR_RUN_READY id=org\.xyldara\.store\.hello version=0\.1\.0 permissions=storage signature=trusted:store-test\.pem sandbox=bwrap pid=\d+\r?$", store_cli_install, re.M) is not None
+                and has_output_line(store_cli_install, "STORE_APP version=0.1.0 id=org.xyldara.store.hello signed=trusted")
+                and has_output_line(store_cli_install, "run_rc=0")
+                and has_output_line(store_cli_install, "xyldara-store: package not found in the catalog: org.xyldara.store.missing")
+                and has_output_line(store_cli_install, "unknown_install_rc=5")
+            )
+            store_update_ok = (
+                has_output_line(store_cli_update, "pack2_rc=0")
+                and re.search(r"^XYR_STORE_INDEX entries=1 signature=signed:store\.pem file=/tmp/xyldara-store-test/repo/index\.json sha256=[0-9a-f]{64}\r?$", store_cli_update, re.M) is not None
+                and has_output_line(store_cli_update, "index2_rc=0")
+                and has_output_line(store_cli_update, "XYR_STORE_REFRESH repos=2 packages=4")
+                and has_output_line(store_cli_update, "refresh2_rc=0")
+                and has_output_line(store_cli_update, "XYR_STORE_PACKAGE id=org.xyldara.store.hello name=Store Hello version=0.2.0 permissions=storage status=update installed_version=0.1.0 signature=trusted:store-test.pem")
+                and has_output_line(store_cli_update, "XYR_STORE_UPDATED id=org.xyldara.store.hello from=0.1.0 to=0.2.0 file=/var/lib/xyldara/store/apps/org.xyldara.store.hello.xyldara")
+                and has_output_line(store_cli_update, "XYR_STORE_UPDATE updated=1 uptodate=0")
+                and has_output_line(store_cli_update, "update_rc=0")
+                and has_output_line(store_cli_update, "XYR_STORE_UPTODATE id=org.xyldara.store.hello version=0.2.0")
+                and has_output_line(store_cli_update, "XYR_STORE_UPDATE updated=0 uptodate=1")
+                and has_output_line(store_cli_update, "update_again_rc=0")
+                and has_output_line(store_cli_update, "update_one_rc=0")
+                and has_output_line(store_cli_update, "XYR_STORE_PACKAGE id=org.xyldara.store.hello name=Store Hello version=0.2.0 permissions=storage status=installed installed_version=0.2.0 signature=trusted:store-test.pem")
+                and re.search(r"^XYR_RUN_READY id=org\.xyldara\.store\.hello version=0\.2\.0 permissions=storage signature=trusted:store-test\.pem sandbox=bwrap pid=\d+\r?$", store_cli_update, re.M) is not None
+                and has_output_line(store_cli_update, "STORE_APP version=0.2.0 id=org.xyldara.store.hello signed=trusted")
+                and has_output_line(store_cli_update, "run2_rc=0")
+            )
+            store_tamper_ok = (
+                has_output_line(store_cli_tamper, "xyldara-store: repository index signature is not valid for any trusted key (repo: /tmp/xyldara-store-test/repo)")
+                and has_output_line(store_cli_tamper, "index_tamper_rc=4")
+                and has_output_line(store_cli_tamper, "xyldara-store: repository index is unsigned (repo: /tmp/xyldara-store-test/repo)")
+                and has_output_line(store_cli_tamper, "index_unsigned_rc=4")
+                and has_output_line(store_cli_tamper, "resign_rc=0")
+                and has_output_line(store_cli_tamper, "xyldara-store: package checksum does not match the repository index: org.xyldara.store.hello")
+                and has_output_line(store_cli_tamper, "pkg_tamper_rc=3")
+                and has_output_line(store_cli_tamper, "rogue_pack_rc=0")
+                and has_output_line(store_cli_tamper, "xyldara-store: package is not signed or not trusted: store-unsigned-0.1.0.xyldara")
+                and has_output_line(store_cli_tamper, "build_unsigned_rc=4")
+                and has_output_line(store_cli_tamper, "build_unsigned2_rc=4")
+                and re.search(r"^XYR_STORE_INDEX entries=2 signature=signed:store\.pem file=/tmp/xyldara-store-test/repo/index\.json sha256=[0-9a-f]{64}\r?$", store_cli_tamper, re.M) is not None
+                and has_output_line(store_cli_tamper, "rogue_index_rc=0")
+                and has_output_line(store_cli_tamper, "xyldara-store: package signature is not trusted: org.xyldara.store.rogue")
+                and has_output_line(store_cli_tamper, "rogue_install_rc=4")
+                and has_output_line(store_cli_tamper, "rogue_file=absent")
+                and has_output_line(store_cli_tamper, "restore_index_rc=0")
+                and re.search(r"^XYR_STORE_INDEX entries=1 signature=signed:store\.pem file=/tmp/xyldara-store-test/repo/index\.json sha256=[0-9a-f]{64}\r?$", store_cli_tamper, re.M) is not None
+            )
+            store_remove_ok = (
+                has_output_line(store_cli_remove, "XYR_STORE_INSTALLED id=org.xyldara.store.hello version=0.2.0 signature=trusted:store-test.pem file=/var/lib/xyldara/store/apps/org.xyldara.store.hello.xyldara")
+                and has_output_line(store_cli_remove, "reinstall_rc=0")
+                and has_output_line(store_cli_remove, "xyldara-store: removing packages needs the root account")
+                and has_output_line(store_cli_remove, "user_remove_rc=5")
+                and has_output_line(store_cli_remove, "xyldara-store: updating packages needs the root account")
+                and has_output_line(store_cli_remove, "user_update_rc=5")
+                and has_output_line(store_cli_remove, "XYR_STORE_REMOVED id=org.xyldara.store.hello")
+                and has_output_line(store_cli_remove, "remove_rc=0")
+                and has_output_line(store_cli_remove, "removed_file=absent")
+                and has_output_line(store_cli_remove, "XYR_STORE_PACKAGE id=org.xyldara.store.hello name=Store Hello version=0.2.0 permissions=storage status=available installed_version=none signature=trusted:store-test.pem")
+                and has_output_line(store_cli_remove, "list_after_rc=0")
+                and has_output_line(store_cli_remove, "xyldara-store: package is not installed: org.xyldara.store.hello")
+                and has_output_line(store_cli_remove, "remove_again_rc=5")
+                and has_output_line(store_cli_remove, "run_missing_rc=5")
+            )
+            store_clean_ok = (
+                has_output_line(store_cli_clean, store_live_repo_line)
+                and has_output_line(store_cli_clean, "XYR_STORE_REFRESH repos=1 packages=3")
+                and has_output_line(store_cli_clean, "clean_rc=0")
+                and has_output_line(store_cli_clean, "XYR_STORE_CATALOG repos=1 packages=3")
+                and has_output_line(store_cli_clean, "XYR_STORE_PACKAGE id=org.xyldara.xyr-probe name=XYR Sandbox Probe version=0.1.0 permissions=none status=available installed_version=none signature=trusted:xyldara-live.pem")
+                and has_output_line(store_cli_clean, "XYR_STORE_PACKAGE id=org.xyldara.xyr-probe-open name=XYR Open Probe version=0.1.0 permissions=network,storage status=available installed_version=none signature=trusted:xyldara-live.pem")
+                and has_output_line(store_cli_clean, "XYR_STORE_PACKAGE id=org.xyldara.xyr-sample name=XYR Sample version=0.1.0 permissions=graphics status=available installed_version=none signature=trusted:xyldara-live.pem")
+                and has_output_line(store_cli_clean, "store_test_clean=yes")
+                and has_output_line(store_cli_clean, "clean_list_rc=0")
+            )
+            store_cli_ok = (store_cli_setup_ok and store_read_ok and store_json_ok and store_install_ok
+                            and store_update_ok and store_tamper_ok and store_remove_ok and store_clean_ok)
+            store_cli_detail = (
+                "Xyldara Store CLI: live repo (3 packages, trusted:xyldara-live.pem) + temp repo (1 package, "
+                "trusted:store-test.pem) listed (text + JSON); non-root install refused (exit 5) while non-root refresh/list "
+                "worked; root installed hello 0.1.0 (file root:root 644, state recorded, run printed STORE_APP version=0.1.0 "
+                "in the sandbox); update moved 0.1.0 to 0.2.0 (updated=1) and a second update reported uptodate=1; tampered index "
+                "and unsigned index rejected (exit 4), same-size package tamper rejected (exit 3 checksum mismatch), unsigned "
+                "package rejected by build-index (exit 4), package whose signer key was removed from trust rejected at install "
+                "(exit 4); non-root remove/update refused (exit 5), remove deleted the file and state, second remove and run "
+                "refused (exit 5); cleanup restored 1 repo / 3 packages"
+                if store_cli_ok else
+                f"Store CLI mismatch: setup={store_cli_setup_ok} read={store_read_ok} json={store_json_ok} "
+                f"install={store_install_ok} update={store_update_ok} tamper={store_tamper_ok} "
+                f"remove={store_remove_ok} clean={store_clean_ok}")
+            check(names[78], store_cli_ok, store_cli_detail)
+
+            # ---- Xyldara Store window: lists the signed catalog (row 0 is
+            # org.xyldara.xyr-probe; rows are 96 px high at content y=108,
+            # 214, 320; row button center content (904, 156+106*i) -> screen
+            # (1044, 264+106*i); Refresh center screen (1068, 137); status line
+            # around screen y=552..570; content origin (140, 108)). ----
+            store_ppm = artifacts / "xyldara-store.ppm"
+            store_png = artifacts / "xyldara-store.png"
+            store_inst_ppm = artifacts / "xyldara-store-installed.ppm"
+            store_inst_png = artifacts / "xyldara-store-installed.png"
+            store_ref_ppm = artifacts / "xyldara-store-refreshed.ppm"
+            store_ref_png = artifacts / "xyldara-store-refreshed.png"
+            store_rm_ppm = artifacts / "xyldara-store-removed.ppm"
+            store_rm_png = artifacts / "xyldara-store-removed.png"
+            store_back_ppm = artifacts / "xyldara-store-desktop-back.ppm"
+            send(f"echo; XDG_RUNTIME_DIR={sess_rt} WAYLAND_DISPLAY={sess_wd} QT_QUICK_BACKEND=software "
+                 "/usr/local/bin/xyldara-store >/tmp/xyldara-store-gui.log 2>&1 & echo XYLDARA_STORE_BG")
+            store_proc = wait_proc("xyldara-store", 10.0)
+            time.sleep(2.0)
+            store_shot = qmp_screendump(str(store_ppm)) and store_ppm.is_file()
+            store_diff = 0.0
+            store_frame = None
+            store_png_ok = False
+            store_btn_red_before = -1
+            if store_shot:
+                ppm_to_png(store_ppm, store_png)
+                store_png_ok = store_png.stat().st_size > 8000
+                store_diff = ppm_diff_ratio(ppm, store_ppm)
+                store_frame = window_frame(store_ppm)
+                store_btn_red_before = color_pixels(store_ppm, 988, 246, 1100, 282, "red")
+            store_frame_ok = (
+                store_frame is not None
+                and 995 <= store_frame[2] - store_frame[0] <= 1005
+                and 580 <= store_frame[3] - store_frame[1] <= 590
+            )
+            store_inst_ok = False
+            store_ref_ok = False
+            store_rm_ok = False
+            store_inst_diff = 0.0
+            store_ref_diff = 0.0
+            store_rm_diff = 0.0
+            store_inst_red = store_ref_red = store_rm_red = -1
+            store_inst_green = store_ref_green = store_rm_green = -1
+            store_gui_list_install = ""
+            store_gui_run = ""
+            store_gui_list_remove = ""
+            if store_proc and store_shot and store_png_ok and store_diff >= 0.05 and store_frame_ok:
+                qmp_mouse(1044, 264)
+                time.sleep(1.6)
+                inst_shot = qmp_screendump(str(store_inst_ppm)) and store_inst_ppm.is_file()
+                if inst_shot:
+                    ppm_to_png(store_inst_ppm, store_inst_png)
+                    store_inst_diff = ppm_diff_ratio(store_ppm, store_inst_ppm)
+                    store_inst_red = color_pixels(store_inst_ppm, 988, 246, 1100, 282, "red")
+                    store_inst_green = color_pixels(store_inst_ppm, 164, 550, 1100, 574, "green")
+                    store_gui_list_install = strip_ansi(run_cmd(
+                        "echo; xyldara-store list; echo GUI_LIST_END", "GUI_LIST_END", timeout=15.0))
+                    store_gui_run = strip_ansi(run_cmd(
+                        "echo; test -f /var/lib/xyldara/store/apps/org.xyldara.xyr-probe.xyldara && echo gui_pkg_file=yes || echo gui_pkg_file=no; "
+                        "xyldara-store run org.xyldara.xyr-probe; echo gui_probe_rc=$?; echo GUI_RUN_END",
+                        "GUI_RUN_END", timeout=30.0))
+                store_inst_ok = (
+                    inst_shot and store_inst_diff >= 0.002 and store_inst_red <= 50 and store_inst_green > 20
+                    and store_inst_png.stat().st_size > 8000
+                    and has_output_line(store_gui_list_install, "XYR_STORE_PACKAGE id=org.xyldara.xyr-probe name=XYR Sandbox Probe version=0.1.0 permissions=none status=installed installed_version=0.1.0 signature=trusted:xyldara-live.pem")
+                    and has_output_line(store_gui_run, "gui_pkg_file=yes")
+                    and re.search(r"^XYR_RUN_READY id=org\.xyldara\.xyr-probe version=0\.1\.0 permissions=none signature=trusted:xyldara-live\.pem sandbox=bwrap pid=\d+\r?$", store_gui_run, re.M) is not None
+                    and has_output_line(store_gui_run, "XYR_PROBE_DONE")
+                    and has_output_line(store_gui_run, "gui_probe_rc=0")
+                )
+                qmp_mouse(1068, 137)
+                time.sleep(1.1)
+                ref_shot = qmp_screendump(str(store_ref_ppm)) and store_ref_ppm.is_file()
+                if ref_shot:
+                    ppm_to_png(store_ref_ppm, store_ref_png)
+                    store_ref_diff = ppm_diff_ratio(store_inst_ppm, store_ref_ppm)
+                    store_ref_green = color_pixels(store_ref_ppm, 164, 550, 1100, 574, "green")
+                    store_ref_red = color_pixels(store_ref_ppm, 988, 246, 1100, 282, "red")
+                store_ref_ok = (
+                    ref_shot and store_ref_diff >= 0.0005 and store_ref_green > 20 and store_ref_red <= 50
+                    and store_ref_png.stat().st_size > 8000
+                )
+                qmp_mouse(1044, 264)
+                time.sleep(1.6)
+                rm_shot = qmp_screendump(str(store_rm_ppm)) and store_rm_ppm.is_file()
+                if rm_shot:
+                    ppm_to_png(store_rm_ppm, store_rm_png)
+                    store_rm_diff = ppm_diff_ratio(store_ref_ppm, store_rm_ppm)
+                    store_rm_green = color_pixels(store_rm_ppm, 164, 550, 1100, 574, "green")
+                    store_rm_red = color_pixels(store_rm_ppm, 988, 246, 1100, 282, "red")
+                    store_gui_list_remove = strip_ansi(run_cmd(
+                        "echo; test -e /var/lib/xyldara/store/apps/org.xyldara.xyr-probe.xyldara && echo gui_pkg_removed=no || echo gui_pkg_removed=yes; "
+                        "xyldara-store list; echo GUI_REMOVE_END", "GUI_REMOVE_END", timeout=15.0))
+                store_rm_ok = (
+                    rm_shot and store_rm_diff >= 0.002 and store_rm_red > 500 and store_rm_green > 20
+                    and store_rm_png.stat().st_size > 8000
+                    and has_output_line(store_gui_list_remove, "gui_pkg_removed=yes")
+                    and has_output_line(store_gui_list_remove, "XYR_STORE_PACKAGE id=org.xyldara.xyr-probe name=XYR Sandbox Probe version=0.1.0 permissions=none status=available installed_version=none signature=trusted:xyldara-live.pem")
+                )
+            store_closed = False
+            store_back_diff = 1.0
+            if store_proc and store_shot:
+                qmp_key("alt", "f4")
+                store_closed = wait_gone("xyldara-store", 8.0)
+                if not store_closed:
+                    run_cmd("echo; pkill -x xyldara-store; sleep 1; echo XYLDARA_END", "XYLDARA_END", timeout=6.0)
+                time.sleep(1.2)
+                if qmp_screendump(str(store_back_ppm)) and store_back_ppm.is_file():
+                    store_back_diff = ppm_diff_ratio(ppm, store_back_ppm)
+            store_gui_ok = (store_proc and store_shot and store_png_ok and store_diff >= 0.05 and store_frame_ok
+                            and store_inst_ok and store_ref_ok and store_rm_ok and store_closed and store_back_diff < 0.02)
+            store_gui_detail = (
+                f"Xyldara Store window (frame {store_frame}): diff {store_diff:.1%} vs desktop; row 0 Install click "
+                f"(screen 1044,264) installed org.xyldara.xyr-probe (button red pixels {store_btn_red_before} -> {store_inst_red}, "
+                f"status green {store_inst_green}, screenshot diff {store_inst_diff:.1%}); xyldara-store list showed status=installed "
+                f"and `xyldara-store run` printed XYR_RUN_READY + XYR_PROBE_DONE (rc 0); Refresh click (screen 1068,137) refreshed "
+                f"the catalog (diff {store_ref_diff:.1%}, green {store_ref_green}); a second row 0 click removed the probe "
+                f"(file absent, status=available, diff {store_rm_diff:.1%}, red {store_rm_red}, green {store_rm_green}); Alt+F4 "
+                f"closed the window and returned to the desktop (diff {store_back_diff:.1%})"
+                if store_gui_ok else
+                f"Store window mismatch: proc={store_proc} shot={store_shot} diff={store_diff:.1%} frame={store_frame} "
+                f"frame_ok={store_frame_ok} install={store_inst_ok} refresh={store_ref_ok} remove={store_rm_ok} "
+                f"closed={store_closed} back_diff={store_back_diff:.1%}")
+            check(names[79], store_gui_ok, store_gui_detail)
 
             # Start launcher search box: F10 opens the launcher with the search
             # field focused (screen box 342..937, 628..659). Typing "fil"

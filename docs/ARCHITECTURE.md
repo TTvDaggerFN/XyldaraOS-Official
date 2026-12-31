@@ -22,7 +22,7 @@ builds the experience, services, runtime, and ecosystem.
 | Display protocol | Wayland | Active on tty1 |
 | Compositor / window management | `labwc` 0.20.3 (wlroots stacking compositor) | Runs on tty1 with SSD titlebars, default labwc key/mouse bindings, 4 virtual desktops; Xyldara theme in `/usr/share/themes/Xyldara/openbox-3/`. Drag-to-edge snapping (left/right half of the usable area), corner snapping (a quarter), top-edge maximize, and corner resizing (width and height together) are exercised by the boot test with the mouse |
 | Desktop technology | Qt 6 and QML | `xyldara-shell` (Qt Quick software rendering, Qt LayerShellQt) draws the desktop, top bar, and dock as layer-shell surfaces |
-| Applications | Qt 6 / QML | `xyldara-control`, `xyldara-files`, `xyldara-hwd` (Qt 6 Core) installed in `/usr/local/bin`; `xyldara-xyr` (Xyldara Runtime 0.1 preview) and the Qt Quick sample `xyldara-xyr-sample` (see `docs/XYR.md`) |
+| Applications | Qt 6 / QML | `xyldara-control`, `xyldara-files`, `xyldara-hwd` (Qt 6 Core), `xyldara-store` (Xyldara Store 0.1 preview), `xyldara-xyr` (Xyldara Runtime 0.1 preview), and the Qt Quick sample `xyldara-xyr-sample` installed in `/usr/local/bin` (see `docs/XYR.md` and `docs/STORE.md`) |
 | Graphics | virtio-gpu/DRM with wlroots pixman renderer and Mesa included; hardware GL/Vulkan not exercised | Software rendering only in tests |
 | CPU microcode / firmware | `intel-ucode`, `amd-ucode`, `linux-firmware` default set without `linux-firmware-amd` (1.5 GiB non-GPU AMD) | Installed in the live root (402 MiB of firmware) |
 | Hardware detection | `xyldara-hwd` + enabled oneshot `xyldara-hwd.service`; `/usr/local/bin/xyldara-hw-report` | Writes `/run/xyldara/hardware.json` at boot; `--json` and `--summary` for tools and consoles. `xyldara-hw-report` writes a hardware test bundle (`report.md`, `hardware.json`, `logs/`) for physical-machine runs; `getty@tty2.service` gives a text console next to the tty1 desktop |
@@ -34,11 +34,13 @@ builds the experience, services, runtime, and ecosystem.
 ## 0.7.0 desktop session
 
 - Sources: `linux/shell/` (`src/main.cpp`, `qml/main.qml`, `qml/XyldaraButton.qml`,
-  `qml/XyldaraChip.qml`), `linux/settings/`, `linux/files/`, `linux/hwd/`, and
-  `linux/login/` (`xyldara-lockscreen`). `build-iso.sh` compiles each component
-  with CMake in the Arch build environment and installs
-  `/usr/local/bin/xyldara-shell|xyldara-control|xyldara-files|xyldara-hwd|xyldara-lockscreen`
-  plus QML files under `/usr/share/xyldara/{shell,settings,files}/`
+  `qml/XyldaraChip.qml`), `linux/settings/`, `linux/files/`, `linux/store/`,
+  `linux/hwd/`, and `linux/login/` (`xyldara-lockscreen`). `build-iso.sh`
+  compiles each component with CMake in the Arch build environment and
+  installs
+  `/usr/local/bin/xyldara-shell|xyldara-control|xyldara-files|xyldara-store|xyldara-hwd|xyldara-lockscreen`
+  (plus `xyldara-xyr` and `xyldara-xyr-sample`) and QML files under
+  `/usr/share/xyldara/{shell,settings,files,store}/`
   (including the shared `XyldaraEmblem.qml` brand component) and the
   `xyldara-login` shell script. Original SVG brand assets are installed in
   `/usr/share/xyldara/branding/` and as `/usr/share/icons/hicolor/scalable/apps/xyldara-app-icon.svg`.
@@ -297,7 +299,14 @@ builds the experience, services, runtime, and ecosystem.
   sandbox=bwrap pid=...` before starting a sandboxed package (errors go to
   stderr as `xyldara-xyr: <message>` with exit codes 2 usage, 3 invalid
   package, 4 untrusted, 5 sandbox failed); the sample prints `XYR_SAMPLE_READY
-  id=org.xyldara.xyr-sample version=0.1.0 platform=wayland`.
+  id=org.xyldara.xyr-sample version=0.1.0 platform=wayland`. `xyldara-store`
+  prints `XYR_STORE_REPO`, `XYR_STORE_REFRESH`, `XYR_STORE_CATALOG`,
+  `XYR_STORE_PACKAGE`, `XYR_STORE_INFO`, `XYR_STORE_INSTALLED`,
+  `XYR_STORE_UPDATED`, `XYR_STORE_UPTODATE`, `XYR_STORE_UPDATE`,
+  `XYR_STORE_REMOVED`, and `XYR_STORE_INDEX` markers for the catalog and
+  package actions (errors go to stderr as `xyldara-store: <message>` with
+  exit codes 2 usage, 3 invalid repository/index or package mismatch, 4
+  untrusted signature, 5 operation failed).
 
 ## Planned layers (later releases)
 
@@ -341,7 +350,29 @@ builds the experience, services, runtime, and ecosystem.
   quarantine, logs, and update verification inside established Linux security
   mechanisms. Not started.
 - **Xyldara Store:** signed repositories, discovery, install/update/remove.
-  Not started.
+  0.1 preview (done in QEMU): `xyldara-store` (`linux/store/`) reads local
+  repository directories from `/etc/xyldara/store/sources.conf`, accepts only
+  indexes signed with Ed25519 (`index.json.sig`) by a key in
+  `/etc/xyldara/store/trusted/*.pem`, and checks each package's size and
+  SHA-256 against the signed index plus `xyldara-xyr verify` before copying
+  it to `/var/lib/xyldara/store/apps/<id>.xyldara` and recording it in
+  `/var/lib/xyldara/store/installed.json`. Install, update, and remove need
+  root; catalog reads and `run` work as a normal user. The ISO build packs a
+  signed repository (`XYLDARA OS Live Repository`: `XYR Sample`, `XYR Sandbox
+  Probe`, signed `XYR Open Probe`) and installs `xyldara-live.pem` as the
+  trusted index key. CLI `refresh`, `list`, `info`, `install`, `update`,
+  `remove`, `run`, and `build-index --sign`; Qt Quick window with catalog
+  rows, state badges, Install/Update/Remove buttons, Refresh, and a status
+  line. QEMU tests: CLI check (text/JSON catalog, non-root refusal, install,
+  update, remove, sandboxed run, tampered index, unsigned index, same-size
+  package tamper, unsigned package in `build-index`, untrusted package signer,
+  cleanup) and window check (open, row 0 Install of
+  `org.xyldara.xyr-probe`, `xyldara-store run` in the sandbox, Refresh, row 0
+  Remove, Alt+F4 back to the desktop). Limits: local repository directories
+  only (no remote transport or download UI), RAM-only installs on the live
+  ISO, no Start launcher row or dock button yet, no dependencies or rollback,
+  no key rotation or revocation list, and no permission prompt UI. Design,
+  markers, and tests: `docs/STORE.md`.
 
 ## Module boundaries
 

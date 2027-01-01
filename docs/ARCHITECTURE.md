@@ -289,9 +289,10 @@ builds the experience, services, runtime, and ecosystem.
   stderr and the kernel log (stderr reaches the journal through `logger -t
   xyldara-shell` for both accounts). `xyldara-lockscreen` prints
   `XYLDARA_LOGIN_READY version=0.7.0 mode=login compositor=labwc user=root
-  accounts=root,xyldara image=live` (`image=installed` on an installed system;
-  the login screen hint reads "Developer preview live image" or "Installed
-  system · preview accounts") / `XYLDARA_LOGIN_FAILED ... user=<selected>` /
+  accounts=root,xyldara image=live` (`image=installed` on an installed system,
+  where the installer's user is the only account in the picker because root is
+  locked; the login screen hint reads "Developer preview live image" or
+  "Installed system · sign in with your account") / `XYLDARA_LOGIN_FAILED ... user=<selected>` /
   `XYLDARA_LOGIN_SUCCESS ... user=<selected>` in login mode and
   `XYLDARA_LOCK_ACTIVE version=0.7.0 mode=lock compositor=labwc user=root` /
   `XYLDARA_LOCK_FAILED` / `XYLDARA_LOCK_UNLOCKED` in lock mode (stderr and
@@ -499,34 +500,43 @@ builds the experience, services, runtime, and ecosystem.
   the running live system to a blank whole disk of at least 8 GiB. Safety:
   root needed; mounted disks, the live boot medium, partitions, read-only
   disks, virtual/loop devices, and disks under 8 GiB are refused before any
-  write; `--confirm-erase DEV` must equal `--disk DEV`. Twelve steps:
-  validate, wipe (`wipefs`), GPT (`sfdisk`: 512 MiB EFI System + ext4 root),
-  `mkfs.fat -F 32` `XYLDARA_ESP`, `mkfs.ext4` `xyldara-root`, mount under
+  write; `--confirm-erase DEV` must equal `--disk DEV`; `--user NAME
+  --password PASS` are required. Thirteen steps: validate, wipe (`wipefs`),
+  GPT (`sfdisk`: 512 MiB EFI System + ext4 root), `mkfs.fat -F 32`
+  `XYLDARA_ESP`, `mkfs.ext4` `xyldara-root`, mount under
   `/run/xyldara-installer/target` (+ `/efi`), `cp -a /run/archiso/airootfs`,
   configure (hostname `xyldara`, remove `archiso.conf` and old
-  `/etc/machine-id`, `/etc/fstab` by UUID, `/etc/os-release` symlink),
+  `/etc/machine-id`, `/etc/fstab` by UUID, `/etc/os-release` symlink,
+  installed `/etc/motd`), user (remove preview account `xyldara` and
+  `/home/xyldara`, `useradd -m -G wheel,seat,audio,video,input,render NAME`,
+  `chmod 700` home, `passwd -l root`, `/etc/sudoers.d/10-xyldara-wheel`
+  `%wheel ALL=(ALL:ALL) ALL`, password through `chpasswd` on stdin),
   `arch-chroot` `systemd-machine-id-setup && mkinitcpio -k <kver> -S autodetect
   -g /boot/initramfs-linux.img`, systemd-boot on the ESP
   (`/EFI/BOOT/BOOTX64.EFI`, `/EFI/systemd/systemd-bootx64.efi`, kernel and
   initramfs under `/xyldara/`, `loader.conf`, entry `xyldara.conf` with
   `root=UUID=<root> rw console=tty0 console=ttyS0,115200 quiet loglevel=3`),
   write `/etc/xyldara/install.json`, sync and unmount. The 1000×560 window
-  shows live facts, the plan, up to 3 disks, and the 12 steps;
-  **Install XYLDARA OS** opens the confirmation overlay (**Cancel** writes
-  nothing; **Erase and install** runs the install). CLI `version`, `help`,
-  `info [--json]`, `disks [--json]`, `plan [--disk DEV] [--json]`, `install
-  --disk DEV --confirm-erase DEV [--json]`; exit 0 ok, 2 usage, 3 operation
-  failed. `yee-installer` alias, desktop entry `xyldara-installer.desktop`,
-  report JSON `/run/xyldara/installer-report.json`. The installed system's
-  login screen hint reads "Installed system · preview accounts · root:
-  xyldara · xyldara: xyldarauser" (from `/etc/xyldara/install.json`) and
-  `XYLDARA_LOGIN_READY` logs `image=installed`. QEMU tests: CLI check,
-  window check, and installed boot check (target disk alone, fresh OVMF
-  variables, `root=UUID` ext4 root, vfat `/efi`, login screen with the
-  installed label, clean power-off). Limits: erases the whole disk, live rootfs only (no
-  encryption, dual boot, swap, custom hostname/user setup, preview accounts
-  stay), UEFI only, no Start launcher row, not in the Defender baseline,
-  QEMU only. See `docs/INSTALLER.md`.
+  shows live facts, the plan, up to 3 disks, and the 13 steps;
+  **Install XYLDARA OS** opens the account confirmation overlay (user name,
+  password, confirm password; **Cancel** writes nothing; **Erase and
+  install** runs the install). CLI `version`, `help`, `info [--json]`,
+  `disks [--json]`, `plan [--disk DEV] [--json]`, `install --disk DEV
+  --confirm-erase DEV --user NAME --password PASS [--json]`; exit 0 ok, 2
+  usage, 3 operation failed. `yee-installer` alias, desktop entry
+  `xyldara-installer.desktop`, report JSON
+  `/run/xyldara/installer-report.json`. The installed system's login screen
+  hint reads "Installed system · sign in with your account" (from
+  `/etc/xyldara/install.json`) and `XYLDARA_LOGIN_READY` logs
+  `image=installed` with only the created user in `accounts=`. QEMU tests:
+  CLI check (including invalid credential refusals), window check (typed
+  account in the dialog), and installed boot check (target disk alone, fresh
+  OVMF variables, `root=UUID` ext4 root, vfat `/efi`, created user with sudo,
+  root locked, preview account gone, login picker shows only the new user,
+  clean power-off). Limits: erases the whole disk, live rootfs only (no
+  encryption, dual boot, swap, or custom hostname; one chosen user account,
+  root locked), UEFI only, no Start launcher row, not in the Defender
+  baseline, QEMU only. See `docs/INSTALLER.md`.
 - **Xyldara Store:** signed repositories, discovery, install/update/remove.
   0.1 preview (done in QEMU): `xyldara-store` (`linux/store/`) reads local
   repository directories from `/etc/xyldara/store/sources.conf`, accepts only

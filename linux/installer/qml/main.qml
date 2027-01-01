@@ -4,9 +4,12 @@
 // panel: x 16..344, y 70..502. Right "Target disk / Install progress" panel:
 // x 360..984, y 70..502. Install button center window (472, 456) -> screen
 // (612, 564). Disk row 0 center window (672, 126) -> screen (812, 234).
-// Confirmation dialog: window x 250..750, y 140..400; Cancel center window
-// (380, 354) -> screen (520, 462); Erase and install center window (600, 354)
-// -> screen (740, 462). Footer: y 516..560 (status text screen x 164..900).
+// Confirmation dialog: window x 250..750, y 84..454. Account fields in the
+// dialog: user name center window (373, 235) -> screen (513, 343); password
+// center window (604, 235) -> screen (744, 343); confirm password center
+// window (373, 291) -> screen (513, 399). Cancel center window (380, 402) ->
+// screen (520, 510); Erase and install center window (600, 402) -> screen
+// (740, 510). Footer: y 516..560 (status text screen x 164..900).
 import QtQuick
 import QtQuick.Window
 
@@ -121,6 +124,14 @@ Window {
             win.statusMessage = "Installer backend error."
         }
     }
+    function openConfirm() {
+        if (win.busy || win.selectedPath === "") return
+        userField.text = ""
+        passField.text = ""
+        confirmField.text = ""
+        win.page = "confirm"
+        userField.forceActiveFocus()
+    }
     function confirmInstall() {
         if (win.busy || win.selectedPath === "") return
         win.page = "main"
@@ -131,7 +142,8 @@ Window {
         resetSteps()
         var r = null
         try {
-            r = JSON.parse(installer.install(win.selectedPath))
+            r = JSON.parse(installer.install(win.selectedPath, userField.text,
+                                             passField.text, confirmField.text))
         } catch (e) {
             r = null
         }
@@ -159,6 +171,7 @@ Window {
         ListElement { name: "mount"; label: "Mount target"; stateText: "—"; stateCode: 0 }
         ListElement { name: "copy_rootfs"; label: "Copy live system"; stateText: "—"; stateCode: 0 }
         ListElement { name: "configure"; label: "Configure system"; stateText: "—"; stateCode: 0 }
+        ListElement { name: "user"; label: "Create user account"; stateText: "—"; stateCode: 0 }
         ListElement { name: "initramfs"; label: "Build initramfs"; stateText: "—"; stateCode: 0 }
         ListElement { name: "bootloader"; label: "Install systemd-boot"; stateText: "—"; stateCode: 0 }
         ListElement { name: "manifest"; label: "Write install manifest"; stateText: "—"; stateCode: 0 }
@@ -480,8 +493,8 @@ Window {
         Repeater {
             model: stepModel
             delegate: Item {
-                x: 16 + Math.floor(index / 6) * 304
-                y: 208 + (index % 6) * 22
+                x: 16 + Math.floor(index / 7) * 304
+                y: 208 + (index % 7) * 22
                 width: 286
                 height: 20
                 Text {
@@ -524,7 +537,7 @@ Window {
             label: win.installed ? "Install again" : "Install XYLDARA OS"
             primary: true
             enabled: !win.busy && win.selectedPath !== ""
-            onClicked: win.page = "confirm"
+            onClicked: win.openConfirm()
         }
         Text {
             x: 224
@@ -532,7 +545,7 @@ Window {
             width: 384
             height: 44
             wrapMode: Text.WordWrap
-            text: "Preview installer. Preview credentials stay. The selected disk is erased after you confirm."
+            text: "Preview installer. You set the user name and password in the next step. The selected disk is erased after you confirm."
             color: "#6E7783"
             font.family: "DejaVu Sans"
             font.pixelSize: 10
@@ -594,9 +607,9 @@ Window {
         }
         Rectangle {
             x: 250
-            y: 140
+            y: 84
             width: 500
-            height: 260
+            height: 370
             radius: 12
             color: "#171A1F"
             border.width: 1
@@ -604,7 +617,7 @@ Window {
 
             Text {
                 x: 28
-                y: 22
+                y: 18
                 width: 444
                 wrapMode: Text.WordWrap
                 text: "Erase " + win.selectedPath + " and install XYLDARA OS?"
@@ -615,31 +628,145 @@ Window {
             }
             Text {
                 x: 28
-                y: 66
+                y: 50
                 width: 444
                 wrapMode: Text.WordWrap
                 text: "All data on " + win.selectedPath + " ("
                       + (win.planDisk && win.planDisk.sizeText ? win.planDisk.sizeText : "") + ") will be erased. "
                       + "New layout: GPT, 512 MiB EFI system partition (FAT32) and an ext4 root filesystem. "
-                      + "The installed system keeps the preview credentials."
+                      + "The installer creates your user account and locks the preview accounts."
                 color: "#C9D1DB"
                 font.family: "DejaVu Sans"
-                font.pixelSize: 12
+                font.pixelSize: 11
             }
             Text {
                 x: 28
-                y: 152
+                y: 118
+                text: "USER NAME"
+                color: "#8E98A6"
+                font.family: "DejaVu Sans"
+                font.pixelSize: 9
+                font.weight: Font.DemiBold
+            }
+            Rectangle {
+                x: 28
+                y: 136
+                width: 190
+                height: 30
+                radius: 6
+                color: "#101317"
+                border.width: 1
+                border.color: userField.activeFocus ? "#C62828" : "#343B46"
+                // User name field center window (373, 235) -> screen (513, 343)
+                TextInput {
+                    id: userField
+                    anchors.fill: parent
+                    anchors.leftMargin: 10
+                    anchors.rightMargin: 10
+                    verticalAlignment: TextInput.AlignVCenter
+                    color: "#F2F4F7"
+                    font.family: "DejaVu Sans"
+                    font.pixelSize: 12
+                    selectionColor: "#7A1F1F"
+                    selectedTextColor: "#FFFFFF"
+                    clip: true
+                    KeyNavigation.tab: passField
+                }
+            }
+            Text {
+                x: 236
+                y: 118
+                text: "PASSWORD"
+                color: "#8E98A6"
+                font.family: "DejaVu Sans"
+                font.pixelSize: 9
+                font.weight: Font.DemiBold
+            }
+            Rectangle {
+                x: 236
+                y: 136
+                width: 236
+                height: 30
+                radius: 6
+                color: "#101317"
+                border.width: 1
+                border.color: passField.activeFocus ? "#C62828" : "#343B46"
+                // Password field center window (604, 235) -> screen (744, 343)
+                TextInput {
+                    id: passField
+                    anchors.fill: parent
+                    anchors.leftMargin: 10
+                    anchors.rightMargin: 10
+                    verticalAlignment: TextInput.AlignVCenter
+                    color: "#F2F4F7"
+                    font.family: "DejaVu Sans"
+                    font.pixelSize: 12
+                    echoMode: TextInput.Password
+                    selectionColor: "#7A1F1F"
+                    selectedTextColor: "#FFFFFF"
+                    clip: true
+                    KeyNavigation.tab: confirmField
+                }
+            }
+            Text {
+                x: 28
+                y: 174
+                text: "CONFIRM PASSWORD"
+                color: "#8E98A6"
+                font.family: "DejaVu Sans"
+                font.pixelSize: 9
+                font.weight: Font.DemiBold
+            }
+            Rectangle {
+                x: 28
+                y: 192
+                width: 190
+                height: 30
+                radius: 6
+                color: "#101317"
+                border.width: 1
+                border.color: confirmField.activeFocus ? "#C62828" : "#343B46"
+                // Confirm password field center window (373, 291) -> screen (513, 399)
+                TextInput {
+                    id: confirmField
+                    anchors.fill: parent
+                    anchors.leftMargin: 10
+                    anchors.rightMargin: 10
+                    verticalAlignment: TextInput.AlignVCenter
+                    color: "#F2F4F7"
+                    font.family: "DejaVu Sans"
+                    font.pixelSize: 12
+                    echoMode: TextInput.Password
+                    selectionColor: "#7A1F1F"
+                    selectedTextColor: "#FFFFFF"
+                    clip: true
+                }
+            }
+            Text {
+                x: 236
+                y: 190
+                width: 236
+                height: 40
+                wrapMode: Text.WordWrap
+                text: "8+ characters (letters, digits, symbols; no space or ':'). Root is locked; this user gets sudo."
+                color: "#6E7783"
+                font.family: "DejaVu Sans"
+                font.pixelSize: 9
+            }
+            Text {
+                x: 28
+                y: 236
                 width: 444
                 wrapMode: Text.WordWrap
                 text: "This cannot be undone. The live image stays in RAM until you power off."
                 color: "#E0A861"
                 font.family: "DejaVu Sans"
-                font.pixelSize: 11
+                font.pixelSize: 10
             }
-            // Cancel center window (380, 354) -> screen (520, 462)
+            // Cancel center window (380, 402) -> screen (520, 510)
             InstallerButton {
                 x: 40
-                y: 196
+                y: 300
                 width: 180
                 height: 36
                 label: "Cancel"
@@ -647,10 +774,10 @@ Window {
                 enabled: !win.busy
                 onClicked: win.page = "main"
             }
-            // Erase and install center window (600, 354) -> screen (740, 462)
+            // Erase and install center window (600, 402) -> screen (740, 510)
             InstallerButton {
                 x: 240
-                y: 196
+                y: 300
                 width: 220
                 height: 36
                 label: "Erase and install"

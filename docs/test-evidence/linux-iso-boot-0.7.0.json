@@ -1,11 +1,11 @@
 {
   "iso": "/workspace/chats/8207515a5ea64b463d6ad46a/build/iso-out/xyldaraos-0.7.0-dev-x86_64.iso",
-  "iso_sha256": "a00ef94355f6035aaf9b7076e38a9cc969a6749c2081aa9ef310c116d8f6995d",
+  "iso_sha256": "f818a6b8a60f6b1606a052f89505b239deacfb5d983eb65e931ebfd7d7dd9c80",
   "emulator": "qemu-system-x86_64",
   "firmware": "/workspace/homes/8207515a5ea64b463d6ad46a/toolchain/root/usr/share/OVMF",
   "acceleration": "kvm",
   "suite": "linux-iso-boot",
-  "duration_seconds": 1482.44,
+  "duration_seconds": 1639.99,
   "failures": [],
   "checks": [
     {
@@ -81,7 +81,7 @@
     {
       "name": "The login screen ignores typing until the password field is clicked, then rejects a wrong password",
       "ok": true,
-      "detail": "click outside unfocused the field (diff 0.17%), typing ignored=True, click on field focused it (diff 0.17%); wrong password rejected by PAM, login screen stayed up, error shown (diff 2.19%)"
+      "detail": "click outside unfocused the field (diff 0.17%), typing ignored=True, click on field focused it (diff 0.34%); wrong password rejected by PAM, login screen stayed up, error shown (diff 2.14%)"
     },
     {
       "name": "The login screen session picker selects xyldara: PAM rejects root's password for xyldara and accepts xyldara's password, starting the session as xyldara",
@@ -91,22 +91,22 @@
     {
       "name": "The xyldara desktop runs as xyldara (labwc, xyldara-shell, PipeWire, runtime dir)",
       "ok": true,
-      "detail": "xyldara session processes owned by xyldara (labwc, xyldara-shell, pipewire, wireplumber), HOME=/home/xyldara, XDG_RUNTIME_DIR=/run/user/1000 (mode 700), xyldara desktop 1280x800 lit=30.81% (saved as xyldara-desktop-xyldara.png)"
+      "detail": "xyldara session processes owned by xyldara (labwc, xyldara-shell, pipewire, wireplumber), HOME=/home/xyldara, XDG_RUNTIME_DIR=/run/user/1000 (mode 700), xyldara desktop 1280x800 lit=30.72% (saved as xyldara-desktop-xyldara.png)"
     },
     {
       "name": "XYR runs the signed Qt Quick sample package from the xyldara desktop session as a xyldara-owned labwc window (Wayland socket /run/user/1000, no root)",
       "ok": true,
-      "detail": "XYR sample window on the xyldara desktop from the non-root xyldara session: ready marker seen, window diff 14.9% vs xyldara desktop (saved as xyldara-xyr-sample-xyldara.png); xyldara-owned sample and xyldara-xyr processes, sandbox env HOME=/home/app, WAYLAND_DISPLAY=/run/xyr/wayland-0, XYR_PERMISSIONS=graphics, XYR_SIGNED=trusted; Alt+F4 closed the app and returned to the xyldara desktop (diff 0.0%)"
+      "detail": "XYR sample window on the xyldara desktop from the non-root xyldara session: ready marker seen, window diff 14.8% vs xyldara desktop (saved as xyldara-xyr-sample-xyldara.png); xyldara-owned sample and xyldara-xyr processes, sandbox env HOME=/home/app, WAYLAND_DISPLAY=/run/xyr/wayland-0, XYR_PERMISSIONS=graphics, XYR_SIGNED=trusted; Alt+F4 closed the app and returned to the xyldara desktop (diff 0.0%)"
     },
     {
       "name": "Per-user Settings run as xyldara: clock format, keyboard layout, and proxy stay in /home/xyldara, the xyldara shell follows the xyldara clock, and system-wide changes need root",
       "ok": true,
-      "detail": "Settings opened as xyldara from the Start launcher (window diff 31.73%, xyldara-control owner xyldara); CLI as xyldara: perUser=True, system-wide hostname/time zone/language refused (host still xyldara-live, tz UTC); Deutsch chip click -> /home/xyldara/.config/xyldara/keyboard.conf layout=de (xyldara:xyldara), /etc/vconsole.conf KEYMAP=de lines 0, JSON keyboard 'de', green message pixels 769, UI diff 0.48%; proxy field + Apply click -> /home/xyldara/.config/xyldara/proxy.conf http_proxy/https_proxy=http://proxy.lab:8080 (xyldara:xyldara), /etc/xyldara/proxy.conf and /etc/profile.d/xyldara-proxy.sh not written, JSON proxy 'http://proxy.lab:8080', green pixels 781, UI diff 11.53%; CLI rejects ftp:// and empty: ok; Display 24-hour click -> xyldara-shell top bar clock 195 -> 238 bright pixels, pill x 1002 -> 981, top bar changed pixels 1679, /home/xyldara/.config/xyldara/display.conf clock24=0 (xyldara:xyldara), /etc/xyldara/display.conf clock24=0 lines 0, JSON clock24=False, path '/home/xyldara/.config/xyldara/display.conf'; xyldara session audio available=True outputs=1, wlr-randr display 1280x800 scale 1; Alt+F4 closed Settings (desktop diff 0.24%); flags peruser=True deny=True open=True kb=True px=True ck=True closed=True audio=True disp=True"
+      "detail": "Settings opened as xyldara from the Start launcher (window diff 31.70%, xyldara-control owner xyldara); CLI as xyldara: perUser=True, system-wide hostname/time zone/language refused (host still xyldara-live, tz UTC); Deutsch chip click -> /home/xyldara/.config/xyldara/keyboard.conf layout=de (xyldara:xyldara), /etc/vconsole.conf KEYMAP=de lines 0, JSON keyboard 'de', green message pixels 769, UI diff 0.48%; proxy field + Apply click -> /home/xyldara/.config/xyldara/proxy.conf http_proxy/https_proxy=http://proxy.lab:8080 (xyldara:xyldara), /etc/xyldara/proxy.conf and /etc/profile.d/xyldara-proxy.sh not written, JSON proxy 'http://proxy.lab:8080', green pixels 781, UI diff 11.54%; CLI rejects ftp:// and empty: ok; Display 24-hour click -> xyldara-shell top bar clock 222 -> 223 bright pixels, pill x 1002 -> 981, top bar changed pixels 1682, /home/xyldara/.config/xyldara/display.conf clock24=0 (xyldara:xyldara), /etc/xyldara/display.conf clock24=0 lines 0, JSON clock24=False, path '/home/xyldara/.config/xyldara/display.conf'; xyldara session audio available=True outputs=1, wlr-randr display 1280x800 scale 1; Alt+F4 closed Settings (desktop diff 0.24%); flags peruser=True deny=True open=True kb=True px=True ck=True closed=True audio=True disp=True"
     },
     {
       "name": "A second xyldara sign-in applies the per-user keyboard layout, proxy, and clock; ending the xyldara session returns to the login screen",
       "ok": true,
-      "detail": "ended the xyldara session (XYLDARA_SESSION_END user=xyldara, login screen back diff 0.33%, no xyldara process); clicked the xyldara chip and signed in again: xyldara-shell environment has http_proxy/https_proxy/HTTP_PROXY/HTTPS_PROXY=http://proxy.lab:8080, user labwc environment XKB_DEFAULT_LAYOUT=de lines 1, xyldara desktop 1280x800, top bar clock 195 -> 221 bright pixels (12-hour, pill x 1002 -> 981, top bar changed pixels 1649); ended the second session: login screen back=True, no xyldara process=True"
+      "detail": "ended the xyldara session (XYLDARA_SESSION_END user=xyldara, login screen back diff 0.16%, no xyldara process); clicked the xyldara chip and signed in again: xyldara-shell environment has http_proxy/https_proxy/HTTP_PROXY/HTTPS_PROXY=http://proxy.lab:8080, user labwc environment XKB_DEFAULT_LAYOUT=de lines 1, xyldara desktop 1280x800, top bar clock 222 -> 248 bright pixels (12-hour, pill x 1002 -> 981, top bar changed pixels 1687); ended the second session: login screen back=True, no xyldara process=True"
     },
     {
       "name": "The session picker signs in as root after the xyldara sessions and starts the root desktop session",
@@ -136,12 +136,12 @@
     {
       "name": "The XYLDARA OS desktop renders over labwc (1280x800 screendump)",
       "ok": true,
-      "detail": "1280x800, lit=30.81%, accent=0.30%, bright=2.48%"
+      "detail": "1280x800, lit=30.72%, accent=0.30%, bright=2.39%"
     },
     {
       "name": "Start launcher opens with F10 (labwc keybind -> xyldara-shell)",
       "ok": true,
-      "detail": "lit 30.81% -> 46.38%"
+      "detail": "lit 30.72% -> 46.29%"
     },
     {
       "name": "Enter in the Start launcher opens Xyldara Control as a labwc window",
@@ -161,7 +161,7 @@
     {
       "name": "The mouse Wi-Fi button in Xyldara Control turns the Wi-Fi radio off and on",
       "ok": true,
-      "detail": "Wi-Fi click -> radio off=True (UI diff 0.8%), click again -> radio on=True (UI diff 0.05%)"
+      "detail": "Wi-Fi click -> radio off=True (UI diff 0.8%), click again -> radio on=True (UI diff 0.06%)"
     },
     {
       "name": "Alt+F4 closes the Settings window and returns to the desktop",
@@ -171,7 +171,7 @@
     {
       "name": "XYR runs the signed Qt Quick sample package in the sandbox as a labwc window (Wayland)",
       "ok": true,
-      "detail": "XYR sample window from the signed .xyldara package inside bwrap: ready marker seen, window diff 14.9% vs desktop (saved as xyldara-xyr-sample.png); sandbox env HOME=/home/app, WAYLAND_DISPLAY=/run/xyr/wayland-0, XYR_PERMISSIONS=graphics, XYR_SIGNED=trusted (True); Alt+F4 closed the app and xyldara-xyr and returned to the desktop (diff 0.0%)"
+      "detail": "XYR sample window from the signed .xyldara package inside bwrap: ready marker seen, window diff 14.8% vs desktop (saved as xyldara-xyr-sample.png); sandbox env HOME=/home/app, WAYLAND_DISPLAY=/run/xyr/wayland-0, XYR_PERMISSIONS=graphics, XYR_SIGNED=trusted (True); Alt+F4 closed the app and xyldara-xyr and returned to the desktop (diff 0.0%)"
     },
     {
       "name": "Xyldara Store installs, updates, and removes signed packages from signed repositories (CLI): signer trust, tamper rejection, and root-only changes",
@@ -191,7 +191,7 @@
     {
       "name": "Xyldara Browser window shows the private start page, blocks a tracker request, navigates with the address bar and Back/Forward/Home buttons, opens the privacy dashboard, clears data, and returns to the desktop",
       "ok": true,
-      "detail": "Xyldara Browser window (frame (139, 82, 1140, 667), Qt WebEngine): a data: page with a blocked tracker request loaded (blocked=1, XYLDARA_BROWSER_BLOCKED marker, page green pixels 381387, diff 47.5% vs desktop); Home (screen 409,190) opened xyldara://start (red bar 4907, green badge 6664, address text 261, diff 20.2%); Privacy (1068,137) opened the privacy dashboard (blue bar 4907, diff 4.5%); Back (192,190) and Forward (262,190) reloaded start and privacy; a click in the address bar with the typed address xyldara://about and Enter opened the about page (amber bar brightness 4907, diff 4.1%); Clear (964,137) printed XYLDARA_BROWSER_CLEAR and the status line stayed green (693); Alt+F4 closed the window and returned to the desktop (diff 0.0%)"
+      "detail": "Xyldara Browser window (frame (139, 82, 1140, 667), Qt WebEngine): a data: page with a blocked tracker request loaded (blocked=1, XYLDARA_BROWSER_BLOCKED marker, page green pixels 381387, diff 47.5% vs desktop); Home (screen 409,190) opened xyldara://start (red bar 4907, green badge 6664, address text 261, diff 20.1%); Privacy (1068,137) opened the privacy dashboard (blue bar 4907, diff 4.5%); Back (192,190) and Forward (262,190) reloaded start and privacy; a click in the address bar with the typed address xyldara://about and Enter opened the about page (amber bar brightness 4907, diff 4.1%); Clear (964,137) printed XYLDARA_BROWSER_CLEAR and the status line stayed green (693); Alt+F4 closed the window and returned to the desktop (diff 0.0%)"
     },
     {
       "name": "Xyldara Defender scans files with a signed signature database, verifies the signed integrity baseline, quarantines, restores, and deletes files, and keeps an audit log (CLI)",
@@ -201,7 +201,7 @@
     {
       "name": "Xyldara Defender window scans a folder, quarantines and restores a detected file, runs the integrity check, and returns to the desktop",
       "ok": true,
-      "detail": "Xyldara Defender window (frame (139, 82, 1140, 667), Qt Quick): ready; Scan (screen 1068,190) checked 3 files and listed 2 detections (red Quarantine buttons 3133/3133, diff 6.9% vs initial); Quarantine (676,294) moved hash.txt to quarantine (id q1798823572-6194, row 1 button red 0, green status 473, diff 5.8%); Restore (1054,294) returned hash.txt to the scan folder (green status 393, diff 2.2%); Integrity check (936,190) printed ok=1 checked=29 (green status 868, footer changed pixels 1534); Alt+F4 closed the window and returned to the desktop (diff 0.0%)"
+      "detail": "Xyldara Defender window (frame (139, 82, 1140, 667), Qt Quick): ready; Scan (screen 1068,190) checked 3 files and listed 2 detections (red Quarantine buttons 3133/3133, diff 6.9% vs initial); Quarantine (676,294) moved hash.txt to quarantine (id q1798836085-5717, row 1 button red 0, green status 473, diff 5.8%); Restore (1054,294) returned hash.txt to the scan folder (green status 393, diff 2.2%); Integrity check (936,190) printed ok=1 checked=29 (green status 868, footer changed pixels 1534); Alt+F4 closed the window and returned to the desktop (diff 0.0%)"
     },
     {
       "name": "Xyldara AI OS integration answers OS facts, time, arithmetic, text counts, and capability limits offline with read-only tools and stays local-only (CLI)",
@@ -216,12 +216,12 @@
     {
       "name": "Xyldara Performance measures boot time, system load, and local benchmarks within sanity thresholds (CLI)",
       "ok": true,
-      "detail": "Xyldara Performance CLI: boot kernel 1.7 s + userspace 7.1 s = 8.8 s (graphical target 7.1 s, slowest dev-sr0.device 3.298 s); 2 CPUs, 1447 MiB RAM, load1 0.1; 8 benchmarks within thresholds in 162.2 ms: CPU integer 426.8 Mops/s, CPU float 2665.0 Mflop/s, memory copy 13457.1 MiB/s, tmpfs write 3357.3 MiB/s, tmpfs read 11045.3 MiB/s, ISO image read 15351.2 MiB/s, process spawn 2.0 ms, app start 20.3 ms; non-root xyldara report ok; /tmp clean; usage errors exit 2"
+      "detail": "Xyldara Performance CLI: boot kernel 2.9 s + userspace 11.7 s = 14.6 s (graphical target 11.7 s, slowest dev-sr0.device 5.122 s); 2 CPUs, 1447 MiB RAM, load1 0.2; 8 benchmarks within thresholds in 202.7 ms: CPU integer 351.8 Mops/s, CPU float 2150.0 Mflop/s, memory copy 10630.3 MiB/s, tmpfs write 1966.1 MiB/s, tmpfs read 3278.9 MiB/s, ISO image read 9245.2 MiB/s, process spawn 3.1 ms, app start 20.9 ms; non-root xyldara report ok; /tmp clean; usage errors exit 2"
     },
     {
       "name": "Xyldara Performance window shows boot and system facts, runs the benchmarks with a mouse click, and returns to the desktop",
       "ok": true,
-      "detail": "Xyldara Performance window (frame (139, 82, 1140, 667), Qt Quick): ready (boot total and system facts, 8 benchmark rows pending, green status 981, diff 25.7% vs desktop); Run benchmarks (screen 602,531) filled all 8 rows with OK badges (badge pixels changed 6710, value pixels changed 2919, history rows pixels changed 365, green status 1355, diff 2.1% vs initial); Alt+F4 closed the window and returned to the desktop (diff 0.0%)"
+      "detail": "Xyldara Performance window (frame (139, 82, 1140, 667), Qt Quick): ready (boot total and system facts, 8 benchmark rows pending, green status 982, diff 25.6% vs desktop); Run benchmarks (screen 602,531) filled all 8 rows with OK badges (badge pixels changed 6710, value pixels changed 2955, history rows pixels changed 365, green status 1356, diff 2.1% vs initial); Alt+F4 closed the window and returned to the desktop (diff 0.0%)"
     },
     {
       "name": "Xyldara Performance benchmark history records window and CLI runs, lists newest first, skips with --no-save, refuses non-root writes, clears, and rejects bad usage (CLI)",
@@ -231,12 +231,12 @@
     {
       "name": "Xyldara Security audits accounts, file permissions, kernel settings, listeners, trusted keys, and remote login offline (CLI)",
       "ok": true,
-      "detail": "Xyldara Security CLI: 14 checks passed in 22 ms on 2 login accounts (UID 0: root), 15 SUID/SGID binaries, 3 trusted keys: yescrypt, shadow mode 600, root, 0 files, mode 700, xyldara, kernel value 2/value 1/value 1, listeners 2 non-loopback (5355), no sshd binary; non-root report: 12 passed, 2 shadow checks failed (rc 4); usage errors exit 2"
+      "detail": "Xyldara Security CLI: 14 checks passed in 14 ms on 2 login accounts (UID 0: root), 15 SUID/SGID binaries, 3 trusted keys: yescrypt, shadow mode 600, root, 0 files, mode 700, xyldara, kernel value 2/value 1/value 1, listeners 2 non-loopback (5355), no sshd binary; non-root report: 12 passed, 2 shadow checks failed (rc 4); usage errors exit 2"
     },
     {
       "name": "Xyldara Security window shows system facts and check rows, runs the audit with a mouse click, and returns to the desktop",
       "ok": true,
-      "detail": "Xyldara Security window (frame (139, 82, 1140, 667), Qt Quick): ready (system facts, 14 check rows pending, green status 861, diff 26.4% vs desktop); Run audit (screen 602,553) passed all 14 checks with PASS badges (badge pixels changed 13394, detail pixels changed 2820, history rows pixels changed 336, green status 603, diff 2.3% vs initial); Alt+F4 closed the window and returned to the desktop (diff 0.0%)"
+      "detail": "Xyldara Security window (frame (139, 82, 1140, 667), Qt Quick): ready (system facts, 14 check rows pending, green status 861, diff 26.4% vs desktop); Run audit (screen 602,553) passed all 14 checks with PASS badges (badge pixels changed 13394, detail pixels changed 2820, history rows pixels changed 336, green status 603, diff 2.5% vs initial); Alt+F4 closed the window and returned to the desktop (diff 0.0%)"
     },
     {
       "name": "Xyldara Security scheduled audit timer runs the audit and audit history records the runs (CLI)",
@@ -246,27 +246,27 @@
     {
       "name": "Xyldara Recovery checks boot mode, live root, components, trusted keys, Defender baseline integrity, and enabled services offline (CLI)",
       "ok": true,
-      "detail": "Xyldara Recovery CLI: 10 checks passed in 26 ms in normal mode (overlay on squashfs, 1072 MiB available, 13 binaries, 4 files, 3 public keys, 3 rules, 29 files, 29 files verified, kptr_restrict=1, 3 units enabled); boot entry 02-xyldara-recovery.conf present on the ISO; export wrote 2 files; non-root xyldara diagnose 10/10; usage errors exit 2 and a non-root export to /root fails with exit 3"
+      "detail": "Xyldara Recovery CLI: 10 checks passed in 29.5 ms in normal mode (overlay on squashfs, 1069 MiB available, 13 binaries, 4 files, 3 public keys, 3 rules, 29 files, 29 files verified, kptr_restrict=1, 3 units enabled); boot entry 02-xyldara-recovery.conf present on the ISO; export wrote 2 files; non-root xyldara diagnose 10/10; usage errors exit 2 and a non-root export to /root fails with exit 3"
     },
     {
-      "name": "Xyldara Installer lists the blank target disk, plans the GPT layout (512 MiB ESP, ext4 root, systemd-boot), and refuses unsafe or non-root install requests (CLI)",
+      "name": "Xyldara Installer lists the blank target disk, plans the GPT layout (512 MiB ESP, ext4 root, systemd-boot), and refuses unsafe, invalid-credential, and non-root install requests (CLI)",
       "ok": true,
-      "detail": "Xyldara Installer CLI: info (live rootfs ready, root, UEFI, boot medium /dev/sr0, kernel 7.3.11-arch1-2); disks: /dev/vda 8.0 GiB eligible ready, sr0/loop excluded, target /dev/vda; plan: GPT, /dev/vda1 512 MiB vfat XYLDARA_ESP, /dev/vda2 7.5 GiB ext4 xyldara-root, systemd-boot, hostname xyldara; refusals: plan /dev/sr0 and /dev/vda1 exit 3, plan with --confirm-erase, --confirm-erase mismatch, missing value, missing disk, unknown command exit 2, help exit 0, non-root install exit 3, /dev/vda still has no partitions"
+      "detail": "Xyldara Installer CLI: info (live rootfs ready, root, UEFI, boot medium /dev/sr0, kernel 7.3.11-arch1-2); disks: /dev/vda 8.0 GiB eligible ready, sr0/loop excluded, target /dev/vda; plan: GPT, /dev/vda1 512 MiB vfat XYLDARA_ESP, /dev/vda2 7.5 GiB ext4 xyldara-root, systemd-boot, hostname xyldara; refusals: plan /dev/sr0 and /dev/vda1 exit 3, plan with --confirm-erase/--user, --confirm-erase mismatch, missing value, missing disk, missing --user or --password, reserved user root/daemon, invalid user name, short/preview/colon password, unknown command exit 2, help exit 0, non-root install with valid credentials exit 3, /dev/vda still has no partitions"
     },
     {
-      "name": "Xyldara Installer window installs XYLDARA OS to the blank disk after the Cancel and Erase and install confirmation clicks, writes the install manifest, and returns to the desktop",
+      "name": "Xyldara Installer window installs XYLDARA OS to the blank disk after the Cancel and Erase and install confirmation clicks, creates the user account from the typed name and password, writes the install manifest, and returns to the desktop",
       "ok": true,
-      "detail": "Xyldara Installer window (frame (139, 82, 1140, 667), Qt Quick): ready (target /dev/vda 8.0 GiB READY, 12 steps pending, green status 1272, diff 26.5% vs desktop); Install XYLDARA OS -> confirmation dialog (red Erase and install button pixels 7251, diff 41.2%, no START marker); Cancel returned to the plan (diff 0.5%, no START marker); Erase and install ran 12/12 steps in 55.3 s (footer green 1829, step pixels changed 4953, footer pixels changed 3517); install.json root UUID dd02b083-3700-447a-ba30-4857cdb060a7, ESP UUID F01E-F3F9; on-disk check: /dev/vda2 ext4 hostname xyldara, fstab UUID root+ESP, archiso hook config removed, new machine-id, initramfs + systemd-boot + kernel on the ESP, manifest present; Alt+F4 closed the window and returned to the desktop (diff 0.0%)"
+      "detail": "Xyldara Installer window (frame (139, 82, 1140, 667), Qt Quick): ready (target /dev/vda 8.0 GiB READY, 13 steps pending, green status 1877, diff 26.5% vs desktop); Install XYLDARA OS -> confirmation dialog with user name and password fields (red Erase and install button pixels 7251, diff 38.2%, no START marker); Cancel returned to the plan (diff 0.5%, no START marker); typed user 'alice' and password (field pixels changed 2340); Erase and install ran 13/13 steps in 87.4 s (footer green 2144, step pixels changed 5035, footer pixels changed 4359); install.json root UUID fafd2f17-32e0-4622-912a-d6752459cbc0, ESP UUID 000C-72D1, user 'alice', preview_credentials=False; on-disk check: /dev/vda2 ext4 hostname xyldara, user alice with password hash and six groups, home 1000/700, root locked, preview account and home gone, wheel sudoers, fstab UUID root+ESP, archiso hook config removed, new machine-id, initramfs + systemd-boot + kernel on the ESP, manifest present; Alt+F4 closed the window and returned to the desktop (diff 0.0%)"
     },
     {
       "name": "The Start launcher search box filters the app rows and Enter opens the matching app",
       "ok": true,
-      "detail": "F10 + typed 'fil' -> launcher row 1 bright pixels 1189 -> 997 (Files row in the first slot), row 2 745 -> 0 (filtered launcher diff 4.3% vs the full launcher); Enter opened Xyldara Files (diff 14.2% vs desktop) and Alt+F4 returned to the desktop (diff 0.0%)"
+      "detail": "F10 + typed 'fil' -> launcher row 1 bright pixels 1189 -> 997 (Files row in the first slot), row 2 745 -> 0 (filtered launcher diff 4.3% vs the full launcher); Enter opened Xyldara Files (diff 14.1% vs desktop) and Alt+F4 returned to the desktop (diff 0.0%)"
     },
     {
       "name": "Super+E launches Xyldara Files and its window renders",
       "ok": true,
-      "detail": "window rendered, screen diff 14.2% vs desktop"
+      "detail": "window rendered, screen diff 14.1% vs desktop"
     },
     {
       "name": "Super+L locks the session with the XYLDARA OS lock screen (ext-session-lock)",
@@ -296,7 +296,7 @@
     {
       "name": "Mouse clicks on the titlebar buttons maximize, restore, and minimize the Settings window",
       "ok": true,
-      "detail": "maximize -> screen diff 33.4% vs the window, titlebar button glyph pixels [14, 42, 13]; maximize click again -> frame (139, 82, 1140, 667) (diff 0.41% vs the window); minimize -> hidden (diff 0.04% vs desktop), running=True; Alt+Tab -> frame (139, 82, 1140, 667) (diff 0.48%)"
+      "detail": "maximize -> screen diff 33.4% vs the window, titlebar button glyph pixels [14, 42, 13]; maximize click again -> frame (139, 82, 1140, 667) (diff 0.41% vs the window); minimize -> hidden (diff 0.03% vs desktop), running=True; Alt+Tab -> frame (139, 82, 1140, 667) (diff 0.48%)"
     },
     {
       "name": "Mouse drag on the Settings titlebar moves the window, and a drag on its right edge resizes it",
@@ -311,7 +311,7 @@
     {
       "name": "Mouse drags snap the Settings window to the left/right edges and corners, and corner drags resize it",
       "ok": true,
-      "detail": "right edge -> frame (640, 52, 1279, 697) (diff 20.7% vs desktop); unsnap -> frame (138, 82, 1139, 667) (diff 2.49%); left edge -> frame (0, 52, 639, 697) (diff 20.7% vs desktop); unsnap left -> frame (138, 82, 1139, 667); top-left corner -> frame (0, 52, 639, 374) (diff 9.9% vs desktop); unsnap quarter -> frame (138, 81, 1139, 666); top edge -> no red border=True, diff 47.2% vs desktop, glyph px [14, 42, 13]; maximize button -> frame (138, 81, 1139, 666) (diff 31.1% vs desktop); bottom-right corner (-80,-40) -> frame (138, 81, 1059, 626) (strips changed 24307/8656 px, vs desktop 0/0 px); top-left corner (+40,+20) -> frame (178, 101, 1059, 626) (strips changed 917/5408 px, vs desktop 0/0 px); closed=True"
+      "detail": "right edge -> frame (640, 52, 1279, 697) (diff 20.7% vs desktop); unsnap -> frame (138, 82, 1139, 667) (diff 2.50%); left edge -> frame (0, 52, 639, 697) (diff 20.7% vs desktop); unsnap left -> frame (138, 82, 1139, 667); top-left corner -> frame (0, 52, 639, 374) (diff 9.9% vs desktop); unsnap quarter -> frame (138, 81, 1139, 666); top edge -> no red border=True, diff 47.2% vs desktop, glyph px [14, 42, 13]; maximize button -> frame (138, 81, 1139, 666) (diff 31.1% vs desktop); bottom-right corner (-80,-40) -> frame (138, 81, 1059, 626) (strips changed 24307/8656 px, vs desktop 0/0 px); top-left corner (+40,+20) -> frame (178, 101, 1059, 626) (strips changed 917/5408 px, vs desktop 0/0 px); closed=True"
     },
     {
       "name": "Mouse click on the dock Files button opens Xyldara Files",
@@ -331,17 +331,17 @@
     {
       "name": "Move button in Xyldara Files moves a file with a typed path and Enter",
       "ok": true,
-      "detail": "draft.txt row click + Move\u2026 click + typed '/root/lab/docs' (red button pixels 3532) + Enter -> /root/lab/docs/draft.txt has 'move me' and /root/lab/draft.txt is gone; green status pixels 405, UI diff 2.24% vs before the move"
+      "detail": "draft.txt row click + Move\u2026 click + typed '/root/lab/docs' (red button pixels 3532) + Enter -> /root/lab/docs/draft.txt has 'move me' and /root/lab/draft.txt is gone; green status pixels 405, UI diff 2.22% vs before the move"
     },
     {
       "name": "Delete key in Xyldara Files deletes a file after a mouse click on Delete",
       "ok": true,
-      "detail": "temp.txt row click + Delete key -> confirmation dialog (red button pixels 3508), mouse click on Delete -> /root/lab/temp.txt is gone and the other entries remain; green status pixels 236, UI diff 0.32% vs before the delete"
+      "detail": "temp.txt row click + Delete key -> confirmation dialog (red button pixels 3508), mouse click on Delete -> /root/lab/temp.txt is gone and the other entries remain; green status pixels 236, UI diff 0.34% vs before the delete"
     },
     {
       "name": "Trash in Xyldara Files moves a file to the Trash and Undo restores it",
       "ok": true,
-      "detail": "trashme.txt row click + Trash button -> /root/.local/share/Trash/files/trashme.txt with a .trashinfo (Path=/root/lab/trashme.txt), green status pixels 336; Undo click -> file restored and the Trash entry removed, green status pixels 318, UI diff 3.48%"
+      "detail": "trashme.txt row click + Trash button -> /root/.local/share/Trash/files/trashme.txt with a .trashinfo (Path=/root/lab/trashme.txt), green status pixels 336; Undo click -> file restored and the Trash entry removed, green status pixels 318, UI diff 3.49%"
     },
     {
       "name": "Multi-select copy in Xyldara Files replaces an existing file after the Replace prompt, and Undo restores it",
@@ -351,17 +351,17 @@
     {
       "name": "Drag and drop in Xyldara Files moves a file row onto a folder row",
       "ok": true,
-      "detail": "drag undo.txt row 3 onto the docs folder row -> /root/lab/docs/undo.txt has 'undo me' and /root/lab/undo.txt is gone; green status pixels 390, UI diff 2.09%"
+      "detail": "drag undo.txt row 3 onto the docs folder row -> /root/lab/docs/undo.txt has 'undo me' and /root/lab/undo.txt is gone; green status pixels 390, UI diff 2.10%"
     },
     {
       "name": "Rubber-band selection in Xyldara Files selects the rows under the band, and Trash + Ctrl+Z work on both",
       "ok": true,
-      "detail": "rubber band from the empty list area over rows 1-2 (mid-drag UI diff 5.54%, 37400 changed pixels in the band); Trash click -> both files in the Trash with Path= info and docs/renamed.txt still present, green status pixels 279, UI diff 4.04%; Ctrl+Z -> both files restored and Trash entries removed, green status pixels 261, UI diff 3.41%"
+      "detail": "rubber band from the empty list area over rows 1-2 (mid-drag UI diff 5.53%, 37400 changed pixels in the band); Trash click -> both files in the Trash with Path= info and docs/renamed.txt still present, green status pixels 279, UI diff 4.07%; Ctrl+Z -> both files restored and Trash entries removed, green status pixels 261, UI diff 3.42%"
     },
     {
       "name": "Drag and drop onto a folder row with a name conflict in Xyldara Files opens the Replace prompt, and Ctrl+Z restores both files",
       "ok": true,
-      "detail": "drag renamed.txt row 1 onto the docs folder row while docs/renamed.txt exists -> Replace prompt (UI diff 53.2%, red button pixels 3464); Replace click -> docs/renamed.txt has the dragged file ('root copy'), the old copy is in the Trash with Path=/root/lab/docs/renamed.txt, green status pixels 488, UI diff 52.9%; Ctrl+Z -> both files restored and the Trash entry removed, green status pixels 362, UI diff 0.30%"
+      "detail": "drag renamed.txt row 1 onto the docs folder row while docs/renamed.txt exists -> Replace prompt (UI diff 53.2%, red button pixels 3464); Replace click -> docs/renamed.txt has the dragged file ('root copy'), the old copy is in the Trash with Path=/root/lab/docs/renamed.txt, green status pixels 488, UI diff 52.9%; Ctrl+Z -> both files restored and the Trash entry removed, green status pixels 362, UI diff 0.31%"
     },
     {
       "name": "Delete in Xyldara Files moves the file to the session undo area; Undo restores it and closing Files removes the area",
@@ -376,7 +376,7 @@
     {
       "name": "Search box in Xyldara Files finds a file in a subfolder and opens its folder with the file selected",
       "ok": true,
-      "detail": "search box click + typed 'inner' + Enter -> one result row listed with its folder (green status pixels 467, UI diff 0.83%); result click -> preview bright pixels 387; Enter -> /root/lab/docs opened with inner.txt selected (preview bright pixels 387, UI diff 5.6%)"
+      "detail": "search box click + typed 'inner' + Enter -> one result row listed with its folder (green status pixels 467, UI diff 0.86%); result click -> preview bright pixels 387; Enter -> /root/lab/docs opened with inner.txt selected (preview bright pixels 387, UI diff 5.6%)"
     },
     {
       "name": "Mouse click on the Scan button in Xyldara Control lists the simulated Wi-Fi network (xyldara-wifi-sim)",
@@ -391,7 +391,7 @@
     {
       "name": "Mouse clicks on the Audio pane Volume down and Volume up buttons lower and raise the output volume (wpctl)",
       "ok": true,
-      "detail": "Audio pane opened; wpctl volume 0.40 -> click Volume down -> 0.35 (expected 0.35), click Volume up -> 0.4 (expected 0.40); meter green pixels 2332 -> 2044 -> 2332, UI diff 0.48% then 0.67%"
+      "detail": "Audio pane opened; wpctl volume 0.40 -> click Volume down -> 0.35 (expected 0.35), click Volume up -> 0.4 (expected 0.40); meter green pixels 2332 -> 2044 -> 2332, UI diff 0.48% then 0.68%"
     },
     {
       "name": "Mouse click on the Audio pane Mute button mutes and unmutes the output (wpctl)",
@@ -401,17 +401,17 @@
     {
       "name": "Mouse click on an output device row in the Audio pane changes the default output sink (WirePlumber, hot-plug list)",
       "ok": true,
-      "detail": "null sink xyldara_lab_output (node 57) listed automatically (hot-plug, no click) with the Default badge on the Built-in row (green pixels 120 / 0); mouse click on the Xyldara Lab Output row -> default sink 'xyldara_lab_output', volume 100%, Default badge moved (green pixels 0 / 120, UI diff 3.83%); mouse click on the Built-in Audio row -> default sink 'alsa_output.pci-0000_00_03.0.analog-stereo' (green pixels 120 / 0, UI diff 5.92%); pw-cli destroy 57 -> outputs=[('alsa_output.pci-0000_00_03.0.analog-stereo', 'Built-in Audio Analog Stereo', True, 49)], lab row bright pixels 523 -> 0 (UI diff 9.16%)"
+      "detail": "null sink xyldara_lab_output (node 58) listed automatically (hot-plug, no click) with the Default badge on the Built-in row (green pixels 120 / 0); mouse click on the Xyldara Lab Output row -> default sink 'xyldara_lab_output', volume 100%, Default badge moved (green pixels 0 / 120, UI diff 3.83%); mouse click on the Built-in Audio row -> default sink 'alsa_output.pci-0000_00_03.0.analog-stereo' (green pixels 120 / 0, UI diff 5.92%); pw-cli destroy 58 -> outputs=[('alsa_output.pci-0000_00_03.0.analog-stereo', 'Built-in Audio Analog Stereo', True, 49)], lab row bright pixels 523 -> 0 (UI diff 9.16%)"
     },
     {
       "name": "Mouse clicks on the Audio pane input Volume down, Volume up, and Mute buttons change the default input (wpctl)",
       "ok": true,
-      "detail": "input source 'alsa_input.pci-0000_00_03.0.analog-stereo'; wpctl volume 1.00 -> click Input down -> 0.95 (expected 0.95), click up -> 1.0; meter green pixels 5844 -> 5556 -> 5844 (UI diff 0.38% / 0.58%); Mute click -> muted=True (green pixels 0), Unmute click -> muted=False (green pixels 5844; UI diff 1.13% / 0.83%)"
+      "detail": "input source 'alsa_input.pci-0000_00_03.0.analog-stereo'; wpctl volume 1.00 -> click Input down -> 0.95 (expected 0.95), click up -> 1.0; meter green pixels 5844 -> 5556 -> 5844 (UI diff 0.37% / 0.58%); Mute click -> muted=True (green pixels 0), Unmute click -> muted=False (green pixels 5844; UI diff 1.13% / 0.83%)"
     },
     {
       "name": "A playback stream appears in the Audio pane Applications list and its mouse buttons change stream volume and mute (wpctl)",
       "ok": true,
-      "detail": "pw-cat stream (node 57, app 'pw-cat') listed under APPLICATIONS without a click (bright pixels 701, UI diff 2.25%); Vol down click -> 0.95 (expected 0.95), back -> 1.0; Mute click -> muted=True, Unmute click -> muted=False; after pkill the list is empty again and the UI diff vs the listed row is 2.42%"
+      "detail": "pw-cat stream (node 58, app 'pw-cat') listed under APPLICATIONS without a click (bright pixels 701, UI diff 2.25%); Vol down click -> 0.95 (expected 0.95), back -> 1.0; Mute click -> muted=True, Unmute click -> muted=False; after pkill the list is empty again and the UI diff vs the listed row is 2.42%"
     },
     {
       "name": "Mouse click on the Settings sidebar System row opens the System pane",
@@ -421,22 +421,22 @@
     {
       "name": "Computer name field and Apply button in the System pane change the hostname",
       "ok": true,
-      "detail": "click field + Ctrl+A + typed 'xyldara-lab' + Apply click -> kernel hostname xyldara-lab, xyldara-control --system-json hostname 'xyldara-lab', green message pixels 289, UI diff 0.24%; CLI restore to xyldara-live: ok"
+      "detail": "click field + Ctrl+A + typed 'xyldara-lab' + Apply click -> kernel hostname xyldara-lab, xyldara-control --system-json hostname 'xyldara-lab', green message pixels 289, UI diff 0.23%; CLI restore to xyldara-live: ok"
     },
     {
       "name": "Time zone and language buttons in the System pane change the system time zone and locale",
       "ok": true,
-      "detail": "Europe/Berlin chip click -> timedatectl tz='Europe/Berlin', date %Z=CET/CEST, /etc/localtime links to Europe/Berlin, green message pixels 414, UI diff 0.72%; America/Chicago chip click -> tz='America/Chicago', date %Z=CST/CDT, /etc/localtime links to America/Chicago, green message pixels 445, UI diff 0.67%; Deutsch chip click -> /etc/locale.conf LANG=de_DE.UTF-8, locale -a lists de_DE, JSON locale 'de_DE.UTF-8', green message pixels 579, UI diff 0.60%; CLI rejects unknown zone/locale: ok; CLI restore to UTC / C.UTF-8: ok"
+      "detail": "Europe/Berlin chip click -> timedatectl tz='Europe/Berlin', date %Z=CET/CEST, /etc/localtime links to Europe/Berlin, green message pixels 414, UI diff 0.73%; America/Chicago chip click -> tz='America/Chicago', date %Z=CST/CDT, /etc/localtime links to America/Chicago, green message pixels 445, UI diff 0.67%; Deutsch chip click -> /etc/locale.conf LANG=de_DE.UTF-8, locale -a lists de_DE, JSON locale 'de_DE.UTF-8', green message pixels 579, UI diff 0.60%; CLI rejects unknown zone/locale: ok; CLI restore to UTC / C.UTF-8: ok"
     },
     {
       "name": "Keyboard layout buttons in the System pane change the console keymap and the next-session desktop layout",
       "ok": true,
-      "detail": "Deutsch keyboard chip click -> /etc/vconsole.conf KEYMAP=de, XKB_DEFAULT_LAYOUT=de in the labwc env, JSON keyboard 'de', green message pixels 647, UI diff 1.40%; CLI rejects unknown layout: ok; CLI restore to us: ok"
+      "detail": "Deutsch keyboard chip click -> /etc/vconsole.conf KEYMAP=de, XKB_DEFAULT_LAYOUT=de in the labwc env, JSON keyboard 'de', green message pixels 647, UI diff 1.41%; CLI rejects unknown layout: ok; CLI restore to us: ok"
     },
     {
       "name": "Network proxy field and Apply/Clear buttons in the System pane set and clear the system proxy",
       "ok": true,
-      "detail": "scroll + proxy field (typed 'proxy.lab:8080') + Apply click -> /etc/xyldara/proxy.conf http_proxy/https_proxy set, /etc/profile.d/xyldara-proxy.sh present, new login shell env http_proxy='http://proxy.lab:8080', green message pixels 697, UI diff 0.81%; CLI rejects ftp/empty/bad: ok; Clear click -> files removed, new login shell proxy empty, JSON proxy '', green message pixels 448, UI diff 0.53%"
+      "detail": "scroll + proxy field (typed 'proxy.lab:8080') + Apply click -> /etc/xyldara/proxy.conf http_proxy/https_proxy set, /etc/profile.d/xyldara-proxy.sh present, new login shell env http_proxy='http://proxy.lab:8080', green message pixels 697, UI diff 0.80%; CLI rejects ftp/empty/bad: ok; Clear click -> files removed, new login shell proxy empty, JSON proxy '', green message pixels 448, UI diff 0.53%"
     },
     {
       "name": "Mouse click on the Settings sidebar Hardware row opens the Hardware pane",
@@ -451,7 +451,7 @@
     {
       "name": "Top bar clock buttons in the Display pane change the shell clock live",
       "ok": true,
-      "detail": "Display TOP BAR CLOCK: Seconds click -> clock_seconds=True, clock bright pixels 195 -> 200, pill left x 1002 -> 976 (top bar changed pixels 1565, pane diff 0.62%); second click -> 195 pixels, pill x 1002; 24-hour click -> clock24=False (206 pixels, pill x 981, top bar changed pixels 1656); click again -> clock24=True (195 pixels, pill x 1002)"
+      "detail": "Display TOP BAR CLOCK: Seconds click -> clock_seconds=True, clock bright pixels 222 -> 227, pill left x 1002 -> 976 (top bar changed pixels 1682, pane diff 0.63%); second click -> 222 pixels, pill x 1002; 24-hour click -> clock24=False (224 pixels, pill x 981, top bar changed pixels 1667); click again -> clock24=True (222 pixels, pill x 1002)"
     },
     {
       "name": "Display pane resolution and scale buttons change the labwc output (wlr-randr) and restore it",
@@ -461,37 +461,37 @@
     {
       "name": "Mouse click on the Settings Refresh button re-reads the output volume (wpctl) and updates the timestamp",
       "ok": true,
-      "detail": "wpctl volume 0.40 -> set 0.25 out-of-band, click Refresh -> pane shows 0.25; meter green pixels 2332 -> 1452 -> 2332 (restored 0.40); timestamp pixels changed 72 / 27; screen diff 0.35%"
+      "detail": "wpctl volume 0.40 -> set 0.25 out-of-band, click Refresh -> pane shows 0.25; meter green pixels 2332 -> 1452 -> 2332 (restored 0.40); timestamp pixels changed 29 / 31; screen diff 0.33%"
     },
     {
       "name": "F5 in the Settings window re-reads the output volume (wpctl) and shows the same pane as the Refresh button",
       "ok": true,
-      "detail": "wpctl volume 0.40 -> set 0.25 out-of-band, press F5 -> pane shows 0.25; meter green pixels 2332 -> 1452 -> 2332 (restored 0.40); timestamp pixels changed 69 / 39; screen diff 0.11%; vs Refresh-button result: 42 timestamp pixels differ, 0 other pixels differ"
+      "detail": "wpctl volume 0.40 -> set 0.25 out-of-band, press F5 -> pane shows 0.25; meter green pixels 2332 -> 1452 -> 2332 (restored 0.40); timestamp pixels changed 96 / 38; screen diff 0.12%; vs Refresh-button result: 110 timestamp pixels differ, 0 other pixels differ"
     },
     {
       "name": "xyldara-hw-report collects xyldara-hwd, network, audio, and rendering facts into a report bundle (tty2 console enabled)",
       "ok": true,
-      "detail": "getty@tty2=active; bundle /tmp/xyldara-hw-kit/xyldara-hw-report-20270101-172838; report 27319 chars, 18/18 sections; hardware.json tool=xyldara-hwd, vendor='QEMU', product='Standard PC (Q35 + ICH9, 2009)', cpu=2, gpus=1, audio_cards=1; logs 23/23; files_ok=True; tone=pw-play rc=0; render=pixman/connected 1280x800"
+      "detail": "getty@tty2=active; bundle /tmp/xyldara-hw-kit/xyldara-hw-report-20270101-205826; report 28026 chars, 18/18 sections; hardware.json tool=xyldara-hwd, vendor='QEMU', product='Standard PC (Q35 + ICH9, 2009)', cpu=2, gpus=1, audio_cards=1; logs 23/23; files_ok=True; tone=pw-play rc=0; render=pixman/connected 1280x800"
     },
     {
       "name": "Mouse click on the Restart button in the Power panel reboots the VM back to the desktop",
       "ok": true,
-      "detail": "Restart click -> systemd [Reached target System Reboot, Finished System Reboot], kernel 'reboot: Restarting system'=True, QEMU still running=True (reboot in 4.1 s); second boot=True, serial shell=True, login screen=True, second sign-in=True, desktop restored (diff 0.0%)"
+      "detail": "Restart click -> systemd [Reached target System Reboot, Finished System Reboot], kernel 'reboot: Restarting system'=True, QEMU still running=True (reboot in 5.7 s); second boot=True, serial shell=True, login screen=True, second sign-in=True, desktop restored (diff 0.0%)"
     },
     {
       "name": "Mouse click on the Power off button in the Power panel shuts the VM down cleanly",
       "ok": true,
-      "detail": "Power off click -> QEMU exited in 4.1 s with code 0; serial shutdown markers: reboot: Power down, Reached target System Power Off, Finished System Power Off"
+      "detail": "Power off click -> QEMU exited in 4.7 s with code 0; serial shutdown markers: reboot: Power down, Reached target System Power Off, Finished System Power Off"
     },
     {
       "name": "Xyldara Recovery boots the ISO into the recovery environment (systemd-boot one-shot entry, tty1 recovery console) without the desktop",
       "ok": true,
-      "detail": "second boot with systemd-boot one-shot 02-xyldara-recovery.conf: boot marker=True, serial shell=True, kernel cmdline xyldara.recovery=1=True, bootctl Current Entry 02-xyldara-recovery.conf=True; xyldara-recovery info mode=recovery=True; diagnose 10/10 (boot_mode='recovery', rc 0)=True; no desktop processes and 1 recovery console process=True; journal XYLDARA_RECOVERY_CONSOLE_READY=True; tty1 recovery console screendump (bright pixels 10907, diff 100.0% vs desktop)=True; choice '2' + Enter changed 34379 pixels=True; serial poweroff exit 0 in 2.0 s=True"
+      "detail": "second boot with systemd-boot one-shot 02-xyldara-recovery.conf: boot marker=True, serial shell=True, kernel cmdline xyldara.recovery=1=True, bootctl Current Entry 02-xyldara-recovery.conf=True; xyldara-recovery info mode=recovery=True; diagnose 10/10 (boot_mode='recovery', rc 0)=True; no desktop processes and 1 recovery console process=True; journal XYLDARA_RECOVERY_CONSOLE_READY=True; tty1 recovery console screendump (bright pixels 10907, diff 100.0% vs desktop)=True; choice '2' + Enter changed 34353 pixels=True; serial poweroff exit 0 in 2.2 s=True"
     },
     {
-      "name": "The installed XYLDARA OS boots from the target disk without the live image (ext4 root, systemd-boot), runs the login screen and desktop services, and powers off cleanly (installed boot)",
+      "name": "The installed XYLDARA OS boots from the target disk without the live image (ext4 root, systemd-boot), signs in with the created user (root locked, preview account gone), runs the login screen and services, passes the Xyldara Security audit 14/14 with the installed account policy, and powers off cleanly (installed boot)",
       "ok": true,
-      "detail": "installed disk boot (no ISO, fresh OVMF variables, systemd-boot from the ESP): boot marker=True, banner=True, serial shell=True, cmdline root=UUID (no archisobasedir, no recovery) + /dev/vda2 ext4 + /efi vfat + hostname xyldara + new machine-id + no /run/archiso=True (cmdline 'initrd=\\\\xyldara\\\\initramfs-linux.img root=UUID=dd02b083-3700-447a-ba30-4857cdb060a7 rw console=tty0 console=ttyS0,115200 quiet loglevel=3'); install.json=True; login ready=2, login procs=4, services getty/hwd/NetworkManager/resolved/seatd/security timer active, failed units=0=True; login screen image label='installed' (installed, not live)=True; tty1 login screen bright pixels 12487, diff 55.5% vs live desktop=True; serial poweroff exit 0 in 1.8 s=True"
+      "detail": "installed disk boot (no ISO, fresh OVMF variables, systemd-boot from the ESP): boot marker=True, banner=True, serial shell=True, cmdline root=UUID (no archisobasedir, no recovery) + /dev/vda2 ext4 + /efi vfat + hostname xyldara + new machine-id + no /run/archiso=True (cmdline 'initrd=\\\\xyldara\\\\initramfs-linux.img root=UUID=fafd2f17-32e0-4622-912a-d6752459cbc0 rw console=tty0 console=ttyS0,115200 quiet loglevel=3'); install.json=True; account alice password set, uid 1000, groups ['alice', 'audio', 'input', 'render', 'seat', 'video', 'wheel'], home 1000 700, root locked, preview account xyldara + /home/xyldara removed, wheel sudoers, sudo with the new password works and preview password xyldarauser rejected=True; installed security audit 14/14 passed with locked root, alice in wheel, /home/alice mode 700=True; login ready=2, login procs=4, services getty/hwd/NetworkManager/resolved/seatd/security timer active, failed units=0=True; login screen image label='installed', picker accounts='alice' (installed, not live; preview accounts gone)=True; tty1 login screen bright pixels 11760, diff 55.1% vs live desktop=True; serial poweroff exit 0 in 2.2 s=True"
     }
   ]
 }

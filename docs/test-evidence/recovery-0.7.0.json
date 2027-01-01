@@ -16,7 +16,7 @@
     },
     {
       "category": "system",
-      "detail": "1071 MiB available",
+      "detail": "1069 MiB available",
       "label": "Enough memory is available",
       "name": "memory",
       "ok": true
@@ -71,7 +71,7 @@
       "ok": true
     }
   ],
-  "duration_ms": 24.5,
+  "duration_ms": 30,
   "failed": 0,
   "ok": true,
   "passed": 10,
@@ -80,13 +80,13 @@
     "cmdline": "initrd=\\xyldara\\boot\\x86_64\\initramfs-linux.img archisobasedir=xyldara archisosearchuuid=2026-01-01-00-00-00-00 console=tty0 console=ttyS0,115200 systemd.firstboot=0",
     "hostname": "xyldara-live",
     "kernel": "7.3.11-arch1-2",
-    "memory_available_mib": 1071,
+    "memory_available_mib": 1069,
     "memory_total_mib": 1447,
     "mode": "normal",
     "os": "XYLDARA OS 0.7.0 Developer Preview",
     "recovery": false,
     "root_filesystem": "overlay",
-    "uptime_seconds": 488
+    "uptime_seconds": 519
   },
   "tool": {
     "local_only": true,

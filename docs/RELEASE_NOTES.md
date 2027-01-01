@@ -380,6 +380,10 @@ the multi-user session picker, and per-user settings.
   rows (category, label, detail, PASS/FAIL badge) and **Run audit**,
   green/red status footer with `Read-only · local only`. **Run audit** saves
   a history entry (`source: window`) and updates the history rows.
+- Installed systems: the audit reads `/etc/xyldara/install.json` and switches
+  `root_password` (locked root), `xyldara_groups` (chosen user in `wheel`, no
+  other regular admin), and `home_permissions` (chosen user's home) to the
+  installed policy; the live ISO keeps the preview policy.
 - Limits: 14 checks only (no vulnerability, malware, firewall, port,
   password-strength, or compliance scan); the checks report findings and do
   not fix them; a non-root run cannot read `/etc/shadow`, so two account
@@ -424,29 +428,42 @@ the multi-user session picker, and per-user settings.
   `yee-installer` alias, desktop entry `xyldara-installer.desktop`): installs
   the running live system to a blank whole disk of at least 8 GiB. The
   install erases the selected disk.
-- 12 steps: validate, wipe (`wipefs`), GPT (`sfdisk`: 512 MiB EFI System
+- 13 steps: validate, wipe (`wipefs`), GPT (`sfdisk`: 512 MiB EFI System
   partition + ext4 root), `mkfs.fat -F 32` `XYLDARA_ESP`, `mkfs.ext4`
   `xyldara-root`, mount under `/run/xyldara-installer/target` (+ `/efi`),
   `cp -a /run/archiso/airootfs` (and the `/etc/os-release` symlink),
   configure (hostname `xyldara`, new machine-id, `/etc/fstab` by UUID,
-  archiso hook config removed), new initramfs with `mkinitcpio -k <kver> -S
-  autodetect` in `arch-chroot`, systemd-boot on the ESP with the kernel, the
-  initramfs, and the entry `XYLDARA OS 0.7.0 (installed)` (`root=UUID=<root>
-  rw console=tty0 console=ttyS0,115200 quiet loglevel=3`), manifest
-  `/etc/xyldara/install.json`, `sync` and unmount.
+  installed `/etc/motd`, archiso hook config removed), user (remove the
+  preview account `xyldara` and `/home/xyldara`, create the chosen user with
+  `useradd -m -G wheel,seat,audio,video,input,render`, home mode 0700, lock
+  root with `passwd -l root`, write `/etc/sudoers.d/10-xyldara-wheel` with
+  `%wheel ALL=(ALL:ALL) ALL`, set the password through `chpasswd` on stdin),
+  new initramfs with `mkinitcpio -k <kver> -S autodetect` in `arch-chroot`,
+  systemd-boot on the ESP with the kernel, the initramfs, and the entry
+  `XYLDARA OS 0.7.0 (installed)` (`root=UUID=<root> rw console=tty0
+  console=ttyS0,115200 quiet loglevel=3`), manifest `/etc/xyldara/install.json`,
+  `sync` and unmount.
 - CLI: `xyldara-installer version`, `help`, `info [--json]`, `disks
   [--json]`, `plan [--disk DEV] [--json]`, `install --disk DEV
-  --confirm-erase DEV [--json]`. Exit codes: 0 ok, 2 usage, 3 operation
-  failed. `info`, `disks`, and `plan` are read-only. Install needs root; a
+  --confirm-erase DEV --user NAME --password PASS [--json]`. Exit codes: 0
+  ok, 2 usage, 3 operation failed. `info`, `disks`, and `plan` are read-only.
+  Install needs root and a valid account: user names are 1-32 lowercase
+  letters, digits, `_` or `-`, starting with a letter, not `root` and not an
+  existing live account name (the preview name `xyldara` is allowed);
+  passwords are 8-128 printable ASCII characters without space or `:`, not
+  the user name and not the preview passwords `xyldara` or `xyldarauser`. A
   mismatch between `--disk` and `--confirm-erase`, a missing option value,
+  missing `--user` or `--password`, an invalid user name or password,
   unknown commands, and a missing confirmation stop with exit 2 before any
   write; mounted disks, the live boot medium, partitions, small disks, and
-  non-root installs are refused with exit 3 before any write.
+  non-root installs are refused with exit 3 before any write. No password is
+  written to the manifest or the report.
 - Window (1000×560, labwc): live system facts, install plan, target disk
-  list (up to 3 disks, eligible disks with a green `READY` badge), 12 step
-  rows, **Install XYLDARA OS** → confirmation overlay (**Cancel** writes
-  nothing; **Erase and install** runs the install); green/red status footer;
-  Alt+F4 closes the window.
+  list (up to 3 disks, eligible disks with a green `READY` badge), 13 step
+  rows, **Install XYLDARA OS** → account confirmation overlay with user
+  name, password, and confirm password fields (**Cancel** writes nothing;
+  **Erase and install** runs the install); green/red status footer; Alt+F4
+  closes the window.
 - Markers: `XYLDARA_INSTALLER_READY`, `XYLDARA_INSTALLER_STEP`,
   `XYLDARA_INSTALLER_DONE`, `XYLDARA_INSTALLER_START`,
   `XYLDARA_INSTALLER_RUN`, `XYLDARA_INSTALLER_ERROR`; every install run
@@ -454,22 +471,29 @@ the multi-user session picker, and per-user settings.
 - `getty.target.wants/getty@tty1.service` is now in the live rootfs, so the
   installed system starts the login manager on tty1 (the live ISO used to
   get this link from systemd's first-boot presets).
-- The installed system's login screen hint reads `Installed system · preview
-  accounts · root: xyldara · xyldara: xyldarauser` (the live ISO keeps
-  `Developer preview live image · ...`). The hint is chosen from
+- The installed system's login screen hint reads `Installed system · sign in
+  with your account` (the live ISO keeps `Developer preview live image ·
+  root: xyldara · xyldara: xyldarauser`). The hint is chosen from
   `/etc/xyldara/install.json`; `XYLDARA_LOGIN_READY` logs `image=installed`
-  on the installed system and `image=live` on the live ISO.
-- QEMU tests: CLI check (info/disks/plan, GPT plan, refusals), window check
-  (ready, confirmation dialog, Cancel, Erase and install, 12/12 steps,
-  report JSON, on-disk result, Alt+F4), and installed boot check (the target
-  disk alone with fresh OVMF variables: `root=UUID` ext4 root `/dev/vda2`,
-  vfat `/efi`, hostname `xyldara`, new machine-id, no `/run/archiso`,
-  `/etc/xyldara/install.json`, login screen on tty1 with the installed hint
-  label (`image=installed`), services active, clean power-off).
+  on the installed system and `image=live` on the live ISO. The installer
+  removes the preview account `xyldara` and locks root, so the installed
+  login picker lists only the created user.
+- QEMU tests: CLI check (info/disks/plan, GPT plan, credential and read-only
+  refusals), window check (ready, confirmation dialog with account fields,
+  Cancel, typed user and password, Erase and install, 13/13 steps, report
+  JSON, on-disk result, Alt+F4), and installed boot check (the target disk
+  alone with fresh OVMF variables: `root=UUID` ext4 root `/dev/vda2`, vfat
+  `/efi`, hostname `xyldara`, new machine-id, no `/run/archiso`,
+  `/etc/xyldara/install.json`, created user with uid 1000, sudo and six
+  groups, root locked, preview account gone, `xyldara-security report --json`
+  passes 14/14 with locked root, `alice in wheel`, and `/home/alice` mode 700,
+  login screen on tty1 with the
+  installed hint label (`image=installed`) and picker `accounts=<name>`,
+  services active, clean power-off).
 - Limits: erases the whole selected disk and writes only the live image's
-  contents (no partition UI, encryption, dual boot, swap, custom hostname
-  or user setup; the installed system keeps the preview accounts and
-  passwords); UEFI only; GPT, ext4 root, and 512 MiB FAT32 ESP only; the
+  contents (no partition UI, encryption, dual boot, swap, or custom
+  hostname; it creates one chosen user account and locks root); UEFI only;
+  GPT, ext4 root, and 512 MiB FAT32 ESP only; the
   window lists up to 3 disks and blocks while installing; not in the
   Defender 29-file integrity baseline; no Start launcher row; tested only in
   QEMU/OVMF with an 8 GiB virtio target disk (the installed system is checked
@@ -490,11 +514,11 @@ the multi-user session picker, and per-user settings.
   connected, `XYLDARA_LOGIN_READY`, lockscreen and labwc processes, login
   screen screendump (1280x800, 55.9% lit), and clean power-off (rc 0,
   `reboot: Power down`).
-- Result (2027-01-01): **8/8 profiles passed in 506.54 s** with QEMU 8.2.2,
+- Result (2027-01-01): **8/8 profiles passed in 686.50 s** with QEMU 8.2.2,
   KVM, and OVMF 2024.02. Visible memory: 945 MiB at 1024 MiB, 1447-1448 MiB
   at 1536 MiB, 1951 MiB at 2048 MiB; 1 core at 1 vCPU; `bochs-drm` for std
-  VGA; `e1000` for the Intel NIC; `ens3` on i440FX; TCG boot 147.8 s and
-  login screen 226.5 s. Evidence:
+  VGA; `e1000` for the Intel NIC; `ens3` on i440FX; TCG boot 174.5 s and
+  login screen 246.4 s. Evidence:
   `docs/test-evidence/hardware-qemu-matrix-0.7.0.json`. Screenshots:
   `docs/screenshots/xyldara-hw-matrix-q35-stdvga-e1000-0.7.0.png`,
   `docs/screenshots/xyldara-hw-matrix-pc-i440fx-0.7.0.png`, and
@@ -514,11 +538,11 @@ preview, the Xyldara Defender 0.1 preview, the Xyldara AI OS integration 0.1
 preview, the Xyldara Performance 0.2 preview, the Xyldara Security 0.2
 preview, the Xyldara Recovery 0.1 preview, the Xyldara Installer 0.1
 preview, and the QEMU/OVMF test run
-(**97/97 checks in 1482.4 s**) are recorded in
+(**97/97 checks in 1640.0 s**) are recorded in
 `docs/test-evidence/linux-iso-boot-0.7.0.json` and
 `docs/test-evidence/linux-iso-boot-0.7.0-serial.log` (ISO SHA-256
-`a00ef94355f6035aaf9b7076e38a9cc969a6749c2081aa9ef310c116d8f6995d`). The separate
-hardware matrix run (**8/8 QEMU hardware profiles in 506.54 s**) is recorded
+`f818a6b8a60f6b1606a052f89505b239deacfb5d983eb65e931ebfd7d7dd9c80`). The separate
+hardware matrix run (**8/8 QEMU hardware profiles in 686.50 s**) is recorded
 in `docs/test-evidence/hardware-qemu-matrix-0.7.0.json`. The run
 includes the XYR checks (verification, sandbox, permissions, non-root,
 desktop sample, authoring CLI) and the two Store checks: the Store CLI
@@ -564,15 +588,18 @@ normal mode, text report, export, non-root diagnose, usage errors) and the
 Recovery boot (systemd-boot one-shot entry, xyldara.recovery=1, tty1
 recovery console, no desktop processes, choice 2 + Enter, power off), and
 the three Installer checks: the Installer CLI (info/disks/plan, GPT plan,
-refusals, disk still unpartitioned), the Installer window (ready, frame,
-confirmation dialog, Cancel, Erase and install, 12/12 steps, report JSON,
+credential and read-only refusals, disk still unpartitioned), the Installer
+window (ready, frame, confirmation dialog with account fields, Cancel,
+typed user and password, Erase and install, 13/13 steps, report JSON,
 on-disk checks, Alt+F4), and the installed boot (target disk alone, fresh
 OVMF variables, `root=UUID` ext4 root, vfat `/efi`, hostname `xyldara`,
-new machine-id, manifest, login screen, services, clean power-off).
+new machine-id, manifest, created user with sudo, root locked, preview
+account gone, login picker only the new user, services, clean power-off).
 Recovery screenshots: `docs/screenshots/xyldara-recovery-console-0.7.0.png`
 and `docs/screenshots/xyldara-recovery-diagnostics-0.7.0.png`; Installer
 screenshots: `docs/screenshots/xyldara-installer-0.7.0.png`,
 `docs/screenshots/xyldara-installer-confirm-0.7.0.png`,
+`docs/screenshots/xyldara-installer-account-0.7.0.png`,
 `docs/screenshots/xyldara-installer-done-0.7.0.png`, and
 `docs/screenshots/xyldara-installed-login-0.7.0.png`; Performance
 screenshots: `docs/screenshots/xyldara-perf-0.7.0.png`,
@@ -610,9 +637,10 @@ and `xyldara-store-removed-0.7.0.png`; Browser screenshots:
 
 - Xyldara Installer 0.1: the installer is a preview. It erases the selected
   whole disk and installs only the live image's contents; there is no
-  partition UI, encryption, dual boot, swap, custom hostname or user setup,
-  and the installed system keeps the preview accounts and passwords (`root` /
-  `xyldara`, `xyldara` / `xyldarauser`). UEFI only (systemd-boot on a GPT
+  partition UI, encryption, dual boot, swap, or custom hostname. It creates
+  one real user account with a chosen name and password, removes the preview
+  account `xyldara`, and locks root (`sudo` through `wheel`); the fixed
+  preview passwords are not kept. UEFI only (systemd-boot on a GPT
   ESP); ext4 root and 512 MiB FAT32 ESP only; the window lists up to 3
   disks and blocks while the install runs; the installer is not in the
   Defender 29-file baseline and has no Start launcher row. Only QEMU/OVMF

@@ -276,10 +276,10 @@ key are in the live root.
    and an invalid id (exit 3); removing the trusted key makes `verify` fail
    (exit 4); `keygen` and `pack` also work as the non-root `xyldara` user.
 
-Recorded result (2027-01-01): **97/97 checks passed in 1482.4 s** with the
+Recorded result (2027-01-01): **97/97 checks passed in 1640.0 s** with the
 XYR checks above (checks 71 to 77 in the run order), ISO
 `xyldaraos-0.7.0-dev-x86_64.iso` SHA-256
-`a00ef94355f6035aaf9b7076e38a9cc969a6749c2081aa9ef310c116d8f6995d`; evidence in
+`f818a6b8a60f6b1606a052f89505b239deacfb5d983eb65e931ebfd7d7dd9c80`; evidence in
 `docs/test-evidence/linux-iso-boot-0.7.0.json` and
 `docs/test-evidence/linux-iso-boot-0.7.0-serial.log`. In that run the
 root no-permission probe reported `shadow=blocked`, `hostname=blocked`,

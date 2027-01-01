@@ -3,41 +3,41 @@
   "entries": [
     {
       "benchmarks": {
-        "app_start": 21.8,
-        "cpu_float": 746.6,
-        "cpu_int": 106.6,
-        "iso_read": 9918.6,
-        "memory_copy": 1480.6,
-        "process_spawn": 1.2,
-        "tmpfs_read": 1490.6,
-        "tmpfs_write": 404.4
+        "app_start": 17.9,
+        "cpu_float": 2236.5,
+        "cpu_int": 371.6,
+        "iso_read": 10354,
+        "memory_copy": 7573.3,
+        "process_spawn": 1.4,
+        "tmpfs_read": 7582.7,
+        "tmpfs_write": 1902.8
       },
-      "boot_total_s": 8.8,
-      "duration_ms": 527.8,
+      "boot_total_s": 14.6,
+      "duration_ms": 181.1,
       "failed": 0,
       "ok": true,
       "passed": 8,
       "source": "cli",
-      "time": "2027-01-01T17:14:00Z"
+      "time": "2027-01-01T20:42:37Z"
     },
     {
       "benchmarks": {
-        "app_start": 25.8,
-        "cpu_float": 2584,
-        "cpu_int": 375.6,
-        "iso_read": 14075.8,
-        "memory_copy": 10128.3,
-        "process_spawn": 1.5,
-        "tmpfs_read": 9178.7,
-        "tmpfs_write": 2784.4
+        "app_start": 19,
+        "cpu_float": 2623.3,
+        "cpu_int": 362.7,
+        "iso_read": 10030.2,
+        "memory_copy": 10361.3,
+        "process_spawn": 2,
+        "tmpfs_read": 8639.9,
+        "tmpfs_write": 2910.4
       },
-      "boot_total_s": 8.8,
-      "duration_ms": 189.3,
+      "boot_total_s": 14.6,
+      "duration_ms": 173.5,
       "failed": 0,
       "ok": true,
       "passed": 8,
       "source": "window",
-      "time": "2027-01-01T17:13:54Z"
+      "time": "2027-01-01T20:42:31Z"
     }
   ],
   "ok": true,

@@ -8,14 +8,16 @@
 //   xyldara-lockscreen --login      XYLDARA OS login screen, started by xyldara-login
 // Passwords are checked with PAM (service "xyldara-login") for the selected
 // account. In login mode the screen lists the accounts from /etc/passwd
-// (root and normal users with a login shell) as a session picker: one chip
+// (root when it has a usable password hash, and normal users with a login
+// shell) as a session picker: one chip
 // per account, selected with a mouse click or Left/Right. The selected name
 // is checked with PAM and written to the result file ("ok" and "user=NAME")
 // so xyldara-login can start xyldara-session as that account. The screen is drawn
 // with QPainter into wl_shm buffers, so it needs no GPU and no extra toolkit.
 // The login screen hint names the image: the live ISO shows "Developer preview
 // live image", and an installed system (manifest /etc/xyldara/install.json)
-// shows "Installed system".
+// shows "Installed system" (the installer creates a real user and locks root,
+// so the live preview accounts are not shown there).
 // Pointer input uses wl_pointer: a click on a user chip selects the account
 // and focuses the password field, a click on the password field focuses it
 // (red ring and blinking caret), a click outside unfocuses it, and typing is
@@ -29,6 +31,7 @@
 #include <QGuiApplication>
 #include <QImage>
 #include <QLinearGradient>
+#include <QList>
 #include <QPainter>
 #include <QPainterPath>
 #include <QPolygonF>
@@ -135,9 +138,29 @@ void logLine(const QByteArray &line)
     }
 }
 
-// Accounts offered by the login screen's session picker: root and every
-// normal user (uid 1000..59999) with a login shell, root first. Read fresh
-// from /etc/passwd so the picker always matches the live image.
+// True when /etc/shadow has no usable password hash for the account (locked
+// with '!' or '*', or empty). The login manager runs as root, so it can read
+// /etc/shadow; an installed system locks root and the picker hides it.
+bool accountLocked(const QString &name)
+{
+    QFile file(QStringLiteral("/etc/shadow"));
+    if (!file.open(QIODevice::ReadOnly))
+        return false;
+    while (!file.atEnd()) {
+        const QByteArray line = file.readLine();
+        const QList<QByteArray> parts = line.split(':');
+        if (parts.size() < 2 || QString::fromLocal8Bit(parts.at(0)) != name)
+            continue;
+        const QByteArray hash = parts.at(1);
+        return hash.isEmpty() || hash.startsWith('!') || hash.startsWith('*');
+    }
+    return false;
+}
+
+// Accounts offered by the login screen's session picker: root (unless its
+// password is locked) and every normal user (uid 1000..59999) with a login
+// shell, root first. Read fresh from /etc/passwd so the picker always matches
+// the running system.
 QStringList loginAccounts()
 {
     QStringList roots;
@@ -147,7 +170,8 @@ QStringList loginAccounts()
         const QString name = QString::fromLocal8Bit(pw->pw_name);
         const QString shell = QString::fromLocal8Bit(pw->pw_shell ? pw->pw_shell : "");
         if (pw->pw_uid == 0) {
-            roots.append(name);
+            if (!accountLocked(name))
+                roots.append(name);
             continue;
         }
         if (pw->pw_uid < 1000 || pw->pw_uid >= 60000)
@@ -484,15 +508,16 @@ void drawLockScreen(QImage &img, const State &s, const QDateTime &now, QRectF *f
     }
 
     // Image hint on the login screen only (not on the lock screen). The live
-    // ISO names the live image; an installed system names the installed
-    // system (both keep the preview accounts).
+    // ISO names the live image and its preview accounts; an installed system
+    // has a real account made by the installer, so it shows no preview
+    // credentials.
     if (s.loginMode) {
         QFont hint(QString::fromLatin1(family));
         hint.setPixelSize(11);
         hint.setWeight(QFont::DemiBold);
         p.setFont(hint);
         const QString text = s.installed
-            ? QStringLiteral("Installed system  ·  preview accounts  ·  root: xyldara  ·  xyldara: xyldarauser")
+            ? QStringLiteral("Installed system  ·  sign in with your account")
             : QStringLiteral("Developer preview live image  ·  root: xyldara  ·  xyldara: xyldarauser");
         const int tw = QFontMetrics(hint).horizontalAdvance(text) + 30;
         const QRectF r((w - tw) / 2.0, y, tw, 28);

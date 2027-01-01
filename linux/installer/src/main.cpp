@@ -4,17 +4,24 @@
 //   - a GPT with a 512 MiB EFI system partition (FAT32, XYLDARA_ESP) and an
 //     ext4 root partition (xyldara-root) that takes the rest of the disk,
 //   - the live root filesystem copy (hostname xyldara, new machine-id, fstab,
-//     mkinitcpio archiso hook config removed, install manifest),
+//     mkinitcpio archiso hook config removed),
+//   - a real user account with the chosen user name and password (uid 1000,
+//     groups wheel,seat,audio,video,input,render, sudo through wheel), the
+//     preview account xyldara removed, the root password locked, and
+//     /etc/sudoers.d/10-xyldara-wheel,
 //   - a new initramfs generated inside the target with mkinitcpio,
 //   - systemd-boot on the ESP with the kernel, the initramfs, and one entry
-//     that boots the ext4 root by UUID.
-// Safety: the install command needs root, a whole disk of at least 8 GiB, and
-// --confirm-erase equal to --disk. Mounted disks, the live boot medium,
-// read-only disks, and virtual/loop/ROM devices are never eligible targets.
+//     that boots the ext4 root by UUID,
+//   - the install manifest /etc/xyldara/install.json (no password is written
+//     to the manifest or the report).
+// Safety: the install command needs root, a whole disk of at least 8 GiB,
+// --confirm-erase equal to --disk, and a valid user name and password.
+// Mounted disks, the live boot medium, read-only disks, and virtual/loop/ROM
+// devices are never eligible targets.
 //
 // CLI: xyldara-installer version | help | info [--json] | disks [--json] |
 //      plan [--disk DEV] [--json] |
-//      install --disk DEV --confirm-erase DEV [--json]
+//      install --disk DEV --confirm-erase DEV --user NAME --password PASS [--json]
 // GUI: xyldara-installer (no arguments) opens the Qt Quick "Xyldara Installer"
 //      window. Results and errors are printed as XYLDARA_INSTALLER_* markers.
 #include <QCoreApplication>
@@ -467,6 +474,71 @@ bool validDiskPath(const QString &value)
     return re.match(value).hasMatch();
 }
 
+// The installed system gets one real account. The preview account from the
+// live image (xyldara) is removed and created again with the chosen name, so
+// that name is allowed; every other existing account name is refused.
+bool liveAccountNameTaken(const QString &name)
+{
+    QFile file(QStringLiteral("/etc/passwd"));
+    if (!file.open(QIODevice::ReadOnly))
+        return false;
+    const QStringList lines = QString::fromUtf8(file.readAll()).split(QLatin1Char('\n'));
+    for (const QString &line : lines) {
+        const QStringList f = line.split(QLatin1Char(':'));
+        if (!f.isEmpty() && f.at(0) == name)
+            return name != QStringLiteral("xyldara");
+    }
+    return false;
+}
+
+bool validateUserName(const QString &name, QString *error)
+{
+    static const QRegularExpression re(QStringLiteral("^[a-z][a-z0-9_-]{0,31}$"));
+    if (!re.match(name).hasMatch()) {
+        *error = QStringLiteral("user name must be 1-32 lowercase letters, digits, '_' or '-', "
+                                "and start with a letter");
+        return false;
+    }
+    if (name == QStringLiteral("root") || liveAccountNameTaken(name)) {
+        *error = QStringLiteral("user name %1 is reserved").arg(name);
+        return false;
+    }
+    return true;
+}
+
+bool validatePassword(const QString &user, const QString &password, QString *error)
+{
+    if (password.size() < 8) {
+        *error = QStringLiteral("password must be at least 8 characters");
+        return false;
+    }
+    if (password.size() > 128) {
+        *error = QStringLiteral("password must be at most 128 characters");
+        return false;
+    }
+    for (const QChar ch : password) {
+        const ushort u = ch.unicode();
+        if (u < 0x21 || u > 0x7e || ch == QLatin1Char(':')) {
+            *error = QStringLiteral("password must use printable ASCII characters (no space or ':')");
+            return false;
+        }
+    }
+    if (password == user) {
+        *error = QStringLiteral("password must not equal the user name");
+        return false;
+    }
+    if (password == QStringLiteral("xyldara") || password == QStringLiteral("xyldarauser")) {
+        *error = QStringLiteral("choose a password other than a preview password");
+        return false;
+    }
+    return true;
+}
+
+bool validateCredentials(const QString &user, const QString &password, QString *error)
+{
+    return validateUserName(user, error) && validatePassword(user, password, error);
+}
+
 QJsonObject planJson(const DiskInfo &d)
 {
     const QString rootPart = partDevice(d.name, 2);
@@ -538,6 +610,7 @@ struct InstallResult {
     QString espUuid;
     QString rootUuid;
     QString kernel;
+    QString user;
     QList<StepResult> steps;
     double durationMs = 0.0;
     QJsonObject manifest;
@@ -569,6 +642,8 @@ QJsonObject resultJson(const InstallResult &r, const QString &mode)
     o.insert(QStringLiteral("root_uuid"), r.rootUuid);
     o.insert(QStringLiteral("kernel"), r.kernel);
     o.insert(QStringLiteral("hostname"), QString::fromLatin1(kInstalledHostname));
+    o.insert(QStringLiteral("user"), r.user);
+    o.insert(QStringLiteral("preview_credentials"), false);
     o.insert(QStringLiteral("bootloader"), QString::fromLatin1(kBootloader));
     o.insert(QStringLiteral("steps_ok"), okSteps);
     o.insert(QStringLiteral("steps_total"), r.steps.size());
@@ -602,11 +677,13 @@ void cleanupMounts(const QString &workDir)
     QDir().rmdir(workDir);
 }
 
-InstallResult performInstall(const QString &diskPath, const QString &mode)
+InstallResult performInstall(const QString &diskPath, const QString &user, const QString &password,
+                             const QString &mode)
 {
     Q_UNUSED(mode);
     InstallResult res;
     res.diskPath = diskPath;
+    res.user = user;
     const Clock::time_point t0 = Clock::now();
     const QString workDir = QString::fromLatin1(kWorkDir);
     const QString liveRoot = QString::fromLatin1(kLiveRootfs);
@@ -658,14 +735,18 @@ InstallResult performInstall(const QString &diskPath, const QString &mode)
         const QString kver = liveKernelVersion();
         if (!QRegularExpression(QStringLiteral("^[A-Za-z0-9._-]+$")).match(kver).hasMatch())
             return fail(QStringLiteral("validate"), QStringLiteral("invalid kernel version: %1").arg(kver));
+        QString credError;
+        if (!validateCredentials(user, password, &credError))
+            return fail(QStringLiteral("validate"), credError);
         res.diskPath = target.path;
         res.sizeBytes = target.sizeBytes;
         res.espPart = partDevice(target.name, 1);
         res.rootPart = partDevice(target.name, 2);
         res.kernel = kver;
+        res.user = user;
         record(QStringLiteral("validate"), true,
-               QStringLiteral("target %1 (%2 GiB), kernel %3, live rootfs ready")
-                   .arg(target.path).arg(fmt1(bytesToGiB(target.sizeBytes)), kver),
+               QStringLiteral("target %1 (%2 GiB), kernel %3, live rootfs ready, user %4")
+                   .arg(target.path).arg(fmt1(bytesToGiB(target.sizeBytes)), kver, user),
                s);
     }
 
@@ -820,13 +901,69 @@ InstallResult performInstall(const QString &diskPath, const QString &mode)
                                   .arg(QString::fromLatin1(kVersion), res.rootUuid, res.espUuid);
         if (!writeFile(tgt + QStringLiteral("/etc/fstab"), fstab.toUtf8(), 0644))
             return fail(QStringLiteral("configure"), QStringLiteral("could not write /etc/fstab"));
+        const QByteArray motd = QByteArrayLiteral("XYLDARA OS 0.7.0 (installed system)\n"
+                                                  "Sign in on the login screen with the user account created by the installer.\n");
+        if (!writeFile(tgt + QStringLiteral("/etc/motd"), motd, 0644))
+            return fail(QStringLiteral("configure"), QStringLiteral("could not write /etc/motd"));
         record(QStringLiteral("configure"), true,
-               QStringLiteral("hostname=%1, fstab written, archiso hook config removed")
+               QStringLiteral("hostname=%1, fstab written, installed motd written, archiso hook config removed")
                    .arg(QString::fromLatin1(kInstalledHostname)),
                s);
     }
 
-    // 9. initramfs (machine-id and initramfs generation inside the target chroot)
+    // 9. user (real account, chosen password, root locked, preview account
+    // removed). The user name is validated above and the password is passed
+    // to chpasswd on stdin, so neither value is part of the shell script.
+    {
+        const Clock::time_point s = Clock::now();
+        const QString script = QStringLiteral(
+            "set -e\n"
+            "if id xyldara >/dev/null 2>&1; then userdel -r xyldara 2>/dev/null || { userdel xyldara; rm -rf /home/xyldara; }; fi\n"
+            "rm -rf /home/xyldara\n"
+            "if id %1 >/dev/null 2>&1; then userdel -r %1 2>/dev/null || true; fi\n"
+            "rm -rf /home/%1\n"
+            "useradd -m -s /bin/bash -G wheel,seat,audio,video,input,render %1\n"
+            "chmod 700 /home/%1\n"
+            "passwd -l root >/dev/null\n"
+            "install -d -m 0750 /etc/sudoers.d\n"
+            "echo '%wheel ALL=(ALL:ALL) ALL' > /etc/sudoers.d/10-xyldara-wheel\n"
+            "chmod 0440 /etc/sudoers.d/10-xyldara-wheel\n"
+            "grep -q '^@includedir /etc/sudoers.d' /etc/sudoers || echo '@includedir /etc/sudoers.d' >> /etc/sudoers\n"
+            "id %1 >/dev/null\n").arg(user);
+        const ProcResult r = runProc(QStringLiteral("arch-chroot"),
+                                     {workDir, QStringLiteral("/bin/bash"), QStringLiteral("-c"), script},
+                                     120000);
+        if (!r.ok())
+            return fail(QStringLiteral("user"), procErrorLine(r, QStringLiteral("user setup failed")));
+        const ProcResult pw = runProc(QStringLiteral("arch-chroot"),
+                                      {workDir, QStringLiteral("/usr/bin/chpasswd")}, 60000,
+                                      (user + QLatin1Char(':') + password + QLatin1Char('\n')).toUtf8());
+        if (!pw.ok())
+            return fail(QStringLiteral("user"), procErrorLine(pw, QStringLiteral("chpasswd failed")));
+        bool userHashOk = false;
+        bool rootLocked = false;
+        const QStringList shadowLines = readText(workDir + QStringLiteral("/etc/shadow")).split(QLatin1Char('\n'));
+        for (const QString &line : shadowLines) {
+            const QStringList f = line.split(QLatin1Char(':'));
+            if (f.size() < 2)
+                continue;
+            if (f.at(0) == user && f.at(1).startsWith(QLatin1Char('$')))
+                userHashOk = true;
+            if (f.at(0) == QStringLiteral("root") && f.at(1).startsWith(QLatin1Char('!')))
+                rootLocked = true;
+        }
+        if (!userHashOk || !rootLocked)
+            return fail(QStringLiteral("user"),
+                        QStringLiteral("account check failed (password hash=%1, root locked=%2)")
+                            .arg(userHashOk ? QStringLiteral("yes") : QStringLiteral("no"),
+                                 rootLocked ? QStringLiteral("yes") : QStringLiteral("no")));
+        record(QStringLiteral("user"), true,
+               QStringLiteral("user %1 created (uid 1000, groups wheel,seat,audio,video,input,render), password set, root locked, preview account xyldara removed")
+                   .arg(user),
+               s);
+    }
+
+    // 10. initramfs (machine-id and initramfs generation inside the target chroot)
     {
         const Clock::time_point s = Clock::now();
         const QString script = QStringLiteral("systemd-machine-id-setup && mkinitcpio -k %1 -S autodetect "
@@ -849,7 +986,7 @@ InstallResult performInstall(const QString &diskPath, const QString &mode)
                s);
     }
 
-    // 10. bootloader (systemd-boot + kernel + initramfs + entry on the ESP)
+    // 11. bootloader (systemd-boot + kernel + initramfs + entry on the ESP)
     {
         const Clock::time_point s = Clock::now();
         const QString esp = workDir + QStringLiteral("/efi");
@@ -893,7 +1030,7 @@ InstallResult performInstall(const QString &diskPath, const QString &mode)
                QStringLiteral("systemd-boot on ESP, kernel %1, entry xyldara.conf").arg(kver), s);
     }
 
-    // 11. manifest
+    // 12. manifest
     {
         const Clock::time_point s = Clock::now();
         QJsonObject m;
@@ -914,7 +1051,11 @@ InstallResult performInstall(const QString &diskPath, const QString &mode)
         m.insert(QStringLiteral("kernel"), res.kernel);
         m.insert(QStringLiteral("hostname"), QString::fromLatin1(kInstalledHostname));
         m.insert(QStringLiteral("live_rootfs"), liveRoot);
-        m.insert(QStringLiteral("preview_credentials"), true);
+        m.insert(QStringLiteral("user"), user);
+        m.insert(QStringLiteral("user_uid"), 1000);
+        m.insert(QStringLiteral("user_admin_group"), QStringLiteral("wheel"));
+        m.insert(QStringLiteral("root_locked"), true);
+        m.insert(QStringLiteral("preview_credentials"), false);
         const QString dir = workDir + QStringLiteral("/etc/xyldara");
         if (!QDir().mkpath(dir)
             || !writeFile(dir + QStringLiteral("/install.json"),
@@ -925,7 +1066,7 @@ InstallResult performInstall(const QString &diskPath, const QString &mode)
         record(QStringLiteral("manifest"), true, QStringLiteral("wrote /etc/xyldara/install.json"), s);
     }
 
-    // 12. unmount
+    // 13. unmount
     {
         const Clock::time_point s = Clock::now();
         ::sync();
@@ -957,12 +1098,16 @@ void printUsage(FILE *out)
             "  xyldara-installer info [--json]\n"
             "  xyldara-installer disks [--json]\n"
             "  xyldara-installer plan [--disk DEV] [--json]\n"
-            "  xyldara-installer install --disk DEV --confirm-erase DEV [--json]\n"
+            "  xyldara-installer install --disk DEV --confirm-erase DEV --user NAME --password PASS [--json]\n"
             "  xyldara-installer                 (no arguments: open the window)\n"
             "\n"
             "info, disks, and plan are read-only. plan without --disk selects the only\n"
             "eligible disk. install erases the whole disk DEV (must be at least 8 GiB,\n"
-            "not mounted, not the live boot medium) and needs --confirm-erase DEV.\n"
+            "not mounted, not the live boot medium), needs --confirm-erase DEV, and\n"
+            "creates one real user account NAME with password PASS (at least 8\n"
+            "printable ASCII characters, no space or ':', not a preview password).\n"
+            "The installer removes the preview account xyldara and locks root; NAME\n"
+            "is added to wheel (sudo), seat, audio, video, input, and render.\n"
             "Exit codes: 0 ok, 2 usage error, 3 operation failed.\n",
             kVersion);
     fflush(out);
@@ -1080,12 +1225,17 @@ int runCli(const QStringList &args)
     // plan / install option parsing
     QString diskOpt;
     QString confirmOpt;
+    QString userOpt;
+    QString passOpt;
     bool hasConfirm = false;
+    bool hasUser = false;
+    bool hasPassword = false;
     for (int i = 2; i < args.size(); ++i) {
         const QString a = args.at(i);
         if (a == QStringLiteral("--json"))
             continue;
-        if (a == QStringLiteral("--disk") || a == QStringLiteral("--confirm-erase")) {
+        if (a == QStringLiteral("--disk") || a == QStringLiteral("--confirm-erase")
+            || a == QStringLiteral("--user") || a == QStringLiteral("--password")) {
             if (i + 1 >= args.size()) {
                 const QString err = QStringLiteral("%1 needs a value").arg(a);
                 printErr(err);
@@ -1095,9 +1245,15 @@ int runCli(const QStringList &args)
             }
             if (a == QStringLiteral("--disk"))
                 diskOpt = args.at(++i);
-            else {
+            else if (a == QStringLiteral("--confirm-erase")) {
                 confirmOpt = args.at(++i);
                 hasConfirm = true;
+            } else if (a == QStringLiteral("--user")) {
+                userOpt = args.at(++i);
+                hasUser = true;
+            } else {
+                passOpt = args.at(++i);
+                hasPassword = true;
             }
             continue;
         }
@@ -1109,8 +1265,8 @@ int runCli(const QStringList &args)
     }
 
     if (cmd == QStringLiteral("plan")) {
-        if (hasConfirm) {
-            printErr(QStringLiteral("--confirm-erase is only valid with install"));
+        if (hasConfirm || hasUser || hasPassword) {
+            printErr(QStringLiteral("--confirm-erase, --user, and --password are only valid with install"));
             return Usage;
         }
         const QList<DiskInfo> disks = enumerateDisks();
@@ -1184,7 +1340,21 @@ int runCli(const QStringList &args)
                 printOut(compactJson(errorJson(err, QStringLiteral("args"))));
             return Usage;
         }
-        const InstallResult res = performInstall(diskOpt, QStringLiteral("cli"));
+        if (!hasUser || !hasPassword) {
+            const QString err = QStringLiteral("install needs --user NAME and --password PASS; nothing was written");
+            printErr(err);
+            if (json)
+                printOut(compactJson(errorJson(err, QStringLiteral("args"))));
+            return Usage;
+        }
+        QString credError;
+        if (!validateCredentials(userOpt, passOpt, &credError)) {
+            printErr(credError + QStringLiteral("; nothing was written"));
+            if (json)
+                printOut(compactJson(errorJson(credError, QStringLiteral("args"))));
+            return Usage;
+        }
+        const InstallResult res = performInstall(diskOpt, userOpt, passOpt, QStringLiteral("cli"));
         const QJsonObject report = resultJson(res, QStringLiteral("cli"));
         writeReportFile(report);
         if (json) {
@@ -1197,9 +1367,10 @@ int runCli(const QStringList &args)
             }
             if (res.ok) {
                 printOut(QStringLiteral("XYLDARA_INSTALLER_DONE ok=1 disk=%1 root_uuid=%2 esp_uuid=%3 "
-                                        "steps=%4 duration_s=%5")
+                                        "steps=%4 user=%5 duration_s=%6")
                              .arg(res.diskPath, res.rootUuid, res.espUuid)
                              .arg(res.steps.size())
+                             .arg(res.user)
                              .arg(fmt1(res.durationMs / 1000.0)));
             } else {
                 printOut(QStringLiteral("XYLDARA_INSTALLER_DONE ok=0 disk=%1 failed_step=%2 error=\"%3\"")
@@ -1249,20 +1420,43 @@ public:
         } else if (eligible == 0) {
             message = QStringLiteral("No eligible disk. Need a whole disk of at least 8 GiB that is not mounted.");
         } else {
-            message = QStringLiteral("Ready. Target %1 selected. Press Install XYLDARA OS.")
+            message = QStringLiteral("Ready. Target %1 selected. Press Install XYLDARA OS to set your account and install.")
                           .arg(target);
         }
         o.insert(QStringLiteral("message"), message);
         return compactJson(o);
     }
 
-    Q_INVOKABLE QString install(const QString &diskPath)
+    Q_INVOKABLE QString install(const QString &diskPath, const QString &userName,
+                                const QString &password, const QString &confirmPassword)
     {
         if (m_busy)
             return compactJson(errorJson(QStringLiteral("an install is already running"), QStringLiteral("busy")));
+        const QString disk = cleanText(diskPath);
+        const QString user = cleanText(userName);
+        QString credError;
+        if (password != confirmPassword)
+            credError = QStringLiteral("passwords do not match");
+        else if (!validateCredentials(user, password, &credError))
+            ;
+        if (!credError.isEmpty()) {
+            printOut(QStringLiteral("XYLDARA_INSTALLER_ERROR %1; nothing was written").arg(credError));
+            QJsonObject o;
+            o.insert(QStringLiteral("ok"), true);
+            o.insert(QStringLiteral("statusOk"), false);
+            o.insert(QStringLiteral("disk"), disk);
+            o.insert(QStringLiteral("steps"), QJsonArray());
+            o.insert(QStringLiteral("manifest"), QJsonObject());
+            o.insert(QStringLiteral("duration_ms"), 0.0);
+            o.insert(QStringLiteral("failed_step"), QStringLiteral("validate"));
+            o.insert(QStringLiteral("error"), credError);
+            o.insert(QStringLiteral("message"),
+                     QStringLiteral("Install failed at step validate: %1; nothing was written.").arg(credError));
+            return compactJson(o);
+        }
         m_busy = true;
-        printOut(QStringLiteral("XYLDARA_INSTALLER_START disk=%1").arg(cleanText(diskPath)));
-        const InstallResult res = performInstall(diskPath, QStringLiteral("window"));
+        printOut(QStringLiteral("XYLDARA_INSTALLER_START disk=%1 user=%2").arg(disk, user));
+        const InstallResult res = performInstall(diskPath, user, password, QStringLiteral("window"));
         const QJsonObject report = resultJson(res, QStringLiteral("window"));
         writeReportFile(report);
         int okSteps = 0;
@@ -1271,12 +1465,12 @@ public:
                 ++okSteps;
         }
         printOut(QStringLiteral("XYLDARA_INSTALLER_RUN ok=%1 disk=%2 steps=%3/%4 duration_s=%5 "
-                                "root_uuid=%6 esp_uuid=%7")
+                                "root_uuid=%6 esp_uuid=%7 user=%8")
                      .arg(res.ok ? QStringLiteral("1") : QStringLiteral("0"))
-                     .arg(res.diskPath.isEmpty() ? cleanText(diskPath) : res.diskPath)
+                     .arg(res.diskPath.isEmpty() ? disk : res.diskPath)
                      .arg(okSteps)
                      .arg(res.steps.size())
-                     .arg(fmt1(res.durationMs / 1000.0), res.rootUuid, res.espUuid));
+                     .arg(fmt1(res.durationMs / 1000.0), res.rootUuid, res.espUuid, res.user));
         if (!res.ok)
             printOut(QStringLiteral("XYLDARA_INSTALLER_ERROR %1").arg(res.error));
         m_busy = false;
@@ -1284,7 +1478,7 @@ public:
         QJsonObject o;
         o.insert(QStringLiteral("ok"), true);
         o.insert(QStringLiteral("statusOk"), res.ok);
-        o.insert(QStringLiteral("disk"), res.diskPath.isEmpty() ? diskPath : res.diskPath);
+        o.insert(QStringLiteral("disk"), res.diskPath.isEmpty() ? disk : res.diskPath);
         o.insert(QStringLiteral("steps"), report.value(QStringLiteral("steps")));
         o.insert(QStringLiteral("manifest"), res.manifest);
         o.insert(QStringLiteral("duration_ms"), res.durationMs);
@@ -1292,8 +1486,8 @@ public:
         o.insert(QStringLiteral("error"), res.error);
         QString message;
         if (res.ok) {
-            message = QStringLiteral("XYLDARA OS is installed on %1. Remove the live medium and boot from the disk.")
-                          .arg(res.diskPath);
+            message = QStringLiteral("XYLDARA OS is installed on %1. Sign in as %2. Remove the live medium and boot from the disk.")
+                          .arg(res.diskPath, res.user);
         } else {
             message = QStringLiteral("Install failed at step %1: %2").arg(res.failedStep, res.error);
         }

@@ -12,7 +12,11 @@ printf '       ██╔██╗    -------------------------------------------
 printf '      ██╔╝ ██╗   Kernel : Linux %s (x86_64)\n' "$KERNEL"
 printf '      ╚═╝  ╚═╝   Base   : Arch Linux userland, systemd, UEFI systemd-boot\n'
 printf '                 Desktop: Wayland (labwc) + Qt 6/QML shell on tty1 (0.7.0)\n'
-printf '                 Login  : XYLDARA OS login screen on tty1 (root: xyldara, xyldara: xyldarauser)\n'
+if [ -f /etc/xyldara/install.json ]; then
+    printf '                 Login  : XYLDARA OS login screen on tty1 (sign in with your installed account)\n'
+else
+    printf '                 Login  : XYLDARA OS login screen on tty1 (root: xyldara, xyldara: xyldarauser)\n'
+fi
 printf '                 Apps   : xyldara-control, xyldara-files, xyldara-hwd, xyldara-lockscreen\n'
 printf '                 Network: NetworkManager (nmcli) + systemd-resolved\n'
 printf '                 Host   : %s\n' "$(cat /etc/hostname 2>/dev/null || echo xyldara-live)"

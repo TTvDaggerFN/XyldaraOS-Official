@@ -666,6 +666,16 @@ def run_installed_boot(qemu: str, target_img: Path, ovmf_dir: Path, use_kvm: boo
             "echo sys_archiso_dir=$(test -d /run/archiso && echo yes || echo no); "
             "echo sys_root_uuid=$(blkid -s UUID -o value /dev/vda2); "
             "echo sys_vda_parts=$(ls /sys/class/block | grep -c '^vda[0-9]'); "
+            "echo sys_shadow_root=$(passwd -S root | awk '{print $2}'); "
+            "echo sys_shadow_user=$(passwd -S alice | awk '{print $2}'); "
+            "echo sys_user_uid=$(id -u alice); "
+            "echo sys_user_groups=$(id -nG alice); "
+            "echo sys_home=$(stat -c '%u %a' /home/alice); "
+            "echo sys_preview_user=$(id xyldara >/dev/null 2>&1 && echo yes || echo no); "
+            "echo sys_preview_home=$(test -e /home/xyldara && echo yes || echo no); "
+            "echo sys_sudoers=$(grep -c '^%wheel ALL=(ALL:ALL) ALL' /etc/sudoers.d/10-xyldara-wheel 2>/dev/null); "
+            "echo sys_sudo_ok=$(printf 'alicepass9\\n' | runuser -l alice -c \"sudo -S -k -p '' id -un\" 2>/dev/null | tail -n 1); "
+            "echo sys_sudo_bad_rc=$(printf 'xyldarauser\\n' | runuser -l alice -c \"sudo -S -k -p '' true\" >/dev/null 2>&1; echo $?); "
             "echo INST_SYS_END", "INST_SYS_END", 25.0)) if shell_ok else ""
         cmdline = ""
         for line in sys_region.splitlines():
@@ -684,6 +694,19 @@ def run_installed_boot(qemu: str, target_img: Path, ovmf_dir: Path, use_kvm: boo
             and re.fullmatch(r"[0-9a-f-]{36}", sysval(sys_region, "sys_root_uuid")) is not None
             and sysval(sys_region, "sys_vda_parts") == "2"
         )
+        user_groups = set(sysval(sys_region, "sys_user_groups").split())
+        user_ok = (
+            sysval(sys_region, "sys_shadow_root") == "L"
+            and sysval(sys_region, "sys_shadow_user") == "P"
+            and sysval(sys_region, "sys_user_uid") == "1000"
+            and {"wheel", "seat", "audio", "video", "input", "render"}.issubset(user_groups)
+            and sysval(sys_region, "sys_home") == "1000 700"
+            and sysval(sys_region, "sys_preview_user") == "no"
+            and sysval(sys_region, "sys_preview_home") == "no"
+            and sysval(sys_region, "sys_sudoers") == "1"
+            and sysval(sys_region, "sys_sudo_ok") == "root"
+            and sysval(sys_region, "sys_sudo_bad_rc") not in ("", "0")
+        )
         manifest_region = strip_ansi(run_cmd(
             "echo; cat /etc/xyldara/install.json; echo; echo INST_MANIFEST_END",
             "INST_MANIFEST_END", 15.0)) if shell_ok else ""
@@ -700,7 +723,37 @@ def run_installed_boot(qemu: str, target_img: Path, ovmf_dir: Path, use_kvm: boo
                 and manifest.get("root_uuid") == sysval(sys_region, "sys_root_uuid")
                 and bool(manifest.get("kernel"))
                 and bool(manifest.get("installed_at"))
+                and manifest.get("user") == "alice"
+                and manifest.get("user_uid") == 1000
+                and manifest.get("user_admin_group") == "wheel"
+                and manifest.get("root_locked") is True
+                and manifest.get("preview_credentials") is False
             )
+        security_region = strip_ansi(run_cmd(
+            "echo; xyldara-security report --json; echo inst_security_rc=$?; echo INST_SECURITY_END",
+            "INST_SECURITY_END", 60.0)) if shell_ok else ""
+        installed_security = extract_json(security_region)
+        installed_security_ok = False
+        if isinstance(installed_security, dict):
+            inse = installed_security.get("checks") if isinstance(installed_security.get("checks"), list) else []
+            inse_checks = {c.get("name"): c for c in inse if isinstance(c, dict)}
+            installed_security_ok = (
+                installed_security.get("ok") is True
+                and installed_security.get("passed") == 14
+                and installed_security.get("failed") == 0
+                and has_output_line(security_region, "inst_security_rc=0")
+                and len(inse_checks) == 14
+                and all(c.get("ok") is True for c in inse_checks.values())
+                and inse_checks["root_password"].get("label") == "Root account is locked"
+                and inse_checks["root_password"].get("detail") == "locked (user alice)"
+                and inse_checks["xyldara_groups"].get("label") == "alice is in the wheel admin group"
+                and inse_checks["xyldara_groups"].get("detail") == "alice in wheel"
+                and inse_checks["home_permissions"].get("label") == "/home/alice is private"
+                and inse_checks["home_permissions"].get("detail") == "mode 700, alice"
+            )
+        if isinstance(installed_security, dict):
+            (artifacts / "xyldara-security-installed-report.json").write_text(
+                json.dumps(installed_security, indent=2) + "\n")
         svc_region = strip_ansi(run_cmd(
             "echo; echo svc_login_ready=$(journalctl -b -o cat | grep -c 'XYLDARA_LOGIN_READY'); "
             "echo svc_boot_marker=$(journalctl -b -o cat | grep -c 'XYLDARA_LINUX_BOOT_OK'); "
@@ -712,6 +765,7 @@ def run_installed_boot(qemu: str, target_img: Path, ovmf_dir: Path, use_kvm: boo
             "echo svc_failed=$(systemctl --failed --no-legend | wc -l); "
             "echo svc_login_procs=$(pgrep -fc 'xyldara-login|xyldara-lockscreen'); "
             "echo svc_login_image=$(journalctl -b -o cat | grep 'XYLDARA_LOGIN_READY version=0.7.0' | tail -n 1 | sed -n 's/.* image=//p'); "
+            "echo svc_login_accounts=$(journalctl -b -o cat | grep 'XYLDARA_LOGIN_READY version=0.7.0' | tail -n 1 | sed -n 's/.* accounts=\\([^ ]*\\) image=.*/\\1/p'); "
             "echo INST_SVC_END", "INST_SVC_END", 25.0)) if shell_ok else ""
         services_ok = (
             int(sysval(svc_region, "svc_login_ready") or "0") >= 1
@@ -726,7 +780,8 @@ def run_installed_boot(qemu: str, target_img: Path, ovmf_dir: Path, use_kvm: boo
             and int(sysval(svc_region, "svc_login_procs") or "0") >= 1
         )
         login_image = sysval(svc_region, "svc_login_image")
-        login_label_ok = login_image == "installed"
+        login_accounts = sysval(svc_region, "svc_login_accounts")
+        login_label_ok = login_image == "installed" and login_accounts == "alice"
         shot = None
         shot_png = artifacts / "xyldara-installed-tty1.png"
         shot_ppm = artifacts / "xyldara-installed-tty1.ppm"
@@ -755,16 +810,21 @@ def run_installed_boot(qemu: str, target_img: Path, ovmf_dir: Path, use_kvm: boo
         poweroff_ok = rc == 0 and ("reboot: Power down" in shutdown_log
                                    or "System is powering down" in shutdown_log)
         ok = (booted and banner_ok and shell_ok and cmdline_ok and manifest_ok
-              and services_ok and login_label_ok and shot_ok and poweroff_ok)
+              and user_ok and installed_security_ok and services_ok and login_label_ok and shot_ok and poweroff_ok)
         detail = (
             f"installed disk boot (no ISO, fresh OVMF variables, systemd-boot from the ESP): "
             f"boot marker={booted}, banner={banner_ok}, serial shell={shell_ok}, "
             f"cmdline root=UUID (no archisobasedir, no recovery) + /dev/vda2 ext4 + /efi vfat + "
             f"hostname xyldara + new machine-id + no /run/archiso={cmdline_ok} "
             f"(cmdline {cmdline!r}); install.json={manifest_ok}; "
+            f"account alice password set, uid 1000, groups {sorted(user_groups)}, home 1000 700, "
+            f"root locked, preview account xyldara + /home/xyldara removed, wheel sudoers, sudo with the new "
+            f"password works and preview password xyldarauser rejected={user_ok}; "
+            f"installed security audit 14/14 passed with locked root, alice in wheel, /home/alice mode 700={installed_security_ok}; "
             f"login ready={sysval(svc_region, 'svc_login_ready')}, login procs={sysval(svc_region, 'svc_login_procs')}, "
             f"services getty/hwd/NetworkManager/resolved/seatd/security timer active, failed units={sysval(svc_region, 'svc_failed')}={services_ok}; "
-            f"login screen image label={login_image!r} (installed, not live)={login_label_ok}; "
+            f"login screen image label={login_image!r}, picker accounts={login_accounts!r} "
+            f"(installed, not live; preview accounts gone)={login_label_ok}; "
             f"tty1 login screen bright pixels {shot_bright}, diff {shot_diff:.1%} vs live desktop={shot_ok}; "
             f"serial poweroff exit {rc} in {shutdown_secs:.1f} s={poweroff_ok}"
         )
@@ -908,9 +968,9 @@ def run_test(args: argparse.Namespace) -> int:
         "Xyldara Recovery boots the ISO into the recovery environment (systemd-boot one-shot entry, tty1 recovery console) without the desktop",
         "Xyldara Security scheduled audit timer runs the audit and audit history records the runs (CLI)",
         "Xyldara Performance benchmark history records window and CLI runs, lists newest first, skips with --no-save, refuses non-root writes, clears, and rejects bad usage (CLI)",
-        "Xyldara Installer lists the blank target disk, plans the GPT layout (512 MiB ESP, ext4 root, systemd-boot), and refuses unsafe or non-root install requests (CLI)",
-        "Xyldara Installer window installs XYLDARA OS to the blank disk after the Cancel and Erase and install confirmation clicks, writes the install manifest, and returns to the desktop",
-        "The installed XYLDARA OS boots from the target disk without the live image (ext4 root, systemd-boot), runs the login screen and desktop services, and powers off cleanly (installed boot)",
+        "Xyldara Installer lists the blank target disk, plans the GPT layout (512 MiB ESP, ext4 root, systemd-boot), and refuses unsafe, invalid-credential, and non-root install requests (CLI)",
+        "Xyldara Installer window installs XYLDARA OS to the blank disk after the Cancel and Erase and install confirmation clicks, creates the user account from the typed name and password, writes the install manifest, and returns to the desktop",
+        "The installed XYLDARA OS boots from the target disk without the live image (ext4 root, systemd-boot), signs in with the created user (root locked, preview account gone), runs the login screen and services, passes the Xyldara Security audit 14/14 with the installed account policy, and powers off cleanly (installed boot)",
     ]
 
     def fail_rest(reason: str) -> None:
@@ -5630,9 +5690,20 @@ def run_test(args: argparse.Namespace) -> int:
                 "xyldara-installer install --disk /dev/vda --confirm-erase /dev/sdb >/dev/null 2>&1; echo mismatch_rc=$?; "
                 "xyldara-installer install --disk /dev/vda >/dev/null 2>&1; echo missing_rc=$?; "
                 "xyldara-installer install --disk /dev/vda --confirm-erase >/dev/null 2>&1; echo novalue_rc=$?; "
+                "xyldara-installer install --disk /dev/vda --confirm-erase /dev/vda >/dev/null 2>&1; echo needs_user_rc=$?; "
+                "xyldara-installer install --disk /dev/vda --confirm-erase /dev/vda --user alice >/dev/null 2>&1; echo needs_pass_rc=$?; "
+                "xyldara-installer install --disk /dev/vda --confirm-erase /dev/vda --user alice --password >/dev/null 2>&1; echo novalue_pass_rc=$?; "
+                "xyldara-installer install --disk /dev/vda --confirm-erase /dev/vda --user >/dev/null 2>&1; echo novalue_user_rc=$?; "
+                "xyldara-installer install --disk /dev/vda --confirm-erase /dev/vda --user root --password alicepass9 >/dev/null 2>&1; echo bad_user_root_rc=$?; "
+                "xyldara-installer install --disk /dev/vda --confirm-erase /dev/vda --user 'Bad Name' --password alicepass9 >/dev/null 2>&1; echo bad_user_chars_rc=$?; "
+                "xyldara-installer install --disk /dev/vda --confirm-erase /dev/vda --user daemon --password alicepass9 >/dev/null 2>&1; echo bad_user_taken_rc=$?; "
+                "xyldara-installer install --disk /dev/vda --confirm-erase /dev/vda --user alice --password short >/dev/null 2>&1; echo bad_pass_short_rc=$?; "
+                "xyldara-installer install --disk /dev/vda --confirm-erase /dev/vda --user alice --password xyldarauser >/dev/null 2>&1; echo bad_pass_preview_rc=$?; "
+                "xyldara-installer install --disk /dev/vda --confirm-erase /dev/vda --user alice --password 'bad:password' >/dev/null 2>&1; echo bad_pass_char_rc=$?; "
+                "xyldara-installer plan --disk /dev/vda --user alice >/dev/null 2>&1; echo plan_user_rc=$?; "
                 "xyldara-installer bogus >/dev/null 2>&1; echo bogus_rc=$?; "
                 "xyldara-installer help >/dev/null 2>&1; echo help_rc=$?; "
-                "runuser -l xyldara -c 'xyldara-installer install --disk /dev/vda --confirm-erase /dev/vda' >/dev/null 2>&1; echo nonroot_rc=$?; "
+                "runuser -l xyldara -c 'xyldara-installer install --disk /dev/vda --confirm-erase /dev/vda --user alice --password alicepass9' >/dev/null 2>&1; echo nonroot_rc=$?; "
                 "echo before_vda_parts=$(sfdisk -d /dev/vda 2>/dev/null | grep -c '^/dev/vda[12]'); "
                 "rm -f /tmp/inst-plan.txt; echo INST_CLI_END", "INST_CLI_END", timeout=40.0))
             inst_info_ok = False
@@ -5709,6 +5780,17 @@ def run_test(args: argparse.Namespace) -> int:
                 and has_output_line(inst_cli_text, "mismatch_rc=2")
                 and has_output_line(inst_cli_text, "missing_rc=2")
                 and has_output_line(inst_cli_text, "novalue_rc=2")
+                and has_output_line(inst_cli_text, "needs_user_rc=2")
+                and has_output_line(inst_cli_text, "needs_pass_rc=2")
+                and has_output_line(inst_cli_text, "novalue_pass_rc=2")
+                and has_output_line(inst_cli_text, "novalue_user_rc=2")
+                and has_output_line(inst_cli_text, "bad_user_root_rc=2")
+                and has_output_line(inst_cli_text, "bad_user_chars_rc=2")
+                and has_output_line(inst_cli_text, "bad_user_taken_rc=2")
+                and has_output_line(inst_cli_text, "bad_pass_short_rc=2")
+                and has_output_line(inst_cli_text, "bad_pass_preview_rc=2")
+                and has_output_line(inst_cli_text, "bad_pass_char_rc=2")
+                and has_output_line(inst_cli_text, "plan_user_rc=2")
                 and has_output_line(inst_cli_text, "bogus_rc=2")
                 and has_output_line(inst_cli_text, "help_rc=0")
                 and has_output_line(inst_cli_text, "nonroot_rc=3")
@@ -5720,8 +5802,10 @@ def run_test(args: argparse.Namespace) -> int:
                 f"disks: /dev/vda 8.0 GiB eligible ready, sr0/loop excluded, target /dev/vda; "
                 f"plan: GPT, /dev/vda1 512 MiB vfat XYLDARA_ESP, /dev/vda2 7.5 GiB ext4 xyldara-root, "
                 f"systemd-boot, hostname xyldara; refusals: plan /dev/sr0 and /dev/vda1 exit 3, "
-                f"plan with --confirm-erase, --confirm-erase mismatch, missing value, missing disk, unknown "
-                f"command exit 2, help exit 0, non-root install exit 3, /dev/vda still has no partitions"
+                f"plan with --confirm-erase/--user, --confirm-erase mismatch, missing value, missing disk, "
+                f"missing --user or --password, reserved user root/daemon, invalid user name, short/preview/colon "
+                f"password, unknown command exit 2, help exit 0, non-root install with valid credentials exit 3, "
+                f"/dev/vda still has no partitions"
                 if inst_cli_ok else
                 f"Xyldara Installer CLI mismatch: info={inst_info_ok} disks={inst_disks_ok} plan={inst_plan_ok} "
                 f"refusals={inst_cli_refuse_ok} (info={inst_info}, plan={inst_plan})"
@@ -5731,9 +5815,11 @@ def run_test(args: argparse.Namespace) -> int:
             # ---- Xyldara Installer 0.1 window: 1000x560 Qt Quick window on the
             # root desktop. Content origin screen (140,108). Disk row /dev/vda;
             # Install XYLDARA OS button center screen (612, 564). Confirm
-            # dialog: Cancel (520, 462), Erase and install (740, 462). The
-            # window installs the live system to /dev/vda (12 steps) and
-            # Alt+F4 returns to the desktop.
+            # dialog: user name field (513, 343), password field (744, 343),
+            # confirm password field (513, 399), Cancel (520, 510), Erase and
+            # install (740, 510). The window creates the typed user account,
+            # installs the live system to /dev/vda (13 steps) and Alt+F4 returns
+            # to the desktop.
             send("echo; rm -f /tmp/xyldara-installer-gui.log /run/xyldara/installer-report.json; "
                  f"XDG_RUNTIME_DIR={sess_rt} WAYLAND_DISPLAY={sess_wd} QT_QUICK_BACKEND=software "
                  "/usr/local/bin/xyldara-installer >/tmp/xyldara-installer-gui.log 2>&1 & echo XYLDARA_INSTALLER_BG")
@@ -5795,7 +5881,7 @@ def run_test(args: argparse.Namespace) -> int:
             if inst_confirm_shot:
                 ppm_to_png(inst_confirm_ppm, inst_confirm_png)
                 inst_confirm_diff = ppm_diff_ratio(inst_init_ppm, inst_confirm_ppm)
-                inst_confirm_red = color_pixels(inst_confirm_ppm, 630, 444, 850, 480, "red")
+                inst_confirm_red = color_pixels(inst_confirm_ppm, 630, 492, 850, 528, "red")
             inst_confirm_ok = (
                 inst_confirm_shot and inst_confirm_png.is_file() and inst_confirm_png.stat().st_size > 8000
                 and inst_confirm_diff >= 0.05 and inst_confirm_red > 300
@@ -5806,7 +5892,7 @@ def run_test(args: argparse.Namespace) -> int:
             inst_cancel_png = artifacts / "xyldara-installer-cancelled.png"
             inst_cancel_log = inst_log_ready
             if inst_confirm_ok:
-                qmp_mouse(520, 462)
+                qmp_mouse(520, 510)
                 time.sleep(0.9)
                 if qmp_screendump(str(inst_cancel_ppm)) and inst_cancel_ppm.is_file():
                     ppm_to_png(inst_cancel_ppm, inst_cancel_png)
@@ -5816,14 +5902,36 @@ def run_test(args: argparse.Namespace) -> int:
                 inst_confirm_ok and inst_cancel_ppm.is_file() and inst_cancel_back_diff < 0.02
                 and "XYLDARA_INSTALLER_START" not in inst_cancel_log
             )
-            # Install again -> Erase and install runs the 12 install steps.
+            # Install again -> type the account in the dialog -> Erase and
+            # install creates the user and runs the 13 install steps.
+            cred_user = "alice"
+            cred_pass = "alicepass9"
+            inst_cred_ppm = artifacts / "xyldara-installer-account.ppm"
+            inst_cred_png = artifacts / "xyldara-installer-account.png"
+            inst_cred_shot = False
+            inst_cred_changed = -1
             if inst_cancel_ok:
                 qmp_mouse(612, 564)
                 time.sleep(0.9)
-                qmp_mouse(740, 462)
+                qmp_mouse(513, 343)
+                time.sleep(0.3)
+                qmp_type(cred_user)
+                qmp_mouse(744, 343)
+                time.sleep(0.3)
+                qmp_type(cred_pass)
+                qmp_mouse(513, 399)
+                time.sleep(0.3)
+                qmp_type(cred_pass)
+                time.sleep(0.4)
+                inst_cred_shot = qmp_screendump(str(inst_cred_ppm)) and inst_cred_ppm.is_file()
+                if inst_cred_shot:
+                    ppm_to_png(inst_cred_ppm, inst_cred_png)
+                    inst_cred_changed = changed_pixels(inst_confirm_ppm, inst_cred_ppm, 270, 328, 730, 415)
+                qmp_mouse(740, 510)
             inst_run_re = re.compile(
-                r'^XYLDARA_INSTALLER_RUN ok=1 disk=/dev/vda steps=12/12 duration_s=[\d.]+ '
-                r'root_uuid=[0-9a-f-]{36} esp_uuid=(?:[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}|[0-9a-f-]{36})\r?$', re.M)
+                r'^XYLDARA_INSTALLER_RUN ok=1 disk=/dev/vda steps=13/13 duration_s=[\d.]+ '
+                r'root_uuid=[0-9a-f-]{36} esp_uuid=(?:[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}|[0-9a-f-]{36}) '
+                r'user=alice\r?$', re.M)
             inst_log_run = (inst_gui_wait(lambda t: inst_run_re.search(t) is not None, 480.0)
                             if inst_cancel_ok else "")
             time.sleep(1.2)
@@ -5844,7 +5952,7 @@ def run_test(args: argparse.Namespace) -> int:
             inst_report = extract_json(inst_report_region)
             inst_report_ok = False
             inst_step_names = ["validate", "wipe", "partition", "mkfs_esp", "mkfs_root", "mount",
-                               "copy_rootfs", "configure", "initramfs", "bootloader", "manifest", "unmount"]
+                               "copy_rootfs", "configure", "user", "initramfs", "bootloader", "manifest", "unmount"]
             if isinstance(inst_report, dict):
                 rsteps = inst_report.get("steps") if isinstance(inst_report.get("steps"), list) else []
                 rman = inst_report.get("manifest") if isinstance(inst_report.get("manifest"), dict) else {}
@@ -5856,9 +5964,11 @@ def run_test(args: argparse.Namespace) -> int:
                     and inst_report.get("bootloader") == "systemd-boot"
                     and inst_report.get("hostname") == "xyldara"
                     and inst_report.get("kernel") == inst_kver
-                    and inst_report.get("steps_ok") == 12
-                    and inst_report.get("steps_total") == 12
-                    and len(rsteps) == 12
+                    and inst_report.get("user") == "alice"
+                    and inst_report.get("preview_credentials") is False
+                    and inst_report.get("steps_ok") == 13
+                    and inst_report.get("steps_total") == 13
+                    and len(rsteps) == 13
                     and [s.get("name") for s in rsteps if isinstance(s, dict)] == inst_step_names
                     and all(isinstance(s, dict) and s.get("ok") is True for s in rsteps)
                     and re.fullmatch(r"[0-9a-f-]{36}", str(inst_report.get("root_uuid", ""))) is not None
@@ -5872,6 +5982,11 @@ def run_test(args: argparse.Namespace) -> int:
                     and rman.get("root_filesystem") == "ext4"
                     and rman.get("esp_filesystem") == "vfat"
                     and rman.get("bootloader") == "systemd-boot"
+                    and rman.get("user") == "alice"
+                    and rman.get("user_uid") == 1000
+                    and rman.get("user_admin_group") == "wheel"
+                    and rman.get("root_locked") is True
+                    and rman.get("preview_credentials") is False
                 )
             if isinstance(inst_report, dict):
                 (artifacts / "xyldara-installer-report.json").write_text(
@@ -5893,6 +6008,17 @@ def run_test(args: argparse.Namespace) -> int:
                 "echo esp_kernel=$(test -s /mnt/instcheck/efi/xyldara/vmlinuz-linux && echo yes || echo no); "
                 "echo esp_initramfs=$(test -s /mnt/instcheck/efi/xyldara/initramfs-linux.img && echo yes || echo no); "
                 "echo disk_manifest=$(test -s /mnt/instcheck/etc/xyldara/install.json && echo present || echo missing); "
+                "echo disk_user=$(grep -c '^alice:' /mnt/instcheck/etc/passwd); "
+                "echo disk_preview_user=$(grep -c '^xyldara:' /mnt/instcheck/etc/passwd); "
+                "echo disk_preview_home=$(test -e /mnt/instcheck/home/xyldara && echo yes || echo no); "
+                "echo disk_root_locked=$(grep -c '^root:!' /mnt/instcheck/etc/shadow); "
+                "echo disk_user_hash=$(grep -c '^alice:\\$' /mnt/instcheck/etc/shadow); "
+                "echo disk_supp_groups=$(grep -E '^(wheel|seat|audio|video|input|render):' /mnt/instcheck/etc/group | grep -c alice); "
+                "echo disk_sudoers=$(grep -c '^%wheel ALL=(ALL:ALL) ALL' /mnt/instcheck/etc/sudoers.d/10-xyldara-wheel); "
+                "echo disk_home=$(stat -c '%u %a' /mnt/instcheck/home/alice); "
+                "echo disk_manifest_user=$(grep -c '\"user\": \"alice\"' /mnt/instcheck/etc/xyldara/install.json); "
+                "echo disk_manifest_preview=$(grep -c '\"preview_credentials\": false' /mnt/instcheck/etc/xyldara/install.json); "
+                "echo disk_manifest_rootlock=$(grep -c '\"root_locked\": true' /mnt/instcheck/etc/xyldara/install.json); "
                 "echo disk_parts=$(ls /sys/class/block | grep -c '^vda[0-9]'); "
                 "umount /mnt/instcheck/efi; umount /mnt/instcheck; rmdir /mnt/instcheck/efi /mnt/instcheck 2>/dev/null; "
                 "echo INST_DISK_END", "INST_DISK_END", timeout=40.0)) if inst_cancel_ok else ""
@@ -5912,9 +6038,24 @@ def run_test(args: argparse.Namespace) -> int:
                 and has_output_line(inst_disk_region, "esp_kernel=yes")
                 and has_output_line(inst_disk_region, "esp_initramfs=yes")
                 and has_output_line(inst_disk_region, "disk_manifest=present")
+                and has_output_line(inst_disk_region, "disk_user=1")
+                and has_output_line(inst_disk_region, "disk_preview_user=0")
+                and has_output_line(inst_disk_region, "disk_preview_home=no")
+                and has_output_line(inst_disk_region, "disk_root_locked=1")
+                and has_output_line(inst_disk_region, "disk_user_hash=1")
+                and has_output_line(inst_disk_region, "disk_supp_groups=6")
+                and has_output_line(inst_disk_region, "disk_sudoers=1")
+                and has_output_line(inst_disk_region, "disk_home=1000 700")
+                and has_output_line(inst_disk_region, "disk_manifest_user=1")
+                and has_output_line(inst_disk_region, "disk_manifest_preview=1")
+                and has_output_line(inst_disk_region, "disk_manifest_rootlock=1")
                 and has_output_line(inst_disk_region, "disk_parts=2")
             )
             installer_boot_ready = inst_ready_ok and inst_report_ok and inst_disk_ok
+            inst_cred_ok = (
+                inst_cred_shot and inst_cred_png.is_file() and inst_cred_png.stat().st_size > 8000
+                and inst_cred_changed > 40
+            )
             inst_run_ok = (
                 inst_run_re.search(inst_log_run) is not None
                 and inst_run_shot and inst_run_png.is_file() and inst_run_png.stat().st_size > 8000
@@ -5937,27 +6078,32 @@ def run_test(args: argparse.Namespace) -> int:
             run_cmd("echo; rm -f /tmp/xyldara-installer-gui.log; echo XYLDARA_END",
                     "XYLDARA_END", timeout=8.0)
             inst_gui_ok = (
-                inst_ready_ok and inst_confirm_ok and inst_cancel_ok and inst_run_ok
+                inst_ready_ok and inst_confirm_ok and inst_cancel_ok and inst_cred_ok and inst_run_ok
                 and inst_report_ok and inst_disk_ok and inst_closed and inst_back_diff < 0.02
             )
             inst_gui_detail = (
                 f"Xyldara Installer window (frame {inst_frame}, Qt Quick): ready (target /dev/vda 8.0 GiB READY, "
-                f"12 steps pending, green status {inst_init_green}, diff {inst_init_diff:.1%} vs desktop); "
-                f"Install XYLDARA OS -> confirmation dialog (red Erase and install button pixels {inst_confirm_red}, "
-                f"diff {inst_confirm_diff:.1%}, no START marker); Cancel returned to the plan (diff "
-                f"{inst_cancel_back_diff:.1%}, no START marker); Erase and install ran 12/12 steps in "
+                f"13 steps pending, green status {inst_init_green}, diff {inst_init_diff:.1%} vs desktop); "
+                f"Install XYLDARA OS -> confirmation dialog with user name and password fields (red Erase and "
+                f"install button pixels {inst_confirm_red}, diff {inst_confirm_diff:.1%}, no START marker); "
+                f"Cancel returned to the plan (diff {inst_cancel_back_diff:.1%}, no START marker); "
+                f"typed user {cred_user!r} and password (field pixels changed {inst_cred_changed}); "
+                f"Erase and install ran 13/13 steps in "
                 f"{inst_report.get('duration_ms', 0) / 1000.0:.1f} s (footer green {inst_run_green}, step pixels "
                 f"changed {inst_run_steps_changed}, footer pixels changed {inst_run_footer_changed}); "
-                f"install.json root UUID {inst_report.get('root_uuid')}, ESP UUID {inst_report.get('esp_uuid')}; "
-                f"on-disk check: /dev/vda2 ext4 hostname xyldara, fstab UUID root+ESP, archiso hook config "
-                f"removed, new machine-id, initramfs + systemd-boot + kernel on the ESP, manifest present; "
-                f"Alt+F4 closed the window and returned to the desktop (diff {inst_back_diff:.1%})"
+                f"install.json root UUID {inst_report.get('root_uuid')}, ESP UUID {inst_report.get('esp_uuid')}, "
+                f"user {inst_report.get('user')!r}, preview_credentials={inst_report.get('preview_credentials')}; "
+                f"on-disk check: /dev/vda2 ext4 hostname xyldara, user alice with password hash and six groups, "
+                f"home 1000/700, root locked, preview account and home gone, wheel sudoers, fstab UUID root+ESP, "
+                f"archiso hook config removed, new machine-id, initramfs + systemd-boot + kernel on the ESP, "
+                f"manifest present; Alt+F4 closed the window and returned to the desktop (diff {inst_back_diff:.1%})"
                 if inst_gui_ok else
                 f"Xyldara Installer window mismatch: proc={inst_proc} ready={inst_ready_ok} "
                 f"(marker={inst_ready_re.search(inst_log_ready) is not None}, shot={inst_init_shot}, frame={inst_frame}, "
                 f"green={inst_init_green}, diff={inst_init_diff:.1%}) confirm={inst_confirm_ok} "
                 f"(diff={inst_confirm_diff:.1%}, red={inst_confirm_red}) cancel={inst_cancel_ok} "
-                f"(back_diff={inst_cancel_back_diff:.1%}) run={inst_run_ok} "
+                f"(back_diff={inst_cancel_back_diff:.1%}) cred={inst_cred_ok} (shot={inst_cred_shot}, "
+                f"changed={inst_cred_changed}) run={inst_run_ok} "
                 f"(marker={inst_run_re.search(inst_log_run) is not None}, green={inst_run_green}, "
                 f"steps_changed={inst_run_steps_changed}, footer_changed={inst_run_footer_changed}) "
                 f"report={inst_report_ok} disk={inst_disk_ok} closed={inst_closed} back_diff={inst_back_diff:.1%}"

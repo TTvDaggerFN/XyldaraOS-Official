@@ -69,6 +69,7 @@ Window {
                 for (var i = 0; i < checkModel.count; ++i) {
                     if (checkModel.get(i).name === c.name) {
                         var good = c.ok === true
+                        if (c.label) checkModel.setProperty(i, "label", c.label)
                         checkModel.setProperty(i, "detail", c.detail || "—")
                         checkModel.setProperty(i, "badge", good ? "PASS" : "FAIL")
                         checkModel.setProperty(i, "stateCode", good ? 1 : 2)
@@ -100,14 +101,14 @@ Window {
 
     ListModel {
         id: checkModel
-        ListElement { name: "root_password"; label: "Root account has a password hash"; category: "ACCOUNTS"; detail: "—"; badge: "—"; stateCode: 0 }
+        ListElement { name: "root_password"; label: "Root account is protected"; category: "ACCOUNTS"; detail: "—"; badge: "—"; stateCode: 0 }
         ListElement { name: "empty_passwords"; label: "No account has an empty password"; category: "ACCOUNTS"; detail: "—"; badge: "—"; stateCode: 0 }
         ListElement { name: "uid0_accounts"; label: "Only root has UID 0"; category: "ACCOUNTS"; detail: "—"; badge: "—"; stateCode: 0 }
         ListElement { name: "shadow_permissions"; label: "/etc/shadow is private to root"; category: "ACCOUNTS"; detail: "—"; badge: "—"; stateCode: 0 }
-        ListElement { name: "xyldara_groups"; label: "xyldara is not in an admin group"; category: "ACCOUNTS"; detail: "—"; badge: "—"; stateCode: 0 }
+        ListElement { name: "xyldara_groups"; label: "Admin group membership is correct"; category: "ACCOUNTS"; detail: "—"; badge: "—"; stateCode: 0 }
         ListElement { name: "world_writable"; label: "No world-writable files in system paths"; category: "FILES"; detail: "—"; badge: "—"; stateCode: 0 }
         ListElement { name: "suid_safe"; label: "SUID/SGID binaries are safe"; category: "FILES"; detail: "—"; badge: "—"; stateCode: 0 }
-        ListElement { name: "home_permissions"; label: "/home/xyldara is private"; category: "FILES"; detail: "—"; badge: "—"; stateCode: 0 }
+        ListElement { name: "home_permissions"; label: "User home directory is private"; category: "FILES"; detail: "—"; badge: "—"; stateCode: 0 }
         ListElement { name: "trusted_keys"; label: "Trusted keys are root-owned and read-only"; category: "KEYS"; detail: "—"; badge: "—"; stateCode: 0 }
         ListElement { name: "aslr"; label: "ASLR is enabled"; category: "KERNEL"; detail: "—"; badge: "—"; stateCode: 0 }
         ListElement { name: "dmesg_restrict"; label: "Kernel logs are root-only"; category: "KERNEL"; detail: "—"; badge: "—"; stateCode: 0 }

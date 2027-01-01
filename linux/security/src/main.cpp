@@ -159,6 +159,7 @@ struct PasswdEntry {
     QString passwd;
     int uid = -1;
     int gid = -1;
+    QString dir;
     QString shell;
 };
 
@@ -178,6 +179,7 @@ QList<PasswdEntry> readPasswd()
         e.passwd = f.at(1);
         e.uid = uid;
         e.gid = f.at(3).toInt();
+        e.dir = f.at(5);
         e.shell = f.at(6);
         entries.append(e);
     }
@@ -229,6 +231,56 @@ QStringList groupsOfUser(const QString &user, int gid)
     }
     out.removeDuplicates();
     return out;
+}
+
+// Installed systems record the chosen account in /etc/xyldara/install.json.
+// The live ISO has no manifest and keeps the preview account policy.
+struct InstallInfo {
+    bool installed = false;
+    QString user;
+    QString adminGroup = QStringLiteral("wheel");
+    int uid = 1000;
+    bool rootLocked = false;
+};
+
+InstallInfo readInstallInfo()
+{
+    InstallInfo info;
+    const QString text = readText(QStringLiteral("/etc/xyldara/install.json"));
+    if (text.isEmpty())
+        return info;
+    const QJsonDocument doc = QJsonDocument::fromJson(text.toUtf8());
+    if (!doc.isObject())
+        return info;
+    const QJsonObject o = doc.object();
+    const bool isManifest = o.value(QStringLiteral("installer")).toString() == QLatin1String("xyldara-installer")
+                            || o.contains(QStringLiteral("user"));
+    if (!isManifest)
+        return info;
+    info.installed = true;
+    info.user = o.value(QStringLiteral("user")).toString();
+    const QString group = o.value(QStringLiteral("user_admin_group")).toString();
+    if (!group.isEmpty())
+        info.adminGroup = group;
+    const int uid = o.value(QStringLiteral("user_uid")).toInt(1000);
+    if (uid > 0)
+        info.uid = uid;
+    info.rootLocked = o.value(QStringLiteral("root_locked")).toBool(false);
+    return info;
+}
+
+const PasswdEntry *findPasswd(const QList<PasswdEntry> &passwd, const QString &name)
+{
+    for (const PasswdEntry &e : passwd) {
+        if (e.name == name)
+            return &e;
+    }
+    return nullptr;
+}
+
+bool isLockedHash(const QString &hash)
+{
+    return hash.startsWith(QLatin1Char('!')) || hash.startsWith(QLatin1Char('*'));
 }
 
 // ------------------------------------------------------------- file scans
@@ -426,6 +478,7 @@ QList<CheckResult> runChecks()
     const QList<PasswdEntry> passwd = readPasswd();
     QList<ShadowEntry> shadow;
     const bool shadowOk = readShadow(shadow);
+    const InstallInfo install = readInstallInfo();
 
     // 1. root_password
     {
@@ -438,23 +491,33 @@ QList<CheckResult> runChecks()
                 break;
             }
         }
+        const QString liveLabel = QStringLiteral("Root account has a password hash");
         if (!shadowOk) {
-            add(QStringLiteral("root_password"), QStringLiteral("Root account has a password hash"),
+            add(QStringLiteral("root_password"), liveLabel,
                 QStringLiteral("accounts"), false, QStringLiteral("cannot read /etc/shadow (run as root)"));
         } else if (!found) {
-            add(QStringLiteral("root_password"), QStringLiteral("Root account has a password hash"),
+            add(QStringLiteral("root_password"), liveLabel,
                 QStringLiteral("accounts"), false, QStringLiteral("no root entry"));
         } else if (hash.isEmpty()) {
-            add(QStringLiteral("root_password"), QStringLiteral("Root account has a password hash"),
+            add(QStringLiteral("root_password"), liveLabel,
                 QStringLiteral("accounts"), false, QStringLiteral("empty password"));
+        } else if (isLockedHash(hash)) {
+            if (install.installed && install.rootLocked && !install.user.isEmpty()) {
+                add(QStringLiteral("root_password"), QStringLiteral("Root account is locked"),
+                    QStringLiteral("accounts"), true,
+                    QStringLiteral("locked (user %1)").arg(install.user));
+            } else {
+                add(QStringLiteral("root_password"), liveLabel,
+                    QStringLiteral("accounts"), false, QStringLiteral("locked or unhashed"));
+            }
         } else if (!hash.startsWith(QLatin1Char('$'))) {
-            add(QStringLiteral("root_password"), QStringLiteral("Root account has a password hash"),
+            add(QStringLiteral("root_password"), liveLabel,
                 QStringLiteral("accounts"), false, QStringLiteral("locked or unhashed"));
         } else {
             const QString algo = hash.startsWith(QLatin1String("$y$")) ? QStringLiteral("yescrypt")
                                  : hash.startsWith(QLatin1String("$6$")) ? QStringLiteral("sha512")
                                                                           : QStringLiteral("hash set");
-            add(QStringLiteral("root_password"), QStringLiteral("Root account has a password hash"),
+            add(QStringLiteral("root_password"), install.installed ? QStringLiteral("Root account has a password hash") : liveLabel,
                 QStringLiteral("accounts"), true, algo);
         }
     }
@@ -503,31 +566,67 @@ QList<CheckResult> runChecks()
                  : QStringLiteral("missing"));
     }
 
-    // 5. xyldara_groups
+    // 5. xyldara_groups (name kept for report compatibility). Live: the
+    // preview account xyldara must not be an admin. Installed: the chosen
+    // user must be in wheel, and no other regular user may be an admin.
     {
-        const PasswdEntry *xy = nullptr;
-        for (const PasswdEntry &e : passwd) {
-            if (e.name == QLatin1String("xyldara")) {
-                xy = &e;
-                break;
+        static const QStringList adminNames = {QStringLiteral("wheel"), QStringLiteral("sudo"),
+                                               QStringLiteral("root"), QStringLiteral("admin"),
+                                               QStringLiteral("adm"), QStringLiteral("staff")};
+        if (install.installed) {
+            const QString label = QStringLiteral("%1 is in the %2 admin group")
+                                      .arg(install.user.isEmpty() ? QStringLiteral("installed user") : install.user,
+                                           install.adminGroup);
+            const PasswdEntry *user = install.user.isEmpty() ? nullptr : findPasswd(passwd, install.user);
+            if (!user) {
+                add(QStringLiteral("xyldara_groups"), label, QStringLiteral("accounts"), false,
+                    QStringLiteral("account missing"));
+            } else {
+                QStringList admin;
+                for (const QString &g : groupsOfUser(install.user, user->gid)) {
+                    if (adminNames.contains(g))
+                        admin.append(g);
+                }
+                QStringList otherAdmins;
+                for (const PasswdEntry &e : passwd) {
+                    if (e.name == install.user || e.uid < 1000 || e.uid == 65534)
+                        continue;
+                    for (const QString &g : groupsOfUser(e.name, e.gid)) {
+                        if (adminNames.contains(g)) {
+                            otherAdmins.append(e.name);
+                            break;
+                        }
+                    }
+                }
+                if (!admin.contains(install.adminGroup)) {
+                    add(QStringLiteral("xyldara_groups"), label, QStringLiteral("accounts"), false,
+                        admin.isEmpty() ? QStringLiteral("not in %1").arg(install.adminGroup)
+                                        : QStringLiteral("not in %1 (in %2)")
+                                              .arg(install.adminGroup, admin.join(QLatin1Char(','))));
+                } else if (!otherAdmins.isEmpty()) {
+                    add(QStringLiteral("xyldara_groups"), label, QStringLiteral("accounts"), false,
+                        QStringLiteral("other admin: %1").arg(otherAdmins.join(QLatin1Char(','))));
+                } else {
+                    add(QStringLiteral("xyldara_groups"), label, QStringLiteral("accounts"), true,
+                        QStringLiteral("%1 in %2").arg(install.user, admin.join(QLatin1Char(','))));
+                }
             }
-        }
-        if (!xy) {
-            add(QStringLiteral("xyldara_groups"), QStringLiteral("xyldara is not in an admin group"),
-                QStringLiteral("accounts"), false, QStringLiteral("account missing"));
         } else {
-            static const QStringList adminNames = {QStringLiteral("wheel"), QStringLiteral("sudo"),
-                                                   QStringLiteral("root"), QStringLiteral("admin"),
-                                                   QStringLiteral("adm"), QStringLiteral("staff")};
-            QStringList admin;
-            for (const QString &g : groupsOfUser(QStringLiteral("xyldara"), xy->gid)) {
-                if (adminNames.contains(g))
-                    admin.append(g);
+            const PasswdEntry *xy = findPasswd(passwd, QStringLiteral("xyldara"));
+            if (!xy) {
+                add(QStringLiteral("xyldara_groups"), QStringLiteral("xyldara is not in an admin group"),
+                    QStringLiteral("accounts"), false, QStringLiteral("account missing"));
+            } else {
+                QStringList admin;
+                for (const QString &g : groupsOfUser(QStringLiteral("xyldara"), xy->gid)) {
+                    if (adminNames.contains(g))
+                        admin.append(g);
+                }
+                add(QStringLiteral("xyldara_groups"), QStringLiteral("xyldara is not in an admin group"),
+                    QStringLiteral("accounts"), admin.isEmpty(),
+                    admin.isEmpty() ? QStringLiteral("not in wheel/sudo")
+                                    : QStringLiteral("in %1").arg(admin.join(QLatin1Char(','))));
             }
-            add(QStringLiteral("xyldara_groups"), QStringLiteral("xyldara is not in an admin group"),
-                QStringLiteral("accounts"), admin.isEmpty(),
-                admin.isEmpty() ? QStringLiteral("not in wheel/sudo")
-                                : QStringLiteral("in %1").arg(admin.join(QLatin1Char(','))));
         }
     }
 
@@ -562,14 +661,38 @@ QList<CheckResult> runChecks()
 
     // 8. home_permissions
     {
-        struct stat st;
-        const bool have = ::lstat("/home/xyldara", &st) == 0;
-        const bool ok = have && S_ISDIR(st.st_mode) && st.st_uid == 1000 && (st.st_mode & 0077) == 0;
-        add(QStringLiteral("home_permissions"), QStringLiteral("/home/xyldara is private"), QStringLiteral("files"),
-            ok,
-            have ? QStringLiteral("mode %1, %2").arg(modeOctal(st.st_mode),
-                                                     st.st_uid == 1000 ? QStringLiteral("xyldara") : QString::number(static_cast<uint>(st.st_uid)))
-                 : QStringLiteral("missing"));
+        if (install.installed) {
+            const PasswdEntry *user = install.user.isEmpty() ? nullptr : findPasswd(passwd, install.user);
+            const QString home = user && !user->dir.isEmpty() ? user->dir
+                                                             : (install.user.isEmpty() ? QString()
+                                                                                       : QStringLiteral("/home/%1").arg(install.user));
+            const QString label = home.isEmpty() ? QStringLiteral("User home directory is private")
+                                                 : QStringLiteral("%1 is private").arg(home);
+            if (!user || home.isEmpty()) {
+                add(QStringLiteral("home_permissions"), label, QStringLiteral("files"), false,
+                    QStringLiteral("account missing"));
+            } else {
+                struct stat st;
+                const bool have = ::lstat(QFile::encodeName(home).constData(), &st) == 0;
+                const bool ok = have && S_ISDIR(st.st_mode) && st.st_uid == static_cast<uid_t>(user->uid)
+                                && (st.st_mode & 0077) == 0;
+                add(QStringLiteral("home_permissions"), label, QStringLiteral("files"), ok,
+                    have ? QStringLiteral("mode %1, %2").arg(modeOctal(st.st_mode),
+                                                             st.st_uid == static_cast<uid_t>(user->uid)
+                                                                 ? install.user
+                                                                 : QString::number(static_cast<uint>(st.st_uid)))
+                         : QStringLiteral("missing"));
+            }
+        } else {
+            struct stat st;
+            const bool have = ::lstat("/home/xyldara", &st) == 0;
+            const bool ok = have && S_ISDIR(st.st_mode) && st.st_uid == 1000 && (st.st_mode & 0077) == 0;
+            add(QStringLiteral("home_permissions"), QStringLiteral("/home/xyldara is private"), QStringLiteral("files"),
+                ok,
+                have ? QStringLiteral("mode %1, %2").arg(modeOctal(st.st_mode),
+                                                         st.st_uid == 1000 ? QStringLiteral("xyldara") : QString::number(static_cast<uint>(st.st_uid)))
+                     : QStringLiteral("missing"));
+        }
     }
 
     // 9. trusted_keys

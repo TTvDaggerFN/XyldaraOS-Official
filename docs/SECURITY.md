@@ -39,14 +39,14 @@ pass.
 
 | # | Name | Category | Label | Pass rule | Live ISO value |
 | --- | --- | --- | --- | --- | --- |
-| 1 | `root_password` | accounts | Root account has a password hash | `/etc/shadow` has a `root` hash that starts with `$` | `yescrypt` |
+| 1 | `root_password` | accounts | Root account has a password hash (live); Root account is locked (installed) | live: `/etc/shadow` has a `root` hash that starts with `$`; installed: the hash is locked (`!` or `*`) and `/etc/xyldara/install.json` records `root_locked: true` and the chosen user | live: `yescrypt`; installed: `locked (user alice)` |
 | 2 | `empty_passwords` | accounts | No account has an empty password | no empty password field in `/etc/shadow` or `/etc/passwd` | `0 empty of 23` |
 | 3 | `uid0_accounts` | accounts | Only root has UID 0 | exactly one UID 0 entry and it is `root` | `root only` |
 | 4 | `shadow_permissions` | accounts | `/etc/shadow` is private to root | regular file, owner `root`, no group or other mode bits | `mode 600, root` |
-| 5 | `xyldara_groups` | accounts | xyldara is not in an admin group | `xyldara` is not in `wheel`, `sudo`, `root`, `admin`, `adm`, or `staff` | `not in wheel/sudo` |
+| 5 | `xyldara_groups` | accounts | live: xyldara is not in an admin group; installed: `<user>` is in the `wheel` admin group | live: `xyldara` is not in `wheel`, `sudo`, `root`, `admin`, `adm`, or `staff`; installed: the chosen user is in `wheel` and no other regular login user (UID >= 1000, not 65534) is in an admin group | live: `not in wheel/sudo`; installed: `alice in wheel` |
 | 6 | `world_writable` | files | No world-writable files in system paths | no world-writable regular file under `/etc`, `/usr/local/bin`, `/usr/share/xyldara` (symlinks skipped) | `0 files` |
 | 7 | `suid_safe` | files | SUID/SGID binaries are safe | at least one SUID/SGID regular file in `/usr/bin`, `/usr/sbin`, `/usr/local/bin`, and all are owned by `root` with no world-write bit | `15 binaries` |
-| 8 | `home_permissions` | files | `/home/xyldara` is private | directory owned by uid 1000 (`xyldara`), no group or other mode bits | `mode 700, xyldara` |
+| 8 | `home_permissions` | files | live: `/home/xyldara` is private; installed: `<home>` is private | live: directory owned by uid 1000 (`xyldara`), no group or other mode bits; installed: the chosen user's home directory from `/etc/passwd` (`/home/alice`), owned by that user, no group or other mode bits | live: `mode 700, xyldara`; installed: `mode 700, alice` |
 | 9 | `trusted_keys` | keys | Trusted keys are root-owned and read-only | at least three `*.pem` files under `/etc/xyldara/*/trusted`, all regular, owner `root`, no group or other write bit, and none contains a private key | `3 public keys` (Defender, Store, XYR) |
 | 10 | `aslr` | kernel | ASLR is enabled | `/proc/sys/kernel/randomize_va_space` is `2` | `value 2` |
 | 11 | `dmesg_restrict` | kernel | Kernel logs are root-only | `/proc/sys/kernel/dmesg_restrict` is `1` | `value 1` |
@@ -56,6 +56,15 @@ pass.
 
 Notes:
 
+- **Installed systems:** the audit reads `/etc/xyldara/install.json` (written
+  by the installer) to find the installed account policy. When the manifest
+  exists, the three account and home checks use the chosen user, that user's
+  admin group (`wheel`), the user's home directory, and the locked-root flag.
+  On the live ISO there is no manifest, so the preview policy stays active
+  (hashed root, account `xyldara` not in an admin group, `/home/xyldara`
+  owned by uid 1000). The check name `xyldara_groups` is kept for report
+  compatibility in both modes. The window shows the installed labels and
+  details after **Run audit**.
 - The shadow-reading checks (`root_password`, `empty_passwords`) need root.
   A non-root run cannot read `/etc/shadow`; those two checks fail with
   `cannot read /etc/shadow (run as root)`, the other 12 checks still run,
@@ -239,11 +248,11 @@ stay in memory; the history summary comes from the history file.
 
 The 0.7.0 QEMU/OVMF test `tests/test-iso-boot.py` has three Xyldara Security
 checks (`names[88]`, `names[89]`, and `names[92]`); all three passed in the
-97/97 run (`1482.4 s`, ISO SHA-256 `a00ef94355f6035aaf9b7076e38a9cc969a6749c2081aa9ef310c116d8f6995d`):
+97/97 run (`1640.0 s`, ISO SHA-256 `f818a6b8a60f6b1606a052f89505b239deacfb5d983eb65e931ebfd7d7dd9c80`):
 
 1. **CLI check** (run from the serial root shell):
 
-   Xyldara Security CLI: 14 checks passed in 22 ms on 2 login accounts (UID 0:
+   Xyldara Security CLI: 14 checks passed in 14 ms on 2 login accounts (UID 0:
    root), 15 SUID/SGID binaries, 3 trusted keys: yescrypt, shadow mode 600,
    root, 0 files, mode 700, xyldara, kernel value 2/value 1/value 1, listeners
    2 non-loopback (5355), no sshd binary; non-root report: 12 passed, 2 shadow
@@ -255,7 +264,7 @@ checks (`names[88]`, `names[89]`, and `names[92]`); all three passed in the
    (system facts, 14 check rows pending, green status 861, diff 26.4% vs
    desktop); Run audit (screen 602,553) passed all 14 checks with PASS badges
    (badge pixels changed 13394, detail pixels changed 2820, history rows
-   pixels changed 336, green status 603, diff 2.3% vs initial); Alt+F4 closed
+   pixels changed 336, green status 603, diff 2.5% vs initial); Alt+F4 closed
    the window and returned to the desktop (diff 0.0%)
 
 3. **Scheduled audit and history check** (serial root shell and `xyldara`
@@ -271,6 +280,13 @@ checks (`names[88]`, `names[89]`, and `names[92]`); all three passed in the
    audit: 12 passed, 2 failed, rc 4, no history saved; audit --no-save: rc 0,
    not saved; history --clear removed the file (total 0); info --json reports
    schedule daily/active and history path; usage errors exit 2
+
+The installed boot check (`names[96]`) also runs `xyldara-security report
+--json` on the installed disk and confirms 14/14 pass with the installed
+account policy: `root_password` detail `locked (user alice)`, `xyldara_groups`
+detail `alice in wheel`, `home_permissions` detail `mode 700, alice`. The
+parsed installed report is saved as
+[test-evidence/security-installed-0.7.0.json](test-evidence/security-installed-0.7.0.json).
 
 The CLI check saves the parsed report as
 [test-evidence/security-0.7.0.json](test-evidence/security-0.7.0.json).

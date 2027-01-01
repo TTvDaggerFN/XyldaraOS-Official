@@ -114,9 +114,10 @@ compatibility aliases (see [docs/MIGRATION.md](docs/MIGRATION.md)).
     proves PAM checks the selected account: `xyldara` is rejected for `xyldara`.
     The login screen shows both as a "Developer preview live image" hint on
     the live ISO (the lock screen does not); an installed system shows
-    "Installed system · preview accounts" with the same credentials. The
-    accounts live in RAM only on the live ISO; there is no user management
-    UI and no password change.
+    "Installed system · sign in with your account" because the installer
+    creates a real user and locks root (the installed login picker hides a
+    locked root). The accounts live in RAM only on the live ISO; there is no
+    user management UI and no password change.
   - Session per account: `root` runs `xyldara-session` in the tty1 logind
     session. `xyldara` runs through `runuser -l xyldara` with its own runtime
     directory `/run/user/1000` (mode 0700), a private session D-Bus started by
@@ -394,7 +395,10 @@ compatibility aliases (see [docs/MIGRATION.md](docs/MIGRATION.md)).
   world-writable files in system paths, safe SUID/SGID binaries, private
   `/home/xyldara`), trusted signing keys (root-owned, read-only,
   public-only), kernel hardening (ASLR, `dmesg_restrict`, `kptr_restrict`),
-  and network exposure (no unexpected TCP listeners, no SSH server). A daily
+  and network exposure (no unexpected TCP listeners, no SSH server). On an
+  installed system the audit reads `/etc/xyldara/install.json` and checks the
+  locked root, the chosen user in `wheel`, and the chosen user's private
+  home directory instead of the live preview policy. A daily
   systemd timer (`xyldara-security-audit.timer`, oneshot service
   `xyldara-security-audit.service`) runs the audit with `--source scheduled`,
   and every audit run (CLI, window, or timer) appends one line to the audit
@@ -407,24 +411,28 @@ compatibility aliases (see [docs/MIGRATION.md](docs/MIGRATION.md)).
   [--json] [--limit N] [--clear]`. See [docs/SECURITY.md](docs/SECURITY.md).
 - **Xyldara Installer (`xyldara-installer`)**: a 0.1 preview of the graphical
   installer. It installs the running live system to a blank whole disk of at
-  least 8 GiB and erases that disk. Twelve steps: validate, wipe, write a GPT
-  (512 MiB EFI System partition `XYLDARA_ESP` as FAT32, the rest as ext4
+  least 8 GiB and erases that disk. Thirteen steps: validate, wipe, write a
+  GPT (512 MiB EFI System partition `XYLDARA_ESP` as FAT32, the rest as ext4
   `xyldara-root`), format, mount under `/run/xyldara-installer/target`, copy
   `/run/archiso/airootfs`, configure (hostname `xyldara`, new machine-id,
-  `/etc/fstab` by UUID, archiso hook config removed), build a new initramfs
-  in the target with `mkinitcpio`, install systemd-boot with the kernel,
-  initramfs, and the `XYLDARA OS 0.7.0 (installed)` entry, write
+  `/etc/fstab` by UUID, installed motd, archiso hook config removed), create
+  the real user account (chosen name and password, uid 1000, groups `wheel`,
+  `seat`, `audio`, `video`, `input`, `render`, `sudo` through wheel, preview
+  account `xyldara` removed, root locked), build a new initramfs in the
+  target with `mkinitcpio`, install systemd-boot with the kernel, initramfs,
+  and the `XYLDARA OS 0.7.0 (installed)` entry, write
   `/etc/xyldara/install.json`, sync and unmount. The Qt Quick window
   (1000×560) shows the live system facts, the install plan, up to 3 disks,
-  and the 12 steps; **Install XYLDARA OS** opens a confirmation overlay
-  (**Cancel** writes nothing, **Erase and install** runs the install). CLI:
+  and the 13 steps; **Install XYLDARA OS** opens a confirmation overlay with
+  user name, password, and confirm password fields (**Cancel** writes nothing,
+  **Erase and install** runs the install). CLI:
   `xyldara-installer version`, `help`, `info [--json]`, `disks [--json]`,
   `plan [--disk DEV] [--json]`, `install --disk DEV --confirm-erase DEV
-  [--json]`; exit codes 0 ok, 2 usage, 3 operation failed. Mounted disks,
-  the live boot medium, partitions, small disks, and non-root installs are
-  refused before any write. The installed system boots from the disk alone
-  with systemd-boot and the ext4 root by UUID. See
-  [docs/INSTALLER.md](docs/INSTALLER.md).
+  --user NAME --password PASS [--json]`; exit codes 0 ok, 2 usage, 3
+  operation failed. Mounted disks, the live boot medium, partitions, small
+  disks, invalid credentials, and non-root installs are refused before any
+  write. The installed system boots from the disk alone with systemd-boot
+  and the ext4 root by UUID. See [docs/INSTALLER.md](docs/INSTALLER.md).
 - **Xyldara Recovery (`xyldara-recovery`)**: a 0.1 preview of the recovery
   environment. The ISO has a second systemd-boot entry `XYLDARA OS Recovery
   0.1 (UEFI)` (`02-xyldara-recovery.conf`, boot parameter
@@ -475,7 +483,7 @@ compatibility aliases (see [docs/MIGRATION.md](docs/MIGRATION.md)).
   `xyldara-login` (login screen → desktop session), ttyS0 auto-logs in root, and
   tty2 (`Ctrl+Alt+F2`) has a text login for the hardware test kit command.
 - **QEMU/OVMF boot and desktop test**: `tests/test-iso-boot.py` passes **97/97**
-  checks in 1482.4 s with KVM: boot + serial shell, os-release/kernel/tools,
+  checks in 1640.0 s with KVM: boot + serial shell, os-release/kernel/tools,
   firmware/microcode/NetworkManager/resolved/login tools, `xyldara-hwd --json`,
   `xyldara-files --list`, XYR 0.1 package verification (signed, unsigned,
   tampered payload and manifest), XYR sandbox isolation and permissions, the
@@ -517,11 +525,14 @@ compatibility aliases (see [docs/MIGRATION.md](docs/MIGRATION.md)).
   10 checks pass in normal mode, text report, export, non-root diagnose,
   usage errors; recovery boot: systemd-boot one-shot entry, xyldara.recovery=1,
   tty1 recovery console, no desktop, choice 2 + Enter, power off), Xyldara
-  Installer 0.1 (CLI: info/disks/plan, GPT plan, read-only refusals; window:
-  target disk list, Install → confirmation dialog → Cancel / Erase and
-  install, 12/12 steps, report and on-disk checks, Alt+F4; installed boot:
-  the target disk alone with fresh OVMF variables, ext4 root by UUID,
-  systemd-boot, login screen, services, clean power-off), login screen
+  Installer 0.1 (CLI: info/disks/plan, GPT plan, read-only and credential
+  refusals; window: target disk list, Install → account dialog → Cancel /
+  typed user and password / Erase and install, 13/13 steps, report and
+  on-disk checks, Alt+F4; installed boot: the target disk alone with fresh
+  OVMF variables, ext4 root by UUID, systemd-boot, created user with sudo and
+  root locked, preview account gone, 14/14 security checks with the installed
+  account policy, login screen with only the new account,
+  services, clean power-off), login screen
   (labwc + ext-session-lock, PAM, session
   picker with `root` and `xyldara`), typing ignored while the field is unfocused,
   wrong password rejected, clicking the `xyldara` chip and xyldara's password starting
@@ -598,7 +609,7 @@ compatibility aliases (see [docs/MIGRATION.md](docs/MIGRATION.md)).
   Evidence: [results JSON](docs/test-evidence/linux-iso-boot-0.7.0.json),
   [serial log](docs/test-evidence/linux-iso-boot-0.7.0-serial.log).
 - **QEMU hardware profile matrix**: `tests/test-hw-matrix.py` boots the ISO
-  in 8 QEMU hardware profiles and passes **8/8** in 506.54 s with QEMU
+  in 8 QEMU hardware profiles and passes **8/8** in 686.50 s with QEMU
   8.2.2: q35 and i440FX (`pc`) chipsets, 1024/1536/2048 MiB memory, 1 and 2
   vCPUs, SATA and virtio-scsi CD-ROM, virtio and std VGA (`bochs-drm`),
   virtio-net and Intel e1000 NICs, and TCG software emulation without KVM.
@@ -874,15 +885,18 @@ for this ISO yet. The kit and the evidence template are ready.
   `/etc/shadow`, so two account checks fail and the audit exits 4, and it
   cannot write the history file; the file scans cover the main system paths
   only; `listening_sockets` allows systemd-resolved on ports 53 and 5355 and
-  reads TCP listeners only; the daily timer runs once a day with no catch-up
+  reads TCP listeners only; installed-system checks depend on the manifest
+  `/etc/xyldara/install.json` written by the installer; the daily timer runs
+  once a day with no catch-up
   run (`Persistent=false`), the history is in RAM on the live image, has no
   tamper protection, and keeps 200 runs; the window shows only the total, the
   last result, and the timer state; no Start launcher row. See
   [docs/SECURITY.md](docs/SECURITY.md).
 - Xyldara Installer 0.1 limits: it erases the selected whole disk and writes
   only the live image's contents (no partition UI, encryption, dual boot,
-  swap, custom hostname, or user setup; the installed system keeps the
-  preview accounts and passwords); UEFI only (systemd-boot on GPT); the
+  swap, or custom hostname; it creates one real user account with a chosen
+  name and password, locks root, and removes the preview `xyldara` account);
+  UEFI only (systemd-boot on GPT); the
   window lists up to 3 disks and blocks while the install runs; ext4 root
   and FAT32 ESP only; the Defender integrity baseline is unchanged at 29
   files (the installer is not in it); no Start launcher row; tested only in
@@ -949,8 +963,9 @@ See [docs/ROADMAP.md](docs/ROADMAP.md):
   in QEMU (boot breakdown, system snapshot, 8 local benchmarks with history,
   CLI and window; 14 read-only security checks with daily scheduled audit
   and history, CLI and window; recovery boot entry, tty1 recovery console,
-  10 read-only recovery checks; installer CLI and window, 12 install steps,
-  and an installed system booted from the target disk; 8/8 QEMU hardware
+  10 read-only recovery checks; installer CLI and window, 13 install steps
+  including a real user account with sudo, and an installed system booted
+  from the target disk; 8/8 QEMU hardware
   profiles); real-hardware validation is still open.
 - **1.0.0 Initial Public Release** — stable ISO, complete desktop, docs,
   installation guide, release packaging.

@@ -225,8 +225,8 @@ tests (`test_core.py`, `test_engine.py`, `test_providers.py`,
 `XyldaraAI/docs/TEST_EVIDENCE.md`. `make test` runs all 108.
 
 The QEMU/OVMF test `tests/test-iso-boot.py` has two Xyldara AI checks; both
-passed in the 97/97 run (`1482.4 s`, ISO SHA-256
-`a00ef94355f6035aaf9b7076e38a9cc969a6749c2081aa9ef310c116d8f6995d`):
+passed in the 97/97 run (`1640.0 s`, ISO SHA-256
+`f818a6b8a60f6b1606a052f89505b239deacfb5d983eb65e931ebfd7d7dd9c80`):
 
 1. **AI CLI check** (run from the serial root shell):
    Xyldara AI OS integration CLI: Xyldara AI 0.2.0 backend installed (Python 3

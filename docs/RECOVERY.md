@@ -178,11 +178,11 @@ root shell.
 
 The QEMU/OVMF test `tests/test-iso-boot.py` has two Xyldara Recovery
 checks (`names[90]` and `names[91]`); both passed in the 97/97 run
-(`1482.4 s`, ISO SHA-256 `a00ef94355f6035aaf9b7076e38a9cc969a6749c2081aa9ef310c116d8f6995d`):
+(`1640.0 s`, ISO SHA-256 `f818a6b8a60f6b1606a052f89505b239deacfb5d983eb65e931ebfd7d7dd9c80`):
 
 1. **Recovery CLI check** (run from the serial root shell):
-   Xyldara Recovery CLI: 10 checks passed in 26 ms in normal mode (overlay
-   on squashfs, 1072 MiB available, 13 binaries, 4 files, 3 public keys, 3
+   Xyldara Recovery CLI: 10 checks passed in 29.5 ms in normal mode (overlay
+   on squashfs, 1069 MiB available, 13 binaries, 4 files, 3 public keys, 3
    rules, 29 files, 29 files verified, kptr_restrict=1, 3 units enabled); boot
    entry 02-xyldara-recovery.conf present on the ISO; export wrote 2 files;
    non-root xyldara diagnose 10/10; usage errors exit 2 and a non-root export
@@ -197,7 +197,7 @@ checks (`names[90]` and `names[91]`); both passed in the 97/97 run
    desktop processes and 1 recovery console process=True; journal
    XYLDARA_RECOVERY_CONSOLE_READY=True; tty1 recovery console screendump
    (bright pixels 10907, diff 100.0% vs desktop)=True; choice '2' + Enter
-   changed 34379 pixels=True; serial poweroff exit 0 in 2.0 s=True
+   changed 34353 pixels=True; serial poweroff exit 0 in 2.2 s=True
 
 The CLI check saves the parsed report as
 `docs/test-evidence/recovery-0.7.0.json` (the QEMU artifact

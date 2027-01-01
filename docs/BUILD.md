@@ -906,7 +906,7 @@ screenshots).
 
 ### Recorded result (2027-01-01, 0.7.0 with Xyldara Runtime, Store, Browser, Defender, AI, Performance, Security, Recovery, and Installer previews)
 
-- `tests/test-iso-boot.py`: **97/97 checks passed in 1482.4 s** with KVM and
+- `tests/test-iso-boot.py`: **97/97 checks passed in 1640.0 s** with KVM and
   OVMF, Linux 7.3.11-arch1-2 x86_64, hostname `xyldara-live`, ISO label/UUID
   `2026-01-01-00-00-00-00`, desktop 1280x800, `compositor=labwc`,
   `shell=xyldara-shell`, `platform=wayland`, Qt Quick software backend.
@@ -1579,18 +1579,18 @@ screenshots).
   binary, the `yee-perf` alias, `xyldara-perf.desktop`, and QML under
   `/usr/share/xyldara/perf/`; the Defender integrity baseline still covers
   29 files (including the performance binary and `main.qml`).
-  Xyldara Performance CLI: boot kernel 1.7 s + userspace 7.1 s = 8.8 s
-  (graphical target 7.1 s, slowest dev-sr0.device 3.298 s); 2 CPUs, 1447 MiB
-  RAM, load1 0.1; 8 benchmarks within thresholds in 162.2 ms: CPU integer
-  426.8 Mops/s, CPU float 2665.0 Mflop/s, memory copy 13457.1 MiB/s, tmpfs
-  write 3357.3 MiB/s, tmpfs read 11045.3 MiB/s, ISO image read 15351.2 MiB/s,
-  process spawn 2.0 ms, app start 20.3 ms; non-root xyldara report ok; /tmp
+  Xyldara Performance CLI: boot kernel 2.9 s + userspace 11.7 s = 14.6 s
+  (graphical target 11.7 s, slowest dev-sr0.device 5.122 s); 2 CPUs, 1447 MiB
+  RAM, load1 0.2; 8 benchmarks within thresholds in 202.7 ms: CPU integer
+  351.8 Mops/s, CPU float 2150.0 Mflop/s, memory copy 10630.3 MiB/s, tmpfs
+  write 1966.1 MiB/s, tmpfs read 3278.9 MiB/s, ISO image read 9245.2 MiB/s,
+  process spawn 3.1 ms, app start 20.9 ms; non-root xyldara report ok; /tmp
   clean; usage errors exit 2
   Xyldara Performance window (frame (139, 82, 1140, 667), Qt Quick): ready
-  (boot total and system facts, 8 benchmark rows pending, green status 981,
-  diff 25.7% vs desktop); Run benchmarks (screen 602,531) filled all 8 rows
-  with OK badges (badge pixels changed 6710, value pixels changed 2919,
-  history rows pixels changed 365, green status 1355, diff 2.1% vs initial);
+  (boot total and system facts, 8 benchmark rows pending, green status 982,
+  diff 25.6% vs desktop); Run benchmarks (screen 602,531) filled all 8 rows
+  with OK badges (badge pixels changed 6710, value pixels changed 2955,
+  history rows pixels changed 365, green status 1356, diff 2.1% vs initial);
   Alt+F4 closed the window and returned to the desktop (diff 0.0%)
   Xyldara Performance 0.2 benchmark history: the window run saved entry 1
   (source window, 8/8 passed); bench --json saved entry 2 (source cli, 8/8
@@ -1607,7 +1607,7 @@ screenshots).
   `xyldara-security-audit.timer`, and the build checks the enabled timer
   symlink in `timers.target.wants`; the Defender integrity baseline still
   covers 29 files (including the security binary and `main.qml`).
-  Xyldara Security CLI: 14 checks passed in 22 ms on 2 login accounts (UID 0:
+  Xyldara Security CLI: 14 checks passed in 14 ms on 2 login accounts (UID 0:
   root), 15 SUID/SGID binaries, 3 trusted keys: yescrypt, shadow mode 600,
   root, 0 files, mode 700, xyldara, kernel value 2/value 1/value 1, listeners
   2 non-loopback (5355), no sshd binary; non-root report: 12 passed, 2 shadow
@@ -1616,7 +1616,7 @@ screenshots).
   (system facts, 14 check rows pending, green status 861, diff 26.4% vs
   desktop); Run audit (screen 602,553) passed all 14 checks with PASS badges
   (badge pixels changed 13394, detail pixels changed 2820, history rows pixels
-  changed 336, green status 603, diff 2.3% vs initial); Alt+F4 closed the
+  changed 336, green status 603, diff 2.5% vs initial); Alt+F4 closed the
   window and returned to the desktop (diff 0.0%)
   Xyldara Security 0.2 scheduled audit and history: xyldara-security-
   audit.timer enabled and active (daily, next Sat 2027-01-02 00:00:00 UTC);
@@ -1634,8 +1634,8 @@ screenshots).
   `02-xyldara-recovery.conf` (`xyldara.recovery=1`), and the
   `.bash_profile` recovery console hook; the Defender integrity baseline
   now covers 29 files (including the recovery binary).
-  Xyldara Recovery CLI: 10 checks passed in 26 ms in normal mode (overlay on
-  squashfs, 1072 MiB available, 13 binaries, 4 files, 3 public keys, 3 rules,
+  Xyldara Recovery CLI: 10 checks passed in 29.5 ms in normal mode (overlay on
+  squashfs, 1069 MiB available, 13 binaries, 4 files, 3 public keys, 3 rules,
   29 files, 29 files verified, kptr_restrict=1, 3 units enabled); boot entry
   02-xyldara-recovery.conf present on the ISO; export wrote 2 files; non-root
   xyldara diagnose 10/10; usage errors exit 2 and a non-root export to /root
@@ -1647,52 +1647,65 @@ screenshots).
   desktop processes and 1 recovery console process=True; journal
   XYLDARA_RECOVERY_CONSOLE_READY=True; tty1 recovery console screendump
   (bright pixels 10907, diff 100.0% vs desktop)=True; choice '2' + Enter
-  changed 34379 pixels=True; serial poweroff exit 0 in 2.0 s=True
+  changed 34353 pixels=True; serial poweroff exit 0 in 2.2 s=True
 - Xyldara Installer 0.1 (three checks, CLI, window, and installed boot): the
   build log builds `xyldara-installer`; the ISO ships the binary, the
   `yee-installer` alias, the desktop entry `xyldara-installer.desktop`, and
   the QML files under `/usr/share/xyldara/installer/`; the build also checks
   the `getty@tty1.service` symlink in the live rootfs (the installed system
   has a real machine-id, so systemd first-boot presets do not run). The
-  Defender integrity baseline still covers 29 files.
+  Defender integrity baseline still covers 29 files. The installer validates
+  the account (user name and password rules) before any step and creates the
+  user in step 9 `user`.
   Xyldara Installer CLI: info (live rootfs ready, root, UEFI, boot medium
   /dev/sr0, kernel 7.3.11-arch1-2); disks: /dev/vda 8.0 GiB eligible ready,
   sr0/loop excluded, target /dev/vda; plan: GPT, /dev/vda1 512 MiB vfat
   XYLDARA_ESP, /dev/vda2 7.5 GiB ext4 xyldara-root, systemd-boot, hostname
   xyldara; refusals: plan /dev/sr0 and /dev/vda1 exit 3, plan with
-  --confirm-erase, --confirm-erase mismatch, missing value, missing disk,
-  unknown command exit 2, help exit 0, non-root install exit 3, /dev/vda
-  still has no partitions
+  --confirm-erase/--user, --confirm-erase mismatch, missing value, missing
+  disk, missing --user or --password, reserved user root/daemon, invalid
+  user name, short/preview/colon password, unknown command exit 2, help
+  exit 0, non-root install with valid credentials exit 3, /dev/vda still
+  has no partitions
   Xyldara Installer window (frame (139, 82, 1140, 667), Qt Quick): ready
-  (target /dev/vda 8.0 GiB READY, 12 steps pending, green status 1272, diff
-  26.5% vs desktop); Install XYLDARA OS -> confirmation dialog (red Erase
-  and install button pixels 7251, diff 41.2%, no START marker); Cancel
-  returned to the plan (diff 0.5%, no START marker); Erase and install ran
-  12/12 steps in 55.3 s (footer green 1829, step pixels changed 4953, footer
-  pixels changed 3517); install.json root UUID
-  dd02b083-3700-447a-ba30-4857cdb060a7, ESP UUID F01E-F3F9; on-disk check:
-  /dev/vda2 ext4 hostname xyldara, fstab UUID root+ESP, archiso hook config
-  removed, new machine-id, initramfs + systemd-boot + kernel on the ESP,
-  manifest present; Alt+F4 closed the window and returned to the desktop
-  (diff 0.0%). The report JSON is `docs/test-evidence/installer-0.7.0.json`
-  (12/12 steps, duration_ms 55343.0).
+  (target /dev/vda 8.0 GiB READY, 13 steps pending, green status 1877, diff
+  26.5% vs desktop); Install XYLDARA OS -> confirmation dialog with user
+  name and password fields (red Erase and install button pixels 7251, diff
+  38.2%, no START marker); Cancel returned to the plan (diff 0.5%, no START
+  marker); typed user 'alice' and password (field pixels changed 2340);
+  Erase and install ran 13/13 steps in 87.4 s (footer green 2144, step
+  pixels changed 5035, footer pixels changed 4359); install.json root UUID
+  fafd2f17-32e0-4622-912a-d6752459cbc0, ESP UUID 000C-72D1, user 'alice',
+  preview_credentials=False; on-disk check: /dev/vda2 ext4 hostname
+  xyldara, user alice with password hash and six groups, home 1000/700,
+  root locked, preview account and home gone, wheel sudoers, fstab UUID
+  root+ESP, archiso hook config removed, new machine-id, initramfs +
+  systemd-boot + kernel on the ESP, manifest present; Alt+F4 closed the
+  window and returned to the desktop (diff 0.0%). The report JSON is
+  `docs/test-evidence/installer-0.7.0.json` (13/13 steps, duration_ms
+  87413.2, step `user` 1.3 s).
   installed disk boot (no ISO, fresh OVMF variables, systemd-boot from the
   ESP): boot marker=True, banner=True, serial shell=True, cmdline root=UUID
   (no archisobasedir, no recovery) + /dev/vda2 ext4 + /efi vfat + hostname
   xyldara + new machine-id + no /run/archiso=True (cmdline
   'initrd=\\xyldara\\initramfs-linux.img
-  root=UUID=dd02b083-3700-447a-ba30-4857cdb060a7 rw console=tty0
-  console=ttyS0,115200 quiet loglevel=3'); install.json=True; login ready=2,
-  login procs=4, services getty/hwd/NetworkManager/resolved/seatd/security
-  timer active, failed units=0=True; login screen image label='installed'
-  (installed, not live)=True; tty1 login screen bright pixels 12487,
-  diff 55.5% vs live desktop=True; serial poweroff exit 0 in 1.8 s=True
+  root=UUID=fafd2f17-32e0-4622-912a-d6752459cbc0 rw console=tty0
+  console=ttyS0,115200 quiet loglevel=3'); install.json=True; account alice
+  password set, uid 1000, groups alice/audio/input/render/seat/video/wheel,
+  home 1000 700, root locked, preview account xyldara + /home/xyldara
+  removed, wheel sudoers, sudo with the new password works and preview
+  password xyldarauser rejected=True; login ready=2, login procs=4,
+  services getty/hwd/NetworkManager/resolved/seatd/security timer active,
+  failed units=0=True; login screen image label='installed', picker
+  accounts='alice' (installed, not live; preview accounts gone)=True; tty1
+  login screen bright pixels 11760, diff 55.1% vs live desktop=True; serial
+  poweroff exit 0 in 2.2 s=True
 - Desktop: `xyldara-desktop.png` lit=30.60%, accent=0.30%, bright=2.27%; F10
   Start launcher lit 30.60% → 46.17%; Enter opens Settings (diff 31.7% vs
   desktop); Down, Down switches to the Network pane (diff 17.8% vs System);
   Alt+F4 restores the desktop (diff 0.0%); Super+E opens Files (diff 14.0%).
-- ISO: `xyldaraos-0.7.0-dev-x86_64.iso`, 1,358,567,424 bytes (1.27 GiB),
-  SHA-256 `a00ef94355f6035aaf9b7076e38a9cc969a6749c2081aa9ef310c116d8f6995d`.
+- ISO: `xyldaraos-0.7.0-dev-x86_64.iso`, 1,358,579,712 bytes (1.27 GiB),
+  SHA-256 `f818a6b8a60f6b1606a052f89505b239deacfb5d983eb65e931ebfd7d7dd9c80`.
 - Viewed screenshots: `docs/screenshots/xyldara-login-0.7.0.png`,
   `xyldara-login-unfocused-0.7.0.png` (grey field ring), `xyldara-login-focused-0.7.0.png`
   (red focus ring), `xyldara-login-error-0.7.0.png`, `xyldara-login-xyldara-0.7.0.png`
@@ -1922,11 +1935,11 @@ screenshots).
 - Xyldara Performance screenshots: `docs/screenshots/xyldara-perf-0.7.0.png`
   (initial 0.2 window: BOOT, SYSTEM, and HISTORY rows (`0 recorded`, LAST
   RUN `—`), benchmark rows with `—` and grey badges, green `Ready. Boot
-  total 8.8 s. Press Run benchmarks.`),
+  total 14.6 s. Press Run benchmarks.`),
   `docs/screenshots/xyldara-perf-run-0.7.0.png` (after **Run benchmarks**:
   values and green OK badges in all eight rows, HISTORY `1 recorded`, LAST
   RUN `All passed · 8/8`, green `All 8 benchmarks are within the test
-  thresholds. Boot total 8.8 s.`), and
+  thresholds. Boot total 14.6 s.`), and
   `docs/screenshots/xyldara-perf-desktop-back-0.7.0.png` (desktop after
   Alt+F4).
 - Xyldara Security screenshots: `docs/screenshots/xyldara-security-0.7.0.png`
@@ -1946,23 +1959,27 @@ screenshots).
   `2`: all 10 checks pass, `boot_mode="recovery"`, 29 files verified).
 - Xyldara Installer screenshots: `docs/screenshots/xyldara-installer-0.7.0.png`
   (window on the root desktop: `/dev/vda` `disk · 8.0 GiB` row with the green
-  `READY` badge and `selected target`, install plan, 12 pending steps, green
-  `Ready. Target /dev/vda selected. Press Install XYLDARA OS.`),
+  `READY` badge and `selected target`, install plan, 13 pending steps, green
+  `Ready. Target /dev/vda selected. Press Install XYLDARA OS to set your
+  account and install.`),
   `docs/screenshots/xyldara-installer-confirm-0.7.0.png` (confirmation
-  overlay `Erase /dev/vda and install XYLDARA OS?` with Cancel and Erase and
-  install), `docs/screenshots/xyldara-installer-done-0.7.0.png` (12 steps
-  `OK`, Install again, green `XYLDARA OS is installed on /dev/vda. Remove
-  the live medium and boot from the disk.`), and
+  overlay `Erase /dev/vda and install XYLDARA OS?` with the USER NAME,
+  PASSWORD, and CONFIRM PASSWORD fields plus Cancel and Erase and install),
+  `docs/screenshots/xyldara-installer-account-0.7.0.png` (the same overlay
+  with `alice` typed in the user name field and masked password dots in both
+  password fields), `docs/screenshots/xyldara-installer-done-0.7.0.png`
+  (13 steps `OK`, Install again, green `XYLDARA OS is installed on /dev/vda.
+  Sign in as alice. Remove the live medium and boot from the disk.`), and
   `docs/screenshots/xyldara-installed-login-0.7.0.png` (tty1 login screen of
-  the installed system booted from the target disk, with the hint
-  `Installed system · preview accounts · root: xyldara · xyldara:
-  xyldarauser`).
+  the installed system booted from the target disk, with only the `alice`
+  account in the picker and the hint `Installed system · sign in with your
+  account`).
 - QEMU hardware matrix (`tests/test-hw-matrix.py`): **8/8 profiles passed in
-  506.54 s** with QEMU 8.2.2, KVM, and OVMF 2024.02: q35 baseline (1536 MiB,
+  686.50 s** with QEMU 8.2.2, KVM, and OVMF 2024.02: q35 baseline (1536 MiB,
   2 vCPU), 1024 MiB (945 MiB visible), 2048 MiB (1951 MiB), 1 vCPU (1 core),
   i440FX `pc` (IDE CD-ROM, `ens3`), virtio-scsi CD-ROM, std VGA + Intel e1000
-  (`bochs-drm`, `e1000`), and TCG `qemu64` (boot 147.8 s, login screen
-  226.5 s). Each profile passed 21 checks: boot marker, serial shell, kernel
+  (`bochs-drm`, `e1000`), and TCG `qemu64` (boot 174.5 s, login screen
+  246.4 s). Each profile passed 21 checks: boot marker, serial shell, kernel
   cmdline, `xyldara-hwd --json` (DMI product, CPU cores, memory size, GPU
   driver, `/dev/sr0`, NIC driver, `HDA-Intel`, intel+amd microcode,
   linux-firmware), `xyldara-hwd.service` active, 0 failed units, DHCP
@@ -2142,20 +2159,25 @@ screenshots).
   other physical machines) is not tested; legacy BIOS boot, physical GPUs,
   Wi-Fi, and sound hardware are not tested; the full desktop interaction test
   runs only on the baseline q35/1536 MiB/2 vCPU profile; the TCG profile has
-  no KVM acceleration (boot 147.8 s, login screen 226.5 s).
+  no KVM acceleration (boot 174.5 s, login screen 246.4 s).
 - Xyldara Installer 0.1 limits: the installer erases the selected whole disk
   and writes only the live image's contents (no partition UI, encryption,
-  dual boot, swap, custom hostname or user setup; the installed system
-  keeps the preview accounts and passwords); UEFI only (systemd-boot on a
+  dual boot, swap, or custom hostname; it creates one real user account with
+  a chosen name and password, removes the preview account `xyldara`, and
+  locks root with `sudo` through `wheel`); UEFI only (systemd-boot on a
   GPT ESP); ext4 root and 512 MiB FAT32 ESP only; the window lists up to 3
   disks and blocks while the install runs; the installer binary and QML are
   not in the Defender 29-file baseline; no Start launcher row. QEMU covers
-  the CLI (read-only info/disks/plan and refusals), the window (Install,
-  Cancel, Erase and install, 12/12 steps, Alt+F4), and one boot of the
-  installed disk (services, login screen, power-off); the full desktop
-  interaction test runs on the live ISO only; real disks and firmware are
-  not tested. The installed system does not run systemd first-boot presets;
-  only the units enabled in the live rootfs and `getty@tty1` start.
+  the CLI (read-only info/disks/plan and credential refusals), the window
+  (Install, account dialog, Cancel, typed user and password, Erase and
+  install, 13/13 steps, Alt+F4), and one boot of the installed disk (created
+  user with sudo, locked root, preview account gone, login picker only the
+  new user, services, power-off); the full desktop interaction test runs on
+  the live ISO only; real disks and firmware are not tested. The installed
+  system does not run systemd first-boot presets; only the units enabled in
+  the live rootfs and `getty@tty1` start. On the installed disk the security
+  audit reads `/etc/xyldara/install.json` and passes all 14 checks with the
+  locked root, user `alice` in `wheel`, and `/home/alice` mode 700.
 - The live image signs in through PAM as `root`
   (`xyldara`) or `xyldara` (`xyldarauser`) from the login screen's session picker;
   the login screen shows both passwords as a developer preview hint. Xyldara

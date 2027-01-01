@@ -361,16 +361,20 @@ compatibility aliases (see [docs/MIGRATION.md](docs/MIGRATION.md)).
   `17 * 23`, `What can you do?`), an input field, and **Ask**, with a
   green/red status line. CLI: `xyldara-ai version`, `info [--json]`,
   `status [--json]`, `ask [--json] <question>`. See [docs/AI.md](docs/AI.md).
-- **Xyldara Performance (`xyldara-perf`)**: a 0.1 preview of the performance
+- **Xyldara Performance (`xyldara-perf`)**: a 0.2 preview of the performance
   testing item. It reads the boot breakdown from `systemd-analyze` (kernel,
   userspace, total, graphical target, slowest services), a system snapshot
   (CPU, cores, load, memory, uptime), and runs eight local benchmarks (CPU
   integer and float, memory copy, tmpfs write and read, ISO image read,
-  process spawn, app start) against low QEMU sanity thresholds. The window
-  (Qt Quick, 1000×560) shows boot and system facts, benchmark rows with
+  process spawn, app start) against low QEMU sanity thresholds. Every
+  benchmark run (`bench` or the window **Run benchmarks**) appends one line
+  to the benchmark history `/var/lib/xyldara/performance/history.jsonl`
+  (last 200 runs). The window (Qt Quick, 1000×560) shows boot, system, and
+  history rows (HISTORY `N recorded`, LAST RUN), benchmark rows with
   OK/FAIL badges, and a **Run benchmarks** button, with a green/red status
-  line. CLI: `xyldara-perf version`, `info [--json]`, `bench [--json]`,
-  `report [--json]`. See [docs/PERFORMANCE.md](docs/PERFORMANCE.md).
+  line. CLI: `xyldara-perf version`, `info [--json]`, `bench [--json]
+  [--no-save]`, `report [--json]`, `history [--json] [--limit N]
+  [--clear]`. See [docs/PERFORMANCE.md](docs/PERFORMANCE.md).
 - **Xyldara Security (`xyldara-security`)**: a 0.2 preview of the security
   testing item. It is a local audit of 14 read-only checks in five groups:
   accounts (root password hash, empty passwords, UID 0 accounts,
@@ -438,8 +442,8 @@ compatibility aliases (see [docs/MIGRATION.md](docs/MIGRATION.md)).
   `xyldara-release.service`, `xyldara-welcome` banner, `xyldara-session`; tty1 runs
   `xyldara-login` (login screen → desktop session), ttyS0 auto-logs in root, and
   tty2 (`Ctrl+Alt+F2`) has a text login for the hardware test kit command.
-- **QEMU/OVMF boot and desktop test**: `tests/test-iso-boot.py` passes **93/93**
-  checks in 1406.31 s with KVM: boot + serial shell, os-release/kernel/tools,
+- **QEMU/OVMF boot and desktop test**: `tests/test-iso-boot.py` passes **94/94**
+  checks in 1536.8 s with KVM: boot + serial shell, os-release/kernel/tools,
   firmware/microcode/NetworkManager/resolved/login tools, `xyldara-hwd --json`,
   `xyldara-files --list`, XYR 0.1 package verification (signed, unsigned,
   tampered payload and manifest), XYR sandbox isolation and permissions, the
@@ -465,10 +469,13 @@ compatibility aliases (see [docs/MIGRATION.md](docs/MIGRATION.md)).
   counts, capability limits, and honest no-model fallback, plus non-root
   answers; the AI window shows read-only OS facts, answers quick prompts,
   gives the no-model reply to typed free-form input, and closes with Alt+F4),
-  Xyldara Performance 0.1 (CLI: boot breakdown, system snapshot, 8 local
+  Xyldara Performance 0.2 (CLI: boot breakdown, system snapshot, 8 local
   benchmarks within thresholds, non-root report, clean /tmp, usage errors;
-  window: boot and system facts, **Run benchmarks** fills the rows with OK
-  badges, Alt+F4), Xyldara Security 0.2 (CLI: version, JSON info, 14
+  window: boot, system, and history rows, **Run benchmarks** fills the rows
+  with OK badges, Alt+F4; history: window and CLI bench save entries,
+  history lists newest first, `--limit 1`, text listing, `bench --no-save`,
+  non-root bench not saved, `info` history fields, `history --clear`, usage
+  errors), Xyldara Security 0.2 (CLI: version, JSON info, 14
   security checks all pass, text report, non-root report with 2 shadow
   failures, usage errors; scheduled audit: timer enabled and active, oneshot
   service start logs REPORT and HISTORY_SAVED, history save/list/limit/clear,
@@ -554,7 +561,7 @@ compatibility aliases (see [docs/MIGRATION.md](docs/MIGRATION.md)).
   Evidence: [results JSON](docs/test-evidence/linux-iso-boot-0.7.0.json),
   [serial log](docs/test-evidence/linux-iso-boot-0.7.0-serial.log).
 - **QEMU hardware profile matrix**: `tests/test-hw-matrix.py` boots the ISO
-  in 8 QEMU hardware profiles and passes **8/8** in 545.81 s with QEMU
+  in 8 QEMU hardware profiles and passes **8/8** in 421.13 s with QEMU
   8.2.2: q35 and i440FX (`pc`) chipsets, 1024/1536/2048 MiB memory, 1 and 2
   vCPUs, SATA and virtio-scsi CD-ROM, virtio and std VGA (`bochs-drm`),
   virtio-net and Intel e1000 NICs, and TCG software emulation without KVM.
@@ -810,12 +817,16 @@ for this ISO yet. The kit and the evidence template are ready.
   while the backend runs and has no conversation history; no cloud, voice,
   memory, or Start launcher row (start it from a shell or the desktop entry).
   See [docs/AI.md](docs/AI.md).
-- Xyldara Performance 0.1 limits: the thresholds are low QEMU sanity limits,
-  not performance targets; results stay in memory; the boot breakdown relies
-  on `systemd-analyze` and reports only kernel and userspace in the live ISO;
-  `iso_read` reads at most 32 MiB of one file and the tmpfs benchmarks use
-  RAM only; no real-storage or real-hardware benchmark; no Start launcher
-  row. See [docs/PERFORMANCE.md](docs/PERFORMANCE.md).
+- Xyldara Performance 0.2 limits: the thresholds are low QEMU sanity limits,
+  not performance targets; the benchmark history is in RAM on the live image
+  (last 200 runs, no signature or tamper protection, no trend or comparison
+  output); `bench` and the window save history, `report` does not, and a
+  non-root run cannot save; the boot breakdown relies on `systemd-analyze`
+  and reports only kernel and userspace in the live ISO; `iso_read` reads
+  at most 32 MiB of one file and the tmpfs benchmarks use RAM only; no
+  real-storage or real-hardware benchmark; the window shows only the
+  history total and the last result; no Start launcher row. See
+  [docs/PERFORMANCE.md](docs/PERFORMANCE.md).
 - Xyldara Security 0.2 limits: 14 read-only checks only (no vulnerability,
   malware, firewall, port, password-strength, or compliance scan); the checks
   report findings and do not fix them; a non-root run cannot read
@@ -880,11 +891,11 @@ See [docs/ROADMAP.md](docs/ROADMAP.md):
   0.1 preview done in QEMU (read-only OS facts and `get_os_status` tool,
   offline answers, honest no-model fallback, local-only routing, window and
   CLI; no model bundled).
-- **0.9.0 Installation and Testing** — performance testing 0.1 preview,
-  security testing 0.1 preview, recovery environment 0.1 preview, and the
+- **0.9.0 Installation and Testing** — performance testing 0.2 preview,
+  security testing 0.2 preview, recovery environment 0.1 preview, and the
   QEMU hardware profile matrix done in QEMU (boot breakdown, system snapshot,
-  8 local benchmarks; 14 read-only security checks with daily scheduled
-  audit and history, CLI and window; recovery boot entry, tty1 recovery
+  8 local benchmarks with history, CLI and window; 14 read-only security
+  checks with daily scheduled audit and history, CLI and window; recovery boot entry, tty1 recovery
   console, 10 read-only recovery checks; 8/8 QEMU hardware profiles); the
   graphical installer and real-hardware validation are still open.
 - **1.0.0 Initial Public Release** — stable ISO, complete desktop, docs,
@@ -911,7 +922,7 @@ from 0.5.0 onward. See [docs/MIGRATION.md](docs/MIGRATION.md).
 - [Xyldara Browser 0.1](docs/BROWSER.md)
 - [Xyldara Defender 0.1](docs/DEFENDER.md)
 - [Xyldara AI OS integration 0.1](docs/AI.md)
-- [Xyldara Performance 0.1](docs/PERFORMANCE.md)
+- [Xyldara Performance 0.2](docs/PERFORMANCE.md)
 - [Xyldara Security 0.2](docs/SECURITY.md)
 - [Xyldara Recovery 0.1](docs/RECOVERY.md)
 - [Hardware compatibility](docs/HARDWARE_COMPATIBILITY.md)

@@ -661,6 +661,7 @@ def run_test(args: argparse.Namespace) -> int:
         "Xyldara Recovery checks boot mode, live root, components, trusted keys, Defender baseline integrity, and enabled services offline (CLI)",
         "Xyldara Recovery boots the ISO into the recovery environment (systemd-boot one-shot entry, tty1 recovery console) without the desktop",
         "Xyldara Security scheduled audit timer runs the audit and audit history records the runs (CLI)",
+        "Xyldara Performance benchmark history records window and CLI runs, lists newest first, skips with --no-save, refuses non-root writes, clears, and rejects bad usage (CLI)",
     ]
 
     def fail_rest(reason: str) -> None:
@@ -4210,7 +4211,7 @@ def run_test(args: argparse.Namespace) -> int:
                 "PERF_USER_END", timeout=150.0))
             perf_user = extract_json(perf_user_out)
             perf_files_ok = (
-                has_output_line(perf_files_out, "xyldara-perf 0.1.0 (Xyldara Performance, XYLDARA OS)")
+                has_output_line(perf_files_out, "xyldara-perf 0.2.0 (Xyldara Performance, XYLDARA OS)")
                 and has_output_line(perf_files_out, "perf_version_rc=0")
                 and has_output_line(perf_files_out, "perf_files=yes")
             )
@@ -4225,15 +4226,20 @@ def run_test(args: argparse.Namespace) -> int:
                 p_tool = perf_info.get("tool") if isinstance(perf_info.get("tool"), dict) else {}
                 p_sys = perf_info.get("system") if isinstance(perf_info.get("system"), dict) else {}
                 p_boot = perf_info.get("boot") if isinstance(perf_info.get("boot"), dict) else {}
+                p_hist = perf_info.get("history") if isinstance(perf_info.get("history"), dict) else {}
                 p_services = p_boot.get("services") if isinstance(p_boot.get("services"), list) else []
                 try:
                     perf_info_ok = (
                         perf_info.get("ok") is True
                         and p_tool.get("name") == "Xyldara Performance"
-                        and p_tool.get("version") == "0.1.0"
+                        and p_tool.get("version") == "0.2.0"
                         and p_tool.get("preview") is True
                         and p_tool.get("read_only") is True
                         and p_tool.get("local_only") is True
+                        and p_tool.get("history") is True
+                        and p_hist.get("path") == "/var/lib/xyldara/performance/history.jsonl"
+                        and p_hist.get("total") == 0
+                        and p_hist.get("last") is None
                         and p_sys.get("hostname") == "xyldara-live"
                         and bool(p_sys.get("kernel"))
                         and p_sys.get("architecture") == "x86_64"
@@ -4290,7 +4296,7 @@ def run_test(args: argparse.Namespace) -> int:
             if isinstance(perf_report, dict):
                 (artifacts / "xyldara-perf-report.json").write_text(json.dumps(perf_report, indent=2) + "\n")
             perf_text_ok = (
-                has_output_line(perf_text_out, 'XYLDARA_PERF_INFO name="Xyldara Performance" version=0.1.0')
+                has_output_line(perf_text_out, 'XYLDARA_PERF_INFO name="Xyldara Performance" version=0.2.0')
                 and re.search(r'^XYLDARA_PERF_SYSTEM hostname=xyldara-live kernel=\S+ arch=x86_64 cpu="[^"]+" cpu_count=2 '
                               r'memory_total_mib=\d+ memory_available_mib=\d+ memory_used_mib=\d+ swap_total_mib=\d+ '
                               r'uptime_seconds=\d+ load1=[\d.]+ root_total_gib=[\d.]+ root_free_gib=[\d.]+\r?$',
@@ -4359,7 +4365,7 @@ def run_test(args: argparse.Namespace) -> int:
                 return log
 
             perf_ready_re = re.compile(
-                r'^XYLDARA_PERF_READY version=0\.1\.0 boot_total_s=[\d.]+ cpu_count=2 memory_total_mib=\d+ benchmarks=8\r?$',
+                r'^XYLDARA_PERF_READY version=0\.2\.0 boot_total_s=[\d.]+ cpu_count=2 memory_total_mib=\d+ benchmarks=8 history=0\r?$',
                 re.M)
             perf_log_ready = (perf_wait_log(lambda t: perf_ready_re.search(t) is not None, 25.0)
                               if perf_proc else "")
@@ -4391,7 +4397,7 @@ def run_test(args: argparse.Namespace) -> int:
             perf_run_ppm = artifacts / "xyldara-perf-run.ppm"
             perf_run_png = artifacts / "xyldara-perf-run.png"
             qmp_mouse(602, 531)
-            perf_run_re = re.compile(r'^XYLDARA_PERF_RUN ok=1 passed=8 failed=0 duration_ms=[\d.]+\r?$', re.M)
+            perf_run_re = re.compile(r'^XYLDARA_PERF_RUN ok=1 passed=8 failed=0 duration_ms=[\d.]+ history=1\r?$', re.M)
             perf_log_run = (perf_wait_log(lambda t: perf_run_re.search(t) is not None, 45.0)
                             if perf_ready_ok else "")
             time.sleep(0.8)
@@ -4401,17 +4407,20 @@ def run_test(args: argparse.Namespace) -> int:
             perf_run_green = -1
             perf_badge_changed = -1
             perf_value_changed = -1
+            perf_history_changed = -1
             if perf_run_shot:
                 ppm_to_png(perf_run_ppm, perf_run_png)
                 perf_run_diff = ppm_diff_ratio(perf_init_ppm, perf_run_ppm)
                 perf_run_green = color_pixels(perf_run_ppm, 164, 626, 900, 666, "green")
                 perf_badge_changed = changed_pixels(perf_init_ppm, perf_run_ppm, 1052, 226, 1108, 414)
                 perf_value_changed = changed_pixels(perf_init_ppm, perf_run_ppm, 870, 226, 1042, 414)
+                perf_history_changed = changed_pixels(perf_init_ppm, perf_run_ppm, 172, 552, 468, 604)
             perf_gui_run_ok = (
                 perf_run_shot and perf_run_png.is_file() and perf_run_png.stat().st_size > 8000
                 and perf_run_re.search(perf_log_run) is not None
                 and perf_run_diff >= 0.003 and perf_run_green > 20
                 and perf_badge_changed > 80 and perf_value_changed > 80
+                and perf_history_changed > 40
             )
 
             perf_closed = False
@@ -4438,7 +4447,8 @@ def run_test(args: argparse.Namespace) -> int:
                 f"Xyldara Performance window (frame {perf_frame}, Qt Quick): ready (boot total and system facts, "
                 f"8 benchmark rows pending, green status {perf_init_green}, diff {perf_init_diff:.1%} vs desktop); "
                 f"Run benchmarks (screen 602,531) filled all 8 rows with OK badges (badge pixels changed "
-                f"{perf_badge_changed}, value pixels changed {perf_value_changed}, green status {perf_run_green}, diff "
+                f"{perf_badge_changed}, value pixels changed {perf_value_changed}, history rows pixels changed "
+                f"{perf_history_changed}, green status {perf_run_green}, diff "
                 f"{perf_run_diff:.1%} vs initial); Alt+F4 closed the window and returned to the desktop (diff "
                 f"{perf_back_diff:.1%})"
                 if perf_gui_ok else
@@ -4447,9 +4457,170 @@ def run_test(args: argparse.Namespace) -> int:
                 f"diff={perf_init_diff:.1%}, frame={perf_frame}, green={perf_init_green}) run={perf_gui_run_ok} "
                 f"(marker={perf_run_re.search(perf_log_run) is not None}, shot={perf_run_shot}, "
                 f"diff={perf_run_diff:.1%}, green={perf_run_green}, badge={perf_badge_changed}, "
-                f"value={perf_value_changed}) closed={perf_closed} back_diff={perf_back_diff:.1%}"
+                f"value={perf_value_changed}, history_rows={perf_history_changed}) closed={perf_closed} "
+                f"back_diff={perf_back_diff:.1%}"
             )
             check(names[87], perf_gui_ok, perf_gui_detail)
+
+            # ---- Xyldara Performance 0.2 history check: the window run saved
+            # entry 1; CLI bench saves entry 2; history lists newest first,
+            # limits, clears, --no-save skips, a non-root run does not save,
+            # info reports history, and bad usage exits 2.
+            perf2_h1_out = strip_ansi(run_cmd(
+                "echo; xyldara-perf history --json; echo; echo PERF2_H1_END", "PERF2_H1_END", timeout=20.0))
+            perf2_h1 = extract_json(perf2_h1_out)
+            perf2_bench_out = strip_ansi(run_cmd(
+                "echo; xyldara-perf bench --json; echo perf2_bench_rc=$?; echo; echo PERF2_BENCH_END",
+                "PERF2_BENCH_END", timeout=120.0))
+            perf2_bench = extract_json(perf2_bench_out)
+            perf2_h2_out = strip_ansi(run_cmd(
+                "echo; xyldara-perf history --json; echo; echo PERF2_H2_END", "PERF2_H2_END", timeout=20.0))
+            perf2_h2 = extract_json(perf2_h2_out)
+            if isinstance(perf2_h2, dict):
+                (artifacts / "xyldara-perf-history.json").write_text(json.dumps(perf2_h2, indent=2) + "\n")
+            perf2_limit_out = strip_ansi(run_cmd(
+                "echo; xyldara-perf history --json --limit 1; echo; echo PERF2_LIMIT_END", "PERF2_LIMIT_END", timeout=20.0))
+            perf2_limit = extract_json(perf2_limit_out)
+            perf2_text_out = strip_ansi(run_cmd(
+                "echo; xyldara-perf history; echo; echo PERF2_TEXT_END", "PERF2_TEXT_END", timeout=20.0))
+            perf2_nosave_out = strip_ansi(run_cmd(
+                "echo; xyldara-perf bench --no-save --json; echo perf2_nosave_rc=$?; echo; echo PERF2_NOSAVE_END",
+                "PERF2_NOSAVE_END", timeout=120.0))
+            perf2_nosave = extract_json(perf2_nosave_out)
+            perf2_h3_out = strip_ansi(run_cmd(
+                "echo; xyldara-perf history --json; echo; echo PERF2_H3_END", "PERF2_H3_END", timeout=20.0))
+            perf2_h3 = extract_json(perf2_h3_out)
+            perf2_info_out = strip_ansi(run_cmd(
+                "echo; xyldara-perf info --json; echo; echo PERF2_INFO_END", "PERF2_INFO_END", timeout=30.0))
+            perf2_info = extract_json(perf2_info_out)
+            perf2_user_out = strip_ansi(run_cmd(
+                "echo; runuser -l xyldara -c 'xyldara-perf bench --json' > /tmp/xyldara-perf-user-bench.json; "
+                "echo perf2_user_rc=$?; cat /tmp/xyldara-perf-user-bench.json; echo; "
+                "rm -f /tmp/xyldara-perf-user-bench.json; echo PERF2_USER_END",
+                "PERF2_USER_END", timeout=120.0))
+            perf2_user_bench = extract_json(perf2_user_out)
+            perf2_usage_out = strip_ansi(run_cmd(
+                "echo; xyldara-perf history --bogus >/dev/null 2>&1; echo perf2_bogus_rc=$?; "
+                "xyldara-perf history --limit x >/dev/null 2>&1; echo perf2_limit_bad_rc=$?; "
+                "xyldara-perf history --limit >/dev/null 2>&1; echo perf2_limit_missing_rc=$?; "
+                "xyldara-perf report --no-save >/dev/null 2>&1; echo perf2_report_nosave_rc=$?; "
+                "xyldara-perf bench --bogus >/dev/null 2>&1; echo perf2_bench_bogus_rc=$?; "
+                "echo PERF2_USAGE_END", "PERF2_USAGE_END", timeout=30.0))
+            perf2_clear_out = strip_ansi(run_cmd(
+                "echo; xyldara-perf history --clear; echo perf2_clear_rc=$?; "
+                "echo perf2_file=$(test -e /var/lib/xyldara/performance/history.jsonl && echo yes || echo no); "
+                "echo; echo PERF2_CLEAR_END", "PERF2_CLEAR_END", timeout=20.0))
+            perf2_after_out = strip_ansi(run_cmd(
+                "echo; xyldara-perf history --json; echo; echo PERF2_AFTER_END", "PERF2_AFTER_END", timeout=20.0))
+            perf2_after = extract_json(perf2_after_out)
+            perf2_h1_ok = (
+                isinstance(perf2_h1, dict) and perf2_h1.get("ok") is True
+                and perf2_h1.get("path") == "/var/lib/xyldara/performance/history.jsonl"
+                and perf2_h1.get("total") == 1 and perf2_h1.get("count") == 1
+                and isinstance(perf2_h1.get("entries"), list) and len(perf2_h1["entries"]) == 1
+                and perf2_h1["entries"][0].get("source") == "window"
+                and perf2_h1["entries"][0].get("passed") == 8 and perf2_h1["entries"][0].get("failed") == 0
+                and perf2_h1["entries"][0].get("ok") is True
+                and float(perf2_h1["entries"][0].get("duration_ms", 0)) > 0
+                and float(perf2_h1["entries"][0].get("boot_total_s", 0)) > 0
+                and isinstance(perf2_h1["entries"][0].get("benchmarks"), dict)
+                and len(perf2_h1["entries"][0]["benchmarks"]) == 8
+                and all(float(v) > 0 for v in perf2_h1["entries"][0]["benchmarks"].values())
+            )
+            pb2_h = perf2_bench.get("history") if isinstance(perf2_bench, dict) else None
+            perf2_bench_ok = (
+                isinstance(perf2_bench, dict) and perf2_bench.get("ok") is True
+                and perf2_bench.get("passed") == 8 and perf2_bench.get("failed") == 0
+                and isinstance(pb2_h, dict) and pb2_h.get("saved") is True and pb2_h.get("no_save") is False
+                and pb2_h.get("entries") == 2 and pb2_h.get("source") == "cli"
+                and has_output_line(perf2_bench_out, "perf2_bench_rc=0")
+            )
+            perf2_h2_ok = (
+                isinstance(perf2_h2, dict) and perf2_h2.get("total") == 2 and perf2_h2.get("count") == 2
+                and isinstance(perf2_h2.get("entries"), list) and len(perf2_h2["entries"]) == 2
+                and perf2_h2["entries"][0].get("source") == "cli"
+                and perf2_h2["entries"][1].get("source") == "window"
+                and all(bool(e.get("time")) and e.get("passed") == 8 and e.get("ok") is True
+                        and isinstance(e.get("benchmarks"), dict) and len(e["benchmarks"]) == 8
+                        for e in perf2_h2["entries"])
+            )
+            perf2_limit_ok = (
+                isinstance(perf2_limit, dict) and perf2_limit.get("total") == 2 and perf2_limit.get("count") == 1
+                and isinstance(perf2_limit.get("entries"), list) and len(perf2_limit["entries"]) == 1
+                and perf2_limit["entries"][0].get("source") == "cli"
+            )
+            perf2_text_ok = (
+                re.search(r'^XYLDARA_PERF_HISTORY entries=2 shown=2\r?$', perf2_text_out, re.M) is not None
+                and re.search(r'^XYLDARA_PERF_HISTORY_ENTRY index=1 time=\d{4}-\d{2}-\d{2}T[\d:]+Z source=cli '
+                              r'passed=8 failed=0 ok=1 duration_ms=[\d.]+ boot_total_s=[\d.]+\r?$', perf2_text_out, re.M) is not None
+                and re.search(r'^XYLDARA_PERF_HISTORY_ENTRY index=2 time=\d{4}-\d{2}-\d{2}T[\d:]+Z source=window '
+                              r'passed=8 failed=0 ok=1 duration_ms=[\d.]+ boot_total_s=[\d.]+\r?$', perf2_text_out, re.M) is not None
+                and re.search(r'^XYLDARA_PERF_HISTORY_END entries=2\r?$', perf2_text_out, re.M) is not None
+            )
+            pn2_h = perf2_nosave.get("history") if isinstance(perf2_nosave, dict) else None
+            perf2_nosave_ok = (
+                isinstance(perf2_nosave, dict) and perf2_nosave.get("ok") is True
+                and isinstance(pn2_h, dict) and pn2_h.get("saved") is False and pn2_h.get("no_save") is True
+                and pn2_h.get("entries") == 2
+                and has_output_line(perf2_nosave_out, "perf2_nosave_rc=0")
+            )
+            perf2_h3_ok = isinstance(perf2_h3, dict) and perf2_h3.get("total") == 2 and perf2_h3.get("count") == 2
+            pi2_h = perf2_info.get("history") if isinstance(perf2_info, dict) else None
+            perf2_info_ok = (
+                isinstance(perf2_info, dict) and perf2_info.get("ok") is True
+                and isinstance(perf2_info.get("tool"), dict) and perf2_info["tool"].get("history") is True
+                and isinstance(pi2_h, dict)
+                and pi2_h.get("path") == "/var/lib/xyldara/performance/history.jsonl"
+                and pi2_h.get("total") == 2
+                and isinstance(pi2_h.get("last"), dict) and pi2_h["last"].get("source") == "cli"
+            )
+            pu2_h = perf2_user_bench.get("history") if isinstance(perf2_user_bench, dict) else None
+            perf2_user_ok = (
+                isinstance(perf2_user_bench, dict) and perf2_user_bench.get("ok") is True
+                and perf2_user_bench.get("passed") == 8 and perf2_user_bench.get("failed") == 0
+                and isinstance(pu2_h, dict) and pu2_h.get("saved") is False and pu2_h.get("no_save") is False
+                and pu2_h.get("entries") == 2 and pu2_h.get("source") == "cli"
+                and has_output_line(perf2_user_out, "perf2_user_rc=0")
+            )
+            perf2_usage_ok = (
+                has_output_line(perf2_usage_out, "perf2_bogus_rc=2")
+                and has_output_line(perf2_usage_out, "perf2_limit_bad_rc=2")
+                and has_output_line(perf2_usage_out, "perf2_limit_missing_rc=2")
+                and has_output_line(perf2_usage_out, "perf2_report_nosave_rc=2")
+                and has_output_line(perf2_usage_out, "perf2_bench_bogus_rc=2")
+            )
+            perf2_clear_ok = (
+                has_output_line(perf2_clear_out, 'XYLDARA_PERF_HISTORY_CLEARED ok=1 path="/var/lib/xyldara/performance/history.jsonl"')
+                and has_output_line(perf2_clear_out, "perf2_clear_rc=0")
+                and has_output_line(perf2_clear_out, "perf2_file=no")
+            )
+            perf2_after_ok = (
+                isinstance(perf2_after, dict) and perf2_after.get("total") == 0
+                and perf2_after.get("count") == 0 and perf2_after.get("entries") == []
+            )
+            perf2_ok = (
+                perf2_h1_ok and perf2_bench_ok and perf2_h2_ok and perf2_limit_ok and perf2_text_ok
+                and perf2_nosave_ok and perf2_h3_ok and perf2_info_ok and perf2_user_ok and perf2_usage_ok
+                and perf2_clear_ok and perf2_after_ok
+            )
+            if perf2_ok:
+                perf2_detail = (
+                    "Xyldara Performance 0.2 benchmark history: the window run saved entry 1 (source window, "
+                    "8/8 passed); bench --json saved entry 2 (source cli, 8/8 passed, rc 0); "
+                    "history --json returned total 2 newest first (cli, window) with 8 benchmark values per entry; "
+                    "--limit 1 returned the newest entry; text history listed 2 entries; bench --no-save did not save "
+                    "(total stayed 2); non-root bench passed 8/8 and did not save (saved=false, total 2); info --json "
+                    "reports history total 2, last source cli, tool history=true; history --clear removed the file "
+                    "(total 0); usage errors exit 2"
+                )
+            else:
+                perf2_detail = (
+                    f"Xyldara Performance history mismatch: h1={perf2_h1_ok} bench={perf2_bench_ok} "
+                    f"h2={perf2_h2_ok} limit={perf2_limit_ok} text={perf2_text_ok} nosave={perf2_nosave_ok} "
+                    f"h3={perf2_h3_ok} info={perf2_info_ok} user={perf2_user_ok} usage={perf2_usage_ok} "
+                    f"clear={perf2_clear_ok} after={perf2_after_ok}"
+                )
+            check(names[93], perf2_ok, perf2_detail)
 
             # ---- Xyldara Security 0.1 CLI check: read-only security audit of
             # accounts, file permissions, kernel hardening settings, TCP

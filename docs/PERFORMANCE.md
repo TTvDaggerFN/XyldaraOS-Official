@@ -1,22 +1,27 @@
-# Xyldara Performance 0.1
+# Xyldara Performance 0.2
 
 Xyldara Performance is the **Performance testing** roadmap item of 0.9.0. It
 is a local, read-only performance report for XYLDARA OS: it measures the boot
 breakdown, a system snapshot, and eight local micro-benchmarks, and it checks
-them against low sanity thresholds.
+them against low sanity thresholds. Version 0.2 adds **benchmark history**:
+one JSON line per benchmark run, listed by a new `history` command and shown
+in the window.
 
-The tool changes no system setting and uploads nothing. The only file writes
-are short-lived temporary files under `/tmp` for the tmpfs benchmark; the tool
-removes them before it exits. It is not a general benchmark suite and it does
-not compare results with other systems.
+The tool changes no system setting and uploads nothing. The only temporary
+file writes are under `/tmp` for the tmpfs benchmark; the tool removes them
+before it exits. Every benchmark run (`bench` or the window **Run
+benchmarks** button) appends one line to
+`/var/lib/xyldara/performance/history.jsonl` (the last 200 runs are kept).
+It is not a general benchmark suite and it does not compare results with
+other systems.
 
 ## Sources
 
 | Path | Purpose |
 | --- | --- |
 | `linux/perf/CMakeLists.txt` | Qt 6 Gui/Qml/Quick build, binary `xyldara-perf` |
-| `linux/perf/src/main.cpp` | boot/system readers, benchmarks, CLI, QML backend, markers |
-| `linux/perf/qml/main.qml` | Xyldara Performance window (boot, system, benchmarks, Run) |
+| `linux/perf/src/main.cpp` | boot/system readers, benchmarks, history, CLI, QML backend, markers |
+| `linux/perf/qml/main.qml` | Xyldara Performance window (boot, system, history, benchmarks, Run) |
 | `linux/perf/qml/PerfButton.qml` | Window button component |
 | `linux/perf/qml/XyldaraEmblem.qml` | XYLDARA OS emblem |
 | `linux/archiso/profile/airootfs/usr/share/applications/xyldara-perf.desktop` | Desktop entry |
@@ -59,44 +64,79 @@ regressions, not hardware quality. Real hardware will give different numbers.
 | `process_spawn` | Process spawn | ms | ≤ 500 | `fork` + `exec` `/bin/true`, average of 5 |
 | `app_start` | App start | ms | ≤ 2000 | `xyldara-perf version`, average of 3 |
 
-`report` and `bench` exit 0 when all eight benchmarks are `ok`, and 4 when a
+`bench` and `report` exit 0 when all eight benchmarks are `ok`, and 4 when a
 threshold fails. `info` and `report` exit 0 when the system snapshot works,
 even if `systemd-analyze` is unavailable outside the live ISO.
 
 Environment variables: `XYLDARA_PERF_QML` (QML directory, default
 `/usr/share/xyldara/perf`), `XYLDARA_PERF_TMP_DIR` (default `/tmp`),
-`XYLDARA_PERF_FILE` (file for `iso_read`; holds only the first 32 MiB).
+`XYLDARA_PERF_FILE` (file for `iso_read`; holds only the first 32 MiB),
+`XYLDARA_PERF_HISTORY` (history file path, default
+`/var/lib/xyldara/performance/history.jsonl`).
+
+### Benchmark history
+
+Every benchmark run (CLI `bench` and the window **Run benchmarks** button)
+appends one JSON line to `/var/lib/xyldara/performance/history.jsonl`:
+
+```json
+{"time":"2027-01-01T06:00:00Z","source":"window","passed":8,"failed":0,"ok":true,"duration_ms":246.2,"boot_total_s":11.5,"benchmarks":{"cpu_int":408.6,"cpu_float":2780.5,"memory_copy":12659.1,"tmpfs_write":2945.3,"tmpfs_read":9434.3,"iso_read":329.2,"process_spawn":2.0,"app_start":14.7}}
+```
+
+- `source` is `cli` (the `bench` command) or `window` (the window button).
+- `boot_total_s` is the boot total from `systemd-analyze`, or `-1` when it
+  is unavailable. `benchmarks` holds the rounded `value` of the eight
+  benchmarks by name.
+- The file keeps the last 200 runs (oldest entries are dropped).
+- `xyldara-perf history` lists entries newest first (default limit 10):
+  `--json` prints `{ok, tool, path, total, count, entries}`; `--limit N`
+  sets the count (1..200); `--clear` removes the file.
+- `xyldara-perf bench --no-save` runs the benchmarks without adding an
+  entry. `report` and `info` never add an entry.
+- A non-root run cannot write `/var/lib/xyldara/performance/`: the
+  benchmarks still run, the entry is not saved (`saved: false`), and the
+  exit code is unchanged.
 
 ## Command line
 
 ```
 xyldara-perf                                 open the Xyldara Performance window
 xyldara-perf version
-xyldara-perf info [--json]                   boot breakdown and system snapshot
-xyldara-perf bench [--json]                  system snapshot and 8 benchmarks
-xyldara-perf report [--json]                 info, benchmarks, and thresholds
+xyldara-perf info [--json]                   boot breakdown, system snapshot, history summary
+xyldara-perf bench [--json] [--no-save]      system snapshot, 8 benchmarks; saves one history line
+xyldara-perf report [--json]                 info, benchmarks, and thresholds (no history line)
+xyldara-perf history [--json] [--limit N] [--clear]
+                                             benchmark history, newest first (default limit 10)
 ```
 
-Exit codes: 0 ok, 2 usage error, 3 operation failed, 4 threshold failure.
+Exit codes: 0 ok, 2 usage error, 3 operation failed (history clear could
+not remove the file), 4 threshold failure.
+
 With `--json` the tool prints one JSON object:
 
-- `info`: `{ok, tool, system, boot}`
-- `bench`: `{ok, tool, system, benchmarks, passed, failed, duration_ms}`
-- `report`: `{ok, tool, system, boot, benchmarks, passed, failed, duration_ms}`
+- `info`: `{ok, tool, system, boot, history}` where `history` is
+  `{path, total, last}` (`last` is the newest entry or `null`)
+- `bench`: `{ok, tool, system, boot, benchmarks, passed, failed,
+  duration_ms, history}` where `history` is
+  `{saved, no_save, entries, source}`
+- `report`: `{ok, tool, system, boot, benchmarks, passed, failed,
+  duration_ms}`
+- `history`: `{ok, tool, path, total, count, entries}` (`--clear` prints
+  `{ok, tool, cleared, path, total: 0, count: 0, entries: []}`)
 
-`tool` is `{name: "Xyldara Performance", version: "0.1.0", preview: true,
-read_only: true, local_only: true}`. `system` has `os`, `hostname`, `kernel`,
-`architecture`, `cpu_model`, `cpu_count`, `memory_total_mib`,
-`memory_available_mib`, `memory_used_mib`, `swap_total_mib`,
-`uptime_seconds`, `load1`, `load5`, `load15`, `root_total_gib`, and
-`root_free_gib`. `boot` has `analyze_ok`, `firmware_s`, `loader_s`,
-`kernel_s`, `initrd_s`, `userspace_s`, `total_s`, `graphical_target_s`, and
-`services` (up to five `{name, seconds}` entries).
+`tool` is `{name: "Xyldara Performance", version: "0.2.0", preview: true,
+read_only: true, local_only: true, history: true}`. `system` has `os`,
+`hostname`, `kernel`, `architecture`, `cpu_model`, `cpu_count`,
+`memory_total_mib`, `memory_available_mib`, `memory_used_mib`,
+`swap_total_mib`, `uptime_seconds`, `load1`, `load5`, `load15`,
+`root_total_gib`, and `root_free_gib`. `boot` has `analyze_ok`, `firmware_s`,
+`loader_s`, `kernel_s`, `initrd_s`, `userspace_s`, `total_s`,
+`graphical_target_s`, and `services` (up to five `{name, seconds}` entries).
 
 `xyldara-perf report` prints text lines:
 
 ```
-XYLDARA_PERF_INFO name="Xyldara Performance" version=0.1.0
+XYLDARA_PERF_INFO name="Xyldara Performance" version=0.2.0
 XYLDARA_PERF_SYSTEM hostname=xyldara-live kernel=<kernel> arch=x86_64 cpu="<CPU>" cpu_count=2 memory_total_mib=<N> memory_available_mib=<N> memory_used_mib=<N> swap_total_mib=0 uptime_seconds=<N> load1=<L> root_total_gib=<N> root_free_gib=<N>
 XYLDARA_PERF_BOOT analyze=1 kernel_s=<K> userspace_s=<U> initrd_s=-1.0 firmware_s=-1.0 loader_s=-1.0 total_s=<T> graphical_target_s=<G> services=<N>
 XYLDARA_PERF_BENCH name=cpu_int value=<V> unit=Mops/s threshold=20.0 ok=1 ms=<M>
@@ -104,27 +144,41 @@ XYLDARA_PERF_BENCH name=cpu_int value=<V> unit=Mops/s threshold=20.0 ok=1 ms=<M>
 XYLDARA_PERF_REPORT ok=1 passed=8 failed=0 duration_ms=<D>
 ```
 
-`info` prints the INFO and SYSTEM lines (and the BOOT line); `bench` prints
-INFO, SYSTEM, and the benchmark lines.
+`info` prints the INFO, SYSTEM, and BOOT lines. `bench` prints the same lines
+plus the benchmark lines and the REPORT line, and then
+`XYLDARA_PERF_HISTORY_SAVED saved=<1|0> entries=<N> source=cli`. `history`
+prints:
+
+```
+XYLDARA_PERF_HISTORY entries=2 shown=2
+XYLDARA_PERF_HISTORY_ENTRY index=1 time=<ISO-8601 UTC> source=cli passed=8 failed=0 ok=1 duration_ms=<D> boot_total_s=<T>
+... (one line per shown entry, newest first)
+XYLDARA_PERF_HISTORY_END entries=2
+```
+
+`history --clear` prints `XYLDARA_PERF_HISTORY_CLEARED ok=1 path="<path>"`.
 
 ## Xyldara Performance window
 
 `xyldara-perf` with no arguments opens a Qt Quick window (1000×560) on labwc:
 
-- Header: emblem, "Xyldara Performance", pill `0.1.0 Preview`, and
+- Header: emblem, "Xyldara Performance", pill `0.2.0 Preview`, and
   "Local only · read-only".
-- **Boot** panel (left): KERNEL, USERSPACE, INITRD, FIRMWARE, LOADER, TOTAL,
-  GRAPHICAL TARGET, SLOWEST SERVICE, then SYSTEM: CPU, CORES (with load),
-  MEMORY, UPTIME.
+- **Boot / System / History** panel (left): KERNEL, USERSPACE, INITRD,
+  FIRMWARE, LOADER, TOTAL, GRAPHICAL TARGET, SLOWEST SERVICE; CPU, CORES
+  (with load), MEMORY, UPTIME; and HISTORY (`N recorded`), LAST RUN
+  (`All passed · 8/8` or `—`).
 - **Benchmarks** panel (right): eight rows (label, hint, value, OK/FAIL
   badge) and the **Run benchmarks** button. Rows show `—` until the button is
   clicked.
 - Footer: green status text, or red on errors; right side shows
   `Read-only · local only`.
 
-At startup the window runs `info` only (fast) and shows the boot and system
-facts. **Run benchmarks** runs `report` (all eight benchmarks plus a fresh
-boot and system read) and fills the rows with values and green OK badges.
+At startup the window runs `info` only (fast) and shows the boot, system,
+and history facts. **Run benchmarks** runs `report` (all eight benchmarks
+plus a fresh boot and system read), fills the rows with values and green OK
+badges, and appends one history entry (`source: "window"`); the HISTORY and
+LAST RUN values update.
 
 Window-local coordinates (content origin on the 1280×800 desktop is screen
 (140, 108)):
@@ -132,15 +186,18 @@ Window-local coordinates (content origin on the 1280×800 desktop is screen
 | Element | Window position | Screen |
 | --- | --- | --- |
 | **Run benchmarks** button | 372..552, 406..440 | center (602, 531) |
+| History rows | 32..328, 448..492 | 172..468, 556..600 |
 | Footer status text | 24..744, 516..560 | 164..884, 624..668 |
 
-Markers on standard output: `XYLDARA_PERF_READY version=0.1.0
-boot_total_s=<T> cpu_count=2 memory_total_mib=<N> benchmarks=8` once at
-startup, `XYLDARA_PERF_RUN ok=1 passed=8 failed=0 duration_ms=<D>` for each
-benchmark run, and `XYLDARA_PERF_ERROR <message>` on a backend or QML failure.
+Markers on standard output: `XYLDARA_PERF_READY version=0.2.0
+boot_total_s=<T> cpu_count=2 memory_total_mib=<N> benchmarks=8 history=<N>`
+once at startup, `XYLDARA_PERF_RUN ok=1 passed=8 failed=0 duration_ms=<D>
+history=<N>` for each benchmark run, and `XYLDARA_PERF_ERROR <message>` on a
+backend or QML failure.
 
 The backend call is synchronous: the window waits for the run (a few seconds)
-and shows `Running benchmarks...` in the footer. Results stay in memory only.
+and shows `Running benchmarks...` in the footer. Benchmark results stay in
+memory; the history summary comes from the history file.
 
 ## Build integration
 
@@ -157,46 +214,63 @@ and shows `Running benchmarks...` in the footer. Results stay in memory only.
 
 ## Tests
 
-The QEMU/OVMF test `tests/test-iso-boot.py` has two Xyldara Performance
-checks; both passed in the 93/93 run (`1406.31 s`, ISO SHA-256
-`ce31c12f7063f60734929709118eefa0427fb8b474509d82e1f76ad8d212aa6b`):
+The 0.7.0 QEMU/OVMF test `tests/test-iso-boot.py` has three Xyldara
+Performance checks (`names[86]`, `names[87]`, and `names[93]`); all three
+passed in the 94/94 run (`1536.8 s`, ISO SHA-256 `4b1b07002298f4210787eccaaa5555183952d8741db4bd91b84b19c0d472313a`):
 
-1. **Performance CLI check** (run from the serial root shell):
-   Xyldara Performance CLI: boot kernel 2.2 s + userspace 9.3 s = 11.5 s
-   (graphical target 9.3 s, slowest dev-sr0.device 4.068 s); 2 CPUs, 1447 MiB
-   RAM, load1 0.2; 8 benchmarks within thresholds in 244.6 ms: CPU integer
-   408.6 Mops/s, CPU float 2780.5 Mflop/s, memory copy 12659.1 MiB/s, tmpfs
-   write 2945.3 MiB/s, tmpfs read 9434.3 MiB/s, ISO image read 329.2 MiB/s,
-   process spawn 2.0 ms, app start 14.7 ms; non-root xyldara report ok; /tmp
+1. **CLI check** (run from the serial root shell):
+
+   Xyldara Performance CLI: boot kernel 2 s + userspace 12.5 s = 14.5 s
+   (graphical target 12.5 s, slowest ldconfig.service 4.77 s); 2 CPUs, 1447
+   MiB RAM, load1 0.1; 8 benchmarks within thresholds in 278.5 ms: CPU integer
+   436.5 Mops/s, CPU float 2187.9 Mflop/s, memory copy 2898.0 MiB/s, tmpfs
+   write 962.7 MiB/s, tmpfs read 3589.2 MiB/s, ISO image read 967.2 MiB/s,
+   process spawn 3.2 ms, app start 20.1 ms; non-root xyldara report ok; /tmp
    clean; usage errors exit 2
 
-2. **Performance window check** (root labwc desktop, Qt Quick):
+2. **Window check** (root desktop session, QMP mouse click and Alt+F4):
+
    Xyldara Performance window (frame (139, 82, 1140, 667), Qt Quick): ready
-   (boot total and system facts, 8 benchmark rows pending, green status 971,
+   (boot total and system facts, 8 benchmark rows pending, green status 980,
    diff 25.5% vs desktop); Run benchmarks (screen 602,531) filled all 8 rows
-   with OK badges (badge pixels changed 6710, value pixels changed 3003, green
-   status 1345, diff 2.1% vs initial); Alt+F4 closed the window and returned
-   to the desktop (diff 0.0%)
+   with OK badges (badge pixels changed 6710, value pixels changed 2875,
+   history rows pixels changed 365, green status 1354, diff 2.1% vs initial);
+   Alt+F4 closed the window and returned to the desktop (diff 0.0%)
 
-The CLI check also saves the parsed report as
-`docs/test-evidence/perf-0.7.0.json` (the QEMU artifact
-`xyldara-perf-report.json`).
+3. **Benchmark history check** (serial root shell and `xyldara` user):
 
-Screenshots from that run:
+   Xyldara Performance 0.2 benchmark history: the window run saved entry 1
+   (source window, 8/8 passed); bench --json saved entry 2 (source cli, 8/8
+   passed, rc 0); history --json returned total 2 newest first (cli, window)
+   with 8 benchmark values per entry; --limit 1 returned the newest entry;
+   text history listed 2 entries; bench --no-save did not save (total stayed
+   2); non-root bench passed 8/8 and did not save (saved=false, total 2); info
+   --json reports history total 2, last source cli, tool history=true; history
+   --clear removed the file (total 0); usage errors exit 2
 
-- `docs/screenshots/xyldara-perf-0.7.0.png`: initial window (BOOT and
-  SYSTEM facts, eight benchmark rows with `—` placeholder and grey badges,
-  green `Ready. Boot total 11.5 s. Press Run benchmarks.`).
-- `docs/screenshots/xyldara-perf-run-0.7.0.png`: after **Run benchmarks**
-  (values and green OK badges in all eight rows, green `All 8 benchmarks are within the test thresholds. Boot total 11.5 s.`).
-- `docs/screenshots/xyldara-perf-desktop-back-0.7.0.png`: desktop after
-  Alt+F4 closed the window.
+The CLI check saves the parsed report as
+[test-evidence/perf-0.7.0.json](test-evidence/perf-0.7.0.json). The
+benchmark history check saves the parsed history state as
+[test-evidence/perf-history-0.7.0.json](test-evidence/perf-history-0.7.0.json).
+The full run record is
+[test-evidence/linux-iso-boot-0.7.0.json](test-evidence/linux-iso-boot-0.7.0.json)
+and the serial log is
+[test-evidence/linux-iso-boot-0.7.0-serial.log](test-evidence/linux-iso-boot-0.7.0-serial.log).
 
-## Limits (0.1)
+Screenshots:
+[screenshots/xyldara-perf-0.7.0.png](screenshots/xyldara-perf-0.7.0.png)
+(initial window: BOOT, SYSTEM, and HISTORY rows with `0 recorded` and
+LAST RUN `—`, eight pending benchmark rows),
+[screenshots/xyldara-perf-run-0.7.0.png](screenshots/xyldara-perf-run-0.7.0.png)
+(after **Run benchmarks**: values and green OK badges in all eight rows,
+HISTORY `1 recorded`, LAST RUN `All passed · 8/8`), and
+[screenshots/xyldara-perf-desktop-back-0.7.0.png](screenshots/xyldara-perf-desktop-back-0.7.0.png)
+(desktop after Alt+F4).
+
+## Limits (0.2)
 
 - The thresholds are low QEMU sanity limits, not performance targets. The
-  benchmark values are not comparable with dedicated benchmark tools and no
-  result history is stored.
+  benchmark values are not comparable with dedicated benchmark tools.
 - The boot breakdown relies on `systemd-analyze`; outside a systemd boot
   (for example a container) `analyze_ok` is `false` and the boot fields are
   `-1`. In the live ISO only kernel and userspace times are reported.
@@ -205,6 +279,12 @@ Screenshots from that run:
   `tmpfs_read` benchmarks use `/tmp` in RAM only, not real storage.
 - CPU, memory, and spawn numbers depend on the host CPU and on system load;
   the QEMU run uses KVM on the host CPU, `-m 1536`, and `-smp 2`.
+- **History:** the file is in RAM on the live image (overlay file system)
+  and is lost at power off. It keeps the last 200 runs, has no signature or
+  tamper protection, no trend or comparison output, no export, and no
+  rotation beyond the 200-entry cap. The window shows only the total and
+  the last result (no history list, no Clear button). A non-root run cannot
+  save history.
 - The window has one action (**Run benchmarks**), no Refresh button, no
-  history, and no export button; it is not in the Start launcher. A non-root
-  window session and real hardware are not tested.
+  history list, and no export button; it is not in the Start launcher. A
+  non-root window session and real hardware are not tested.

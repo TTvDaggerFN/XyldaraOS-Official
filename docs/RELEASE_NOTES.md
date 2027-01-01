@@ -288,7 +288,7 @@ the multi-user session picker, and per-user settings.
   path is tested with a stub provider, not in the ISO. Details:
   [AI.md](AI.md).
 
-### Xyldara Performance 0.1 preview (0.9.0 roadmap item)
+### Xyldara Performance 0.2 preview (0.9.0 roadmap item)
 
 - `xyldara-perf` (Qt 6/QML, `/usr/local/bin`, `yee-perf` alias,
   `xyldara-perf.desktop` desktop entry): a local, read-only performance
@@ -306,24 +306,38 @@ the multi-user session picker, and per-user settings.
   copy (`memory_copy`, ≥ 200 MiB/s), tmpfs write with `fsync`
   (`tmpfs_write`, ≥ 20 MiB/s), tmpfs read (`tmpfs_read`, ≥ 100 MiB/s), ISO
   image read (`iso_read`, ≥ 5 MiB/s), process spawn (`process_spawn`,
-  ≤ 500 ms), and app start (`app_start`, ≤ 2000 ms). The only writes are
-  temporary files under `/tmp` that the tool removes.
-- CLI: `xyldara-perf version`, `info [--json]`, `bench [--json]`, `report
-  [--json]`. Exit codes: 0 ok, 2 usage, 3 operation failed, 4 threshold
-  failure. Environment: `XYLDARA_PERF_QML`, `XYLDARA_PERF_TMP_DIR`,
-  `XYLDARA_PERF_FILE`.
-- Xyldara Performance window (Qt Quick, 1000×560, labwc): **Boot** panel
-  (kernel, userspace, initrd, firmware, loader, total, graphical target,
-  slowest service) and **System** facts (CPU, cores and load, memory,
-  uptime); **Benchmarks** panel with eight rows (value and OK/FAIL badge)
-  and **Run benchmarks**; green/red status footer with `Read-only · local
-  only`.
-- Limits: the thresholds are low QEMU sanity limits, not performance
-  targets; results stay in memory (no history, export, or comparison); the
+  ≤ 500 ms), and app start (`app_start`, ≤ 2000 ms). The only temporary
+  writes are files under `/tmp` that the tool removes.
+- **Benchmark history (0.2):** every benchmark run (CLI `bench` and the
+  window **Run benchmarks** button) appends one JSON line
+  `{time, source, passed, failed, ok, duration_ms, boot_total_s, benchmarks}`
+  to `/var/lib/xyldara/performance/history.jsonl` (last 200 runs; path
+  override `XYLDARA_PERF_HISTORY`); `source` is `cli` or `window`.
+  `history [--json] [--limit N] [--clear]` lists entries newest first,
+  limits, or clears the file; `bench --no-save` skips the entry; `report`
+  and `info` never save; `info --json` adds a `history` summary
+  (`path`, `total`, `last`). A non-root run cannot write the history file
+  (`saved: false`).
+- CLI: `xyldara-perf version`, `info [--json]`, `bench [--json] [--no-save]`,
+  `report [--json]`, `history [--json] [--limit N] [--clear]`. Exit codes:
+  0 ok, 2 usage, 3 history clear failed, 4 threshold failure. Environment:
+  `XYLDARA_PERF_QML`, `XYLDARA_PERF_TMP_DIR`, `XYLDARA_PERF_FILE`,
+  `XYLDARA_PERF_HISTORY`.
+- Xyldara Performance window (Qt Quick, 1000×560, labwc): **Boot / System /
+  History** panel (kernel, userspace, initrd, firmware, loader, total,
+  graphical target, slowest service; CPU, cores and load, memory, uptime;
+  HISTORY `N recorded`, LAST RUN `All passed · 8/8` or `—`); **Benchmarks**
+  panel with eight rows (value and OK/FAIL badge) and **Run benchmarks**;
+  green/red status footer with `Read-only · local only`. **Run benchmarks**
+  saves a history entry (`source: window`) and updates the history rows.
+- Limits: the thresholds are low QEMU sanity limits, not performance targets;
+  the history is in RAM on the live image, keeps 200 runs, and has no
+  signature or tamper protection, trend or comparison output, or export; the
   boot breakdown needs `systemd-analyze`; `iso_read` reads at most 32 MiB of
   one file; tmpfs benchmarks use RAM only; no real-storage, sustained-load,
-  or real-hardware benchmark; one window action; no Start launcher row.
-  Details: [PERFORMANCE.md](PERFORMANCE.md).
+  or real-hardware benchmark; the window shows only the history total and
+  last result (no list or Clear button); one window action; no Start
+  launcher row. Details: [PERFORMANCE.md](PERFORMANCE.md).
 
 ### Xyldara Security 0.2 preview (0.9.0 roadmap item)
 
@@ -417,11 +431,11 @@ the multi-user session picker, and per-user settings.
   connected, `XYLDARA_LOGIN_READY`, lockscreen and labwc processes, login
   screen screendump (1280x800, 55.9% lit), and clean power-off (rc 0,
   `reboot: Power down`).
-- Result (2027-01-01): **8/8 profiles passed in 545.81 s** with QEMU 8.2.2,
+- Result (2027-01-01): **8/8 profiles passed in 421.13 s** with QEMU 8.2.2,
   KVM, and OVMF 2024.02. Visible memory: 945 MiB at 1024 MiB, 1447-1448 MiB
   at 1536 MiB, 1951 MiB at 2048 MiB; 1 core at 1 vCPU; `bochs-drm` for std
-  VGA; `e1000` for the Intel NIC; `ens3` on i440FX; TCG boot 161.8 s and
-  login screen 229.3 s. Evidence:
+  VGA; `e1000` for the Intel NIC; `ens3` on i440FX; TCG boot 110.9 s and
+  login screen 173.7 s. Evidence:
   `docs/test-evidence/hardware-qemu-matrix-0.7.0.json`. Screenshots:
   `docs/screenshots/xyldara-hw-matrix-q35-stdvga-e1000-0.7.0.png`,
   `docs/screenshots/xyldara-hw-matrix-pc-i440fx-0.7.0.png`, and
@@ -438,13 +452,13 @@ the multi-user session picker, and per-user settings.
 See [BUILD.md](BUILD.md) for the detailed 0.7.0 test record. The build with
 the XYR 0.1 preview, the Xyldara Store 0.1 preview, the Xyldara Browser 0.1
 preview, the Xyldara Defender 0.1 preview, the Xyldara AI OS integration 0.1
-preview, the Xyldara Performance 0.1 preview, the Xyldara Security 0.2
+preview, the Xyldara Performance 0.2 preview, the Xyldara Security 0.2
 preview, the Xyldara Recovery 0.1 preview, and the QEMU/OVMF test run
-(**93/93 checks in 1406.31 s**) are recorded in
+(**94/94 checks in 1536.8 s**) are recorded in
 `docs/test-evidence/linux-iso-boot-0.7.0.json` and
 `docs/test-evidence/linux-iso-boot-0.7.0-serial.log` (ISO SHA-256
-`ce31c12f7063f60734929709118eefa0427fb8b474509d82e1f76ad8d212aa6b`). The separate
-hardware matrix run (**8/8 QEMU hardware profiles in 545.81 s**) is recorded
+`4b1b07002298f4210787eccaaa5555183952d8741db4bd91b84b19c0d472313a`). The separate
+hardware matrix run (**8/8 QEMU hardware profiles in 421.13 s**) is recorded
 in `docs/test-evidence/hardware-qemu-matrix-0.7.0.json`. The run
 includes the XYR checks (verification, sandbox, permissions, non-root,
 desktop sample, authoring CLI) and the two Store checks: the Store CLI
@@ -468,12 +482,16 @@ Integrity check, Alt+F4), and the two AI checks: the AI CLI (version/info,
 read-only OS facts, offline math, time, system facts, text counts,
 capability guard, honest no-model fallback, non-root `xyldara` answers, and
 usage errors) and the AI window (quick prompts, typed free-form question
-with the honest no-model reply, Alt+F4), and the two Performance checks:
-the Performance CLI (version, JSON info with boot breakdown and system
-snapshot, JSON and text report with 8 benchmarks within thresholds,
-non-root `xyldara` report, clean `/tmp`, usage errors) and the Performance
-window (boot and system facts, **Run benchmarks** fills all 8 rows with OK
-badges, Alt+F4), and the three Security checks: the Security CLI (version,
+with the honest no-model reply, Alt+F4), and the three Performance checks:
+the Performance CLI (version, JSON info with boot breakdown, system
+snapshot, and history summary, JSON and text report with 8 benchmarks
+within thresholds, non-root `xyldara` report, clean `/tmp`, usage errors),
+the Performance window (boot, system, and history rows, **Run benchmarks**
+fills all 8 rows with OK badges, Alt+F4), and the benchmark history check
+(window and CLI bench save entries, history lists newest first, `--limit
+1`, text listing, `bench --no-save`, non-root bench not saved, `info`
+history fields, `history --clear`, usage errors), and the three Security
+checks: the Security CLI (version,
 JSON info, 14 security checks all pass, text report, non-root report with
 two shadow failures, usage errors), the Security window (system facts,
 14 check rows, **Run audit** fills PASS badges, schedule/history rows,
@@ -545,14 +563,19 @@ and `xyldara-store-removed-0.7.0.png`; Browser screenshots:
   QEMU run covers the CLI (root and non-root scan/refusal paths) and the root
   desktop window; the untrusted baseline signature path, missing baseline
   files, and a non-root window session are not tested.
-- Xyldara Performance 0.1: the thresholds are low QEMU sanity limits, not
-  performance targets; results are in memory only; the boot breakdown needs
+- Xyldara Performance 0.2: the thresholds are low QEMU sanity limits, not
+  performance targets; the benchmark history is in RAM on the live image,
+  keeps 200 runs, has no tamper protection and no trend, comparison, or
+  export output; `bench` and the window save history, `report` does not,
+  and a non-root run cannot save; the boot breakdown needs
   `systemd-analyze` and reports only kernel and userspace in the live ISO;
   `iso_read` reads at most 32 MiB of one file; tmpfs benchmarks use RAM
   only; there is no real-storage, sustained-load, or real-hardware
-  benchmark; the window has one action and no Start launcher row. The QEMU
-  run covers the CLI as root and as `xyldara` and the root desktop window;
-  a non-root window session is not tested. See [PERFORMANCE.md](PERFORMANCE.md).
+  benchmark; the window shows only the history total and last result; the
+  window has one action and no Start launcher row. The QEMU run covers the
+  CLI as root and as `xyldara`, the root desktop window, and the history
+  command; a non-root window session is not tested. See
+  [PERFORMANCE.md](PERFORMANCE.md).
 - Xyldara Security 0.2: the audit covers 14 fixed checks only (no
   vulnerability, malware, firewall, network port, password-strength, or
   compliance scan) and reports findings without fixing them; a non-root run

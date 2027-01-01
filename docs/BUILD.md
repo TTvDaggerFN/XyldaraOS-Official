@@ -147,7 +147,7 @@ a,b`, `--list`, `--artifacts DIR`; exit codes 0 (all passed), 1 (failed), 2
 
 The test boots the ISO with OVMF (UEFI, KVM when available, `-m 1536`,
 `-smp 2`, virtio-gpu, virtio-net, virtio keyboard/tablet, and an emulated
-Intel HDA audio device with `-audiodev none`) and checks 93 items. Mouse
+Intel HDA audio device with `-audiodev none`) and checks 94 items. Mouse
 clicks go through QMP `input-send-event` to the virtio tablet as separate
 calls (absolute motion, button press, button release); a drag sends motion
 in six steps between the press and the release, and mouse wheel notches
@@ -595,14 +595,14 @@ not used:
     only managed Ethernet and Wi-Fi devices (`enp0s2`, `wlan0`). The check
     requires `wlan0` and the network in `xyldara-control --network-json`
     (signal 100%, security WPA2), the green result message in the fixed bar
-    (254 accent pixels), and a screen diff of 16.0% vs the pane before the
+    (254 accent pixels), and a screen diff of 12.6% vs the pane before the
     scan (saved as `xyldara-control-wifi-list.png` and
     `xyldara-control-wifi-scan.png`);
 52. the network row sits below the fold under the result bar, so the test
     scrolls the pane with four mouse wheel notches (saved as
     `xyldara-control-wifi-scrolled.png`) and clicks the **Xyldara-Lab** row: the
     join form opens, scrolls into view, and shows the red **Connect** button
-    (screen diff 16.0%, 2210 red button pixels, saved as
+    (screen diff 12.6%, 2210 red button pixels, saved as
     `xyldara-control-wifi-join.png`). A mouse click on the password field plus
     `wrongpass` and a click on **Connect** is rejected: the form stays open,
     the red message bar shows the `nmcli` error (2077 red pixels, saved as
@@ -905,7 +905,7 @@ screenshots).
 
 ### Recorded result (2027-01-01, 0.7.0 with Xyldara Runtime, Store, Browser, Defender, AI, Performance, Security, and Recovery previews)
 
-- `tests/test-iso-boot.py`: **93/93 checks passed in 1406.31 s** with KVM and
+- `tests/test-iso-boot.py`: **94/94 checks passed in 1536.8 s** with KVM and
   OVMF, Linux 7.3.11-arch1-2 x86_64, hostname `xyldara-live`, ISO label/UUID
   `2026-01-01-00-00-00-00`, desktop 1280x800, `compositor=labwc`,
   `shell=xyldara-shell`, `platform=wayland`, Qt Quick software backend.
@@ -1133,10 +1133,10 @@ screenshots).
   out `192.168.60.10-50/24`. A click on **Scan** rescans through `nmcli`
   (`--rescan yes`): the network is listed with signal 100% and security
   WPA2, and the green result message "Wi-Fi scan complete." appears in the
-  fixed bar above the list (254 accent pixels, screen diff 16.0%, saved as
+  fixed bar above the list (254 accent pixels, screen diff 12.6%, saved as
   `xyldara-control-wifi-scan.png`). Four mouse wheel notches scroll the pane
   (`xyldara-control-wifi-scrolled.png`); a click on the `Xyldara-Lab` row opens
-  the join form and scrolls it into view (diff 16.0%, saved as
+  the join form and scrolls it into view (diff 12.6%, saved as
   `xyldara-control-wifi-join.png`). Typing `wrongpass` in the password field
   and clicking **Connect** fails: `nmcli` exits with an error, `wlan0` stays
   disconnected, the form stays open, and the red message bar shows the error
@@ -1573,22 +1573,32 @@ screenshots).
   me a joke about cats' + Ask (1068,546) gave the honest no-local-model answer
   (green 641, diff 8.9%); Alt+F4 closed the window and returned to the desktop
   (diff 0.0%)
-- Xyldara Performance 0.1 (two checks, CLI and window): the build log builds
-  `xyldara-perf`; the image ships the binary, the `yee-perf` alias,
-  `xyldara-perf.desktop`, and QML under `/usr/share/xyldara/perf/`.
-  Xyldara Performance CLI: boot kernel 2.2 s + userspace 9.3 s = 11.5 s
-  (graphical target 9.3 s, slowest dev-sr0.device 4.068 s); 2 CPUs, 1447 MiB
-  RAM, load1 0.2; 8 benchmarks within thresholds in 244.6 ms: CPU integer
-  408.6 Mops/s, CPU float 2780.5 Mflop/s, memory copy 12659.1 MiB/s, tmpfs
-  write 2945.3 MiB/s, tmpfs read 9434.3 MiB/s, ISO image read 329.2 MiB/s,
-  process spawn 2.0 ms, app start 14.7 ms; non-root xyldara report ok; /tmp
+- Xyldara Performance 0.2 (three checks, CLI, window, and benchmark
+  history): the build log builds `xyldara-perf`; the image ships the
+  binary, the `yee-perf` alias, `xyldara-perf.desktop`, and QML under
+  `/usr/share/xyldara/perf/`; the Defender integrity baseline still covers
+  29 files (including the performance binary and `main.qml`).
+  Xyldara Performance CLI: boot kernel 2 s + userspace 12.5 s = 14.5 s
+  (graphical target 12.5 s, slowest ldconfig.service 4.77 s); 2 CPUs, 1447 MiB
+  RAM, load1 0.1; 8 benchmarks within thresholds in 278.5 ms: CPU integer
+  436.5 Mops/s, CPU float 2187.9 Mflop/s, memory copy 2898.0 MiB/s, tmpfs
+  write 962.7 MiB/s, tmpfs read 3589.2 MiB/s, ISO image read 967.2 MiB/s,
+  process spawn 3.2 ms, app start 20.1 ms; non-root xyldara report ok; /tmp
   clean; usage errors exit 2
   Xyldara Performance window (frame (139, 82, 1140, 667), Qt Quick): ready
-  (boot total and system facts, 8 benchmark rows pending, green status 971,
+  (boot total and system facts, 8 benchmark rows pending, green status 980,
   diff 25.5% vs desktop); Run benchmarks (screen 602,531) filled all 8 rows
-  with OK badges (badge pixels changed 6710, value pixels changed 3003, green
-  status 1345, diff 2.1% vs initial); Alt+F4 closed the window and returned to
-  the desktop (diff 0.0%)
+  with OK badges (badge pixels changed 6710, value pixels changed 2875,
+  history rows pixels changed 365, green status 1354, diff 2.1% vs initial);
+  Alt+F4 closed the window and returned to the desktop (diff 0.0%)
+  Xyldara Performance 0.2 benchmark history: the window run saved entry 1
+  (source window, 8/8 passed); bench --json saved entry 2 (source cli, 8/8
+  passed, rc 0); history --json returned total 2 newest first (cli, window)
+  with 8 benchmark values per entry; --limit 1 returned the newest entry; text
+  history listed 2 entries; bench --no-save did not save (total stayed 2);
+  non-root bench passed 8/8 and did not save (saved=false, total 2); info
+  --json reports history total 2, last source cli, tool history=true; history
+  --clear removed the file (total 0); usage errors exit 2
 - Xyldara Security 0.2 (three checks, CLI, window, and scheduled audit +
   history): the build log builds `xyldara-security`; the build verify
   list includes the binary, `xyldara-security.desktop`, the QML files,
@@ -1641,8 +1651,8 @@ screenshots).
   Start launcher lit 30.60% → 46.17%; Enter opens Settings (diff 31.7% vs
   desktop); Down, Down switches to the Network pane (diff 17.8% vs System);
   Alt+F4 restores the desktop (diff 0.0%); Super+E opens Files (diff 14.0%).
-- ISO: `xyldaraos-0.7.0-dev-x86_64.iso`, 1,357,273,088 bytes (1.26 GiB),
-  SHA-256 `ce31c12f7063f60734929709118eefa0427fb8b474509d82e1f76ad8d212aa6b`.
+- ISO: `xyldaraos-0.7.0-dev-x86_64.iso`, 1,357,285,376 bytes (1.26 GiB),
+  SHA-256 `4b1b07002298f4210787eccaaa5555183952d8741db4bd91b84b19c0d472313a`.
 - Viewed screenshots: `docs/screenshots/xyldara-login-0.7.0.png`,
   `xyldara-login-unfocused-0.7.0.png` (grey field ring), `xyldara-login-focused-0.7.0.png`
   (red focus ring), `xyldara-login-error-0.7.0.png`, `xyldara-login-xyldara-0.7.0.png`
@@ -1870,10 +1880,13 @@ screenshots).
   `docs/screenshots/xyldara-defender-desktop-back-0.7.0.png` (desktop after
   Alt+F4).
 - Xyldara Performance screenshots: `docs/screenshots/xyldara-perf-0.7.0.png`
-  (initial window: BOOT and SYSTEM facts, benchmark rows with `—` and grey
-  badges, green `Ready. Boot total 11.5 s. Press Run benchmarks.`),
+  (initial 0.2 window: BOOT, SYSTEM, and HISTORY rows (`0 recorded`, LAST
+  RUN `—`), benchmark rows with `—` and grey badges, green `Ready. Boot
+  total 14.5 s. Press Run benchmarks.`),
   `docs/screenshots/xyldara-perf-run-0.7.0.png` (after **Run benchmarks**:
-  values and green OK badges in all eight rows, green `All 8 benchmarks are within the test thresholds. Boot total 11.5 s.`), and
+  values and green OK badges in all eight rows, HISTORY `1 recorded`, LAST
+  RUN `All passed · 8/8`, green `All 8 benchmarks are within the test
+  thresholds. Boot total 14.5 s.`), and
   `docs/screenshots/xyldara-perf-desktop-back-0.7.0.png` (desktop after
   Alt+F4).
 - Xyldara Security screenshots: `docs/screenshots/xyldara-security-0.7.0.png`
@@ -1892,11 +1905,11 @@ screenshots).
   `docs/screenshots/xyldara-recovery-diagnostics-0.7.0.png` (after choice
   `2`: all 10 checks pass, `boot_mode="recovery"`, 29 files verified).
 - QEMU hardware matrix (`tests/test-hw-matrix.py`): **8/8 profiles passed in
-  545.81 s** with QEMU 8.2.2, KVM, and OVMF 2024.02: q35 baseline (1536 MiB,
+  421.13 s** with QEMU 8.2.2, KVM, and OVMF 2024.02: q35 baseline (1536 MiB,
   2 vCPU), 1024 MiB (945 MiB visible), 2048 MiB (1951 MiB), 1 vCPU (1 core),
   i440FX `pc` (IDE CD-ROM, `ens3`), virtio-scsi CD-ROM, std VGA + Intel e1000
-  (`bochs-drm`, `e1000`), and TCG `qemu64` (boot 161.8 s, login screen
-  229.3 s). Each profile passed 21 checks: boot marker, serial shell, kernel
+  (`bochs-drm`, `e1000`), and TCG `qemu64` (boot 110.9 s, login screen
+  173.7 s). Each profile passed 21 checks: boot marker, serial shell, kernel
   cmdline, `xyldara-hwd --json` (DMI product, CPU cores, memory size, GPU
   driver, `/dev/sr0`, NIC driver, `HDA-Intel`, intel+amd microcode,
   linux-firmware), `xyldara-hwd.service` active, 0 failed units, DHCP
@@ -2035,14 +2048,18 @@ screenshots).
   and has no Start launcher row or keybind. QEMU covers the root desktop
   window and the CLI as root and as `xyldara` (answers only); a non-root
   window session is not tested.
-- Xyldara Performance 0.1 limits: the thresholds are low QEMU sanity limits,
-  not performance targets; results stay in memory (no history or export);
-  the boot breakdown relies on `systemd-analyze` and reports only kernel and
-  userspace in the live ISO; `iso_read` reads at most 32 MiB of one file and
-  the tmpfs benchmarks use RAM only; there is no real-storage or
-  real-hardware benchmark. QEMU covers the CLI as root and as `xyldara` and
-  the root desktop window (Run benchmarks, Alt+F4); a non-root window
-  session is not tested.
+- Xyldara Performance 0.2 limits: the thresholds are low QEMU sanity
+  limits, not performance targets; the benchmark history is in RAM on the
+  live image (last 200 runs, no tamper protection, no trend, comparison,
+  or export output); `bench` and the window save history, `report` does
+  not, and a non-root run cannot save; the boot breakdown relies on
+  `systemd-analyze` and reports only kernel and userspace in the live ISO;
+  `iso_read` reads at most 32 MiB of one file and the tmpfs benchmarks
+  use RAM only; there is no real-storage or real-hardware benchmark; the
+  window shows only the history total and last result. QEMU covers the
+  CLI as root and as `xyldara`, the root desktop window (Run benchmarks,
+  Alt+F4), and the history command; a non-root window session is not
+  tested.
 - Xyldara Security 0.2 limits: the audit checks 14 fixed items only (no
   vulnerability, malware, firewall, network port, password-strength, or
   compliance scan) and reports findings without fixing them; a non-root
@@ -2072,7 +2089,7 @@ screenshots).
   other physical machines) is not tested; legacy BIOS boot, physical GPUs,
   Wi-Fi, and sound hardware are not tested; the full desktop interaction test
   runs only on the baseline q35/1536 MiB/2 vCPU profile; the TCG profile has
-  no KVM acceleration (boot 161.8 s, login screen 229.3 s).
+  no KVM acceleration (boot 110.9 s, login screen 173.7 s).
 - There is no installer yet. The live image signs in through PAM as `root`
   (`xyldara`) or `xyldara` (`xyldarauser`) from the login screen's session picker;
   the login screen shows both passwords as a developer preview hint. Xyldara

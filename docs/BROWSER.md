@@ -148,8 +148,8 @@ packing the ISO. `qt6-webengine` (Qt WebEngine 6.140.1, Chromium 140) is in
 ## Tests
 
 The QEMU/OVMF test `tests/test-iso-boot.py` has two Browser checks; both
-passed in the 93/93 run (`1406.31 s`, ISO SHA-256
-`ce31c12f7063f60734929709118eefa0427fb8b474509d82e1f76ad8d212aa6b`):
+passed in the 94/94 run (`1536.8 s`, ISO SHA-256
+`4b1b07002298f4210787eccaaa5555183952d8741db4bd91b84b19c0d472313a`):
 
 1. **Browser check (headless engine)** — `xyldara-browser version` and
    `info`/`info --json` report Qt WebEngine 6.140.1 and Chromium

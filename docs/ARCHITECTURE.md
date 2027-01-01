@@ -434,18 +434,22 @@ builds the experience, services, runtime, and ecosystem.
   deterministic answers only (no bundled model), read-only facts (no user
   files, commands, or settings), RAM-only conversation, no Start launcher
   row or keybind. See `docs/AI.md`.
-- **Xyldara Performance (performance testing):** 0.1 preview (done in QEMU):
+- **Xyldara Performance (performance testing):** 0.2 preview (done in QEMU):
   `xyldara-perf` (`linux/perf/`, Qt 6/QML window and CLI) measures a boot
   breakdown from `systemd-analyze` (kernel, userspace, total, graphical
   target, slowest services), a read-only system snapshot (CPU, memory, load,
   uptime, root disk), and eight local benchmarks (CPU integer, CPU float,
   memory copy, tmpfs write, tmpfs read, ISO image read, process spawn, app
-  start) against low sanity thresholds. `info`, `bench`, and `report` with
-  `--json`; exit 0 ok, 2 usage, 4 threshold failure. The 1000×560 window
-  shows boot and system facts, eight benchmark rows with OK/FAIL badges,
-  **Run benchmarks**, and a green/red footer; desktop entry
-  `xyldara-perf.desktop`; alias `yee-perf`. QEMU tests: CLI check and window
-  check. Limits: QEMU sanity thresholds only (no history, no real-storage or
+  start) against low sanity thresholds. Every `bench` run and window **Run
+  benchmarks** click appends one line to
+  `/var/lib/xyldara/performance/history.jsonl` (last 200 runs). `info`,
+  `bench [--no-save]`, `report`, and `history [--limit N] [--clear]` with
+  `--json`; exit 0 ok, 2 usage, 3 history clear failed, 4 threshold failure.
+  The 1000×560 window shows boot, system, and history rows (HISTORY, LAST
+  RUN), eight benchmark rows with OK/FAIL badges, **Run benchmarks**, and a
+  green/red footer; desktop entry `xyldara-perf.desktop`; alias `yee-perf`.
+  QEMU tests: CLI check, window check, and history check. Limits: QEMU
+  sanity thresholds only (history is in RAM, no real-storage or
   real-hardware benchmarks), one window action, no Start launcher row. See
   `docs/PERFORMANCE.md`.
 - **Xyldara Security (security testing):** 0.2 preview (done in QEMU):

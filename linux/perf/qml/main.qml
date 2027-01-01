@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: LicenseRef-XyldaraOS-Proprietary
-// Xyldara Performance 0.1.0 window. Content origin on the 1280x800 desktop is
-// screen (140, 108). Header: 0..58. Left "Boot / System" panel: x 16..344,
-// y 70..502. Right "Benchmarks" panel: x 360..984, y 70..502. Run benchmarks
-// button: window x 372..552, y 406..440 -> screen center (602, 531).
-// Footer: y 516..560.
+// Xyldara Performance 0.2.0 window. Content origin on the 1280x800 desktop is
+// screen (140, 108). Header: 0..58. Left "Boot / System / History" panel:
+// x 16..344, y 70..502. Right "Benchmarks" panel: x 360..984, y 70..502.
+// Run benchmarks button: window x 372..552, y 406..440 -> screen center
+// (602, 531). Footer: y 516..560.
 import QtQuick
 import QtQuick.Window
 
@@ -17,6 +17,7 @@ Window {
 
     property var systemFacts: ({})
     property var bootFacts: ({})
+    property var historyFacts: ({})
     property bool busy: false
     property bool statusOk: true
     property string statusMessage: "Loading..."
@@ -45,10 +46,22 @@ Window {
         if (systemFacts.uptime_seconds === undefined) return "—"
         return Math.round(systemFacts.uptime_seconds) + " s"
     }
+    function historyTotalText() {
+        if (historyFacts.total === undefined) return "—"
+        return historyFacts.total + " recorded"
+    }
+    function lastRunText() {
+        var last = historyFacts.last
+        if (!last) return "—"
+        var total = (last.passed || 0) + (last.failed || 0)
+        return last.ok === true ? "All passed · " + last.passed + "/" + total
+                                : "Failed · " + last.failed + "/" + total
+    }
     function applyInfo(r) {
         if (r.ok === true && r.system) {
             systemFacts = r.system
             bootFacts = r.boot || ({})
+            historyFacts = r.history || ({})
             statusOk = true
             statusMessage = r.message || "Ready."
         } else {
@@ -78,6 +91,7 @@ Window {
         if (r.ok === true && r.benchmarks) {
             systemFacts = r.system || ({})
             bootFacts = r.boot || ({})
+            historyFacts = r.history || historyFacts
             applyBenchmarks(r.benchmarks)
             statusOk = r.statusOk !== false
             statusMessage = r.message || "Benchmarks finished."
@@ -149,7 +163,7 @@ Window {
             Text {
                 id: badgeText
                 anchors.centerIn: parent
-                text: "0.1.0 Preview"
+                text: "0.2.0 Preview"
                 color: "#AEB6C2"
                 font.family: "DejaVu Sans"
                 font.pixelSize: 11
@@ -186,7 +200,7 @@ Window {
 
         Text {
             x: 16
-            y: 14
+            y: 12
             text: "BOOT"
             color: "#8E98A6"
             font.family: "DejaVu Sans"
@@ -206,12 +220,12 @@ Window {
             ]
             delegate: Item {
                 x: 16
-                y: 40 + index * 30
+                y: 34 + index * 24
                 width: 296
-                height: 28
+                height: 22
                 Text {
                     x: 0
-                    y: 7
+                    y: 4
                     width: 118
                     text: modelData.key
                     color: "#8E98A6"
@@ -221,7 +235,7 @@ Window {
                 }
                 Text {
                     x: 120
-                    y: 5
+                    y: 3
                     width: 176
                     elide: Text.ElideRight
                     horizontalAlignment: Text.AlignRight
@@ -234,14 +248,14 @@ Window {
         }
         Rectangle {
             x: 16
-            y: 286
+            y: 230
             width: 296
             height: 1
             color: "#232830"
         }
         Text {
             x: 16
-            y: 296
+            y: 236
             text: "SYSTEM"
             color: "#8E98A6"
             font.family: "DejaVu Sans"
@@ -257,12 +271,12 @@ Window {
             ]
             delegate: Item {
                 x: 16
-                y: 322 + index * 27
+                y: 256 + index * 22
                 width: 296
-                height: 26
+                height: 22
                 Text {
                     x: 0
-                    y: 6
+                    y: 4
                     width: 118
                     text: modelData.key
                     color: "#8E98A6"
@@ -272,7 +286,56 @@ Window {
                 }
                 Text {
                     x: 120
+                    y: 3
+                    width: 176
+                    elide: Text.ElideRight
+                    horizontalAlignment: Text.AlignRight
+                    text: modelData.value
+                    color: "#F2F4F7"
+                    font.family: "DejaVu Sans"
+                    font.pixelSize: 11
+                }
+            }
+        }
+        Rectangle {
+            x: 16
+            y: 352
+            width: 296
+            height: 1
+            color: "#232830"
+        }
+        Text {
+            x: 16
+            y: 358
+            text: "HISTORY"
+            color: "#8E98A6"
+            font.family: "DejaVu Sans"
+            font.pixelSize: 11
+            font.weight: Font.DemiBold
+        }
+        Repeater {
+            model: [
+                { key: "HISTORY", value: historyTotalText() },
+                { key: "LAST RUN", value: lastRunText() }
+            ]
+            delegate: Item {
+                x: 16
+                y: 378 + index * 22
+                width: 296
+                height: 22
+                Text {
+                    x: 0
                     y: 4
+                    width: 118
+                    text: modelData.key
+                    color: "#8E98A6"
+                    font.family: "DejaVu Sans"
+                    font.pixelSize: 10
+                    font.weight: Font.DemiBold
+                }
+                Text {
+                    x: 120
+                    y: 3
                     width: 176
                     elide: Text.ElideRight
                     horizontalAlignment: Text.AlignRight

@@ -239,7 +239,7 @@ stay in memory; the history summary comes from the history file.
 
 The 0.7.0 QEMU/OVMF test `tests/test-iso-boot.py` has three Xyldara Security
 checks (`names[88]`, `names[89]`, and `names[92]`); all three passed in the
-93/93 run (`1406.31 s`, ISO SHA-256 `ce31c12f7063f60734929709118eefa0427fb8b474509d82e1f76ad8d212aa6b`):
+94/94 run (`1536.8 s`, ISO SHA-256 `4b1b07002298f4210787eccaaa5555183952d8741db4bd91b84b19c0d472313a`):
 
 1. **CLI check** (run from the serial root shell):
 

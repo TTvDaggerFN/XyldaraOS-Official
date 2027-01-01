@@ -2,28 +2,28 @@
   "count": 3,
   "entries": [
     {
-      "duration_ms": 11.7,
+      "duration_ms": 8.8,
       "failed": 0,
       "ok": true,
       "passed": 14,
       "source": "cli",
-      "time": "2027-01-01T03:56:42Z"
+      "time": "2027-01-01T04:44:52Z"
     },
     {
-      "duration_ms": 11.2,
+      "duration_ms": 11.5,
       "failed": 0,
       "ok": true,
       "passed": 14,
       "source": "scheduled",
-      "time": "2027-01-01T03:56:41Z"
+      "time": "2027-01-01T04:44:51Z"
     },
     {
-      "duration_ms": 12.7,
+      "duration_ms": 9.5,
       "failed": 0,
       "ok": true,
       "passed": 14,
       "source": "window",
-      "time": "2027-01-01T03:56:35Z"
+      "time": "2027-01-01T04:44:45Z"
     }
   ],
   "ok": true,

@@ -123,6 +123,28 @@ source ~/toolchain/env.sh   # provides qemu-system-x86_64 and OVMF_DIR here
 python3 tests/test-iso-boot.py --iso build/iso-out/xyldaraos-0.7.0-dev-x86_64.iso
 ```
 
+For the QEMU hardware profile matrix (8 hardware profiles, about 9 minutes):
+
+```sh
+source ~/toolchain/env.sh
+python3 tests/test-hw-matrix.py --iso build/iso-out/xyldaraos-0.7.0-dev-x86_64.iso
+```
+
+`tests/test-hw-matrix.py` boots the same ISO in 8 QEMU hardware profiles
+(q35 and i440FX chipsets, 1024/1536/2048 MiB memory, 1 and 2 vCPUs, SATA,
+IDE, and virtio-scsi CD-ROM, virtio and std VGA, virtio-net and Intel e1000
+NICs, KVM and TCG) with fresh OVMF variables per profile. Each profile checks
+21 items: boot marker, serial root shell, kernel command line,
+`xyldara-hwd --json` facts (DMI product, CPU cores, memory, GPU, CD-ROM, NIC
+driver, HDA audio, microcode, linux-firmware), `xyldara-hwd.service`, 0
+failed units, DHCP, `XYLDARA_LOGIN_READY`, lockscreen/labwc processes, login
+screen screendump, and clean power-off. Results go to
+`build/hw-matrix-artifacts/` (evidence JSON, per-profile serial logs, login
+screen PPM/PNG) and the evidence JSON is copied to
+`docs/test-evidence/hardware-qemu-matrix-0.7.0.json`. Options: `--profiles
+a,b`, `--list`, `--artifacts DIR`; exit codes 0 (all passed), 1 (failed), 2
+(setup error). See [HARDWARE_MATRIX.md](HARDWARE_MATRIX.md).
+
 The test boots the ISO with OVMF (UEFI, KVM when available, `-m 1536`,
 `-smp 2`, virtio-gpu, virtio-net, virtio keyboard/tablet, and an emulated
 Intel HDA audio device with `-audiodev none`) and checks 71 items. Mouse
@@ -1856,6 +1878,23 @@ screenshots).
   recovery console menu after the recovery boot entry) and
   `docs/screenshots/xyldara-recovery-diagnostics-0.7.0.png` (after choice
   `2`: all 10 checks pass, `boot_mode="recovery"`, 29 files verified).
+- QEMU hardware matrix (`tests/test-hw-matrix.py`): **8/8 profiles passed in
+  526.79 s** with QEMU 8.2.2, KVM, and OVMF 2024.02: q35 baseline (1536 MiB,
+  2 vCPU), 1024 MiB (945 MiB visible), 2048 MiB (1951 MiB), 1 vCPU (1 core),
+  i440FX `pc` (IDE CD-ROM, `ens3`), virtio-scsi CD-ROM, std VGA + Intel e1000
+  (`bochs-drm`, `e1000`), and TCG `qemu64` (boot 138.0 s, login screen
+  203.5 s). Each profile passed 21 checks: boot marker, serial shell, kernel
+  cmdline, `xyldara-hwd --json` (DMI product, CPU cores, memory size, GPU
+  driver, `/dev/sr0`, NIC driver, `HDA-Intel`, intel+amd microcode,
+  linux-firmware), `xyldara-hwd.service` active, 0 failed units, DHCP
+  connected, `XYLDARA_LOGIN_READY`, lockscreen and labwc processes, login
+  screen 1280x800 at 55.9% lit, and clean power-off (rc 0, `reboot: Power
+  down`). Evidence: `docs/test-evidence/hardware-qemu-matrix-0.7.0.json`.
+- QEMU hardware matrix screenshots:
+  `docs/screenshots/xyldara-hw-matrix-q35-stdvga-e1000-0.7.0.png` (std VGA /
+  `bochs-drm` login screen), `docs/screenshots/xyldara-hw-matrix-pc-i440fx-0.7.0.png`
+  (i440FX login screen) and `docs/screenshots/xyldara-hw-matrix-q35-1024-0.7.0.png`
+  (1024 MiB low-memory login screen).
 - Xyldara AI screenshots: `docs/screenshots/xyldara-ai-0.7.0.png`
   (initial window: read-only OS facts, welcome bubble, quick prompts, green
   `Ready. Offline OS assistant. No local model installed.`),
@@ -2008,6 +2047,13 @@ screenshots).
   mechanism; manual boot-menu selection on real hardware and a non-root
   console are not tested; there is no graphical window and no Start
   launcher row.
+- Hardware compatibility limits: the QEMU hardware profile matrix
+  (`tests/test-hw-matrix.py`) covers boot, login screen, and clean power-off
+  for 8 emulated QEMU hardware profiles only; real hardware (Lenovo B50 and
+  other physical machines) is not tested; legacy BIOS boot, physical GPUs,
+  Wi-Fi, and sound hardware are not tested; the full desktop interaction test
+  runs only on the baseline q35/1536 MiB/2 vCPU profile; the TCG profile has
+  no KVM acceleration (boot 138.0 s, login screen 203.5 s).
 - There is no installer yet. The live image signs in through PAM as `root`
   (`xyldara`) or `xyldara` (`xyldarauser`) from the login screen's session picker;
   the login screen shows both passwords as a developer preview hint. Xyldara

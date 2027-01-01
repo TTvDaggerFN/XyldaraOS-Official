@@ -544,6 +544,17 @@ compatibility aliases (see [docs/MIGRATION.md](docs/MIGRATION.md)).
   `reboot: Power down`).
   Evidence: [results JSON](docs/test-evidence/linux-iso-boot-0.7.0.json),
   [serial log](docs/test-evidence/linux-iso-boot-0.7.0-serial.log).
+- **QEMU hardware profile matrix**: `tests/test-hw-matrix.py` boots the ISO
+  in 8 QEMU hardware profiles and passes **8/8** in 526.79 s with QEMU
+  8.2.2: q35 and i440FX (`pc`) chipsets, 1024/1536/2048 MiB memory, 1 and 2
+  vCPUs, SATA and virtio-scsi CD-ROM, virtio and std VGA (`bochs-drm`),
+  virtio-net and Intel e1000 NICs, and TCG software emulation without KVM.
+  Each profile checks the boot marker, serial shell, `xyldara-hwd --json`
+  facts (DMI product, CPU cores, memory, GPU, storage, network, audio,
+  microcode), DHCP, the login screen on tty1 (screendump), no failed units,
+  and a clean power-off. Evidence:
+  [hardware matrix JSON](docs/test-evidence/hardware-qemu-matrix-0.7.0.json).
+  See [docs/HARDWARE_MATRIX.md](docs/HARDWARE_MATRIX.md).
 - **Xyldara Runtime (XYR) 0.1 preview** ([docs/XYR.md](docs/XYR.md)):
   - `xyldara-xyr` verifies `.xyldara` packages (tar with `xyldara.json`,
     `files.sha256`, optional Ed25519 `manifest.sig`, and `app/`) and runs
@@ -809,6 +820,13 @@ for this ISO yet. The kit and the evidence template are ready.
   one-shot mechanism; manual boot-menu selection on real hardware and a
   non-root console are not tested; no graphical window or Start launcher
   row. See [docs/RECOVERY.md](docs/RECOVERY.md).
+- Hardware compatibility limits: the QEMU hardware profile matrix covers
+  boot, login screen, and clean power-off for 8 emulated QEMU profiles
+  only; real hardware (Lenovo B50 and other laptops) is **not tested**;
+  legacy BIOS boot, physical GPUs, Wi-Fi, and sound hardware are not
+  tested; the full desktop interaction test runs only on the baseline
+  q35/1536 MiB/2 vCPU profile. See
+  [docs/HARDWARE_MATRIX.md](docs/HARDWARE_MATRIX.md).
 - Xyldara Setup is not started.
 - Bluetooth (no BlueZ service) and a user management UI: the live image has
   two fixed accounts, `root` and `xyldara`, chosen in the login screen's session
@@ -819,8 +837,9 @@ for this ISO yet. The kit and the evidence template are ready.
 - Windows compatibility (no Wine/Proton backend yet; no compatibility claims).
 - `linux-firmware-amd` (non-GPU AMD firmware, 1.5 GiB) is omitted to fit the
   build disk; add `linux-firmware` instead of the vendor list on a larger disk.
-- Real hardware is untested; only QEMU/OVMF with KVM has run this ISO. The
-  hardware test kit ([docs/HARDWARE_TEST_KIT.md](docs/HARDWARE_TEST_KIT.md))
+- Real hardware is untested; only QEMU/OVMF has run this ISO (KVM and TCG,
+  8 hardware profiles; see [docs/HARDWARE_MATRIX.md](docs/HARDWARE_MATRIX.md)).
+  The hardware test kit ([docs/HARDWARE_TEST_KIT.md](docs/HARDWARE_TEST_KIT.md))
   is ready for the Lenovo B50 run. Boot is UEFI-only. The ISO is not yet verified to build byte-for-byte
   identically across runs.
 
@@ -849,11 +868,12 @@ See [docs/ROADMAP.md](docs/ROADMAP.md):
   offline answers, honest no-model fallback, local-only routing, window and
   CLI; no model bundled).
 - **0.9.0 Installation and Testing** — performance testing 0.1 preview,
-  security testing 0.1 preview, and recovery environment 0.1 preview done in
-  QEMU (boot breakdown, system snapshot, 8 local benchmarks; 14 read-only
-  security checks, CLI and window; recovery boot entry, tty1 recovery
-  console, 10 read-only recovery checks); graphical installer and hardware
-  compatibility are still open.
+  security testing 0.1 preview, recovery environment 0.1 preview, and the
+  QEMU hardware profile matrix done in QEMU (boot breakdown, system snapshot,
+  8 local benchmarks; 14 read-only security checks, CLI and window; recovery
+  boot entry, tty1 recovery console, 10 read-only recovery checks; 8/8 QEMU
+  hardware profiles in 526.79 s); the graphical installer and real-hardware
+  validation are still open.
 - **1.0.0 Initial Public Release** — stable ISO, complete desktop, docs,
   installation guide, release packaging.
 
@@ -882,6 +902,7 @@ from 0.5.0 onward. See [docs/MIGRATION.md](docs/MIGRATION.md).
 - [Xyldara Security 0.1](docs/SECURITY.md)
 - [Xyldara Recovery 0.1](docs/RECOVERY.md)
 - [Hardware compatibility](docs/HARDWARE_COMPATIBILITY.md)
+- [QEMU hardware profile matrix](docs/HARDWARE_MATRIX.md)
 - [Licensing](docs/LICENSING.md)
 - [Xyldara AI 0.2.0](XyldaraAI/README.md)
 

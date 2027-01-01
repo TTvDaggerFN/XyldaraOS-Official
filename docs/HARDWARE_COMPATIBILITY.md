@@ -1,12 +1,12 @@
 # XYLDARA OS hardware compatibility
 
-Status date: 2026-12-30. Only tested configurations are listed as verified.
+Status date: 2027-01-01. Only tested configurations are listed as verified.
 
 ## Verified with the XYLDARA OS 0.7.0 development ISO
 
 | Item | Value | Status | Evidence |
 | --- | --- | --- | --- |
-| Machine | QEMU `q35`, `-m 1536`, `-smp 2`, KVM when available | Verified | `tests/test-iso-boot.py` results |
+| Machine | QEMU `q35`, `-m 1536`, `-smp 2`, KVM when available (baseline); 8 QEMU hardware profiles (q35 and i440FX, 1024/1536/2048 MiB, 1/2 vCPU, SATA/IDE/virtio-scsi CD-ROM, virtio/std VGA, virtio-net/e1000, KVM/TCG) | Verified in QEMU | `tests/test-iso-boot.py` and `tests/test-hw-matrix.py` results; [HARDWARE_MATRIX.md](HARDWARE_MATRIX.md) |
 | Firmware | OVMF 2024.02 (`OVMF_CODE_4M.fd` + fresh `OVMF_VARS_4M.fd`), UEFI | Verified | Boot marker, serial log, screendump |
 | Boot media | El Torito UEFI CD-ROM (ISO with attached FAT EFI system partition, systemd-boot) | Verified | ISO boot test |
 | CPU | x86_64 virtual CPU (host passthrough under KVM), 2 cores | Verified | `xyldara-hwd --json`, kernel log |
@@ -16,6 +16,24 @@ Status date: 2026-12-30. Only tested configurations are listed as verified.
 | Power management | QEMU without `-no-reboot`; dock Power → panel Lock / Restart / Power off (`systemctl reboot` / `systemctl poweroff`) | Restart verified: systemd reboot target ("Reached target System Reboot", "Finished System Reboot") and `reboot: Restarting system` on serial, QEMU stayed alive, the ISO booted again and a second mouse sign-in returned to the desktop. Power off verified: clean systemd shutdown ("Reached target System Power Off"), QEMU exit code 0 in 3.9 s, `reboot: Power down` on serial | Boot test, serial log |
 | Audio device | QEMU Intel HDA (`intel-hda` + `hda-duplex`, `-audiodev none`); built-in sink and source `Built-in Audio Analog Stereo` (`alsa_output.pci-0000_00_03.0.analog-stereo`, `alsa_input.pci-0000_00_03.0.analog-stereo`); a PipeWire null sink `xyldara_lab_output` (description `Xyldara Lab Output`) added by the test with `pw-cli`; a `pw-cat` playback stream of a generated silent WAV file | Verified that PipeWire + WirePlumber run and list the sink, the source, and the stream; Xyldara Control Audio pane clicks verified with `wpctl`: output volume 0.40 → 0.35 → 0.40 (5% steps) and mute on/off; the null sink appears in the output list without a click (hot-plug watch) and disappears again 3.5 s after `pw-cli destroy`; a click on `Xyldara Lab Output` makes it the default sink (`wpctl inspect @DEFAULT_AUDIO_SINK@` → `xyldara_lab_output`, 100%), a click on `Built-in Audio Analog Stereo` makes the HDA sink the default again (40%); input volume 1.00 → 0.95 → 1.00 and mute on/off; the `pw-cat` stream is listed under APPLICATIONS and its Vol -/Vol +/Mute/Unmute buttons change that stream's `wpctl get-volume <node>`; real sound hardware, audible sound output, and recording were not tested | Boot test (`wpctl` + `xyldara-control --audio-json` + Settings Audio pane), manual `wpctl status` |
 | Network device | QEMU virtio-net (`enp0s2`), NetworkManager 1.58, DHCP `10.0.2.15/24`, MAC `52:54:00:12:34:56`; simulated Wi-Fi for tests (`xyldara-wifi-sim`: `mac80211_hwsim` radios `wlan0`/`wlan1`, `hostapd` WPA2-PSK access point `Xyldara-Lab`, `dnsmasq` DHCP `192.168.60.0/24`) | Verified: DHCP, disconnect, reconnect, Wi-Fi radio off/on; Wi-Fi Scan, join form (wrong password rejected, right password joins `Xyldara-Lab` with DHCP IPv4 `192.168.60.18/24`) against the simulated access point; no real Wi-Fi radio present in QEMU | Boot test via `xyldara-control --network-json`, `--network-action`, and the Settings UI |
+
+## QEMU hardware profile matrix (2027-01-01)
+
+`tests/test-hw-matrix.py` boots the 0.7.0 ISO in 8 QEMU hardware profiles
+and passed **8/8 profiles in 526.79 s** (QEMU 8.2.2, KVM, OVMF 2024.02):
+q35 baseline (1536 MiB, 2 vCPU), 1024 MiB (945 MiB visible), 2048 MiB
+(1951 MiB), 1 vCPU, i440FX `pc` (IDE CD-ROM, `ens3`), virtio-scsi CD-ROM,
+std VGA + Intel `e1000` (`bochs-drm`, `e1000`), and TCG `qemu64` (boot
+138.0 s, login screen 203.5 s). Each profile passed 21 checks: boot marker,
+serial shell, kernel cmdline, `xyldara-hwd --json` facts (DMI product, CPU
+cores, memory, GPU, storage, NIC, HDA audio, microcode, linux-firmware),
+`xyldara-hwd.service`, 0 failed units, DHCP, `XYLDARA_LOGIN_READY`,
+lockscreen and labwc processes, login screen screendump (1280x800, 55.9%
+lit), and clean power-off. See [HARDWARE_MATRIX.md](HARDWARE_MATRIX.md) and
+evidence `docs/test-evidence/hardware-qemu-matrix-0.7.0.json`.
+
+Real hardware (Lenovo B50 notebook and other physical machines) is still
+**not tested**; see [HARDWARE_TEST_KIT.md](HARDWARE_TEST_KIT.md).
 
 ## Hardware support in the 0.7.0 live image
 

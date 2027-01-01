@@ -382,6 +382,35 @@ the multi-user session picker, and per-user settings.
   the Start launcher); manual real-hardware boot-menu selection and a
   non-root console are not tested. Details: [RECOVERY.md](RECOVERY.md).
 
+### Hardware compatibility testing: QEMU hardware profile matrix (0.9.0 roadmap item)
+
+- `tests/test-hw-matrix.py`: boots the 0.7.0 ISO in 8 QEMU hardware profiles
+  (fresh VM and fresh OVMF variables per profile): q35 baseline (1536 MiB,
+  2 vCPU), 1024 MiB, 2048 MiB, 1 vCPU, i440FX `pc` (IDE CD-ROM), virtio-scsi
+  CD-ROM, std VGA + Intel `e1000` NIC, and TCG `qemu64` (no KVM).
+- 21 checks per profile: boot marker, serial root shell, kernel command line,
+  `xyldara-hwd --json` facts (DMI product, CPU cores, memory size, GPU
+  driver, CD-ROM, NIC driver, `HDA-Intel` audio, `intel` + `amd` microcode,
+  linux-firmware), `xyldara-hwd.service` active, 0 failed units, DHCP
+  connected, `XYLDARA_LOGIN_READY`, lockscreen and labwc processes, login
+  screen screendump (1280x800, 55.9% lit), and clean power-off (rc 0,
+  `reboot: Power down`).
+- Result (2027-01-01): **8/8 profiles passed in 526.79 s** with QEMU 8.2.2,
+  KVM, and OVMF 2024.02. Visible memory: 945 MiB at 1024 MiB, 1447-1448 MiB
+  at 1536 MiB, 1951 MiB at 2048 MiB; 1 core at 1 vCPU; `bochs-drm` for std
+  VGA; `e1000` for the Intel NIC; `ens3` on i440FX; TCG boot 138.0 s and
+  login screen 203.5 s. Evidence:
+  `docs/test-evidence/hardware-qemu-matrix-0.7.0.json`. Screenshots:
+  `docs/screenshots/xyldara-hw-matrix-q35-stdvga-e1000-0.7.0.png`,
+  `docs/screenshots/xyldara-hw-matrix-pc-i440fx-0.7.0.png`, and
+  `docs/screenshots/xyldara-hw-matrix-q35-1024-0.7.0.png`.
+- Limits: emulated QEMU hardware only; real hardware (Lenovo B50 and other
+  physical machines) is **not tested**; each profile checks boot, login
+  screen, and clean power-off (full desktop interaction stays on the
+  baseline profile in `tests/test-iso-boot.py`); legacy BIOS boot, physical
+  GPUs, Wi-Fi, and sound hardware are not tested. Details:
+  [HARDWARE_MATRIX.md](HARDWARE_MATRIX.md).
+
 ### Tests
 
 See [BUILD.md](BUILD.md) for the detailed 0.7.0 test record. The build with
@@ -392,7 +421,9 @@ preview, the Xyldara Recovery 0.1 preview, and the QEMU/OVMF test run
 (**92/92 checks in 1399.9 s**) are recorded in
 `docs/test-evidence/linux-iso-boot-0.7.0.json` and
 `docs/test-evidence/linux-iso-boot-0.7.0-serial.log` (ISO SHA-256
-`0c6454443a838a79df0726cee5474e472c5c4106779fc5da928dcf3ea8ba7c7c`). The run
+`0c6454443a838a79df0726cee5474e472c5c4106779fc5da928dcf3ea8ba7c7c`). The separate
+hardware matrix run (**8/8 QEMU hardware profiles in 526.79 s**) is recorded
+in `docs/test-evidence/hardware-qemu-matrix-0.7.0.json`. The run
 includes the XYR checks (verification, sandbox, permissions, non-root,
 desktop sample, authoring CLI) and the two Store checks: the Store CLI
 (signed live and temporary repositories, text/JSON catalog, non-root
@@ -505,8 +536,9 @@ and `xyldara-store-removed-0.7.0.png`; Browser screenshots:
   action and no Start launcher row. The QEMU run covers the CLI (root and
   non-root) and the root desktop window; a non-root window session is not
   tested. See [SECURITY.md](SECURITY.md).
-- Real hardware validation (Lenovo B50): not done; only QEMU/OVMF with KVM
-  has run this ISO.
+- Real hardware validation (Lenovo B50): not done; only QEMU/OVMF has run
+  this ISO (KVM and TCG, 8 hardware profiles; see
+  [HARDWARE_MATRIX.md](HARDWARE_MATRIX.md)).
 - Xyldara AI: 108/108 unit tests pass (90 core tests and 18 OS integration
   tests). The Xyldara AI OS integration 0.1 preview (`xyldara-ai` window and
   CLI, read-only OS bridge, offline deterministic answers, local-only

@@ -60,7 +60,7 @@ discards the private key.
 ### Integrity baseline
 
 `/usr/share/xyldara/defender/integrity.sha256` is a list of
-`<sha256>  /<absolute path>` lines for 28 key XYLDARA OS files: the main
+`<sha256>  /<absolute path>` lines for 29 key XYLDARA OS files: the main
 binaries (`xyldara-shell`, `xyldara-control`, `xyldara-files`,
 `xyldara-store`, `xyldara-browser`, `xyldara-defender`, `xyldara-xyr`,
 `xyldara-hwd`, `xyldara-lockscreen`), `/usr/lib/os-release`, the browser and
@@ -69,8 +69,9 @@ QML files, and the AI CLI, backend launcher, OS integration module, and AI
 QML (`xyldara-ai`, `/usr/share/xyldara/ai/xyai`,
 `/usr/share/xyldara/ai/xyldara_ai/os_integration.py`, AI `main.qml`), and
 the performance binary and QML (`xyldara-perf`,
-`/usr/share/xyldara/perf/main.qml`), and the security binary and QML
-(`xyldara-security`, `/usr/share/xyldara/security/main.qml`).
+`/usr/share/xyldara/perf/main.qml`), the security binary and QML
+(`xyldara-security`, `/usr/share/xyldara/security/main.qml`), and the
+recovery binary (`xyldara-recovery`).
 `/usr/share/xyldara/defender/integrity.sha256.sig` is a
 detached Ed25519 signature over the baseline file, verified with the same
 trusted key. The build script writes both files after all components and
@@ -138,7 +139,7 @@ detection found (threats in `scan`, mismatch or missing file in `integrity`).
 ```
 XYLDARA_DEFENDER_INFO name=Xyldara Defender version=0.1.0
 XYLDARA_DEFENDER_INFO signatures=/etc/xyldara/defender/signatures.json name="XYLDARA Defender Test Signatures" rules=3 key=xyldara-defender-live.pem
-XYLDARA_DEFENDER_INFO integrity=/usr/share/xyldara/defender/integrity.sha256 files=28 key=xyldara-defender-live.pem
+XYLDARA_DEFENDER_INFO integrity=/usr/share/xyldara/defender/integrity.sha256 files=29 key=xyldara-defender-live.pem
 XYLDARA_DEFENDER_INFO quarantine=/var/lib/xyldara/defender/quarantine entries=0
 ```
 
@@ -205,8 +206,8 @@ entry, and runs the integrity check. It does not have a delete button (use
 ## Tests
 
 The QEMU/OVMF test `tests/test-iso-boot.py` has two Defender checks; both
-passed in the 90/90 run (`1332.66 s`, ISO SHA-256
-`3f9b7e67ad55968521750ba1448601d5bc7f206c6abea7ed107e72f9fc21d76d`):
+passed in the 92/92 run (`1399.9 s`, ISO SHA-256
+`0c6454443a838a79df0726cee5474e472c5c4106779fc5da928dcf3ea8ba7c7c`):
 
 1. **Defender CLI check** (run from the serial root shell):
    - `version`, `info`, `info --json`, and `signatures` passed; the binary,
@@ -214,7 +215,7 @@ passed in the 90/90 run (`1332.66 s`, ISO SHA-256
      file, trusted key, baseline, and baseline signature exist. `info` and
      the JSON report `Xyldara Defender` 0.1.0, the database
      `XYLDARA Defender Test Signatures` with 3 rules trusted by
-     `xyldara-defender-live.pem`, and a 28-file integrity baseline trusted by
+     `xyldara-defender-live.pem`, and a 29-file integrity baseline trusted by
      the same key.
    - Clean scan of one file (rc 0) worked as root and as `xyldara`
      (`XYLDARA_DEFENDER_SCAN files=1 threats=0 clean=1`).
@@ -234,11 +235,11 @@ passed in the 90/90 run (`1332.66 s`, ISO SHA-256
      A second restore of the same id exited 3 with
      `xyldara-defender: quarantine entry not found`. `quarantine delete
      <hash id>` removed the stored bytes and metadata; the list was empty.
-   - `integrity` reported `XYLDARA_DEFENDER_INTEGRITY ok=1 checked=28
+   - `integrity` reported `XYLDARA_DEFENDER_INTEGRITY ok=1 checked=29
      mismatches=0 missing=0` (rc 0). Appending one line to
      `/usr/lib/os-release` produced `XYLDARA_DEFENDER_MISMATCH
      path=/usr/lib/os-release expected=... actual=...` and
-     `ok=0 checked=28 mismatches=1` (rc 4); restoring the file made the
+     `ok=0 checked=29 mismatches=1` (rc 4); restoring the file made the
      check pass again.
    - Appending one byte to `/etc/xyldara/defender/signatures.json` made
      `scan` print `xyldara-defender: signature database is not trusted:
@@ -252,7 +253,7 @@ passed in the 90/90 run (`1332.66 s`, ISO SHA-256
    `/home/xyldara/defender-demo` with `hash.txt`, `marker.txt`, and
    `clean/note.txt`):
    - The window started and printed `XYLDARA_DEFENDER_READY version=0.1.0
-     signatureRules=3 integrityFiles=28 scanPath=/home/xyldara/defender-demo`
+     signatureRules=3 integrityFiles=29 scanPath=/home/xyldara/defender-demo`
      (diff 6.9% vs the desktop for the scan result, saved as
      `xyldara-defender.png` for the initial window).
    - **Scan** (screen 1068,190) printed `XYLDARA_DEFENDER_SCAN files=3
@@ -273,8 +274,8 @@ passed in the 90/90 run (`1332.66 s`, ISO SHA-256
      status was green `Restored hash.txt.` (green pixels 393, diff 2.2%,
      saved as `xyldara-defender-restored.png`).
    - **Integrity check** (screen 936,190) printed
-     `XYLDARA_DEFENDER_INTEGRITY ok=1 checked=28 mismatches=0 missing=0`;
-     the status was green `Integrity check passed: 28 files verified.`
+     `XYLDARA_DEFENDER_INTEGRITY ok=1 checked=29 mismatches=0 missing=0`;
+     the status was green `Integrity check passed: 29 files verified.`
      (green pixels 869, 1537 changed footer pixels vs the restored window,
      saved as `xyldara-defender-integrity.png`).
    - Alt+F4 closed the window and returned to the desktop (diff 0.0%, saved
@@ -297,7 +298,7 @@ test signature database from the live ISO. Evidence:
 - Pattern rules are plain ASCII substring matches in files up to 4 MiB; there
   is no regular-expression engine, archive unpacking, or memory scanning.
 - Files larger than 4 MiB are checked only by SHA-256 hash rules.
-- The integrity baseline covers 28 files, not the whole system; verify it
+- The integrity baseline covers 29 files, not the whole system; verify it
   from a trusted source in a real deployment.
 - The quarantine, log, and state folder are in RAM on the live ISO and last
   for the live session.

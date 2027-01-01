@@ -33,8 +33,9 @@ compatibility aliases (see [docs/MIGRATION.md](docs/MIGRATION.md)).
   Xyldara Defender (signature scan, integrity check, quarantine, and
   audit log), Xyldara AI (a local read-only OS assistant; no language
   model is bundled), Xyldara Performance (boot time, system snapshot, and
-  local benchmarks), and Xyldara Security (a local, read-only security
-  audit). No installer yet.
+  local benchmarks), Xyldara Security (a local, read-only security audit),
+  and Xyldara Recovery (a recovery boot entry with a text recovery console
+  and read-only recovery diagnostics). No installer yet.
 
 ![XYLDARA OS 0.7.0 login screen](docs/screenshots/xyldara-login-0.7.0.png)
 
@@ -63,6 +64,10 @@ compatibility aliases (see [docs/MIGRATION.md](docs/MIGRATION.md)).
 ![Xyldara Performance window after running the benchmarks](docs/screenshots/xyldara-perf-run-0.7.0.png)
 
 ![Xyldara Security window after an audit](docs/screenshots/xyldara-security-run-0.7.0.png)
+
+![Xyldara Recovery console on tty1](docs/screenshots/xyldara-recovery-console-0.7.0.png)
+
+![Xyldara Recovery console diagnostics](docs/screenshots/xyldara-recovery-diagnostics-0.7.0.png)
 
 ![XYR Sample app running in the Xyldara Runtime sandbox](docs/screenshots/xyldara-xyr-sample-0.7.0.png)
 
@@ -378,6 +383,19 @@ compatibility aliases (see [docs/MIGRATION.md](docs/MIGRATION.md)).
   PASS/FAIL badges and a **Run audit** button, with a green/red status line.
   CLI: `xyldara-security version`, `info [--json]`, `audit [--json]`,
   `report [--json]`. See [docs/SECURITY.md](docs/SECURITY.md).
+- **Xyldara Recovery (`xyldara-recovery`)**: a 0.1 preview of the recovery
+  environment. The ISO has a second systemd-boot entry `XYLDARA OS Recovery
+  0.1 (UEFI)` (`02-xyldara-recovery.conf`, boot parameter
+  `xyldara.recovery=1`). In recovery mode tty1 runs a text recovery console
+  (`xyldara-recovery console`) instead of the login manager and desktop;
+  the serial console stays a root shell. The read-only diagnostics cover
+  10 checks in four groups: system (boot mode, live root overlay,
+  available memory), files (13 components, 4 desktop/login config files,
+  trusted keys), integrity (Defender database, Defender 29-file baseline
+  verified), and config (security sysctl baseline, 3 enabled network
+  units). CLI: `xyldara-recovery version`, `info [--json]`,
+  `diagnose [--json]`, `report [--json]`, `export <dir>`, `console`.
+  See [docs/RECOVERY.md](docs/RECOVERY.md).
 - **Hardware detection (`xyldara-hwd`)**: a Qt 6 Core tool and enabled oneshot
   service (`xyldara-hwd.service`) that writes `/run/xyldara/hardware.json`. It
   reports system identity, CPU, memory, GPUs, storage, network PCI devices and
@@ -414,8 +432,8 @@ compatibility aliases (see [docs/MIGRATION.md](docs/MIGRATION.md)).
   `xyldara-release.service`, `xyldara-welcome` banner, `xyldara-session`; tty1 runs
   `xyldara-login` (login screen → desktop session), ttyS0 auto-logs in root, and
   tty2 (`Ctrl+Alt+F2`) has a text login for the hardware test kit command.
-- **QEMU/OVMF boot and desktop test**: `tests/test-iso-boot.py` passes **90/90**
-  checks in 1332.66 s with KVM: boot + serial shell, os-release/kernel/tools,
+- **QEMU/OVMF boot and desktop test**: `tests/test-iso-boot.py` passes **92/92**
+  checks in 1399.9 s with KVM: boot + serial shell, os-release/kernel/tools,
   firmware/microcode/NetworkManager/resolved/login tools, `xyldara-hwd --json`,
   `xyldara-files --list`, XYR 0.1 package verification (signed, unsigned,
   tampered payload and manifest), XYR sandbox isolation and permissions, the
@@ -447,7 +465,11 @@ compatibility aliases (see [docs/MIGRATION.md](docs/MIGRATION.md)).
   badges, Alt+F4), Xyldara Security 0.1 (CLI: version, JSON info, 14
   security checks all pass, text report, non-root report with 2 shadow
   failures, usage errors; window: system facts, 14 check rows, **Run audit**
-  fills PASS badges, Alt+F4), login screen (labwc + ext-session-lock, PAM, session
+  fills PASS badges, Alt+F4), Xyldara Recovery 0.1 (CLI: version, JSON info,
+  10 checks pass in normal mode, text report, export, non-root diagnose,
+  usage errors; recovery boot: systemd-boot one-shot entry, xyldara.recovery=1,
+  tty1 recovery console, no desktop, choice 2 + Enter, power off), login screen
+  (labwc + ext-session-lock, PAM, session
   picker with `root` and `xyldara`), typing ignored while the field is unfocused,
   wrong password rejected, clicking the `xyldara` chip and xyldara's password starting
   the desktop as `xyldara` (root's password rejected for xyldara; labwc, xyldara-shell,
@@ -613,6 +635,7 @@ linux/defender/          xyldara-defender: Xyldara Defender (signature scan, int
 linux/ai/                xyldara-ai: Xyldara AI OS integration (Qt Quick window; CLI wrapper for the Python backend)
 linux/perf/              xyldara-perf: Xyldara Performance (boot breakdown, system snapshot, local benchmarks, window)
 linux/security/          xyldara-security: Xyldara Security (read-only audit: accounts, files, keys, kernel, network, window)
+linux/recovery/          xyldara-recovery: Xyldara Recovery (recovery boot entry, tty1 text console, read-only diagnostics)
 linux/hwd/               xyldara-hwd: hardware detection tool and --json report
 linux/login/             xyldara-lockscreen: login greeter and session lock screen (Wayland client)
 linux/xyr/               xyldara-xyr: Xyldara Runtime (XYR) package verifier and bubblewrap sandbox
@@ -780,12 +803,18 @@ for this ISO yet. The kit and the evidence template are ready.
   main system paths only; `listening_sockets` allows systemd-resolved on
   ports 53 and 5355 and reads TCP listeners only; no Start launcher row.
   See [docs/SECURITY.md](docs/SECURITY.md).
+- Xyldara Recovery 0.1 limits: read-only diagnostics and a text recovery
+  console only (no installer, disk repair, backup, or restore); 10 fixed
+  checks; the recovery boot entry is selected in QEMU with the systemd-boot
+  one-shot mechanism; manual boot-menu selection on real hardware and a
+  non-root console are not tested; no graphical window or Start launcher
+  row. See [docs/RECOVERY.md](docs/RECOVERY.md).
 - Xyldara Setup is not started.
 - Bluetooth (no BlueZ service) and a user management UI: the live image has
   two fixed accounts, `root` and `xyldara`, chosen in the login screen's session
   picker; accounts, passwords, and `/home/xyldara` (owned by `xyldara`) live in RAM
   only, and there is no account creation or password change UI.
-- Graphical installer, recovery environment, disk installation, persistence,
+- Graphical installer, disk installation, persistence,
   XyldaraFS management layer.
 - Windows compatibility (no Wine/Proton backend yet; no compatibility claims).
 - `linux-firmware-amd` (non-GPU AMD firmware, 1.5 GiB) is omitted to fit the
@@ -819,11 +848,12 @@ See [docs/ROADMAP.md](docs/ROADMAP.md):
   0.1 preview done in QEMU (read-only OS facts and `get_os_status` tool,
   offline answers, honest no-model fallback, local-only routing, window and
   CLI; no model bundled).
-- **0.9.0 Installation and Testing** — performance testing 0.1 preview and
-  security testing 0.1 preview done in QEMU (boot breakdown, system snapshot,
-  8 local benchmarks; 14 read-only security checks; both with CLI and
-  window); graphical installer, recovery, and hardware compatibility are
-  still open.
+- **0.9.0 Installation and Testing** — performance testing 0.1 preview,
+  security testing 0.1 preview, and recovery environment 0.1 preview done in
+  QEMU (boot breakdown, system snapshot, 8 local benchmarks; 14 read-only
+  security checks, CLI and window; recovery boot entry, tty1 recovery
+  console, 10 read-only recovery checks); graphical installer and hardware
+  compatibility are still open.
 - **1.0.0 Initial Public Release** — stable ISO, complete desktop, docs,
   installation guide, release packaging.
 
@@ -850,6 +880,7 @@ from 0.5.0 onward. See [docs/MIGRATION.md](docs/MIGRATION.md).
 - [Xyldara AI OS integration 0.1](docs/AI.md)
 - [Xyldara Performance 0.1](docs/PERFORMANCE.md)
 - [Xyldara Security 0.1](docs/SECURITY.md)
+- [Xyldara Recovery 0.1](docs/RECOVERY.md)
 - [Hardware compatibility](docs/HARDWARE_COMPATIBILITY.md)
 - [Licensing](docs/LICENSING.md)
 - [Xyldara AI 0.2.0](XyldaraAI/README.md)

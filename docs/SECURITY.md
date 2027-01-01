@@ -159,13 +159,13 @@ memory only.
   file.
 - `linux/scripts/build-defender-db.sh` adds `xyldara-security` and
   `/usr/share/xyldara/security/main.qml` to the signed Defender integrity
-  baseline, which now covers 28 files.
+  baseline, which now covers 29 files.
 
 ## Tests
 
 The QEMU/OVMF test `tests/test-iso-boot.py` has two Xyldara Security
-checks (`names[88]` and `names[89]`); both passed in the 90/90 run
-(`1332.66 s`, ISO SHA-256 `3f9b7e67ad55968521750ba1448601d5bc7f206c6abea7ed107e72f9fc21d76d`):
+checks (`names[88]` and `names[89]`); both passed in the 92/92 run
+(`1399.9 s`, ISO SHA-256 `0c6454443a838a79df0726cee5474e472c5c4106779fc5da928dcf3ea8ba7c7c`):
 
 1. **Security CLI check** (run from the serial root shell):
    Xyldara Security CLI: 14 checks passed in 11.6 ms on 2 login accounts (UID

@@ -881,9 +881,9 @@ not used:
 Artifacts go to `build/iso-test-artifacts/` (serial log, JSON results, PPM/PNG
 screenshots).
 
-### Recorded result (2026-12-31, 0.7.0 with Xyldara Runtime, Store, Browser, Defender, AI, Performance, and Security previews)
+### Recorded result (2027-01-01, 0.7.0 with Xyldara Runtime, Store, Browser, Defender, AI, Performance, Security, and Recovery previews)
 
-- `tests/test-iso-boot.py`: **90/90 checks passed in 1332.66 s** with KVM and
+- `tests/test-iso-boot.py`: **92/92 checks passed in 1399.9 s** with KVM and
   OVMF, Linux 7.3.11-arch1-2 x86_64, hostname `xyldara-live`, ISO label/UUID
   `2026-01-01-00-00-00-00`, desktop 1280x800, `compositor=labwc`,
   `shell=xyldara-shell`, `platform=wayland`, Qt Quick software backend.
@@ -1487,7 +1487,7 @@ screenshots).
   shipped blocklist has 16 domains.
 - Xyldara Defender 0.1 (two checks, CLI and window): the build log builds
   `xyldara-defender` and prints `[defender] signatures: 3 rules (1 pattern,
-  2 sha256); integrity baseline: 28 files`; the image ships the binary, the
+  2 sha256); integrity baseline: 29 files`; the image ships the binary, the
   `yee-defender` alias, `xyldara-defender.desktop`, QML under
   `/usr/share/xyldara/defender/`, `/etc/xyldara/defender/signatures.json`
   (+ `.sig`), `/etc/xyldara/defender/trusted/xyldara-defender-live.pem`,
@@ -1502,10 +1502,10 @@ screenshots).
   root moved both files (rc 4) into mode 600 `.bin` files in the mode 700
   quarantine folder; `quarantine list` showed both entries; restore returned
   `marker.txt` (rc 0, second restore rc 3, entry not found); delete removed
-  `hash.txt` (list entries=0); `integrity` gave `ok=1 checked=28
+  `hash.txt` (list entries=0); `integrity` gave `ok=1 checked=29
   mismatches=0 missing=0` (rc 0), a line appended to `/usr/lib/os-release`
   gave `XYLDARA_DEFENDER_MISMATCH path=/usr/lib/os-release ...` and `ok=0
-  checked=28 mismatches=1` (rc 4), and the restored file passed again; a
+  checked=29 mismatches=1` (rc 4), and the restored file passed again; a
   byte appended to `signatures.json` gave `signature database is not trusted`
   (rc 3) and the restored file scanned clean (rc 0); `log` showed scan,
   quarantine, restore, delete, and integrity events; unknown command and
@@ -1513,7 +1513,7 @@ screenshots).
   (1000×560, frame `(139, 82, 1140, 667)`, scan folder
   `/home/xyldara/defender-demo` with `clean/note.txt`, `hash.txt`, and
   `marker.txt`): `XYLDARA_DEFENDER_READY version=0.1.0 signatureRules=3
-  integrityFiles=28 scanPath=/home/xyldara/defender-demo`; Scan (screen
+  integrityFiles=29 scanPath=/home/xyldara/defender-demo`; Scan (screen
   1068,190) printed `XYLDARA_DEFENDER_SCAN files=3 threats=2 clean=0` and
   listed two detections with red Quarantine buttons (3133 red pixels each,
   diff 6.9% vs the initial window, saved as `xyldara-defender-scan.png`);
@@ -1526,8 +1526,8 @@ screenshots).
   back in the scan folder, emptied the Quarantine panel, and showed green
   `Restored hash.txt.` (green 393, diff 2.2%, saved as
   `xyldara-defender-restored.png`); Integrity check (936,190) printed
-  `XYLDARA_DEFENDER_INTEGRITY ok=1 checked=28 mismatches=0 missing=0` and
-  showed green `Integrity check passed: 28 files verified.` (green 869, 1537
+  `XYLDARA_DEFENDER_INTEGRITY ok=1 checked=29 mismatches=0 missing=0` and
+  showed green `Integrity check passed: 29 files verified.` (green 869, 1537
   changed footer pixels, saved as `xyldara-defender-integrity.png`); Alt+F4
   closed the window and returned to the desktop (diff 0.0%, saved as
   `xyldara-defender-desktop-back.png`). The initial window is saved as
@@ -1571,7 +1571,7 @@ screenshots).
   `xyldara-security`; the image ships the binary, the `yee-security` alias,
   `xyldara-security.desktop`, QML under `/usr/share/xyldara/security/`, and
   the sysctl baseline `/etc/sysctl.d/80-xyldara-security.conf`; the
-  Defender integrity baseline now covers 28 files (including the security
+  Defender integrity baseline now covers 29 files (including the security
   binary and `main.qml`).
   Xyldara Security CLI: 14 checks passed in 11.6 ms on 2 login accounts (UID
   0: root), 15 SUID/SGID binaries, 3 trusted keys: yescrypt, shadow mode 600,
@@ -1584,12 +1584,32 @@ screenshots).
   (badge pixels changed 13394, detail pixels changed 2820, green status 603,
   diff 2.3% vs initial); Alt+F4 closed the window and returned to the desktop
   (diff 0.0%)
+- Xyldara Recovery 0.1 (two checks, CLI and recovery boot): the build
+  log builds `xyldara-recovery`; the ISO ships the binary, the
+  `yee-recovery` alias, the second systemd-boot entry
+  `02-xyldara-recovery.conf` (`xyldara.recovery=1`), and the
+  `.bash_profile` recovery console hook; the Defender integrity baseline
+  now covers 29 files (including the recovery binary).
+  Xyldara Recovery CLI: 10 checks passed in 35.2 ms in normal mode (overlay on
+  squashfs, 1067 MiB available, 13 binaries, 4 files, 3 public keys, 3 rules,
+  29 files, 29 files verified, kptr_restrict=1, 3 units enabled); boot entry
+  02-xyldara-recovery.conf present on the ISO; export wrote 2 files; non-root
+  xyldara diagnose 10/10; usage errors exit 2 and a non-root export to /root
+  fails with exit 3
+  second boot with systemd-boot one-shot 02-xyldara-recovery.conf: boot
+  marker=True, serial shell=True, kernel cmdline xyldara.recovery=1=True,
+  bootctl Current Entry 02-xyldara-recovery.conf=True; xyldara-recovery info
+  mode=recovery=True; diagnose 10/10 (boot_mode='recovery', rc 0)=True; no
+  desktop processes and 1 recovery console process=True; journal
+  XYLDARA_RECOVERY_CONSOLE_READY=True; tty1 recovery console screendump
+  (bright pixels 10891, diff 100.0% vs desktop)=True; choice '2' + Enter
+  changed 34346 pixels=True; serial poweroff exit 0 in 1.8 s=True
 - Desktop: `xyldara-desktop.png` lit=30.60%, accent=0.30%, bright=2.27%; F10
   Start launcher lit 30.60% → 46.17%; Enter opens Settings (diff 31.7% vs
   desktop); Down, Down switches to the Network pane (diff 17.8% vs System);
   Alt+F4 restores the desktop (diff 0.0%); Super+E opens Files (diff 14.0%).
-- ISO: `xyldaraos-0.7.0-dev-x86_64.iso`, 1,357,209,600 bytes (1.26 GiB),
-  SHA-256 `3f9b7e67ad55968521750ba1448601d5bc7f206c6abea7ed107e72f9fc21d76d`.
+- ISO: `xyldaraos-0.7.0-dev-x86_64.iso`, 1,357,256,704 bytes (1.26 GiB),
+  SHA-256 `0c6454443a838a79df0726cee5474e472c5c4106779fc5da928dcf3ea8ba7c7c`.
 - Viewed screenshots: `docs/screenshots/xyldara-login-0.7.0.png`,
   `xyldara-login-unfocused-0.7.0.png` (grey field ring), `xyldara-login-focused-0.7.0.png`
   (red focus ring), `xyldara-login-error-0.7.0.png`, `xyldara-login-xyldara-0.7.0.png`
@@ -1813,7 +1833,7 @@ screenshots).
   quarantine row `hash.txt` with Restore, green `Quarantined hash.txt.`),
   `docs/screenshots/xyldara-defender-restored-0.7.0.png` (empty quarantine,
   green `Restored hash.txt.`), `docs/screenshots/xyldara-defender-integrity-0.7.0.png`
-  (green `Integrity check passed: 28 files verified.`), and
+  (green `Integrity check passed: 29 files verified.`), and
   `docs/screenshots/xyldara-defender-desktop-back-0.7.0.png` (desktop after
   Alt+F4).
 - Xyldara Performance screenshots: `docs/screenshots/xyldara-perf-0.7.0.png`
@@ -1831,6 +1851,11 @@ screenshots).
   checks passed.`), and
   `docs/screenshots/xyldara-security-desktop-back-0.7.0.png` (desktop after
   Alt+F4).
+- Xyldara Recovery screenshots:
+  `docs/screenshots/xyldara-recovery-console-0.7.0.png` (tty1 text
+  recovery console menu after the recovery boot entry) and
+  `docs/screenshots/xyldara-recovery-diagnostics-0.7.0.png` (after choice
+  `2`: all 10 checks pass, `boot_mode="recovery"`, 29 files verified).
 - Xyldara AI screenshots: `docs/screenshots/xyldara-ai-0.7.0.png`
   (initial window: read-only OS facts, welcome bubble, quick prompts, green
   `Ready. Offline OS assistant. No local model installed.`),
@@ -1936,7 +1961,7 @@ screenshots).
 - Xyldara Defender 0.1 limits: the live signature database is a 3-rule test
   set (not a malware feed) with no update service; pattern rules are plain
   ASCII substring matches in files up to 4 MiB; files larger than 4 MiB are
-  checked only by SHA-256 rules; the integrity baseline covers 28 files, not
+  checked only by SHA-256 rules; the integrity baseline covers 29 files, not
   the whole system; the quarantine, log, and state folder are RAM-only on
   the live ISO; quarantine changes need root (a normal user can scan and
   read info, signatures, integrity, and log, tested for scan); there is no
@@ -1976,6 +2001,13 @@ screenshots).
   DNS/LLMNR ports 53 and 5355 and reads TCP listeners only. QEMU covers the
   CLI as root and as `xyldara` and the root desktop window (Run audit,
   Alt+F4); a non-root window session is not tested.
+- Xyldara Recovery 0.1 limits: the recovery environment is read-only
+  diagnostics and a text console only (no installer, disk or partition
+  tool, backup, restore, or repair action); the 10 checks are fixed; the
+  recovery boot entry is selected in QEMU with the systemd-boot one-shot
+  mechanism; manual boot-menu selection on real hardware and a non-root
+  console are not tested; there is no graphical window and no Start
+  launcher row.
 - There is no installer yet. The live image signs in through PAM as `root`
   (`xyldara`) or `xyldara` (`xyldarauser`) from the login screen's session picker;
   the login screen shows both passwords as a developer preview hint. Xyldara

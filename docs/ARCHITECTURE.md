@@ -393,7 +393,7 @@ builds the experience, services, runtime, and ecosystem.
   verifies a signed Ed25519 signature database
   (`/etc/xyldara/defender/signatures.json` + `.sig`, 3 test rules: one ASCII
   pattern and two SHA-256 hashes) and a signed integrity baseline
-  (`/usr/share/xyldara/defender/integrity.sha256` + `.sig`, 28 key XYLDARA OS
+  (`/usr/share/xyldara/defender/integrity.sha256` + `.sig`, 29 key XYLDARA OS
   files) against `/etc/xyldara/defender/trusted/*.pem` with `openssl`. `scan
   [--json] [--quarantine] <path>...` hashes regular files and reads files up
   to 4 MiB for pattern rules; `--quarantine` moves detected files to
@@ -413,7 +413,7 @@ builds the experience, services, runtime, and ecosystem.
   `signatures.json` refusal, audit log, usage errors) and window check (Scan,
   Quarantine row 0, Restore, Integrity check, Alt+F4). Limits: 3-rule test
   signature database (no malware feed or update service), ASCII pattern
-  matching in files up to 4 MiB, 28-file baseline, RAM-only state, no
+  matching in files up to 4 MiB, 29-file baseline, RAM-only state, no
   firewall UI, real-time protection, scheduled scan, delete button in the
   window, or Start launcher row. See `docs/DEFENDER.md`.
 - **Xyldara AI (OS integration):** 0.1 preview (done in QEMU): `xyldara-ai`
@@ -465,6 +465,22 @@ builds the experience, services, runtime, and ecosystem.
   read-only audit of fixed checks only (no vulnerability, firewall, or
   malware scan), non-root runs fail two shadow checks, no Start launcher
   row. See `docs/SECURITY.md`.
+- **Xyldara Recovery (recovery environment):** 0.1 preview (done in QEMU):
+  `xyldara-recovery` (`linux/recovery/`, Qt 6 Core CLI and tty1 text
+  console). The ISO has a second systemd-boot entry `XYLDARA OS Recovery 0.1
+  (UEFI)` (`02-xyldara-recovery.conf`, kernel parameter `xyldara.recovery=1`);
+  `/root/.bash_profile` runs `xyldara-recovery console` on tty1 in recovery
+  mode instead of `xyldara-login`, so the login manager and desktop do not
+  start. Ten read-only checks (boot mode, live root overlay, available
+  memory, 13 components, 4 desktop/login config files, trusted keys,
+  Defender database, Defender integrity baseline of 29 files, security
+  sysctl baseline, 3 enabled network units). `info`, `diagnose`, and
+  `report` with `--json`, `export <dir>` (JSON and text report), and
+  `console`; exit 0 ok, 2 usage, 3 operation failed, 4 check failure; alias
+  `yee-recovery`. QEMU tests: CLI check and recovery boot check (one-shot
+  entry, cmdline, tty1 console screendumps, power off). Limits: read-only
+  diagnostics only (no installer, disk repair, backup, or restore), no
+  graphical window, no Start launcher row. See `docs/RECOVERY.md`.
 - **Xyldara Store:** signed repositories, discovery, install/update/remove.
   0.1 preview (done in QEMU): `xyldara-store` (`linux/store/`) reads local
   repository directories from `/etc/xyldara/store/sources.conf`, accepts only

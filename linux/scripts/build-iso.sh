@@ -145,6 +145,7 @@ build_component linux/xyr-sample xyldara-xyr-sample ""
 build_component linux/ai xyldara-ai ai
 build_component linux/perf xyldara-perf perf
 build_component linux/security xyldara-security security
+build_component linux/recovery xyldara-recovery ""
 
 # Xyldara AI OS integration: install the Xyldara AI 0.2.0 Python backend
 # (standard library only) at /usr/share/xyldara/ai for the xyldara-ai window
@@ -164,7 +165,7 @@ chmod 755 "$AIROOT/usr/share/xyldara/ai/xyai"
 for pair in             "yee-shell:xyldara-shell" "yee-settings:xyldara-control" \
             "yee-files:xyldara-files" "yee-store:xyldara-store" "yee-browser:xyldara-browser" \
             "yee-defender:xyldara-defender" "yee-ai:xyldara-ai" "yee-perf:xyldara-perf" \
-            "yee-security:xyldara-security" \
+            "yee-security:xyldara-security" "yee-recovery:xyldara-recovery" \
             "yee-hwd:xyldara-hwd" \
             "yee-lockscreen:xyldara-lockscreen" "yee-login:xyldara-login" \
             "yee-session:xyldara-session" "yee-welcome:xyldara-welcome" \
@@ -271,6 +272,8 @@ for unit in \
     "$AIROOT/usr/share/xyldara/security/SecurityButton.qml" \
     "$AIROOT/usr/share/xyldara/security/XyldaraEmblem.qml" \
     "$AIROOT/etc/sysctl.d/80-xyldara-security.conf" \
+    "$AIROOT/usr/local/bin/xyldara-recovery" \
+    "$AIROOT/usr/local/bin/yee-recovery" \
     "$AIROOT/usr/bin/python3" \
     "$AIROOT/usr/local/bin/xyldara-browser" \
     "$AIROOT/usr/lib/libQt6WebEngineCore.so.6" \

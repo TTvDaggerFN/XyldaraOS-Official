@@ -23,7 +23,9 @@ Store window. Xyldara Browser 0.1 covers a private Qt WebEngine (Chromium)
 browser with tracker blocking, tested headlessly (`check`) and as a labwc window.
 Xyldara Defender 0.1 covers a signed signature database, a signed integrity
 baseline, signature scanning, quarantine, and an audit log, tested through the
-CLI and as a labwc window.
+CLI and as a labwc window. Xyldara Recovery 0.1 covers a systemd-boot recovery
+entry, a tty1 text recovery console, and read-only recovery diagnostics,
+tested through the CLI and a second boot into the recovery environment.
 """
 from __future__ import annotations
 
@@ -286,6 +288,254 @@ def titlebar_button(frame: tuple[int, int, int, int], which: str) -> tuple[int, 
     return x1 - offset, y0 + 13
 
 
+def has_output_line(region: str, line: str) -> bool:
+    return bool(re.search(r"^" + re.escape(line) + r"\r?$", region, re.M))
+
+
+def run_recovery_boot(qemu: str, iso: Path, ovmf_dir: Path, use_kvm: bool,
+                      vars_path: Path, artifacts: Path) -> tuple[bool, str]:
+    """Boot the ISO into the XYLDARA OS Recovery entry and check the environment.
+
+    The caller writes LoaderEntryOneShot=02-xyldara-recovery.conf into the OVMF
+    variables before the first VM powers off. This second VM uses the same ISO
+    and OVMF variables, so systemd-boot boots the recovery entry once. The
+    check reads the serial root shell, the tty1 recovery console screendumps,
+    and the clean power-off.
+    """
+    qmp_path = artifacts / "qmp-recovery.sock"
+    try:
+        qmp_path.unlink()
+    except OSError:
+        pass
+    cmd = [
+        qemu, "-machine", "q35", "-m", "1536", "-smp", "2",
+        "-nic", "user,model=virtio-net-pci",
+        "-audiodev", "none,id=snd0", "-device", "intel-hda",
+        "-device", "hda-duplex,audiodev=snd0",
+        "-drive", f"if=pflash,format=raw,readonly=on,file={ovmf_dir / 'OVMF_CODE_4M.fd'}",
+        "-drive", f"if=pflash,format=raw,file={vars_path}",
+        "-cdrom", str(iso), "-boot", "d",
+        "-vga", "virtio",
+        "-device", "virtio-tablet-pci", "-device", "virtio-keyboard-pci",
+        "-display", "none",
+        "-serial", "stdio", "-monitor", "none",
+        "-qmp", f"unix:{qmp_path},server=on,wait=off",
+    ]
+    if os.environ.get("QEMU_DATADIR"):
+        cmd += ["-L", os.environ["QEMU_DATADIR"]]
+    if use_kvm:
+        cmd += ["-accel", "kvm", "-cpu", "host"]
+    else:
+        cmd += ["-accel", "tcg", "-cpu", "qemu64"]
+    proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                            stderr=subprocess.STDOUT, bufsize=0)
+    serial_buf = bytearray()
+    lock = threading.Lock()
+
+    def reader() -> None:
+        while True:
+            chunk = proc.stdout.read(4096)
+            if not chunk:
+                break
+            with lock:
+                serial_buf.extend(chunk)
+
+    thread = threading.Thread(target=reader, daemon=True)
+    thread.start()
+
+    def text() -> str:
+        with lock:
+            return serial_buf.decode("utf-8", "replace")
+
+    def wait_for(pattern: str, timeout: float) -> bool:
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            if pattern in text():
+                return True
+            if proc.poll() is not None:
+                return pattern in text()
+            time.sleep(0.2)
+        return pattern in text()
+
+    def send(line: str) -> None:
+        proc.stdin.write(line.encode() + b"\r")
+        proc.stdin.flush()
+
+    def run_cmd(line: str, marker: str, timeout: float = 15.0) -> str:
+        start = len(text())
+        send(line)
+        needle = "\n" + marker
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            if needle in text()[start:]:
+                break
+            if proc.poll() is not None:
+                break
+            time.sleep(0.1)
+        time.sleep(0.15)
+        return text()[start:]
+
+    def qmp(command: dict[str, object]) -> bool:
+        try:
+            s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+            s.settimeout(5.0)
+            s.connect(str(qmp_path))
+            s.recv(65536)
+            s.sendall(b'{"execute":"qmp_capabilities"}\n')
+            time.sleep(0.15)
+            s.recv(65536)
+            s.sendall(json.dumps(command).encode() + b"\n")
+            time.sleep(0.35)
+            s.recv(65536)
+            s.close()
+            return True
+        except OSError:
+            return False
+
+    def qmp_key(*qcodes: str) -> bool:
+        keys = [{"type": "qcode", "data": q} for q in qcodes]
+        return qmp({"execute": "send-key", "arguments": {"keys": keys}})
+
+    def screendump(name: str) -> Path | None:
+        p = artifacts / name
+        if qmp({"execute": "screendump", "arguments": {"filename": str(p)}}) and p.is_file():
+            return p
+        return None
+
+    ok = False
+    detail = "recovery VM did not reach the serial shell"
+    try:
+        boot_marker = "XYLDARA_LINUX_BOOT_OK version=0.7.0 arch=x86_64 init=systemd base=archlinux"
+        banner = "XYLDARA OS 0.7.0 - Developer Preview"
+        booted = wait_for(boot_marker, 120.0)
+        shell_ready = wait_for(banner, 45.0)
+        shell_ok = False
+        if shell_ready:
+            for _ in range(3):
+                out = run_cmd("echo XYLDARA_RECOVERY_SHELL_OK", "XYLDARA_RECOVERY_SHELL_OK", timeout=6.0)
+                if "XYLDARA_RECOVERY_SHELL_OK" in out:
+                    shell_ok = True
+                    break
+                time.sleep(1.0)
+        cmdline_out = strip_ansi(run_cmd("echo; cat /proc/cmdline; echo REC_END", "REC_END", 10.0)) if shell_ok else ""
+        cmdline_ok = "xyldara.recovery=1" in cmdline_out and "archisobasedir=xyldara" in cmdline_out
+        entry_out = strip_ansi(run_cmd(
+            "echo; bootctl status 2>/dev/null | grep -E 'Current Entry|Current Boot Loader' | head -3; "
+            "test -f /run/archiso/bootmnt/loader/entries/02-xyldara-recovery.conf && echo recovery_entry=yes || echo recovery_entry=no; "
+            "echo REC_ENTRY_END", "REC_ENTRY_END", 12.0)) if shell_ok else ""
+        entry_ok = ("Current Entry: 02-xyldara-recovery.conf" in entry_out
+                    and has_output_line(entry_out, "recovery_entry=yes"))
+        info_out = strip_ansi(run_cmd("echo; xyldara-recovery info --json; echo; echo REC_INFO_END",
+                                       "REC_INFO_END", 25.0)) if shell_ok else ""
+        info = extract_json(info_out)
+        info_ok = False
+        if isinstance(info, dict) and isinstance(info.get("system"), dict):
+            sys_i = info["system"]
+            info_ok = (
+                info.get("ok") is True
+                and sys_i.get("mode") == "recovery"
+                and sys_i.get("recovery") is True
+                and "xyldara.recovery=1" in str(sys_i.get("cmdline", ""))
+                and sys_i.get("hostname") == "xyldara-live"
+            )
+        diag_out = strip_ansi(run_cmd(
+            "echo; xyldara-recovery diagnose --json; echo recovery_diag_rc=$?; echo; echo REC_DIAG_END",
+            "REC_DIAG_END", 40.0)) if shell_ok else ""
+        diag = extract_json(diag_out)
+        diag_ok = False
+        boot_mode_detail = ""
+        if isinstance(diag, dict):
+            rec_checks = {c.get("name"): c for c in diag.get("checks", []) if isinstance(c, dict)}
+            boot_mode_detail = str(rec_checks.get("boot_mode", {}).get("detail", ""))
+            diag_ok = (
+                diag.get("ok") is True and diag.get("passed") == 10 and diag.get("failed") == 0
+                and boot_mode_detail == "recovery"
+                and has_output_line(diag_out, "recovery_diag_rc=0")
+            )
+            (artifacts / "xyldara-recovery-recovery-mode.json").write_text(json.dumps(diag, indent=2) + "\n")
+        proc_out = strip_ansi(run_cmd(
+            "echo; echo desktop_procs=$(pgrep -f '(^|/)(xyldara-login|labwc|xyldara-lockscreen|xyldara-shell)( |$)' | wc -l); "
+            "echo console_procs=$(pgrep -f 'xyldara-recovery console$' | wc -l); "
+            "echo REC_PROC_END", "REC_PROC_END", 10.0)) if shell_ok else ""
+        procs_ok = (has_output_line(proc_out, "desktop_procs=0")
+                    and has_output_line(proc_out, "console_procs=1"))
+        journal_out = strip_ansi(run_cmd(
+            "echo; echo console_ready=$(journalctl -b --no-pager 2>/dev/null | "
+            "grep -c 'XYLDARA_RECOVERY_CONSOLE_READY mode=recovery version=0.1.0 checks=10'); "
+            "echo getty_tty1=$(systemctl is-active getty@tty1.service); echo REC_JOURNAL_END",
+            "REC_JOURNAL_END", 10.0)) if shell_ok else ""
+        journal_ok = (re.search(r"^console_ready=[1-9]\d*\r?$", journal_out, re.M) is not None
+                      and has_output_line(journal_out, "getty_tty1=active"))
+
+        time.sleep(0.8)
+        console_ppm = artifacts / "xyldara-recovery-console.ppm"
+        console_png = artifacts / "xyldara-recovery-console.png"
+        diag_shot_ppm = artifacts / "xyldara-recovery-diagnostics.ppm"
+        diag_shot_png = artifacts / "xyldara-recovery-diagnostics.png"
+        console_shot = screendump("xyldara-recovery-console.ppm") if shell_ok else None
+        console_shot_ok = False
+        console_diff = 0.0
+        console_bright = 0
+        if console_shot is not None and console_shot.is_file():
+            ppm_to_png(console_shot, console_png)
+            console_bright = bright_pixels(console_shot, 0, 0, 1279, 799)
+            desktop_ppm = artifacts / "xyldara-desktop.ppm"
+            if desktop_ppm.is_file():
+                console_diff = ppm_diff_ratio(desktop_ppm, console_shot)
+            console_shot_ok = (console_png.stat().st_size > 8000 and console_bright > 800
+                               and console_diff > 0.30)
+        console_input_ok = False
+        diag_changed = -1
+        if console_shot_ok:
+            qmp_key("2")
+            time.sleep(0.25)
+            qmp_key("ret")
+            time.sleep(1.6)
+            diag_shot = screendump("xyldara-recovery-diagnostics.ppm")
+            if diag_shot is not None and diag_shot.is_file():
+                ppm_to_png(diag_shot, diag_shot_png)
+                diag_changed = changed_pixels(console_shot, diag_shot, 0, 0, 1279, 799)
+                console_input_ok = diag_shot_png.stat().st_size > 8000 and diag_changed > 500
+        rec_offset = len(text())
+        t_down = time.monotonic()
+        if shell_ok:
+            send("systemctl poweroff")
+        deadline = time.monotonic() + 45.0
+        while time.monotonic() < deadline and proc.poll() is None:
+            time.sleep(0.2)
+        shutdown_secs = time.monotonic() - t_down
+        rc = proc.poll()
+        shutdown_log = strip_ansi(text()[rec_offset:])
+        poweroff_ok = rc == 0 and "reboot: Power down" in shutdown_log
+        ok = (booted and shell_ok and cmdline_ok and entry_ok and info_ok and diag_ok
+              and procs_ok and journal_ok and console_shot_ok and console_input_ok
+              and poweroff_ok)
+        detail = (
+            f"second boot with systemd-boot one-shot 02-xyldara-recovery.conf: boot marker={booted}, "
+            f"serial shell={shell_ok}, kernel cmdline xyldara.recovery=1={cmdline_ok}, "
+            f"bootctl Current Entry 02-xyldara-recovery.conf={entry_ok}; "
+            f"xyldara-recovery info mode=recovery={info_ok}; diagnose "
+            f"{diag.get('passed') if isinstance(diag, dict) else 'n/a'}/10 "
+            f"(boot_mode={boot_mode_detail!r}, rc 0)={diag_ok}; no desktop processes and 1 recovery console "
+            f"process={procs_ok}; journal XYLDARA_RECOVERY_CONSOLE_READY={journal_ok}; tty1 recovery console "
+            f"screendump (bright pixels {console_bright}, diff {console_diff:.1%} vs desktop)={console_shot_ok}; "
+            f"choice '2' + Enter changed {diag_changed} pixels={console_input_ok}; serial poweroff exit "
+            f"{rc} in {shutdown_secs:.1f} s={poweroff_ok}"
+        )
+    finally:
+        try:
+            proc.terminate()
+            proc.wait(timeout=5)
+        except Exception:  # noqa: BLE001
+            try:
+                proc.kill()
+            except Exception:  # noqa: BLE001
+                pass
+        thread.join(timeout=2)
+        (artifacts / "serial-recovery.log").write_text(text(), encoding="utf-8", errors="replace")
+    return ok, detail
+
+
 def run_test(args: argparse.Namespace) -> int:
     iso = Path(args.iso).resolve()
     if not iso.is_file():
@@ -408,6 +658,8 @@ def run_test(args: argparse.Namespace) -> int:
         "Xyldara Performance window shows boot and system facts, runs the benchmarks with a mouse click, and returns to the desktop",
         "Xyldara Security audits accounts, file permissions, kernel settings, listeners, trusted keys, and remote login offline (CLI)",
         "Xyldara Security window shows system facts and check rows, runs the audit with a mouse click, and returns to the desktop",
+        "Xyldara Recovery checks boot mode, live root, components, trusted keys, Defender baseline integrity, and enabled services offline (CLI)",
+        "Xyldara Recovery boots the ISO into the recovery environment (systemd-boot one-shot entry, tty1 recovery console) without the desktop",
     ]
 
     def fail_rest(reason: str) -> None:
@@ -701,7 +953,7 @@ def run_test(args: argparse.Namespace) -> int:
             check(names[3], kern_ok, "uname Linux x86_64 + /proc/version" if kern_ok else "kernel evidence missing")
 
             tools_list = ("xyldara-welcome", "xyldara-release", "xyldara-splash", "xyldara-login", "xyldara-session", "xyldara-shell",
-                          "xyldara-hwd", "xyldara-hw-report", "xyldara-control", "xyldara-files", "xyldara-store", "xyldara-browser", "xyldara-defender", "xyldara-ai", "xyldara-perf", "xyldara-security", "xyldara-lockscreen")
+                          "xyldara-hwd", "xyldara-hw-report", "xyldara-control", "xyldara-files", "xyldara-store", "xyldara-browser", "xyldara-defender", "xyldara-ai", "xyldara-perf", "xyldara-security", "xyldara-recovery", "xyldara-lockscreen")
             ident = run_cmd(
                 "hostname; cat /proc/cmdline; for t in " + " ".join(tools_list) + "; do command -v $t; done; echo XYLDARA_END",
                 "XYLDARA_END")
@@ -732,7 +984,7 @@ def run_test(args: argparse.Namespace) -> int:
                 "command -v $b >/dev/null && echo \"bin_$b=yes\" || echo \"bin_$b=no\"; done; "
                 "test -f /etc/pam.d/xyldara-login && echo pam_config=yes || echo pam_config=no; "
                 "test -f /etc/pam.d/yee-login && echo legacy_pam=yes || echo legacy_pam=no; "
-                "test -L /usr/local/bin/yee-shell && test -L /usr/local/bin/yee-settings && test -L /usr/local/bin/yee-store && test -L /usr/local/bin/yee-browser && test -L /usr/local/bin/yee-defender && test -L /usr/local/bin/yee-ai && test -L /usr/local/bin/yee-perf && test -L /usr/local/bin/yee-security && echo legacy_aliases=yes || echo legacy_aliases=no; "
+                "test -L /usr/local/bin/yee-shell && test -L /usr/local/bin/yee-settings && test -L /usr/local/bin/yee-store && test -L /usr/local/bin/yee-browser && test -L /usr/local/bin/yee-defender && test -L /usr/local/bin/yee-ai && test -L /usr/local/bin/yee-perf && test -L /usr/local/bin/yee-security && test -L /usr/local/bin/yee-recovery && echo legacy_aliases=yes || echo legacy_aliases=no; "
                 "test -f /usr/share/xyldara/branding/xyldara-emblem.svg && test -f /usr/share/xyldara/branding/xyldara-boot-splash.svg && test -f /usr/share/icons/hicolor/scalable/apps/xyldara-app-icon.svg && echo brand_assets=yes || echo brand_assets=no; "
                 "test -f /usr/share/applications/xyldara-control.desktop && test -f /usr/share/applications/xyldara-files.desktop && test -f /usr/share/applications/xyldara-store.desktop && test -f /usr/share/applications/xyldara-browser.desktop && test -f /usr/share/applications/xyldara-defender.desktop && test -f /usr/share/applications/xyldara-ai.desktop && test -f /usr/share/applications/xyldara-perf.desktop && test -f /usr/share/applications/xyldara-security.desktop && echo desktop_entries=yes || echo desktop_entries=no; "
                 "test -f /usr/share/xyldara/store/repo/index.json && test -f /usr/share/xyldara/store/repo/index.json.sig && test -f /etc/xyldara/store/trusted/xyldara-live.pem && grep -qx '/usr/share/xyldara/store/repo' /etc/xyldara/store/sources.conf && echo store_repo=yes || echo store_repo=no; "
@@ -3215,7 +3467,7 @@ def run_test(args: argparse.Namespace) -> int:
                 and has_output_line(defender_files_out, "defender_files=yes")
                 and has_output_line(defender_files_out, "XYLDARA_DEFENDER_INFO name=Xyldara Defender version=0.1.0")
                 and has_output_line(defender_files_out, "XYLDARA_DEFENDER_INFO signatures=/etc/xyldara/defender/signatures.json name=\"XYLDARA Defender Test Signatures\" rules=3 key=xyldara-defender-live.pem")
-                and has_output_line(defender_files_out, "XYLDARA_DEFENDER_INFO integrity=/usr/share/xyldara/defender/integrity.sha256 files=28 key=xyldara-defender-live.pem")
+                and has_output_line(defender_files_out, "XYLDARA_DEFENDER_INFO integrity=/usr/share/xyldara/defender/integrity.sha256 files=29 key=xyldara-defender-live.pem")
                 and has_output_line(defender_files_out, "XYLDARA_DEFENDER_INFO quarantine=/var/lib/xyldara/defender/quarantine entries=0")
                 and has_output_line(defender_files_out, "XYLDARA_DEFENDER_SIGNATURES file=/etc/xyldara/defender/signatures.json name=\"XYLDARA Defender Test Signatures\" rules=3 key=xyldara-defender-live.pem")
                 and has_output_line(defender_files_out, "XYLDARA_DEFENDER_RULE id=XYD-TEST-MARKER kind=pattern name=\"XYLDARA Defender test marker\"")
@@ -3233,7 +3485,7 @@ def run_test(args: argparse.Namespace) -> int:
                     and sig.get("name") == "XYLDARA Defender Test Signatures"
                     and sig.get("rules") == 3
                     and sig.get("trustedKey") == "xyldara-defender-live.pem"
-                    and integ.get("files") == 28
+                    and integ.get("files") == 29
                     and integ.get("trustedKey") == "xyldara-defender-live.pem"
                     and quar.get("entries") == 0
                 )
@@ -3294,11 +3546,11 @@ def run_test(args: argparse.Namespace) -> int:
                 and has_output_line(defender_delete_out, "qlist2_rc=0")
             )
             defender_integrity_ok = (
-                has_output_line(defender_int_out, "XYLDARA_DEFENDER_INTEGRITY ok=1 checked=28 mismatches=0 missing=0")
+                has_output_line(defender_int_out, "XYLDARA_DEFENDER_INTEGRITY ok=1 checked=29 mismatches=0 missing=0")
                 and has_output_line(defender_int_out, "integrity_rc=0")
                 and re.search(r"^XYLDARA_DEFENDER_MISMATCH path=/usr/lib/os-release expected=[0-9a-f]{64} actual=[0-9a-f]{64}\r?$",
                               defender_int_out, re.M) is not None
-                and has_output_line(defender_int_out, "XYLDARA_DEFENDER_INTEGRITY ok=0 checked=28 mismatches=1 missing=0")
+                and has_output_line(defender_int_out, "XYLDARA_DEFENDER_INTEGRITY ok=0 checked=29 mismatches=1 missing=0")
                 and has_output_line(defender_int_out, "tamper_rc=4")
                 and has_output_line(defender_int_out, "fixed_rc=0")
                 and "signature database is not trusted" in defender_int_out
@@ -3324,12 +3576,12 @@ def run_test(args: argparse.Namespace) -> int:
             )
             defender_cli_detail = (
                 "Xyldara Defender CLI: signed signature database (3 rules: pattern, test-file hash, EICAR "
-                "hash) and signed integrity baseline (28 files) verified; clean scan 1 file (rc 0) as root "
+                "hash) and signed integrity baseline (29 files) verified; clean scan 1 file (rc 0) as root "
                 "and as xyldara; bad scan found 2 threats (XYD-TEST-HASH, XYD-TEST-MARKER; rc 4, JSON scan "
                 "too); non-root scan --quarantine refused (rc 3, files kept); root scan --quarantine moved "
                 "both files (mode 600 in a 0700 directory); restore returned marker.txt (rc 0, second "
                 "restore rc 3); delete removed hash.txt; tampered /usr/lib/os-release detected (ok=0 "
-                "checked=28 mismatches=1, rc 4) and the restored file verified again; a tampered "
+                "checked=29 mismatches=1, rc 4) and the restored file verified again; a tampered "
                 "signatures.json was refused (rc 3); the audit log records scan, quarantine, restore, "
                 "delete, and integrity events; unknown command and missing scan path exited 2, missing "
                 "quarantine id exited 3"
@@ -3374,7 +3626,7 @@ def run_test(args: argparse.Namespace) -> int:
                 return log
 
             defender_ready_re = re.compile(
-                r"^XYLDARA_DEFENDER_READY version=0\.1\.0 signatureRules=3 integrityFiles=28 "
+                r"^XYLDARA_DEFENDER_READY version=0\.1\.0 signatureRules=3 integrityFiles=29 "
                 r"scanPath=/home/xyldara/defender-demo\r?$", re.M)
             defender_log_ready = (defender_wait_log(lambda t: defender_ready_re.search(t) is not None, 25.0)
                                   if defender_proc else "")
@@ -3482,7 +3734,7 @@ def run_test(args: argparse.Namespace) -> int:
             defender_i_ppm = artifacts / "xyldara-defender-integrity.ppm"
             defender_i_png = artifacts / "xyldara-defender-integrity.png"
             defender_i_re = re.compile(
-                r"^XYLDARA_DEFENDER_INTEGRITY ok=1 checked=28 mismatches=0 missing=0\r?$", re.M)
+                r"^XYLDARA_DEFENDER_INTEGRITY ok=1 checked=29 mismatches=0 missing=0\r?$", re.M)
             qmp_mouse(936, 190)
             defender_log_i = (defender_wait_log(lambda t: defender_i_re.search(t) is not None, 20.0)
                               if defender_gui_r_ok else "")
@@ -3530,7 +3782,7 @@ def run_test(args: argparse.Namespace) -> int:
                 f"hash.txt to quarantine (id {defender_qid}, row 1 button red {defender_q_red1}, green status "
                 f"{defender_q_green}, diff {defender_q_diff:.1%}); Restore (1054,294) returned hash.txt to the scan "
                 f"folder (green status {defender_r_green}, diff {defender_r_diff:.1%}); Integrity check (936,190) "
-                f"printed ok=1 checked=28 (green status {defender_i_green}, footer changed pixels "
+                f"printed ok=1 checked=29 (green status {defender_i_green}, footer changed pixels "
                 f"{defender_i_changed}); Alt+F4 closed the window and returned to the desktop "
                 f"(diff {defender_back_diff:.1%})"
                 if defender_gui_ok else
@@ -4484,6 +4736,198 @@ def run_test(args: argparse.Namespace) -> int:
                 f"back_diff={security_back_diff:.1%}"
             )
             check(names[89], security_gui_ok, security_gui_detail)
+
+            # ---- Xyldara Recovery 0.1 CLI check: recovery diagnostics (boot
+            # mode, live root, memory, components, trusted keys, Defender
+            # database and integrity, security sysctl baseline, enabled
+            # network services), report export, non-root run, usage errors.
+            recovery_files_out = strip_ansi(run_cmd(
+                "echo; xyldara-recovery version; echo recovery_version_rc=$?; "
+                "test -x /usr/local/bin/xyldara-recovery && test -L /usr/local/bin/yee-recovery && "
+                "test -f /run/archiso/bootmnt/loader/entries/02-xyldara-recovery.conf && "
+                "grep -q 'XYLDARA OS Recovery' /run/archiso/bootmnt/loader/entries/02-xyldara-recovery.conf && "
+                "grep -q 'xyldara.recovery=1' /run/archiso/bootmnt/loader/entries/02-xyldara-recovery.conf && "
+                "grep -q 'sort-key 02' /run/archiso/bootmnt/loader/entries/02-xyldara-recovery.conf && "
+                "echo recovery_files=yes || echo recovery_files=no; echo RECOVERY_FILES_END",
+                "RECOVERY_FILES_END", timeout=15.0))
+            recovery_info_out = strip_ansi(run_cmd(
+                "echo; xyldara-recovery info --json; echo; echo RECOVERY_INFO_END",
+                "RECOVERY_INFO_END", timeout=30.0))
+            recovery_info = extract_json(recovery_info_out)
+            recovery_diag_out = strip_ansi(run_cmd(
+                "echo; xyldara-recovery diagnose --json; echo recovery_diag_rc=$?; echo; echo RECOVERY_DIAG_END",
+                "RECOVERY_DIAG_END", timeout=60.0))
+            recovery_diag = extract_json(recovery_diag_out)
+            recovery_text_out = strip_ansi(run_cmd(
+                "echo; xyldara-recovery report; echo recovery_text_rc=$?; echo RECOVERY_TEXT_END",
+                "RECOVERY_TEXT_END", timeout=60.0))
+            recovery_export_out = strip_ansi(run_cmd(
+                "echo; rm -rf /tmp/xyldara-recovery-test; xyldara-recovery export /tmp/xyldara-recovery-test; "
+                "echo recovery_export_rc=$?; ls /tmp/xyldara-recovery-test; echo ---; "
+                "cat /tmp/xyldara-recovery-test/recovery-report.json; echo; echo ---; "
+                "cat /tmp/xyldara-recovery-test/recovery-report.txt; echo RECOVERY_EXPORT_END",
+                "RECOVERY_EXPORT_END", timeout=45.0))
+            recovery_export = extract_json(recovery_export_out)
+            recovery_user_out = strip_ansi(run_cmd(
+                "echo; runuser -l xyldara -c 'xyldara-recovery info --json' > /tmp/xyldara-recovery-user-info.json; "
+                "echo recovery_user_info_rc=$?; "
+                "runuser -l xyldara -c 'xyldara-recovery diagnose --json' > /tmp/xyldara-recovery-user.json 2>/dev/null; "
+                "echo recovery_user_diag_rc=$?; cat /tmp/xyldara-recovery-user.json; echo; "
+                "rm -f /tmp/xyldara-recovery-user-info.json /tmp/xyldara-recovery-user.json; "
+                "rm -rf /tmp/xyldara-recovery-test; "
+                "xyldara-recovery bogus >/dev/null 2>&1; echo recovery_bogus_rc=$?; "
+                "xyldara-recovery report --bogus >/dev/null 2>&1; echo recovery_badopt_rc=$?; "
+                "xyldara-recovery diagnose --bogus >/dev/null 2>&1; echo recovery_baddiag_rc=$?; "
+                "xyldara-recovery export >/dev/null 2>&1; echo recovery_nodir_rc=$?; "
+                "runuser -l xyldara -c 'xyldara-recovery export /root/xyldara-recovery-denied' >/dev/null 2>&1; "
+                "echo recovery_denied_rc=$?; echo RECOVERY_USER_END", "RECOVERY_USER_END", timeout=60.0))
+            recovery_user = extract_json(recovery_user_out)
+            recovery_expected = {
+                "boot_mode": "system", "live_root": "system", "memory": "system",
+                "components": "files", "desktop_config": "files", "trusted_keys": "files",
+                "defender_db": "integrity", "integrity": "integrity",
+                "security_baseline": "config", "network_services": "config",
+            }
+            recovery_files_ok = (
+                has_output_line(recovery_files_out, "xyldara-recovery 0.1.0 (Xyldara Recovery, XYLDARA OS)")
+                and has_output_line(recovery_files_out, "recovery_version_rc=0")
+                and has_output_line(recovery_files_out, "recovery_files=yes")
+            )
+            recovery_info_ok = False
+            if isinstance(recovery_info, dict):
+                r_tool = recovery_info.get("tool") if isinstance(recovery_info.get("tool"), dict) else {}
+                r_sys = recovery_info.get("system") if isinstance(recovery_info.get("system"), dict) else {}
+                recovery_info_ok = (
+                    recovery_info.get("ok") is True
+                    and r_tool.get("name") == "Xyldara Recovery"
+                    and r_tool.get("version") == "0.1.0"
+                    and r_tool.get("preview") is True
+                    and r_tool.get("read_only") is True
+                    and r_tool.get("local_only") is True
+                    and r_sys.get("mode") == "normal"
+                    and r_sys.get("recovery") is False
+                    and "archisobasedir=xyldara" in str(r_sys.get("cmdline", ""))
+                    and "xyldara.recovery=1" not in str(r_sys.get("cmdline", ""))
+                    and r_sys.get("hostname") == "xyldara-live"
+                    and r_sys.get("architecture") == "x86_64"
+                    and bool(str(r_sys.get("kernel", "")))
+                    and "XYLDARA OS" in str(r_sys.get("os", ""))
+                    and isinstance(r_sys.get("memory_total_mib"), int) and r_sys["memory_total_mib"] >= 1024
+                    and isinstance(r_sys.get("memory_available_mib"), int) and r_sys["memory_available_mib"] >= 256
+                    and r_sys.get("root_filesystem") == "overlay"
+                    and isinstance(r_sys.get("uptime_seconds"), int) and r_sys["uptime_seconds"] >= 0
+                )
+            recovery_checks = {}
+            recovery_diag_ok = False
+            if isinstance(recovery_diag, dict):
+                rc_checks = recovery_diag.get("checks") if isinstance(recovery_diag.get("checks"), list) else []
+                recovery_checks = {c.get("name"): c for c in rc_checks if isinstance(c, dict)}
+                r_tool = recovery_diag.get("tool") if isinstance(recovery_diag.get("tool"), dict) else {}
+                recovery_diag_ok = (
+                    recovery_diag.get("ok") is True
+                    and recovery_diag.get("passed") == 10
+                    and recovery_diag.get("failed") == 0
+                    and float(recovery_diag.get("duration_ms", 0)) > 0
+                    and r_tool.get("name") == "Xyldara Recovery"
+                    and set(recovery_checks) == set(recovery_expected)
+                    and has_output_line(recovery_diag_out, "recovery_diag_rc=0")
+                    and all(
+                        recovery_checks[n].get("ok") is True
+                        and recovery_checks[n].get("category") == cat
+                        and isinstance(recovery_checks[n].get("label"), str)
+                        and bool(recovery_checks[n].get("label"))
+                        and isinstance(recovery_checks[n].get("detail"), str)
+                        and bool(recovery_checks[n].get("detail"))
+                        for n, cat in recovery_expected.items()
+                    )
+                    and recovery_checks["boot_mode"].get("detail") == "normal"
+                    and recovery_checks["live_root"].get("detail") == "overlay on squashfs"
+                    and re.search(r"^\d+ MiB available$", str(recovery_checks["memory"].get("detail", ""))) is not None
+                    and recovery_checks["components"].get("detail") == "13 binaries"
+                    and recovery_checks["desktop_config"].get("detail") == "4 files"
+                    and recovery_checks["trusted_keys"].get("detail") == "3 public keys"
+                    and recovery_checks["defender_db"].get("detail") == "3 rules, 29 files"
+                    and recovery_checks["integrity"].get("detail") == "29 files verified"
+                    and recovery_checks["security_baseline"].get("detail") == "kptr_restrict=1"
+                    and recovery_checks["network_services"].get("detail") == "3 units enabled"
+                )
+            if isinstance(recovery_export, dict) and recovery_export.get("ok") is True:
+                (artifacts / "xyldara-recovery-report.json").write_text(
+                    json.dumps(recovery_export, indent=2) + "\n")
+            recovery_text_ok = (
+                has_output_line(recovery_text_out, 'XYLDARA_RECOVERY_INFO name="Xyldara Recovery" version=0.1.0')
+                and re.search(r'^XYLDARA_RECOVERY_SYSTEM hostname=xyldara-live kernel=\S+ arch=x86_64 mode=normal '
+                              r'os="[^"]+" memory_total_mib=\d+ memory_available_mib=\d+ root=overlay\r?$',
+                              recovery_text_out, re.M) is not None
+                and len(re.findall(r'^XYLDARA_RECOVERY_CHECK name=', recovery_text_out, re.M)) == 10
+                and has_output_line(recovery_text_out, 'XYLDARA_RECOVERY_CHECK name=boot_mode category=system state=pass detail="normal"')
+                and has_output_line(recovery_text_out, 'XYLDARA_RECOVERY_CHECK name=integrity category=integrity state=pass detail="29 files verified"')
+                and has_output_line(recovery_text_out, 'XYLDARA_RECOVERY_CHECK name=network_services category=config state=pass detail="3 units enabled"')
+                and re.search(r'^XYLDARA_RECOVERY_REPORT ok=1 passed=10 failed=0 duration_ms=[\d.]+\r?$',
+                              recovery_text_out, re.M) is not None
+                and has_output_line(recovery_text_out, "recovery_text_rc=0")
+            )
+            recovery_export_ok = False
+            if isinstance(recovery_export, dict):
+                ex_tool = recovery_export.get("tool") if isinstance(recovery_export.get("tool"), dict) else {}
+                ex_sys = recovery_export.get("system") if isinstance(recovery_export.get("system"), dict) else {}
+                recovery_export_ok = (
+                    recovery_export.get("ok") is True
+                    and recovery_export.get("passed") == 10
+                    and recovery_export.get("failed") == 0
+                    and ex_tool.get("name") == "Xyldara Recovery"
+                    and ex_sys.get("mode") == "normal"
+                    and has_output_line(recovery_export_out, "recovery_export_rc=0")
+                    and has_output_line(recovery_export_out, "XYLDARA_RECOVERY_EXPORT dir=/tmp/xyldara-recovery-test files=2")
+                    and "recovery-report.json" in recovery_export_out
+                    and "recovery-report.txt" in recovery_export_out
+                    and 'XYLDARA_RECOVERY_INFO name="Xyldara Recovery" version=0.1.0' in recovery_export_out
+                    and 'XYLDARA_RECOVERY_CHECK name=integrity category=integrity state=pass detail="29 files verified"' in recovery_export_out
+                    and re.search(r'^XYLDARA_RECOVERY_REPORT ok=1 passed=10 failed=0 duration_ms=[\d.]+\r?$',
+                                  recovery_export_out, re.M) is not None
+                )
+            recovery_user_ok = False
+            if isinstance(recovery_user, dict):
+                rc_u = {c.get("name"): c for c in recovery_user.get("checks", []) if isinstance(c, dict)}
+                recovery_user_ok = (
+                    recovery_user.get("ok") is True
+                    and recovery_user.get("passed") == 10
+                    and recovery_user.get("failed") == 0
+                    and len(rc_u) == 10
+                    and isinstance(recovery_user.get("tool"), dict)
+                    and recovery_user["tool"].get("name") == "Xyldara Recovery"
+                    and has_output_line(recovery_user_out, "recovery_user_info_rc=0")
+                    and has_output_line(recovery_user_out, "recovery_user_diag_rc=0")
+                )
+            recovery_usage_ok = (
+                has_output_line(recovery_user_out, "recovery_bogus_rc=2")
+                and has_output_line(recovery_user_out, "recovery_badopt_rc=2")
+                and has_output_line(recovery_user_out, "recovery_baddiag_rc=2")
+                and has_output_line(recovery_user_out, "recovery_nodir_rc=2")
+                and has_output_line(recovery_user_out, "recovery_denied_rc=3")
+            )
+            recovery_cli_ok = (
+                recovery_files_ok and recovery_info_ok and recovery_diag_ok and recovery_text_ok
+                and recovery_export_ok and recovery_user_ok and recovery_usage_ok
+            )
+            if recovery_cli_ok:
+                _rs = recovery_info["system"]
+                _rd = {n: recovery_checks[n]["detail"] for n in recovery_expected}
+                recovery_cli_detail = (
+                    f"Xyldara Recovery CLI: 10 checks passed in {recovery_diag['duration_ms']} ms in normal mode "
+                    f"({_rd['live_root']}, {_rs['memory_available_mib']} MiB available, {_rd['components']}, "
+                    f"{_rd['desktop_config']}, {_rd['trusted_keys']}, {_rd['defender_db']}, {_rd['integrity']}, "
+                    f"{_rd['security_baseline']}, {_rd['network_services']}); boot entry 02-xyldara-recovery.conf "
+                    f"present on the ISO; export wrote 2 files; non-root xyldara diagnose 10/10; usage errors "
+                    f"exit 2 and a non-root export to /root fails with exit 3"
+                )
+            else:
+                recovery_cli_detail = (
+                    f"Xyldara Recovery CLI mismatch: files={recovery_files_ok} info={recovery_info_ok} "
+                    f"diag={recovery_diag_ok} text={recovery_text_ok} export={recovery_export_ok} "
+                    f"user={recovery_user_ok} usage={recovery_usage_ok}"
+                )
+            check(names[90], recovery_cli_ok, recovery_cli_detail)
 
             # Start launcher search box: F10 opens the launcher with the search
             # field focused (screen box 342..937, 628..659). Typing "fil"
@@ -7845,7 +8289,18 @@ def run_test(args: argparse.Namespace) -> int:
             po_panel_png = artifacts / "xyldara-power-panel-poweroff.png"
             poweroff_ok = False
             poweroff_detail = "Power panel Restart check not passed"
+            recovery_oneshot_rc = 1
             if restart_ok:
+                # Mark the recovery boot entry as the one-shot next boot in the
+                # OVMF variables; the recovery check later boots the same ISO
+                # with these variables and must come up in recovery mode.
+                oneshot_out = strip_ansi(run_cmd(
+                    "echo; bootctl set-oneshot 02-xyldara-recovery.conf; echo recovery_oneshot_rc=$?; "
+                    "ls /sys/firmware/efi/efivars 2>/dev/null | grep -c LoaderEntryOneShot; "
+                    "echo RECOVERY_ONESHOT_END", "RECOVERY_ONESHOT_END", timeout=10.0))
+                m_one = re.search(r"^recovery_oneshot_rc=(\d+)", oneshot_out, re.M)
+                oneshot_loaded = re.search(r"^1\r?$", oneshot_out, re.M) is not None
+                recovery_oneshot_rc = 0 if (m_one and m_one.group(1) == "0" and oneshot_loaded) else 1
                 qmp_mouse(814, 749)  # Power button in the dock
                 time.sleep(0.9)
                 panel_open, panel_diff = grab(po_panel_ppm, po_panel_png, ppm, 0.02)
@@ -7882,6 +8337,21 @@ def run_test(args: argparse.Namespace) -> int:
                         )
             check(names[70], poweroff_ok,
                   poweroff_detail if poweroff_ok else f"Power off failed ({poweroff_detail})")
+
+            # Xyldara Recovery boot: the power-off left the OVMF variables with
+            # LoaderEntryOneShot=02-xyldara-recovery.conf, so a second QEMU boot
+            # of the same ISO starts the recovery entry: kernel cmdline
+            # xyldara.recovery=1, tty1 text recovery console instead of the
+            # login manager and desktop, serial shell for diagnostics.
+            recovery_boot_ok = False
+            recovery_boot_detail = "Power off or the recovery one-shot entry was not ready"
+            if restart_ok and poweroff_ok and recovery_oneshot_rc == 0 and proc.poll() is not None:
+                recovery_boot_ok, recovery_boot_detail = run_recovery_boot(
+                    qemu, iso, ovmf_dir, use_kvm, vars_path, artifacts)
+            elif proc.poll() is None:
+                recovery_boot_detail = "first VM still running; recovery boot skipped"
+            check(names[91], recovery_boot_ok,
+                  recovery_boot_detail if recovery_boot_ok else f"Xyldara Recovery boot failed ({recovery_boot_detail})")
         else:
             for name in names[2:]:
                 check(name, False, "serial shell not ready")

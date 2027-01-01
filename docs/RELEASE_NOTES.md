@@ -216,7 +216,7 @@ the multi-user session picker, and per-user settings.
   test rules (`XYD-TEST-MARKER` pattern, `XYD-TEST-HASH` SHA-256, `XYD-EICAR`
   SHA-256). A rule-less or tampered database is refused (exit 3).
 - Signed integrity baseline: `/usr/share/xyldara/defender/integrity.sha256`
-  (+ `.sig`) lists SHA-256 hashes for 28 key XYLDARA OS files (main
+  (+ `.sig`) lists SHA-256 hashes for 29 key XYLDARA OS files (main
   binaries, `/usr/lib/os-release`, browser/Defender config, store repo
   index and keys, Defender QML, AI CLI/backend/QML, perf binary/QML,
   security binary/QML). `integrity` reports
@@ -243,7 +243,7 @@ the multi-user session picker, and per-user settings.
   list|restore|delete`, and `log [--json] [count]`. Exit codes: 0 ok, 2
   usage, 3 operation failed or untrusted signature, 4 detection found.
 - Limits: 3-rule test signature database (not a malware feed, no update
-  service), plain ASCII pattern matching in files up to 4 MiB, 28-file
+  service), plain ASCII pattern matching in files up to 4 MiB, 29-file
   baseline, RAM-only quarantine/log/state on the live ISO, root needed for
   quarantine changes, no firewall UI, real-time protection, scheduled or
   boot-time scan, delete button in the window, or Start launcher row.
@@ -355,17 +355,44 @@ the multi-user session picker, and per-user settings.
   addresses and reads TCP listeners; no Start launcher row.
   Details: [SECURITY.md](SECURITY.md).
 
+### Xyldara Recovery 0.1 preview (0.9.0 roadmap item)
+
+- Recovery boot entry: second systemd-boot entry `XYLDARA OS Recovery 0.1
+  (UEFI)` (`02-xyldara-recovery.conf`, sort key 02) boots the live ISO with
+  `xyldara.recovery=1`; `bootctl set-oneshot 02-xyldara-recovery.conf`
+  selects it for the next boot.
+- Recovery mode: `/root/.bash_profile` starts `xyldara-recovery console` on
+  tty1 instead of `xyldara-login`; the login manager and desktop do not
+  start. The serial console stays a root shell.
+- `xyldara-recovery` (Qt 6 Core, `/usr/local/bin`, `yee-recovery` alias): 10
+  read-only recovery checks in four groups: system (boot mode, live root
+  overlay, available memory), files (13 components, 4 desktop/login config
+  files, trusted keys), integrity (Defender database, Defender baseline of
+  29 files verified), and config (security sysctl baseline, 3 enabled
+  network units).
+- CLI: `xyldara-recovery version`, `info [--json]`, `diagnose [--json]`,
+  `report [--json]`, `export <dir>`, `console`. Exit codes: 0 ok, 2 usage,
+  3 operation failed, 4 check failure.
+- Text console (tty1): numbered menu (system information, diagnostics,
+  Defender integrity, export to `/tmp/xyldara-recovery-report`, root shell,
+  reboot, power off), line-based input, syslog + `/dev/kmsg` marker
+  `XYLDARA_RECOVERY_CONSOLE_READY mode=recovery version=0.1.0 checks=10`.
+- Limits: read-only diagnostics only (no installer, disk repair, backup, or
+  restore); 10 fixed checks; text console only (no graphical window, not in
+  the Start launcher); manual real-hardware boot-menu selection and a
+  non-root console are not tested. Details: [RECOVERY.md](RECOVERY.md).
+
 ### Tests
 
 See [BUILD.md](BUILD.md) for the detailed 0.7.0 test record. The build with
 the XYR 0.1 preview, the Xyldara Store 0.1 preview, the Xyldara Browser 0.1
 preview, the Xyldara Defender 0.1 preview, the Xyldara AI OS integration 0.1
 preview, the Xyldara Performance 0.1 preview, the Xyldara Security 0.1
-preview, and the QEMU/OVMF test run
-(**90/90 checks in 1332.66 s**) are recorded in
+preview, the Xyldara Recovery 0.1 preview, and the QEMU/OVMF test run
+(**92/92 checks in 1399.9 s**) are recorded in
 `docs/test-evidence/linux-iso-boot-0.7.0.json` and
 `docs/test-evidence/linux-iso-boot-0.7.0-serial.log` (ISO SHA-256
-`3f9b7e67ad55968521750ba1448601d5bc7f206c6abea7ed107e72f9fc21d76d`). The run
+`0c6454443a838a79df0726cee5474e472c5c4106779fc5da928dcf3ea8ba7c7c`). The run
 includes the XYR checks (verification, sandbox, permissions, non-root,
 desktop sample, authoring CLI) and the two Store checks: the Store CLI
 (signed live and temporary repositories, text/JSON catalog, non-root
@@ -396,7 +423,13 @@ window (boot and system facts, **Run benchmarks** fills all 8 rows with OK
 badges, Alt+F4), and the two Security checks: the Security CLI (version,
 JSON info, 14 security checks all pass, text report, non-root report with
 two shadow failures, usage errors) and the Security window (system facts,
-14 check rows, **Run audit** fills PASS badges, Alt+F4). Performance
+14 check rows, **Run audit** fills PASS badges, Alt+F4), and the two
+Recovery checks: the Recovery CLI (version, JSON info, 10 checks pass in
+normal mode, text report, export, non-root diagnose, usage errors) and the
+Recovery boot (systemd-boot one-shot entry, xyldara.recovery=1, tty1
+recovery console, no desktop processes, choice 2 + Enter, power off).
+Recovery screenshots: `docs/screenshots/xyldara-recovery-console-0.7.0.png`
+and `docs/screenshots/xyldara-recovery-diagnostics-0.7.0.png`; Performance
 screenshots: `docs/screenshots/xyldara-perf-0.7.0.png`,
 `docs/screenshots/xyldara-perf-run-0.7.0.png`, and
 `docs/screenshots/xyldara-perf-desktop-back-0.7.0.png`; Security
@@ -448,7 +481,7 @@ and `xyldara-store-removed-0.7.0.png`; Browser screenshots:
   non-root browser sessions are not tested in QEMU.
 - Xyldara Defender 0.1: the live signature database is a 3-rule test set
   (no malware feed or update service); pattern rules are plain ASCII
-  substrings in files up to 4 MiB; the integrity baseline covers 28 files;
+  substrings in files up to 4 MiB; the integrity baseline covers 29 files;
   quarantine, log, and state are RAM-only on the live ISO; quarantine changes
   need root; there is no firewall UI, real-time protection, scheduled or
   boot-time scan, delete button in the window, or Start launcher row. The

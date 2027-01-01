@@ -99,6 +99,7 @@ files=(
     usr/share/xyldara/perf/main.qml
     usr/local/bin/xyldara-security
     usr/share/xyldara/security/main.qml
+    usr/local/bin/xyldara-recovery
 )
 for f in "${files[@]}"; do
     if [ ! -f "$AIROOT/$f" ]; then

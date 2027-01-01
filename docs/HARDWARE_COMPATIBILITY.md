@@ -21,11 +21,11 @@ Status date: 2027-01-01. Only tested configurations are listed as verified.
 ## QEMU hardware profile matrix (2027-01-01)
 
 `tests/test-hw-matrix.py` boots the 0.7.0 ISO in 8 QEMU hardware profiles
-and passed **8/8 profiles in 406.62 s** (QEMU 8.2.2, KVM, OVMF 2024.02):
+and passed **8/8 profiles in 506.54 s** (QEMU 8.2.2, KVM, OVMF 2024.02):
 q35 baseline (1536 MiB, 2 vCPU), 1024 MiB (945 MiB visible), 2048 MiB
 (1951 MiB), 1 vCPU, i440FX `pc` (IDE CD-ROM, `ens3`), virtio-scsi CD-ROM,
 std VGA + Intel `e1000` (`bochs-drm`, `e1000`), and TCG `qemu64` (boot
-103.7 s, login screen 164.6 s). Each profile passed 21 checks: boot marker,
+147.8 s, login screen 226.5 s). Each profile passed 21 checks: boot marker,
 serial shell, kernel cmdline, `xyldara-hwd --json` facts (DMI product, CPU
 cores, memory, GPU, storage, NIC, HDA audio, microcode, linux-firmware),
 `xyldara-hwd.service`, 0 failed units, DHCP, `XYLDARA_LOGIN_READY`,

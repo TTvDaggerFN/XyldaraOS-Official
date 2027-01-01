@@ -239,11 +239,11 @@ stay in memory; the history summary comes from the history file.
 
 The 0.7.0 QEMU/OVMF test `tests/test-iso-boot.py` has three Xyldara Security
 checks (`names[88]`, `names[89]`, and `names[92]`); all three passed in the
-97/97 run (`1451.1 s`, ISO SHA-256 `36a7f2da2319724318bd2d6d011d40914c82356332b60a80982dcac79d620eb6`):
+97/97 run (`1482.4 s`, ISO SHA-256 `a00ef94355f6035aaf9b7076e38a9cc969a6749c2081aa9ef310c116d8f6995d`):
 
 1. **CLI check** (run from the serial root shell):
 
-   Xyldara Security CLI: 14 checks passed in 11.2 ms on 2 login accounts (UID 0:
+   Xyldara Security CLI: 14 checks passed in 22 ms on 2 login accounts (UID 0:
    root), 15 SUID/SGID binaries, 3 trusted keys: yescrypt, shadow mode 600,
    root, 0 files, mode 700, xyldara, kernel value 2/value 1/value 1, listeners
    2 non-loopback (5355), no sshd binary; non-root report: 12 passed, 2 shadow

@@ -54,7 +54,12 @@ The installed system:
   `XYLDARA OS 0.7.0 (installed)`;
 - keeps the live image's accounts, passwords, and services (`root` /
   `xyldara`, `xyldara` / `xyldarauser`, the preview credentials). There is no
-  user or password setup in 0.1.
+  user or password setup in 0.1;
+- shows its own login screen hint, `Installed system · preview accounts ·
+  root: xyldara · xyldara: xyldarauser`, instead of the live-image hint
+  `Developer preview live image · ...`. The hint is chosen from the manifest
+  `/etc/xyldara/install.json`: `XYLDARA_LOGIN_READY` logs `image=installed` on
+  the installed system and `image=live` on the live ISO.
 
 ### Partition UUID formats
 
@@ -191,11 +196,12 @@ and three checks (97 checks in total):
    machine-id, no `/run/archiso`), checks `/etc/xyldara/install.json`, the
    services (`getty@tty1`, `xyldara-hwd`, `NetworkManager`,
    `systemd-resolved`, `seatd`, the security audit timer, no failed units,
-   the login manager ready), takes a tty1 screendump (login screen), and
-   powers off cleanly.
+   the login manager ready), checks that the login screen hint is the
+   installed label (`XYLDARA_LOGIN_READY ... image=installed`), takes a tty1
+   screendump (login screen), and powers off cleanly.
 
-Recorded result (2027-01-01, 97/97 checks passed in 1451.1 s, ISO SHA-256
-`36a7f2da2319724318bd2d6d011d40914c82356332b60a80982dcac79d620eb6`):
+Recorded result (2027-01-01, 97/97 checks passed in 1482.4 s, ISO SHA-256
+`a00ef94355f6035aaf9b7076e38a9cc969a6749c2081aa9ef310c116d8f6995d`):
 
 - **Installer CLI** (`names[94]`): `info --json` reported `version=0.1.0`,
   live rootfs ready, root, UEFI, boot medium `/dev/sr0`, kernel
@@ -212,33 +218,34 @@ Recorded result (2027-01-01, 97/97 checks passed in 1451.1 s, ISO SHA-256
   `/dev/vda` 8.0 GiB, 12 steps pending, green status 1272 pixels, diff 26.5%
   vs the desktop); **Install XYLDARA OS** opened the confirmation dialog
   (red Erase and install button pixels 7251, diff 41.2%, no `START`
-  marker); **Cancel** returned to the plan (diff 0.6%, no `START` marker);
+  marker); **Cancel** returned to the plan (diff 0.5%, no `START` marker);
   **Install XYLDARA OS** then **Erase and install** ran 12/12 steps in
-  52.0 s (footer green 1829, step pixels changed 4953, footer pixels
-  changed 3517), root UUID `ebdd7a11-d10c-46b0-aa75-68f1c65da3fc`, ESP UUID
-  `8370-ADC2`; the report JSON and the on-disk check passed (ext4 root
+  55.3 s (footer green 1829, step pixels changed 4953, footer pixels
+  changed 3517), root UUID `dd02b083-3700-447a-ba30-4857cdb060a7`, ESP UUID
+  `F01E-F3F9`; the report JSON and the on-disk check passed (ext4 root
   mounted read-only with hostname `xyldara`, fstab UUID lines for root and
   ESP, archiso hook config removed, new machine-id, initramfs, systemd-boot,
   kernel, loader entry, manifest); Alt+F4 closed the window and returned to
   the desktop (diff 0.0%).
 - **Installed boot** (`names[96]`): the target disk alone with fresh OVMF
   variables (no ISO) booted through systemd-boot; cmdline `initrd=\xyldara\
-  initramfs-linux.img root=UUID=ebdd7a11-d10c-46b0-aa75-68f1c65da3fc rw
+  initramfs-linux.img root=UUID=dd02b083-3700-447a-ba30-4857cdb060a7 rw
   console=tty0 console=ttyS0,115200 quiet loglevel=3`; `/dev/vda2` ext4,
   `/efi` vfat, hostname `xyldara`, new 32-character machine-id, no
   `/run/archiso`; `/etc/xyldara/install.json` matched; services
   `getty@tty1`, `xyldara-hwd`, `NetworkManager`, `systemd-resolved`,
   `seatd`, and `xyldara-security-audit.timer` active, 0 failed units, login
-  manager ready=2, login processes=4; tty1 login screen screendump bright
-  pixels 12182, diff 55.4% vs the live desktop; serial poweroff exit 0 in
-  2.0 s.
+  manager ready=2, login processes=4; login screen hint label `installed`
+  (`XYLDARA_LOGIN_READY ... image=installed`, not `image=live`); tty1 login
+  screen screendump bright pixels 12487, diff 55.5% vs the live desktop;
+  serial poweroff exit 0 in 1.8 s.
 
 Evidence and screenshots:
 
 - `docs/test-evidence/linux-iso-boot-0.7.0.json` (all 97 checks) and
   `docs/test-evidence/linux-iso-boot-0.7.0-serial.log`.
 - `docs/test-evidence/installer-0.7.0.json` (the installer report JSON from
-  the window install: 12/12 steps, duration_ms 51970.2).
+  the window install: 12/12 steps, duration_ms 55343.0).
 - `docs/screenshots/xyldara-installer-0.7.0.png`: the window on the root
   desktop with the `/dev/vda` `disk · 8.0 GiB` row (green `READY` badge,
   `selected target`), the install plan, 12 pending steps, and the green
@@ -250,7 +257,10 @@ Evidence and screenshots:
   all 12 steps `OK`, **Install again**, and the green footer `XYLDARA OS is
   installed on /dev/vda. Remove the live medium and boot from the disk.`
 - `docs/screenshots/xyldara-installed-login-0.7.0.png`: the tty1 login screen
-  of the installed system booted from the target disk.
+  of the installed system booted from the target disk, with the hint
+  `Installed system · preview accounts · root: xyldara · xyldara:
+  xyldarauser` (the live ISO keeps `Developer preview live image · root:
+  xyldara · xyldara: xyldarauser`).
 
 ## Limits (0.1 preview)
 

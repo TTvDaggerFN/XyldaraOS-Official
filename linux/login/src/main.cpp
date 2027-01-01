@@ -13,6 +13,9 @@
 // is checked with PAM and written to the result file ("ok" and "user=NAME")
 // so xyldara-login can start xyldara-session as that account. The screen is drawn
 // with QPainter into wl_shm buffers, so it needs no GPU and no extra toolkit.
+// The login screen hint names the image: the live ISO shows "Developer preview
+// live image", and an installed system (manifest /etc/xyldara/install.json)
+// shows "Installed system".
 // Pointer input uses wl_pointer: a click on a user chip selects the account
 // and focuses the password field, a click on the password field focuses it
 // (red ring and blinking caret), a click outside unfocuses it, and typing is
@@ -78,6 +81,7 @@ struct ShmBuffer {
 
 struct State {
     bool loginMode = false;
+    bool installed = false;   // /etc/xyldara/install.json exists (installed system)
     QString resultPath;
 
     wl_display *display = nullptr;
@@ -479,14 +483,17 @@ void drawLockScreen(QImage &img, const State &s, const QDateTime &now, QRectF *f
         y += fm.height() + 16;
     }
 
-    // Developer preview hint on the login screen only (not on the lock screen).
+    // Image hint on the login screen only (not on the lock screen). The live
+    // ISO names the live image; an installed system names the installed
+    // system (both keep the preview accounts).
     if (s.loginMode) {
         QFont hint(QString::fromLatin1(family));
         hint.setPixelSize(11);
         hint.setWeight(QFont::DemiBold);
         p.setFont(hint);
-        const QString text = QStringLiteral(
-            "Developer preview live image  ·  root: xyldara  ·  xyldara: xyldarauser");
+        const QString text = s.installed
+            ? QStringLiteral("Installed system  ·  preview accounts  ·  root: xyldara  ·  xyldara: xyldarauser")
+            : QStringLiteral("Developer preview live image  ·  root: xyldara  ·  xyldara: xyldarauser");
         const int tw = QFontMetrics(hint).horizontalAdvance(text) + 30;
         const QRectF r((w - tw) / 2.0, y, tw, 28);
         p.setPen(QPen(QColor("#343B46"), 1));
@@ -1046,6 +1053,9 @@ int main(int argc, char **argv)
 
     struct passwd *pw = getpwuid(getuid());
     st.user = pw ? QString::fromLocal8Bit(pw->pw_name) : QString::number(getuid());
+    // The installer writes /etc/xyldara/install.json to the target root; the
+    // live ISO has no such file. xyldara-welcome uses the same marker.
+    st.installed = QFileInfo::exists(QStringLiteral("/etc/xyldara/install.json"));
     if (st.loginMode) {
         st.accounts = loginAccounts();
         const int current = st.accounts.indexOf(st.user);
@@ -1150,7 +1160,8 @@ int main(int argc, char **argv)
                     if (st.loginMode) {
                         logLine("XYLDARA_LOGIN_READY version=" + QByteArray(kVersion)
                                 + " mode=login compositor=labwc user=" + user
-                                + " accounts=" + st.accounts.join(QLatin1Char(',')).toLatin1());
+                                + " accounts=" + st.accounts.join(QLatin1Char(',')).toLatin1()
+                                + " image=" + (st.installed ? "installed" : "live"));
                     } else {
                         logLine("XYLDARA_LOCK_ACTIVE version=" + QByteArray(kVersion)
                                 + " mode=lock compositor=labwc user=" + user);

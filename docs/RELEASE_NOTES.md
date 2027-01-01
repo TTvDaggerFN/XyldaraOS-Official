@@ -454,13 +454,18 @@ the multi-user session picker, and per-user settings.
 - `getty.target.wants/getty@tty1.service` is now in the live rootfs, so the
   installed system starts the login manager on tty1 (the live ISO used to
   get this link from systemd's first-boot presets).
+- The installed system's login screen hint reads `Installed system · preview
+  accounts · root: xyldara · xyldara: xyldarauser` (the live ISO keeps
+  `Developer preview live image · ...`). The hint is chosen from
+  `/etc/xyldara/install.json`; `XYLDARA_LOGIN_READY` logs `image=installed`
+  on the installed system and `image=live` on the live ISO.
 - QEMU tests: CLI check (info/disks/plan, GPT plan, refusals), window check
   (ready, confirmation dialog, Cancel, Erase and install, 12/12 steps,
   report JSON, on-disk result, Alt+F4), and installed boot check (the target
   disk alone with fresh OVMF variables: `root=UUID` ext4 root `/dev/vda2`,
   vfat `/efi`, hostname `xyldara`, new machine-id, no `/run/archiso`,
-  `/etc/xyldara/install.json`, login screen on tty1, services active, clean
-  power-off).
+  `/etc/xyldara/install.json`, login screen on tty1 with the installed hint
+  label (`image=installed`), services active, clean power-off).
 - Limits: erases the whole selected disk and writes only the live image's
   contents (no partition UI, encryption, dual boot, swap, custom hostname
   or user setup; the installed system keeps the preview accounts and
@@ -485,11 +490,11 @@ the multi-user session picker, and per-user settings.
   connected, `XYLDARA_LOGIN_READY`, lockscreen and labwc processes, login
   screen screendump (1280x800, 55.9% lit), and clean power-off (rc 0,
   `reboot: Power down`).
-- Result (2027-01-01): **8/8 profiles passed in 406.62 s** with QEMU 8.2.2,
+- Result (2027-01-01): **8/8 profiles passed in 506.54 s** with QEMU 8.2.2,
   KVM, and OVMF 2024.02. Visible memory: 945 MiB at 1024 MiB, 1447-1448 MiB
   at 1536 MiB, 1951 MiB at 2048 MiB; 1 core at 1 vCPU; `bochs-drm` for std
-  VGA; `e1000` for the Intel NIC; `ens3` on i440FX; TCG boot 103.7 s and
-  login screen 164.6 s. Evidence:
+  VGA; `e1000` for the Intel NIC; `ens3` on i440FX; TCG boot 147.8 s and
+  login screen 226.5 s. Evidence:
   `docs/test-evidence/hardware-qemu-matrix-0.7.0.json`. Screenshots:
   `docs/screenshots/xyldara-hw-matrix-q35-stdvga-e1000-0.7.0.png`,
   `docs/screenshots/xyldara-hw-matrix-pc-i440fx-0.7.0.png`, and
@@ -509,11 +514,11 @@ preview, the Xyldara Defender 0.1 preview, the Xyldara AI OS integration 0.1
 preview, the Xyldara Performance 0.2 preview, the Xyldara Security 0.2
 preview, the Xyldara Recovery 0.1 preview, the Xyldara Installer 0.1
 preview, and the QEMU/OVMF test run
-(**97/97 checks in 1451.1 s**) are recorded in
+(**97/97 checks in 1482.4 s**) are recorded in
 `docs/test-evidence/linux-iso-boot-0.7.0.json` and
 `docs/test-evidence/linux-iso-boot-0.7.0-serial.log` (ISO SHA-256
-`36a7f2da2319724318bd2d6d011d40914c82356332b60a80982dcac79d620eb6`). The separate
-hardware matrix run (**8/8 QEMU hardware profiles in 406.62 s**) is recorded
+`a00ef94355f6035aaf9b7076e38a9cc969a6749c2081aa9ef310c116d8f6995d`). The separate
+hardware matrix run (**8/8 QEMU hardware profiles in 506.54 s**) is recorded
 in `docs/test-evidence/hardware-qemu-matrix-0.7.0.json`. The run
 includes the XYR checks (verification, sandbox, permissions, non-root,
 desktop sample, authoring CLI) and the two Store checks: the Store CLI

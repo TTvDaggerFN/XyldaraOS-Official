@@ -289,7 +289,9 @@ builds the experience, services, runtime, and ecosystem.
   stderr and the kernel log (stderr reaches the journal through `logger -t
   xyldara-shell` for both accounts). `xyldara-lockscreen` prints
   `XYLDARA_LOGIN_READY version=0.7.0 mode=login compositor=labwc user=root
-  accounts=root,xyldara` / `XYLDARA_LOGIN_FAILED ... user=<selected>` /
+  accounts=root,xyldara image=live` (`image=installed` on an installed system;
+  the login screen hint reads "Developer preview live image" or "Installed
+  system · preview accounts") / `XYLDARA_LOGIN_FAILED ... user=<selected>` /
   `XYLDARA_LOGIN_SUCCESS ... user=<selected>` in login mode and
   `XYLDARA_LOCK_ACTIVE version=0.7.0 mode=lock compositor=labwc user=root` /
   `XYLDARA_LOCK_FAILED` / `XYLDARA_LOCK_UNLOCKED` in lock mode (stderr and
@@ -515,10 +517,13 @@ builds the experience, services, runtime, and ecosystem.
   `info [--json]`, `disks [--json]`, `plan [--disk DEV] [--json]`, `install
   --disk DEV --confirm-erase DEV [--json]`; exit 0 ok, 2 usage, 3 operation
   failed. `yee-installer` alias, desktop entry `xyldara-installer.desktop`,
-  report JSON `/run/xyldara/installer-report.json`. QEMU tests: CLI check,
+  report JSON `/run/xyldara/installer-report.json`. The installed system's
+  login screen hint reads "Installed system · preview accounts · root:
+  xyldara · xyldara: xyldarauser" (from `/etc/xyldara/install.json`) and
+  `XYLDARA_LOGIN_READY` logs `image=installed`. QEMU tests: CLI check,
   window check, and installed boot check (target disk alone, fresh OVMF
-  variables, `root=UUID` ext4 root, vfat `/efi`, login screen, clean
-  power-off). Limits: erases the whole disk, live rootfs only (no
+  variables, `root=UUID` ext4 root, vfat `/efi`, login screen with the
+  installed label, clean power-off). Limits: erases the whole disk, live rootfs only (no
   encryption, dual boot, swap, custom hostname/user setup, preview accounts
   stay), UEFI only, no Start launcher row, not in the Defender baseline,
   QEMU only. See `docs/INSTALLER.md`.

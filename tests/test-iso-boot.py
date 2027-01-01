@@ -711,6 +711,7 @@ def run_installed_boot(qemu: str, target_img: Path, ovmf_dir: Path, use_kvm: boo
             "echo svc_security_timer=$(systemctl is-active xyldara-security-audit.timer); "
             "echo svc_failed=$(systemctl --failed --no-legend | wc -l); "
             "echo svc_login_procs=$(pgrep -fc 'xyldara-login|xyldara-lockscreen'); "
+            "echo svc_login_image=$(journalctl -b -o cat | grep 'XYLDARA_LOGIN_READY version=0.7.0' | tail -n 1 | sed -n 's/.* image=//p'); "
             "echo INST_SVC_END", "INST_SVC_END", 25.0)) if shell_ok else ""
         services_ok = (
             int(sysval(svc_region, "svc_login_ready") or "0") >= 1
@@ -724,6 +725,8 @@ def run_installed_boot(qemu: str, target_img: Path, ovmf_dir: Path, use_kvm: boo
             and sysval(svc_region, "svc_failed") == "0"
             and int(sysval(svc_region, "svc_login_procs") or "0") >= 1
         )
+        login_image = sysval(svc_region, "svc_login_image")
+        login_label_ok = login_image == "installed"
         shot = None
         shot_png = artifacts / "xyldara-installed-tty1.png"
         shot_ppm = artifacts / "xyldara-installed-tty1.ppm"
@@ -752,7 +755,7 @@ def run_installed_boot(qemu: str, target_img: Path, ovmf_dir: Path, use_kvm: boo
         poweroff_ok = rc == 0 and ("reboot: Power down" in shutdown_log
                                    or "System is powering down" in shutdown_log)
         ok = (booted and banner_ok and shell_ok and cmdline_ok and manifest_ok
-              and services_ok and shot_ok and poweroff_ok)
+              and services_ok and login_label_ok and shot_ok and poweroff_ok)
         detail = (
             f"installed disk boot (no ISO, fresh OVMF variables, systemd-boot from the ESP): "
             f"boot marker={booted}, banner={banner_ok}, serial shell={shell_ok}, "
@@ -761,6 +764,7 @@ def run_installed_boot(qemu: str, target_img: Path, ovmf_dir: Path, use_kvm: boo
             f"(cmdline {cmdline!r}); install.json={manifest_ok}; "
             f"login ready={sysval(svc_region, 'svc_login_ready')}, login procs={sysval(svc_region, 'svc_login_procs')}, "
             f"services getty/hwd/NetworkManager/resolved/seatd/security timer active, failed units={sysval(svc_region, 'svc_failed')}={services_ok}; "
+            f"login screen image label={login_image!r} (installed, not live)={login_label_ok}; "
             f"tty1 login screen bright pixels {shot_bright}, diff {shot_diff:.1%} vs live desktop={shot_ok}; "
             f"serial poweroff exit {rc} in {shutdown_secs:.1f} s={poweroff_ok}"
         )
@@ -1753,13 +1757,14 @@ def run_test(args: argparse.Namespace) -> int:
                     "echo; journalctl -b --no-pager 2>/dev/null | grep 'XYLDARA_LOGIN_READY version=0.7.0' | tail -n 1; echo XYLDARA_END",
                     "XYLDARA_END", timeout=8.0)
                 picker_listed = ("accounts=root,xyldara" in ready_line and "user=root" in ready_line)
+                live_label = "image=live" in ready_line
                 shot = qmp_screendump(str(login_ppm)) and login_ppm.is_file()
                 if shot:
                     try:
                         login_stats = ppm_stats(login_ppm)
                         ppm_to_png(login_ppm, login_png)
                         login_ok = (
-                            lockproc_up and not shell_early and picker_listed
+                            lockproc_up and not shell_early and picker_listed and live_label
                             and login_stats["width"] >= 800 and login_stats["height"] >= 600
                             and login_stats["lit_ratio"] >= 0.08
                             and login_stats["accent_ratio"] >= 0.0004
@@ -1770,7 +1775,7 @@ def run_test(args: argparse.Namespace) -> int:
                             f"login screen rendered ({login_stats['width']}x{login_stats['height']}, "
                             f"lit={login_stats['lit_ratio']:.2%}, accent={login_stats['accent_ratio']:.2%}), "
                             f"xyldara-lockscreen running, xyldara-shell not started, "
-                            f"session picker accounts=root,xyldara"
+                            f"session picker accounts=root,xyldara, live image label (image=live)"
                         )
                     except Exception as exc:  # noqa: BLE001
                         login_detail = f"screendump error: {exc}"

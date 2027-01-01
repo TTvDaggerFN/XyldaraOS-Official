@@ -1,9 +1,9 @@
 {
   "bootloader": "systemd-boot",
   "disk": "/dev/vda",
-  "duration_ms": 51970.153416,
+  "duration_ms": 55343.033834,
   "esp_partition": "/dev/vda1",
-  "esp_uuid": "8370-ADC2",
+  "esp_uuid": "F01E-F3F9",
   "hostname": "xyldara",
   "kernel": "7.3.11-arch1-2",
   "manifest": {
@@ -11,9 +11,9 @@
     "disk": "/dev/vda",
     "esp_filesystem": "vfat",
     "esp_partition": "/dev/vda1",
-    "esp_uuid": "8370-ADC2",
+    "esp_uuid": "F01E-F3F9",
     "hostname": "xyldara",
-    "installed_at": "2027-01-01T09:56:58Z",
+    "installed_at": "2027-01-01T17:15:36Z",
     "installer": "xyldara-installer",
     "installer_version": "0.1.0",
     "kernel": "7.3.11-arch1-2",
@@ -22,84 +22,84 @@
     "preview_credentials": true,
     "root_filesystem": "ext4",
     "root_partition": "/dev/vda2",
-    "root_uuid": "ebdd7a11-d10c-46b0-aa75-68f1c65da3fc",
+    "root_uuid": "dd02b083-3700-447a-ba30-4857cdb060a7",
     "size_bytes": 8589934592
   },
   "mode": "window",
   "ok": true,
   "root_partition": "/dev/vda2",
-  "root_uuid": "ebdd7a11-d10c-46b0-aa75-68f1c65da3fc",
+  "root_uuid": "dd02b083-3700-447a-ba30-4857cdb060a7",
   "size_bytes": 8589934592,
   "steps": [
     {
       "detail": "target /dev/vda (8.0 GiB), kernel 7.3.11-arch1-2, live rootfs ready",
-      "duration_ms": 0.488678,
+      "duration_ms": 1.074491,
       "name": "validate",
       "ok": true
     },
     {
       "detail": "signatures removed from /dev/vda",
-      "duration_ms": 7.922699,
+      "duration_ms": 15.298146,
       "name": "wipe",
       "ok": true
     },
     {
       "detail": "GPT: /dev/vda1 512 MiB EFI System, /dev/vda2 7.5 GiB Linux root",
-      "duration_ms": 321.456553,
+      "duration_ms": 320.240429,
       "name": "partition",
       "ok": true
     },
     {
       "detail": "FAT32 XYLDARA_ESP on /dev/vda1",
-      "duration_ms": 36.856151,
+      "duration_ms": 30.314211,
       "name": "mkfs_esp",
       "ok": true
     },
     {
       "detail": "ext4 xyldara-root on /dev/vda2",
-      "duration_ms": 40.161334,
+      "duration_ms": 36.167127,
       "name": "mkfs_root",
       "ok": true
     },
     {
       "detail": "root at /run/xyldara-installer/target, ESP at /run/xyldara-installer/target/efi",
-      "duration_ms": 62.142308,
+      "duration_ms": 49.761721,
       "name": "mount",
       "ok": true
     },
     {
       "detail": "live root filesystem copied",
-      "duration_ms": 20893.99276,
+      "duration_ms": 26428.532873,
       "name": "copy_rootfs",
       "ok": true
     },
     {
       "detail": "hostname=xyldara, fstab written, archiso hook config removed",
-      "duration_ms": 0.460924,
+      "duration_ms": 0.244211,
       "name": "configure",
       "ok": true
     },
     {
       "detail": "initramfs-linux.img 215.7 MB, machine-id generated",
-      "duration_ms": 29838.473009,
+      "duration_ms": 27183.462736,
       "name": "initramfs",
       "ok": true
     },
     {
       "detail": "systemd-boot on ESP, kernel 7.3.11-arch1-2, entry xyldara.conf",
-      "duration_ms": 550.24732,
+      "duration_ms": 1063.357521,
       "name": "bootloader",
       "ok": true
     },
     {
       "detail": "wrote /etc/xyldara/install.json",
-      "duration_ms": 0.157124,
+      "duration_ms": 1.753432,
       "name": "manifest",
       "ok": true
     },
     {
       "detail": "target unmounted and synced",
-      "duration_ms": 212.914324,
+      "duration_ms": 208.053223,
       "name": "unmount",
       "ok": true
     }

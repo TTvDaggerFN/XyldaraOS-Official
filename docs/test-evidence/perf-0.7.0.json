@@ -4,144 +4,144 @@
       "detail": "20,000,000 xorshift64* steps",
       "direction": "min",
       "label": "CPU integer",
-      "ms": 83.8,
+      "ms": 46.9,
       "name": "cpu_int",
       "ok": true,
       "threshold": 20,
       "unit": "Mops/s",
-      "value": 238.7
+      "value": 426.8
     },
     {
       "detail": "10,000,000 double multiply-add steps, 4 flops each",
       "direction": "min",
       "label": "CPU float",
-      "ms": 86,
+      "ms": 15,
       "name": "cpu_float",
       "ok": true,
       "threshold": 10,
       "unit": "Mflop/s",
-      "value": 465
+      "value": 2665
     },
     {
       "detail": "16 MiB x 8 memcpy passes",
       "direction": "min",
       "label": "Memory copy",
-      "ms": 15.5,
+      "ms": 9.5,
       "name": "memory_copy",
       "ok": true,
       "threshold": 200,
       "unit": "MiB/s",
-      "value": 8241.1
+      "value": 13457.1
     },
     {
       "detail": "32 MiB file + fsync under /tmp",
       "direction": "min",
       "label": "tmpfs write",
-      "ms": 9.9,
+      "ms": 9.5,
       "name": "tmpfs_write",
       "ok": true,
       "threshold": 20,
       "unit": "MiB/s",
-      "value": 3235
+      "value": 3357.3
     },
     {
       "detail": "32 MiB file read back from /tmp",
       "direction": "min",
       "label": "tmpfs read",
-      "ms": 4.7,
+      "ms": 2.9,
       "name": "tmpfs_read",
       "ok": true,
       "threshold": 100,
       "unit": "MiB/s",
-      "value": 6840.5
+      "value": 11045.3
     },
     {
       "detail": "32.0 MiB of /usr/lib/libQt6WebEngineCore.so.6.140.1",
       "direction": "min",
       "label": "ISO image read",
-      "ms": 4,
+      "ms": 2.1,
       "name": "iso_read",
       "ok": true,
       "threshold": 5,
       "unit": "MiB/s",
-      "value": 8018.1
+      "value": 15351.2
     },
     {
       "detail": "fork + exec /bin/true, average of 5",
       "direction": "max",
       "label": "Process spawn",
-      "ms": 17.2,
+      "ms": 10.1,
       "name": "process_spawn",
       "ok": true,
       "threshold": 500,
       "unit": "ms",
-      "value": 3.4
+      "value": 2
     },
     {
       "detail": "xyldara-perf version, average of 3",
       "direction": "max",
       "label": "App start",
-      "ms": 122.7,
+      "ms": 60.8,
       "name": "app_start",
       "ok": true,
       "threshold": 2000,
       "unit": "ms",
-      "value": 40.9
+      "value": 20.3
     }
   ],
   "boot": {
     "analyze_ok": true,
     "firmware_s": -1,
-    "graphical_target_s": 4.6,
+    "graphical_target_s": 7.1,
     "initrd_s": -1,
-    "kernel_s": 1.8,
+    "kernel_s": 1.7,
     "loader_s": -1,
     "services": [
       {
         "name": "dev-sr0.device",
-        "seconds": 1.853
+        "seconds": 3.298
       },
       {
         "name": "dev-loop0.device",
-        "seconds": 1.826
+        "seconds": 3.213
       },
       {
         "name": "systemd-tmpfiles-setup-dev-early.service",
-        "seconds": 1.336
+        "seconds": 2.523
       },
       {
         "name": "systemd-nsresourced.service",
-        "seconds": 1.192
+        "seconds": 2.291
       },
       {
         "name": "ldconfig.service",
-        "seconds": 0.848
+        "seconds": 1.344
       }
     ],
-    "total_s": 6.4,
-    "userspace_s": 4.6
+    "total_s": 8.8,
+    "userspace_s": 7.1
   },
-  "duration_ms": 353,
+  "duration_ms": 162.2,
   "failed": 0,
   "ok": true,
   "passed": 8,
   "system": {
     "architecture": "x86_64",
     "cpu_count": 2,
-    "cpu_model": "Intel(R) Xeon(R) E-2386G CPU @ 3.50GHz",
+    "cpu_model": "AMD Ryzen 7 3800X 8-Core Processor",
     "hostname": "xyldara-live",
     "kernel": "7.3.11-arch1-2",
     "load1": 0.1,
     "load15": 0,
     "load5": 0.1,
-    "memory_available_mib": 1040,
+    "memory_available_mib": 1035,
     "memory_total_mib": 1447,
-    "memory_used_mib": 407,
+    "memory_used_mib": 412,
     "os": "XYLDARA OS 0.7.0 Developer Preview",
     "root_free_gib": 0.2,
     "root_total_gib": 0.3,
     "swap_total_mib": 0,
-    "uptime_seconds": 452
+    "uptime_seconds": 453
   },
   "tool": {
     "history": true,

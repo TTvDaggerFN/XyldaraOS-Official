@@ -112,9 +112,11 @@ compatibility aliases (see [docs/MIGRATION.md](docs/MIGRATION.md)).
     home `/home/xyldara`, bash, groups `seat`, `audio`, `video`, `input`,
     `render`) with password `xyldarauser`. The passwords differ, so the test
     proves PAM checks the selected account: `xyldara` is rejected for `xyldara`.
-    The login screen shows both as a "Developer preview live image" hint (the
-    lock screen does not). The accounts live in RAM only; there is no user
-    management UI and no password change.
+    The login screen shows both as a "Developer preview live image" hint on
+    the live ISO (the lock screen does not); an installed system shows
+    "Installed system · preview accounts" with the same credentials. The
+    accounts live in RAM only on the live ISO; there is no user management
+    UI and no password change.
   - Session per account: `root` runs `xyldara-session` in the tty1 logind
     session. `xyldara` runs through `runuser -l xyldara` with its own runtime
     directory `/run/user/1000` (mode 0700), a private session D-Bus started by
@@ -473,7 +475,7 @@ compatibility aliases (see [docs/MIGRATION.md](docs/MIGRATION.md)).
   `xyldara-login` (login screen → desktop session), ttyS0 auto-logs in root, and
   tty2 (`Ctrl+Alt+F2`) has a text login for the hardware test kit command.
 - **QEMU/OVMF boot and desktop test**: `tests/test-iso-boot.py` passes **97/97**
-  checks in 1451.1 s with KVM: boot + serial shell, os-release/kernel/tools,
+  checks in 1482.4 s with KVM: boot + serial shell, os-release/kernel/tools,
   firmware/microcode/NetworkManager/resolved/login tools, `xyldara-hwd --json`,
   `xyldara-files --list`, XYR 0.1 package verification (signed, unsigned,
   tampered payload and manifest), XYR sandbox isolation and permissions, the
@@ -596,7 +598,7 @@ compatibility aliases (see [docs/MIGRATION.md](docs/MIGRATION.md)).
   Evidence: [results JSON](docs/test-evidence/linux-iso-boot-0.7.0.json),
   [serial log](docs/test-evidence/linux-iso-boot-0.7.0-serial.log).
 - **QEMU hardware profile matrix**: `tests/test-hw-matrix.py` boots the ISO
-  in 8 QEMU hardware profiles and passes **8/8** in 406.62 s with QEMU
+  in 8 QEMU hardware profiles and passes **8/8** in 506.54 s with QEMU
   8.2.2: q35 and i440FX (`pc`) chipsets, 1024/1536/2048 MiB memory, 1 and 2
   vCPUs, SATA and virtio-scsi CD-ROM, virtio and std VGA (`bochs-drm`),
   virtio-net and Intel e1000 NICs, and TCG software emulation without KVM.
@@ -730,7 +732,7 @@ The same commands work on a normal Linux host with `qemu-system-x86_64`, OVMF,
 
 ## Live image at a glance
 
-- UEFI El Torito ISO (about 1.26 GiB) with an attached FAT EFI system
+- UEFI El Torito ISO (about 1.27 GiB) with an attached FAT EFI system
   partition, systemd-boot, Linux 7.3.11, squashfs live root.
 - tty1 starts `xyldara-login`: labwc + the `xyldara-lockscreen` login screen with
   the session picker (`root` and `xyldara`). Sign in as `root` / `xyldara` or
@@ -740,7 +742,8 @@ The same commands work on a normal Linux host with `qemu-system-x86_64`, OVMF,
 - Kernel command line: `archisobasedir=xyldara archisosearchuuid=... console=tty0 console=ttyS0,115200 systemd.firstboot=0`.
 - Markers: `XYLDARA_LINUX_BOOT_OK version=0.7.0 ... desktop=wayland-qt6`
   from `xyldara-release.service`; `XYLDARA_LOGIN_READY version=0.7.0 mode=login
-  compositor=labwc user=root accounts=root,xyldara`, `XYLDARA_LOGIN_FAILED
+  compositor=labwc user=root accounts=root,xyldara image=live` (`image=installed`
+  on an installed system), `XYLDARA_LOGIN_FAILED
   ... user=<selected>`, and `XYLDARA_LOGIN_SUCCESS ... user=<selected>` from
   `xyldara-lockscreen` in login mode; `XYLDARA_SESSION_USER user=<name>
   uid=<uid>` and `XYLDARA_SESSION_END user=<name>` from `xyldara-login`;

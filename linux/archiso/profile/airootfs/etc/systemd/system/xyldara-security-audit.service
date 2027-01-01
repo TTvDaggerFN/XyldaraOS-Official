@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: LicenseRef-XyldaraOS-Proprietary
+[Unit]
+Description=XYLDARA OS scheduled security audit
+Documentation=man:xyldara-security(1)
+After=local-fs.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/xyldara-security audit --source scheduled
+SuccessExitStatus=4

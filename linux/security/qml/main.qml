@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: LicenseRef-XyldaraOS-Proprietary
-// Xyldara Security 0.1.0 window. Content origin on the 1280x800 desktop is
-// screen (140, 108). Header: 0..58. Left "System / Audit" panel: x 16..344,
-// y 70..502. Right "Checks" panel: x 360..984, y 70..502. Run audit button:
-// window x 372..552, y 428..462 -> screen center (602, 553). Footer: y 516..560.
+// Xyldara Security 0.2.0 window. Content origin on the 1280x800 desktop is
+// screen (140, 108). Header: 0..58. Left "System / Audit / Schedule" panel:
+// x 16..344, y 70..502 (system facts, audit summary, schedule and history).
+// Right "Checks" panel: x 360..984, y 70..502. Run audit button: window
+// x 372..552, y 428..462 -> screen center (602, 553). Footer: y 516..560.
 import QtQuick
 import QtQuick.Window
 
@@ -21,13 +22,37 @@ Window {
     property int passedCount: -1
     property int failedCount: -1
     property string resultText: "Pending"
+    property string scheduleText: "—"
+    property string historyText: "—"
+    property string lastAuditText: "—"
 
+    function scheduleLabel(s) {
+        if (!s) return "—"
+        var cal = s.calendar || "daily"
+        if (s.enabled && s.active) return cal + " · active"
+        if (s.enabled) return cal + " · enabled"
+        return "not enabled"
+    }
+    function applyHistory(h) {
+        if (!h) return
+        var total = h.total || 0
+        historyText = total + " recorded"
+        if (h.last) {
+            var p = h.last.passed || 0
+            var f = h.last.failed || 0
+            lastAuditText = (h.last.ok ? "All passed" : (f + " failed")) + " · " + p + "/" + (p + f)
+        } else {
+            lastAuditText = "—"
+        }
+    }
     function fact(value) {
         return (value === undefined || value === null || value === "") ? "—" : String(value)
     }
     function applyInfo(r) {
         if (r.ok === true && r.system) {
             systemFacts = r.system
+            if (r.schedule) scheduleText = scheduleLabel(r.schedule)
+            applyHistory(r.history)
             statusOk = true
             statusMessage = r.message || "Ready."
         } else {
@@ -54,6 +79,8 @@ Window {
             passedCount = r.passed
             failedCount = r.failed
             resultText = r.failed === 0 ? "All passed" : (r.failed + " failed")
+            if (r.schedule) scheduleText = scheduleLabel(r.schedule)
+            applyHistory(r.history)
             statusOk = r.statusOk !== false
             statusMessage = r.message || "Audit finished."
         } else {
@@ -130,7 +157,7 @@ Window {
             Text {
                 id: badgeText
                 anchors.centerIn: parent
-                text: "0.1.0 Preview"
+                text: "0.2.0 Preview"
                 color: "#AEB6C2"
                 font.family: "DejaVu Sans"
                 font.pixelSize: 11
@@ -187,12 +214,12 @@ Window {
             ]
             delegate: Item {
                 x: 16
-                y: 40 + index * 27
+                y: 34 + index * 22
                 width: 296
-                height: 26
+                height: 21
                 Text {
                     x: 0
-                    y: 6
+                    y: 5
                     width: 118
                     text: modelData.key
                     color: "#8E98A6"
@@ -202,7 +229,7 @@ Window {
                 }
                 Text {
                     x: 120
-                    y: 4
+                    y: 3
                     width: 176
                     elide: Text.ElideRight
                     horizontalAlignment: Text.AlignRight
@@ -215,14 +242,14 @@ Window {
         }
         Rectangle {
             x: 16
-            y: 266
+            y: 214
             width: 296
             height: 1
             color: "#232830"
         }
         Text {
             x: 16
-            y: 276
+            y: 221
             text: "AUDIT"
             color: "#8E98A6"
             font.family: "DejaVu Sans"
@@ -238,12 +265,12 @@ Window {
             ]
             delegate: Item {
                 x: 16
-                y: 302 + index * 27
+                y: 242 + index * 22
                 width: 296
-                height: 26
+                height: 21
                 Text {
                     x: 0
-                    y: 6
+                    y: 5
                     width: 118
                     text: modelData.key
                     color: "#8E98A6"
@@ -253,7 +280,7 @@ Window {
                 }
                 Text {
                     x: 120
-                    y: 4
+                    y: 3
                     width: 176
                     elide: Text.ElideRight
                     horizontalAlignment: Text.AlignRight
@@ -262,6 +289,56 @@ Window {
                     font.family: "DejaVu Sans"
                     font.pixelSize: 11
                     font.weight: index === 3 ? Font.DemiBold : Font.Normal
+                }
+            }
+        }
+        Rectangle {
+            x: 16
+            y: 334
+            width: 296
+            height: 1
+            color: "#232830"
+        }
+        Text {
+            x: 16
+            y: 341
+            text: "SCHEDULE · HISTORY"
+            color: "#8E98A6"
+            font.family: "DejaVu Sans"
+            font.pixelSize: 11
+            font.weight: Font.DemiBold
+        }
+        Repeater {
+            model: [
+                { key: "SCHEDULE", value: win.scheduleText },
+                { key: "HISTORY", value: win.historyText },
+                { key: "LAST AUDIT", value: win.lastAuditText }
+            ]
+            delegate: Item {
+                x: 16
+                y: 362 + index * 22
+                width: 296
+                height: 21
+                Text {
+                    x: 0
+                    y: 5
+                    width: 118
+                    text: modelData.key
+                    color: "#8E98A6"
+                    font.family: "DejaVu Sans"
+                    font.pixelSize: 10
+                    font.weight: Font.DemiBold
+                }
+                Text {
+                    x: 120
+                    y: 3
+                    width: 176
+                    elide: Text.ElideRight
+                    horizontalAlignment: Text.AlignRight
+                    text: modelData.value
+                    color: "#F2F4F7"
+                    font.family: "DejaVu Sans"
+                    font.pixelSize: 11
                 }
             }
         }

@@ -448,23 +448,30 @@ builds the experience, services, runtime, and ecosystem.
   check. Limits: QEMU sanity thresholds only (no history, no real-storage or
   real-hardware benchmarks), one window action, no Start launcher row. See
   `docs/PERFORMANCE.md`.
-- **Xyldara Security (security testing):** 0.1 preview (done in QEMU):
+- **Xyldara Security (security testing):** 0.2 preview (done in QEMU):
   `xyldara-security` (`linux/security/`, Qt 6/QML window and CLI) runs 14
-  read-only checks in five groups: accounts (root password hash, empty
-  passwords, UID 0 accounts, `/etc/shadow` permissions, `xyldara` group
-  memberships), files (world-writable files in system paths, SUID/SGID
-  binaries, `/home/xyldara` permissions), trusted signing keys (root-owned,
-  read-only, public-only), kernel hardening (ASLR, `dmesg_restrict`,
-  `kptr_restrict`), and network exposure (unexpected TCP listeners, SSH
-  server). `info`, `audit`, and `report` with `--json`; exit 0 ok, 2 usage,
-  4 check failure. The 1000×560 window shows system facts, 14 check rows
-  with PASS/FAIL badges, **Run audit**, and a green/red footer; desktop entry
+  checks in five groups: accounts (root password hash, empty passwords, UID 0
+  accounts, `/etc/shadow` permissions, `xyldara` group memberships), files
+  (world-writable files in system paths, SUID/SGID binaries, `/home/xyldara`
+  permissions), trusted signing keys (root-owned, read-only, public-only),
+  kernel hardening (ASLR, `dmesg_restrict`, `kptr_restrict`), and network
+  exposure (unexpected TCP listeners, SSH server). Every audit run (CLI
+  `audit`, window **Run audit**, or the daily `xyldara-security-audit.timer`
+  → oneshot `xyldara-security-audit.service` with `--source scheduled`)
+  appends one JSON line to `/var/lib/xyldara/security/history.jsonl` (last
+  200 runs, `source` cli/window/scheduled); `history [--json] [--limit N]
+  [--clear]` lists, limits, or clears it; `audit --no-save` skips the entry.
+  `info`, `audit`, and `report` with `--json`; exit 0 ok, 2 usage, 3 history
+  clear failed, 4 check failure. The 1000×560 window shows system facts, the
+  audit summary, SCHEDULE / HISTORY / LAST AUDIT rows, 14 check rows with
+  PASS/FAIL badges, **Run audit**, and a green/red footer; desktop entry
   `xyldara-security.desktop`; alias `yee-security`; sysctl baseline
   `/etc/sysctl.d/80-xyldara-security.conf` sets `kernel.kptr_restrict=1`.
-  QEMU tests: CLI check (root and non-root) and window check. Limits:
-  read-only audit of fixed checks only (no vulnerability, firewall, or
-  malware scan), non-root runs fail two shadow checks, no Start launcher
-  row. See `docs/SECURITY.md`.
+  QEMU tests: CLI check (root and non-root), window check, and scheduled
+  audit + history check. Limits: audit of 14 fixed checks only (no
+  vulnerability, firewall, or malware scan), non-root runs fail two shadow
+  checks and cannot write history, history has no tamper protection and is
+  in RAM on the live image, no Start launcher row. See `docs/SECURITY.md`.
 - **Xyldara Recovery (recovery environment):** 0.1 preview (done in QEMU):
   `xyldara-recovery` (`linux/recovery/`, Qt 6 Core CLI and tty1 text
   console). The ISO has a second systemd-boot entry `XYLDARA OS Recovery 0.1

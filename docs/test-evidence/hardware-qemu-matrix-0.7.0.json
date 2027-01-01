@@ -4,8 +4,8 @@
   "version": "0.1.0",
   "iso": {
     "name": "xyldaraos-0.7.0-dev-x86_64.iso",
-    "size_bytes": 1357256704,
-    "sha256": "0c6454443a838a79df0726cee5474e472c5c4106779fc5da928dcf3ea8ba7c7c"
+    "size_bytes": 1357273088,
+    "sha256": "ce31c12f7063f60734929709118eefa0427fb8b474509d82e1f76ad8d212aa6b"
   },
   "qemu_version": "QEMU emulator version 8.2.2 (Debian 1:8.2.2+ds-0ubuntu1.20)",
   "ovmf_dir": "/workspace/homes/8207515a5ea64b463d6ad46a/toolchain/root/usr/share/OVMF",
@@ -13,7 +13,7 @@
   "passed": 8,
   "total": 8,
   "ok": true,
-  "duration_seconds": 526.79,
+  "duration_seconds": 545.81,
   "profiles": [
     {
       "name": "q35-1536-2cpu",
@@ -35,9 +35,9 @@
         "height": 800,
         "lit_ratio": 0.55887890625,
         "accent_ratio": 0.003671875,
-        "bright_ratio": 0.01014453125
+        "bright_ratio": 0.009546875
       },
-      "detail": "q35 chipset, 1536 MiB, 2 vCPU, KVM, virtio VGA, virtio-net, SATA CD-ROM (baseline): boot 22.9 s, login screen 38.7 s; product='Standard PC (Q35 + ICH9, 2009)', cores=2, memory=1447 MiB, gpu=['virtio-pci'], storage=['/dev/sr0'], nic=['enp0s2:virtio_net'], audio=['HDA-Intel']; login screen 1280x800 lit 55.9%; poweroff rc 0 in 1.8 s; all checks passed",
+      "detail": "q35 chipset, 1536 MiB, 2 vCPU, KVM, virtio VGA, virtio-net, SATA CD-ROM (baseline): boot 23.5 s, login screen 36.4 s; product='Standard PC (Q35 + ICH9, 2009)', cores=2, memory=1447 MiB, gpu=['virtio-pci'], storage=['/dev/sr0'], nic=['enp0s2:virtio_net'], audio=['HDA-Intel']; login screen 1280x800 lit 55.9%; poweroff rc 0 in 2.0 s; all checks passed",
       "checks": {
         "boot_marker": true,
         "serial_shell": true,
@@ -80,7 +80,7 @@
             "name": "/dev/sr0",
             "type": "rom",
             "transport": "sata",
-            "size_bytes": 1357256704
+            "size_bytes": 1357273088
           }
         ],
         "network": [
@@ -100,10 +100,10 @@
         "linux_firmware": true,
         "failed_units": 0
       },
-      "boot_seconds": 22.88,
-      "login_seconds": 38.72,
+      "boot_seconds": 23.45,
+      "login_seconds": 36.39,
       "poweroff_rc": 0,
-      "poweroff_seconds": 1.8
+      "poweroff_seconds": 2.0
     },
     {
       "name": "q35-1024-2cpu",
@@ -125,9 +125,9 @@
         "height": 800,
         "lit_ratio": 0.55887890625,
         "accent_ratio": 0.003671875,
-        "bright_ratio": 0.00949609375
+        "bright_ratio": 0.0095703125
       },
-      "detail": "q35 chipset, 1024 MiB (low memory), 2 vCPU, KVM, virtio VGA, virtio-net, SATA CD-ROM: boot 29.3 s, login screen 42.7 s; product='Standard PC (Q35 + ICH9, 2009)', cores=2, memory=945 MiB, gpu=['virtio-pci'], storage=['/dev/sr0'], nic=['enp0s2:virtio_net'], audio=['HDA-Intel']; login screen 1280x800 lit 55.9%; poweroff rc 0 in 2.4 s; all checks passed",
+      "detail": "q35 chipset, 1024 MiB (low memory), 2 vCPU, KVM, virtio VGA, virtio-net, SATA CD-ROM: boot 20.8 s, login screen 34.0 s; product='Standard PC (Q35 + ICH9, 2009)', cores=2, memory=945 MiB, gpu=['virtio-pci'], storage=['/dev/sr0'], nic=['enp0s2:virtio_net'], audio=['HDA-Intel']; login screen 1280x800 lit 55.9%; poweroff rc 0 in 2.0 s; all checks passed",
       "checks": {
         "boot_marker": true,
         "serial_shell": true,
@@ -170,7 +170,7 @@
             "name": "/dev/sr0",
             "type": "rom",
             "transport": "sata",
-            "size_bytes": 1357256704
+            "size_bytes": 1357273088
           }
         ],
         "network": [
@@ -190,10 +190,10 @@
         "linux_firmware": true,
         "failed_units": 0
       },
-      "boot_seconds": 29.28,
-      "login_seconds": 42.73,
+      "boot_seconds": 20.83,
+      "login_seconds": 33.97,
       "poweroff_rc": 0,
-      "poweroff_seconds": 2.42
+      "poweroff_seconds": 2.01
     },
     {
       "name": "q35-2048-2cpu",
@@ -215,9 +215,9 @@
         "height": 800,
         "lit_ratio": 0.55887890625,
         "accent_ratio": 0.003671875,
-        "bright_ratio": 0.01026953125
+        "bright_ratio": 0.0095703125
       },
-      "detail": "q35 chipset, 2048 MiB, 2 vCPU, KVM, virtio VGA, virtio-net, SATA CD-ROM: boot 27.5 s, login screen 41.2 s; product='Standard PC (Q35 + ICH9, 2009)', cores=2, memory=1951 MiB, gpu=['virtio-pci'], storage=['/dev/sr0'], nic=['enp0s2:virtio_net'], audio=['HDA-Intel']; login screen 1280x800 lit 55.9%; poweroff rc 0 in 1.8 s; all checks passed",
+      "detail": "q35 chipset, 2048 MiB, 2 vCPU, KVM, virtio VGA, virtio-net, SATA CD-ROM: boot 23.9 s, login screen 37.0 s; product='Standard PC (Q35 + ICH9, 2009)', cores=2, memory=1951 MiB, gpu=['virtio-pci'], storage=['/dev/sr0'], nic=['enp0s2:virtio_net'], audio=['HDA-Intel']; login screen 1280x800 lit 55.9%; poweroff rc 0 in 2.2 s; all checks passed",
       "checks": {
         "boot_marker": true,
         "serial_shell": true,
@@ -260,7 +260,7 @@
             "name": "/dev/sr0",
             "type": "rom",
             "transport": "sata",
-            "size_bytes": 1357256704
+            "size_bytes": 1357273088
           }
         ],
         "network": [
@@ -280,10 +280,10 @@
         "linux_firmware": true,
         "failed_units": 0
       },
-      "boot_seconds": 27.54,
-      "login_seconds": 41.18,
+      "boot_seconds": 23.85,
+      "login_seconds": 36.99,
       "poweroff_rc": 0,
-      "poweroff_seconds": 1.8
+      "poweroff_seconds": 2.2
     },
     {
       "name": "q35-1536-1cpu",
@@ -305,9 +305,9 @@
         "height": 800,
         "lit_ratio": 0.55887890625,
         "accent_ratio": 0.003671875,
-        "bright_ratio": 0.010140625
+        "bright_ratio": 0.00958984375
       },
-      "detail": "q35 chipset, 1536 MiB, 1 vCPU, KVM, virtio VGA, virtio-net, SATA CD-ROM: boot 25.0 s, login screen 38.7 s; product='Standard PC (Q35 + ICH9, 2009)', cores=1, memory=1448 MiB, gpu=['virtio-pci'], storage=['/dev/sr0'], nic=['enp0s2:virtio_net'], audio=['HDA-Intel']; login screen 1280x800 lit 55.9%; poweroff rc 0 in 1.8 s; all checks passed",
+      "detail": "q35 chipset, 1536 MiB, 1 vCPU, KVM, virtio VGA, virtio-net, SATA CD-ROM: boot 29.3 s, login screen 42.7 s; product='Standard PC (Q35 + ICH9, 2009)', cores=1, memory=1448 MiB, gpu=['virtio-pci'], storage=['/dev/sr0'], nic=['enp0s2:virtio_net'], audio=['HDA-Intel']; login screen 1280x800 lit 55.9%; poweroff rc 0 in 2.2 s; all checks passed",
       "checks": {
         "boot_marker": true,
         "serial_shell": true,
@@ -350,7 +350,7 @@
             "name": "/dev/sr0",
             "type": "rom",
             "transport": "sata",
-            "size_bytes": 1357256704
+            "size_bytes": 1357273088
           }
         ],
         "network": [
@@ -370,10 +370,10 @@
         "linux_firmware": true,
         "failed_units": 0
       },
-      "boot_seconds": 25.03,
-      "login_seconds": 38.65,
+      "boot_seconds": 29.26,
+      "login_seconds": 42.7,
       "poweroff_rc": 0,
-      "poweroff_seconds": 1.8
+      "poweroff_seconds": 2.2
     },
     {
       "name": "pc-1536-2cpu",
@@ -395,9 +395,9 @@
         "height": 800,
         "lit_ratio": 0.55887890625,
         "accent_ratio": 0.003671875,
-        "bright_ratio": 0.010140625
+        "bright_ratio": 0.00973046875
       },
-      "detail": "i440FX (pc) chipset, 1536 MiB, 2 vCPU, KVM, virtio VGA, virtio-net, IDE CD-ROM: boot 28.2 s, login screen 41.6 s; product='Standard PC (i440FX + PIIX, 1996)', cores=2, memory=1447 MiB, gpu=['virtio-pci'], storage=['/dev/fd0', '/dev/sr0'], nic=['ens3:virtio_net'], audio=['HDA-Intel']; login screen 1280x800 lit 55.9%; poweroff rc 0 in 2.0 s; all checks passed",
+      "detail": "i440FX (pc) chipset, 1536 MiB, 2 vCPU, KVM, virtio VGA, virtio-net, IDE CD-ROM: boot 35.1 s, login screen 48.4 s; product='Standard PC (i440FX + PIIX, 1996)', cores=2, memory=1447 MiB, gpu=['virtio-pci'], storage=['/dev/fd0', '/dev/sr0'], nic=['ens3:virtio_net'], audio=['HDA-Intel']; login screen 1280x800 lit 55.9%; poweroff rc 0 in 1.8 s; all checks passed",
       "checks": {
         "boot_marker": true,
         "serial_shell": true,
@@ -446,7 +446,7 @@
             "name": "/dev/sr0",
             "type": "rom",
             "transport": "ata",
-            "size_bytes": 1357256704
+            "size_bytes": 1357273088
           }
         ],
         "network": [
@@ -466,10 +466,10 @@
         "linux_firmware": true,
         "failed_units": 0
       },
-      "boot_seconds": 28.24,
-      "login_seconds": 41.57,
+      "boot_seconds": 35.08,
+      "login_seconds": 48.41,
       "poweroff_rc": 0,
-      "poweroff_seconds": 2.0
+      "poweroff_seconds": 1.8
     },
     {
       "name": "q35-scsi-1536-2cpu",
@@ -491,9 +491,9 @@
         "height": 800,
         "lit_ratio": 0.55887890625,
         "accent_ratio": 0.003671875,
-        "bright_ratio": 0.01051171875
+        "bright_ratio": 0.009875
       },
-      "detail": "q35 chipset, 1536 MiB, 2 vCPU, KVM, virtio VGA, virtio-net, virtio-scsi CD-ROM: boot 21.0 s, login screen 34.8 s; product='Standard PC (Q35 + ICH9, 2009)', cores=2, memory=1447 MiB, gpu=['virtio-pci'], storage=['/dev/sr0'], nic=['enp0s2:virtio_net'], audio=['HDA-Intel']; login screen 1280x800 lit 55.9%; poweroff rc 0 in 2.2 s; all checks passed",
+      "detail": "q35 chipset, 1536 MiB, 2 vCPU, KVM, virtio VGA, virtio-net, virtio-scsi CD-ROM: boot 18.2 s, login screen 31.2 s; product='Standard PC (Q35 + ICH9, 2009)', cores=2, memory=1447 MiB, gpu=['virtio-pci'], storage=['/dev/sr0'], nic=['enp0s2:virtio_net'], audio=['HDA-Intel']; login screen 1280x800 lit 55.9%; poweroff rc 0 in 1.8 s; all checks passed",
       "checks": {
         "boot_marker": true,
         "serial_shell": true,
@@ -536,7 +536,7 @@
             "name": "/dev/sr0",
             "type": "rom",
             "transport": "",
-            "size_bytes": 1357256704
+            "size_bytes": 1357273088
           }
         ],
         "network": [
@@ -556,10 +556,10 @@
         "linux_firmware": true,
         "failed_units": 0
       },
-      "boot_seconds": 21.05,
-      "login_seconds": 34.78,
+      "boot_seconds": 18.22,
+      "login_seconds": 31.17,
       "poweroff_rc": 0,
-      "poweroff_seconds": 2.2
+      "poweroff_seconds": 1.8
     },
     {
       "name": "q35-stdvga-e1000-1536-2cpu",
@@ -583,7 +583,7 @@
         "accent_ratio": 0.003671875,
         "bright_ratio": 0.00989453125
       },
-      "detail": "q35 chipset, 1536 MiB, 2 vCPU, KVM, std VGA (bochs-drm), Intel e1000 NIC, SATA CD-ROM: boot 25.0 s, login screen 38.4 s; product='Standard PC (Q35 + ICH9, 2009)', cores=2, memory=1448 MiB, gpu=['bochs-drm'], storage=['/dev/sr0'], nic=['enp0s2:e1000'], audio=['HDA-Intel']; login screen 1280x800 lit 55.9%; poweroff rc 0 in 1.8 s; all checks passed",
+      "detail": "q35 chipset, 1536 MiB, 2 vCPU, KVM, std VGA (bochs-drm), Intel e1000 NIC, SATA CD-ROM: boot 23.7 s, login screen 36.8 s; product='Standard PC (Q35 + ICH9, 2009)', cores=2, memory=1448 MiB, gpu=['bochs-drm'], storage=['/dev/sr0'], nic=['enp0s2:e1000'], audio=['HDA-Intel']; login screen 1280x800 lit 55.9%; poweroff rc 0 in 1.8 s; all checks passed",
       "checks": {
         "boot_marker": true,
         "serial_shell": true,
@@ -626,7 +626,7 @@
             "name": "/dev/sr0",
             "type": "rom",
             "transport": "sata",
-            "size_bytes": 1357256704
+            "size_bytes": 1357273088
           }
         ],
         "network": [
@@ -646,8 +646,8 @@
         "linux_firmware": true,
         "failed_units": 0
       },
-      "boot_seconds": 25.03,
-      "login_seconds": 38.35,
+      "boot_seconds": 23.66,
+      "login_seconds": 36.83,
       "poweroff_rc": 0,
       "poweroff_seconds": 1.8
     },
@@ -671,9 +671,9 @@
         "height": 800,
         "lit_ratio": 0.55887890625,
         "accent_ratio": 0.003671875,
-        "bright_ratio": 0.01018359375
+        "bright_ratio": 0.01019921875
       },
-      "detail": "q35 chipset, 1536 MiB, 2 vCPU, TCG software emulation (no KVM, qemu64 CPU), virtio VGA, virtio-net, SATA CD-ROM: boot 138.0 s, login screen 203.5 s; product='Standard PC (Q35 + ICH9, 2009)', cores=2, memory=1448 MiB, gpu=['virtio-pci'], storage=['/dev/sr0'], nic=['enp0s2:virtio_net'], audio=['HDA-Intel']; login screen 1280x800 lit 55.9%; poweroff rc 0 in 13.4 s; all checks passed",
+      "detail": "q35 chipset, 1536 MiB, 2 vCPU, TCG software emulation (no KVM, qemu64 CPU), virtio VGA, virtio-net, SATA CD-ROM: boot 161.8 s, login screen 229.3 s; product='Standard PC (Q35 + ICH9, 2009)', cores=2, memory=1448 MiB, gpu=['virtio-pci'], storage=['/dev/sr0'], nic=['enp0s2:virtio_net'], audio=['HDA-Intel']; login screen 1280x800 lit 55.9%; poweroff rc 0 in 16.0 s; all checks passed",
       "checks": {
         "boot_marker": true,
         "serial_shell": true,
@@ -716,7 +716,7 @@
             "name": "/dev/sr0",
             "type": "rom",
             "transport": "sata",
-            "size_bytes": 1357256704
+            "size_bytes": 1357273088
           }
         ],
         "network": [
@@ -736,10 +736,10 @@
         "linux_firmware": true,
         "failed_units": 0
       },
-      "boot_seconds": 137.97,
-      "login_seconds": 203.53,
+      "boot_seconds": 161.81,
+      "login_seconds": 229.29,
       "poweroff_rc": 0,
-      "poweroff_seconds": 13.42
+      "poweroff_seconds": 16.02
     }
   ]
 }

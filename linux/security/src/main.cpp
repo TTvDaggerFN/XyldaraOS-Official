@@ -1,14 +1,18 @@
 // SPDX-License-Identifier: LicenseRef-XyldaraOS-Proprietary
-// Xyldara Security 0.1.0 preview: a local, read-only security audit for
+// Xyldara Security 0.2.0 preview: a local, read-only security audit for
 // XYLDARA OS. It checks account records, file permissions, kernel hardening
 // settings, TCP listeners, trusted signing keys, and remote login tools.
-// Nothing is uploaded and no system setting is changed.
+// Nothing is uploaded and no system setting is changed. Every audit run
+// (CLI, window, or the daily systemd timer) appends one line to the audit
+// history file /var/lib/xyldara/security/history.jsonl (last 200 runs).
 //
-// CLI: xyldara-security version | help | info [--json] | audit [--json] |
-//      report [--json]
+// CLI: xyldara-security version | help | info [--json] |
+//      audit [--json] [--no-save] [--source cli|scheduled] |
+//      report [--json] | history [--json] [--limit N] [--clear]
 // GUI: xyldara-security (no arguments) opens the Qt Quick "Xyldara Security"
 //      window. Results and errors are printed as XYLDARA_SECURITY_* markers.
 #include <QCoreApplication>
+#include <QDateTime>
 #include <QDir>
 #include <QDirIterator>
 #include <QFile>
@@ -21,6 +25,7 @@
 #include <QJsonValue>
 #include <QList>
 #include <QObject>
+#include <QProcess>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
 #include <QQmlError>
@@ -38,10 +43,12 @@
 
 namespace {
 
-const char *kVersion = "0.1.0";
+const char *kVersion = "0.2.0";
 const char *kProduct = "Xyldara Security";
 const char *kQmlDefault = "/usr/share/xyldara/security";
+const char *kHistoryDefault = "/var/lib/xyldara/security/history.jsonl";
 const int kCheckCount = 14;
+const int kHistoryMax = 200;
 
 enum ExitCode {
     Ok = 0,
@@ -109,6 +116,8 @@ QJsonObject toolInfo()
     tool.insert(QStringLiteral("preview"), true);
     tool.insert(QStringLiteral("read_only"), true);
     tool.insert(QStringLiteral("local_only"), true);
+    tool.insert(QStringLiteral("history"), true);
+    tool.insert(QStringLiteral("scheduled"), true);
     return tool;
 }
 
@@ -719,12 +728,118 @@ QJsonObject reportJson(const AuditRun &run)
     return o;
 }
 
+// ------------------------------------------------------- history and schedule
+QString historyPath()
+{
+    const QString env = qEnvironmentVariable("XYLDARA_SECURITY_HISTORY");
+    return env.isEmpty() ? QString::fromLatin1(kHistoryDefault) : env;
+}
+
+QList<QJsonObject> historyLoad()
+{
+    QList<QJsonObject> entries;
+    QFile file(historyPath());
+    if (!file.open(QIODevice::ReadOnly))
+        return entries;
+    while (!file.atEnd()) {
+        const QByteArray line = file.readLine().trimmed();
+        if (line.isEmpty())
+            continue;
+        const QJsonDocument doc = QJsonDocument::fromJson(line);
+        if (doc.isObject())
+            entries.append(doc.object());
+    }
+    return entries;
+}
+
+QJsonObject historyEntry(const AuditRun &run, const QString &source)
+{
+    QJsonObject e;
+    e.insert(QStringLiteral("time"), QDateTime::currentDateTimeUtc().toString(Qt::ISODate));
+    e.insert(QStringLiteral("source"), source);
+    e.insert(QStringLiteral("passed"), run.passed);
+    e.insert(QStringLiteral("failed"), run.failed);
+    e.insert(QStringLiteral("ok"), run.failed == 0 && run.passed == kCheckCount);
+    e.insert(QStringLiteral("duration_ms"), run.durationMs);
+    return e;
+}
+
+bool historyAppend(const AuditRun &run, const QString &source, int *totalOut)
+{
+    QList<QJsonObject> entries = historyLoad();
+    entries.append(historyEntry(run, source));
+    while (entries.size() > kHistoryMax)
+        entries.removeFirst();
+    const QString path = historyPath();
+    const QFileInfo info(path);
+    if (!info.absoluteDir().exists() && !QDir().mkpath(info.absolutePath()))
+        return false;
+    QFile file(path);
+    if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate))
+        return false;
+    for (const QJsonObject &e : entries) {
+        file.write(QJsonDocument(e).toJson(QJsonDocument::Compact));
+        file.write("\n");
+    }
+    file.close();
+    if (file.error() != QFileDevice::NoError)
+        return false;
+    if (totalOut)
+        *totalOut = entries.size();
+    return true;
+}
+
+QJsonObject historySummary()
+{
+    const QList<QJsonObject> entries = historyLoad();
+    QJsonObject o;
+    o.insert(QStringLiteral("path"), historyPath());
+    o.insert(QStringLiteral("total"), entries.size());
+    o.insert(QStringLiteral("last"), entries.isEmpty() ? QJsonValue(QJsonValue::Null)
+                                                        : QJsonValue(entries.last()));
+    return o;
+}
+
+QJsonObject scheduleInfo()
+{
+    QJsonObject o;
+    o.insert(QStringLiteral("unit"), QStringLiteral("xyldara-security-audit.timer"));
+    o.insert(QStringLiteral("service"), QStringLiteral("xyldara-security-audit.service"));
+    o.insert(QStringLiteral("calendar"), QStringLiteral("daily"));
+    o.insert(QStringLiteral("enabled"),
+             QFileInfo::exists(QStringLiteral("/etc/systemd/system/timers.target.wants/xyldara-security-audit.timer")));
+    bool active = false;
+    QString next;
+    QProcess proc;
+    proc.start(QStringLiteral("systemctl"),
+               {QStringLiteral("show"), QStringLiteral("xyldara-security-audit.timer"),
+                QStringLiteral("-p"), QStringLiteral("ActiveState"),
+                QStringLiteral("-p"), QStringLiteral("NextElapseUSecRealtime")});
+    if (proc.waitForFinished(1500)) {
+        const QString out = QString::fromUtf8(proc.readAllStandardOutput());
+        for (const QString &line : out.split(QLatin1Char('\n'), Qt::SkipEmptyParts)) {
+            if (line.startsWith(QLatin1String("ActiveState=")))
+                active = line.mid(12).trimmed() == QLatin1String("active");
+            else if (line.startsWith(QLatin1String("NextElapseUSecRealtime=")))
+                next = line.mid(23).trimmed();
+        }
+    } else {
+        proc.kill();
+        proc.waitForFinished(300);
+    }
+    o.insert(QStringLiteral("active"), active);
+    o.insert(QStringLiteral("next"), next);
+    return o;
+}
+
 QJsonObject infoJson()
 {
     QJsonObject o;
     o.insert(QStringLiteral("ok"), true);
     o.insert(QStringLiteral("tool"), toolInfo());
     o.insert(QStringLiteral("system"), systemInfo());
+    o.insert(QStringLiteral("history"), historySummary());
+    o.insert(QStringLiteral("schedule"), scheduleInfo());
     return o;
 }
 
@@ -761,9 +876,12 @@ void printUsage(FILE *out)
     fprintf(out, "Usage:\n");
     fprintf(out, "  xyldara-security                     open the Xyldara Security window\n");
     fprintf(out, "  xyldara-security version\n");
-    fprintf(out, "  xyldara-security info [--json]       system snapshot\n");
-    fprintf(out, "  xyldara-security audit [--json]      14 local security checks\n");
+    fprintf(out, "  xyldara-security info [--json]       system snapshot, schedule, history\n");
+    fprintf(out, "  xyldara-security audit [--json] [--no-save] [--source cli|scheduled]\n");
+    fprintf(out, "                                       14 local security checks; saves one history line\n");
     fprintf(out, "  xyldara-security report [--json]     system snapshot and 14 security checks\n");
+    fprintf(out, "  xyldara-security history [--json] [--limit N] [--clear]\n");
+    fprintf(out, "                                       audit history, newest first (default limit 10)\n");
 }
 
 int runCli(const QStringList &args)
@@ -781,7 +899,7 @@ int runCli(const QStringList &args)
         printUsage(stdout);
         return Ok;
     }
-    if (cmd == QLatin1String("info") || cmd == QLatin1String("audit") || cmd == QLatin1String("report")) {
+    if (cmd == QLatin1String("info")) {
         bool json = false;
         for (int i = 2; i < args.size(); ++i) {
             if (args.at(i) == QLatin1String("--json"))
@@ -791,21 +909,59 @@ int runCli(const QStringList &args)
                 return Usage;
             }
         }
-        if (cmd == QLatin1String("info")) {
-            const QJsonObject info = infoJson();
-            if (json) {
-                printOut(QString::fromUtf8(QJsonDocument(info).toJson(QJsonDocument::Indented)).trimmed());
+        const QJsonObject info = infoJson();
+        if (json) {
+            printOut(QString::fromUtf8(QJsonDocument(info).toJson(QJsonDocument::Indented)).trimmed());
+        } else {
+            const QJsonObject tool = info.value(QStringLiteral("tool")).toObject();
+            printOut(QStringLiteral("XYLDARA_SECURITY_INFO name=%1 version=%2")
+                         .arg(quoteText(tool.value(QStringLiteral("name")).toString()),
+                              tool.value(QStringLiteral("version")).toString()));
+            printOut(systemTextLine(info.value(QStringLiteral("system")).toObject()));
+        }
+        return Ok;
+    }
+    if (cmd == QLatin1String("audit") || cmd == QLatin1String("report")) {
+        const bool auditCmd = cmd == QLatin1String("audit");
+        bool json = false;
+        bool save = true;
+        QString source = QStringLiteral("cli");
+        for (int i = 2; i < args.size(); ++i) {
+            const QString a = args.at(i);
+            if (a == QLatin1String("--json")) {
+                json = true;
+            } else if (a == QLatin1String("--no-save") && auditCmd) {
+                save = false;
+            } else if (a == QLatin1String("--source") && auditCmd) {
+                if (i + 1 >= args.size()) {
+                    printErr(QStringLiteral("missing value for --source"));
+                    return Usage;
+                }
+                source = args.at(++i);
+                if (source != QLatin1String("cli") && source != QLatin1String("scheduled")) {
+                    printErr(QStringLiteral("invalid source: %1").arg(source));
+                    return Usage;
+                }
             } else {
-                const QJsonObject tool = info.value(QStringLiteral("tool")).toObject();
-                printOut(QStringLiteral("XYLDARA_SECURITY_INFO name=%1 version=%2")
-                             .arg(quoteText(tool.value(QStringLiteral("name")).toString()),
-                                  tool.value(QStringLiteral("version")).toString()));
-                printOut(systemTextLine(info.value(QStringLiteral("system")).toObject()));
+                printErr(QStringLiteral("unknown option: %1").arg(a));
+                return Usage;
             }
-            return Ok;
         }
         const AuditRun run = runAudit();
-        const QJsonObject result = cmd == QLatin1String("audit") ? auditJson(run) : reportJson(run);
+        QJsonObject result = auditCmd ? auditJson(run) : reportJson(run);
+        bool saved = false;
+        int entries = 0;
+        if (auditCmd) {
+            entries = historyLoad().size();
+            if (save)
+                saved = historyAppend(run, source, &entries);
+            QJsonObject h;
+            h.insert(QStringLiteral("saved"), saved);
+            h.insert(QStringLiteral("no_save"), !save);
+            h.insert(QStringLiteral("entries"), entries);
+            h.insert(QStringLiteral("source"), source);
+            result.insert(QStringLiteral("history"), h);
+        }
         if (json) {
             printOut(QString::fromUtf8(QJsonDocument(result).toJson(QJsonDocument::Indented)).trimmed());
         } else {
@@ -822,8 +978,98 @@ int runCli(const QStringList &args)
                          .arg(run.passed)
                          .arg(run.failed)
                          .arg(fmt1(run.durationMs)));
+            if (auditCmd)
+                printOut(QStringLiteral("XYLDARA_SECURITY_HISTORY_SAVED saved=%1 entries=%2 source=%3")
+                             .arg(saved ? QStringLiteral("1") : QStringLiteral("0"))
+                             .arg(entries)
+                             .arg(source));
         }
         return run.failed == 0 && run.passed == kCheckCount ? Ok : CheckFailed;
+    }
+    if (cmd == QLatin1String("history")) {
+        bool json = false;
+        bool clear = false;
+        int limit = 10;
+        for (int i = 2; i < args.size(); ++i) {
+            const QString a = args.at(i);
+            if (a == QLatin1String("--json")) {
+                json = true;
+            } else if (a == QLatin1String("--clear")) {
+                clear = true;
+            } else if (a == QLatin1String("--limit")) {
+                if (i + 1 >= args.size()) {
+                    printErr(QStringLiteral("missing value for --limit"));
+                    return Usage;
+                }
+                bool okNum = false;
+                limit = args.at(++i).toInt(&okNum);
+                if (!okNum || limit < 1 || limit > kHistoryMax) {
+                    printErr(QStringLiteral("--limit must be 1..%1").arg(kHistoryMax));
+                    return Usage;
+                }
+            } else {
+                printErr(QStringLiteral("unknown option: %1").arg(a));
+                return Usage;
+            }
+        }
+        if (clear) {
+            const QString path = historyPath();
+            if (QFileInfo::exists(path) && !QFile::remove(path)) {
+                printErr(QStringLiteral("cannot remove %1").arg(path));
+                return OpFailed;
+            }
+            if (json) {
+                QJsonObject o;
+                o.insert(QStringLiteral("ok"), true);
+                o.insert(QStringLiteral("tool"), toolInfo());
+                o.insert(QStringLiteral("cleared"), true);
+                o.insert(QStringLiteral("path"), path);
+                o.insert(QStringLiteral("total"), 0);
+                o.insert(QStringLiteral("count"), 0);
+                o.insert(QStringLiteral("entries"), QJsonArray());
+                printOut(QString::fromUtf8(QJsonDocument(o).toJson(QJsonDocument::Indented)).trimmed());
+            } else {
+                printOut(QStringLiteral("XYLDARA_SECURITY_HISTORY_CLEARED ok=1 path=%1").arg(quoteText(path)));
+            }
+            return Ok;
+        }
+        const QList<QJsonObject> all = historyLoad();
+        QList<QJsonObject> shown;
+        for (int i = all.size() - 1; i >= 0 && shown.size() < limit; --i)
+            shown.append(all.at(i));
+        if (json) {
+            QJsonArray arr;
+            for (const QJsonObject &e : shown)
+                arr.append(e);
+            QJsonObject o;
+            o.insert(QStringLiteral("ok"), true);
+            o.insert(QStringLiteral("tool"), toolInfo());
+            o.insert(QStringLiteral("path"), historyPath());
+            o.insert(QStringLiteral("total"), all.size());
+            o.insert(QStringLiteral("count"), shown.size());
+            o.insert(QStringLiteral("entries"), arr);
+            printOut(QString::fromUtf8(QJsonDocument(o).toJson(QJsonDocument::Indented)).trimmed());
+        } else {
+            printOut(QStringLiteral("XYLDARA_SECURITY_HISTORY entries=%1 shown=%2")
+                         .arg(all.size())
+                         .arg(shown.size()));
+            int idx = 0;
+            for (const QJsonObject &e : shown) {
+                ++idx;
+                printOut(QStringLiteral("XYLDARA_SECURITY_HISTORY_ENTRY index=%1 time=%2 source=%3 "
+                                        "passed=%4 failed=%5 ok=%6 duration_ms=%7")
+                             .arg(idx)
+                             .arg(e.value(QStringLiteral("time")).toString(),
+                                  e.value(QStringLiteral("source")).toString())
+                             .arg(e.value(QStringLiteral("passed")).toInt())
+                             .arg(e.value(QStringLiteral("failed")).toInt())
+                             .arg(e.value(QStringLiteral("ok")).toBool() ? QStringLiteral("1")
+                                                                          : QStringLiteral("0"))
+                             .arg(fmt1(e.value(QStringLiteral("duration_ms")).toDouble())));
+            }
+            printOut(QStringLiteral("XYLDARA_SECURITY_HISTORY_END entries=%1").arg(all.size()));
+        }
+        return Ok;
     }
     printErr(QStringLiteral("unknown command: %1").arg(cmd));
     printUsage(stderr);
@@ -841,19 +1087,26 @@ public:
     Q_INVOKABLE QString refresh()
     {
         const QJsonObject system = systemInfo();
+        const QJsonObject schedule = scheduleInfo();
+        const QJsonObject history = historySummary();
         if (!m_readyPrinted) {
-            printOut(QStringLiteral("XYLDARA_SECURITY_READY version=%1 checks=%2 accounts=%3 uid0=%4 suid=%5 trusted_keys=%6")
+            printOut(QStringLiteral("XYLDARA_SECURITY_READY version=%1 checks=%2 accounts=%3 uid0=%4 suid=%5 trusted_keys=%6 history=%7 schedule=%8")
                          .arg(QString::fromLatin1(kVersion))
                          .arg(kCheckCount)
                          .arg(system.value(QStringLiteral("accounts")).toInt())
                          .arg(system.value(QStringLiteral("uid0_accounts")).toInt())
                          .arg(system.value(QStringLiteral("suid_files")).toInt())
-                         .arg(system.value(QStringLiteral("trusted_keys")).toInt()));
+                         .arg(system.value(QStringLiteral("trusted_keys")).toInt())
+                         .arg(history.value(QStringLiteral("total")).toInt())
+                         .arg(schedule.value(QStringLiteral("enabled")).toBool() ? QStringLiteral("enabled")
+                                                                                    : QStringLiteral("disabled")));
             m_readyPrinted = true;
         }
         QJsonObject o;
         o.insert(QStringLiteral("ok"), true);
         o.insert(QStringLiteral("system"), system);
+        o.insert(QStringLiteral("history"), history);
+        o.insert(QStringLiteral("schedule"), schedule);
         o.insert(QStringLiteral("message"),
                  QStringLiteral("Ready. %1 security checks. Press Run audit.").arg(kCheckCount));
         return compactString(o);
@@ -863,11 +1116,14 @@ public:
     {
         const AuditRun run = runAudit();
         const bool ok = run.failed == 0 && run.passed == kCheckCount;
-        printOut(QStringLiteral("XYLDARA_SECURITY_RUN ok=%1 passed=%2 failed=%3 duration_ms=%4")
+        int entries = 0;
+        const bool saved = historyAppend(run, QStringLiteral("window"), &entries);
+        printOut(QStringLiteral("XYLDARA_SECURITY_RUN ok=%1 passed=%2 failed=%3 duration_ms=%4 history=%5")
                      .arg(ok ? QStringLiteral("1") : QStringLiteral("0"))
                      .arg(run.passed)
                      .arg(run.failed)
-                     .arg(fmt1(run.durationMs)));
+                     .arg(fmt1(run.durationMs))
+                     .arg(entries));
         QString message;
         if (ok) {
             message = QStringLiteral("All %1 security checks passed.").arg(run.passed);
@@ -891,6 +1147,9 @@ public:
         o.insert(QStringLiteral("passed"), run.passed);
         o.insert(QStringLiteral("failed"), run.failed);
         o.insert(QStringLiteral("duration_ms"), run.durationMs);
+        o.insert(QStringLiteral("saved"), saved);
+        o.insert(QStringLiteral("history"), historySummary());
+        o.insert(QStringLiteral("schedule"), scheduleInfo());
         o.insert(QStringLiteral("message"), message);
         return compactString(o);
     }

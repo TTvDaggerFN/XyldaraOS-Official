@@ -1,0 +1,41 @@
+{
+  "count": 3,
+  "entries": [
+    {
+      "duration_ms": 11.7,
+      "failed": 0,
+      "ok": true,
+      "passed": 14,
+      "source": "cli",
+      "time": "2027-01-01T03:56:42Z"
+    },
+    {
+      "duration_ms": 11.2,
+      "failed": 0,
+      "ok": true,
+      "passed": 14,
+      "source": "scheduled",
+      "time": "2027-01-01T03:56:41Z"
+    },
+    {
+      "duration_ms": 12.7,
+      "failed": 0,
+      "ok": true,
+      "passed": 14,
+      "source": "window",
+      "time": "2027-01-01T03:56:35Z"
+    }
+  ],
+  "ok": true,
+  "path": "/var/lib/xyldara/security/history.jsonl",
+  "tool": {
+    "history": true,
+    "local_only": true,
+    "name": "Xyldara Security",
+    "preview": true,
+    "read_only": true,
+    "scheduled": true,
+    "version": "0.2.0"
+  },
+  "total": 3
+}

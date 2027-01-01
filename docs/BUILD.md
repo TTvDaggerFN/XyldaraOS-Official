@@ -147,7 +147,7 @@ a,b`, `--list`, `--artifacts DIR`; exit codes 0 (all passed), 1 (failed), 2
 
 The test boots the ISO with OVMF (UEFI, KVM when available, `-m 1536`,
 `-smp 2`, virtio-gpu, virtio-net, virtio keyboard/tablet, and an emulated
-Intel HDA audio device with `-audiodev none`) and checks 71 items. Mouse
+Intel HDA audio device with `-audiodev none`) and checks 93 items. Mouse
 clicks go through QMP `input-send-event` to the virtio tablet as separate
 calls (absolute motion, button press, button release); a drag sends motion
 in six steps between the press and the release, and mouse wheel notches
@@ -602,7 +602,7 @@ not used:
     scrolls the pane with four mouse wheel notches (saved as
     `xyldara-control-wifi-scrolled.png`) and clicks the **Xyldara-Lab** row: the
     join form opens, scrolls into view, and shows the red **Connect** button
-    (screen diff 13.4%, 2210 red button pixels, saved as
+    (screen diff 16.0%, 2210 red button pixels, saved as
     `xyldara-control-wifi-join.png`). A mouse click on the password field plus
     `wrongpass` and a click on **Connect** is rejected: the form stays open,
     the red message bar shows the `nmcli` error (2077 red pixels, saved as
@@ -905,7 +905,7 @@ screenshots).
 
 ### Recorded result (2027-01-01, 0.7.0 with Xyldara Runtime, Store, Browser, Defender, AI, Performance, Security, and Recovery previews)
 
-- `tests/test-iso-boot.py`: **92/92 checks passed in 1399.9 s** with KVM and
+- `tests/test-iso-boot.py`: **93/93 checks passed in 1406.31 s** with KVM and
   OVMF, Linux 7.3.11-arch1-2 x86_64, hostname `xyldara-live`, ISO label/UUID
   `2026-01-01-00-00-00-00`, desktop 1280x800, `compositor=labwc`,
   `shell=xyldara-shell`, `platform=wayland`, Qt Quick software backend.
@@ -1136,7 +1136,7 @@ screenshots).
   fixed bar above the list (254 accent pixels, screen diff 16.0%, saved as
   `xyldara-control-wifi-scan.png`). Four mouse wheel notches scroll the pane
   (`xyldara-control-wifi-scrolled.png`); a click on the `Xyldara-Lab` row opens
-  the join form and scrolls it into view (diff 13.4%, saved as
+  the join form and scrolls it into view (diff 16.0%, saved as
   `xyldara-control-wifi-join.png`). Typing `wrongpass` in the password field
   and clicking **Connect** fails: `nmcli` exits with an error, `wlan0` stays
   disconnected, the form stays open, and the red message bar shows the error
@@ -1589,23 +1589,34 @@ screenshots).
   with OK badges (badge pixels changed 6710, value pixels changed 3003, green
   status 1345, diff 2.1% vs initial); Alt+F4 closed the window and returned to
   the desktop (diff 0.0%)
-- Xyldara Security 0.1 (two checks, CLI and window): the build log builds
-  `xyldara-security`; the image ships the binary, the `yee-security` alias,
-  `xyldara-security.desktop`, QML under `/usr/share/xyldara/security/`, and
-  the sysctl baseline `/etc/sysctl.d/80-xyldara-security.conf`; the
-  Defender integrity baseline now covers 29 files (including the security
-  binary and `main.qml`).
-  Xyldara Security CLI: 14 checks passed in 11.6 ms on 2 login accounts (UID
-  0: root), 15 SUID/SGID binaries, 3 trusted keys: yescrypt, shadow mode 600,
+- Xyldara Security 0.2 (three checks, CLI, window, and scheduled audit +
+  history): the build log builds `xyldara-security`; the build verify
+  list includes the binary, `xyldara-security.desktop`, the QML files,
+  the sysctl baseline, `xyldara-security-audit.service`, and
+  `xyldara-security-audit.timer`, and the build checks the enabled timer
+  symlink in `timers.target.wants`; the Defender integrity baseline still
+  covers 29 files (including the security binary and `main.qml`).
+  Xyldara Security CLI: 14 checks passed in 20 ms on 2 login accounts (UID 0:
+  root), 15 SUID/SGID binaries, 3 trusted keys: yescrypt, shadow mode 600,
   root, 0 files, mode 700, xyldara, kernel value 2/value 1/value 1, listeners
   2 non-loopback (5355), no sshd binary; non-root report: 12 passed, 2 shadow
   checks failed (rc 4); usage errors exit 2
   Xyldara Security window (frame (139, 82, 1140, 667), Qt Quick): ready
   (system facts, 14 check rows pending, green status 861, diff 26.2% vs
   desktop); Run audit (screen 602,553) passed all 14 checks with PASS badges
-  (badge pixels changed 13394, detail pixels changed 2820, green status 603,
-  diff 2.3% vs initial); Alt+F4 closed the window and returned to the desktop
-  (diff 0.0%)
+  (badge pixels changed 13394, detail pixels changed 2820, history rows pixels
+  changed 336, green status 603, diff 2.3% vs initial); Alt+F4 closed the
+  window and returned to the desktop (diff 0.0%)
+  Xyldara Security 0.2 scheduled audit and history: xyldara-security-
+  audit.timer enabled and active (daily, next Sat 2027-01-02 00:00:00 UTC);
+  starting xyldara-security-audit.service exited 0 and logged REPORT ok=1
+  passed=14 failed=0 and HISTORY_SAVED saved=1 entries=2 source=scheduled;
+  history after the window run and the timer: total 2 (newest scheduled, then
+  window); CLI audit saved entry 3 (source cli); history --limit 1 returned
+  the newest entry; text history listed 3 entries newest first; non-root
+  audit: 12 passed, 2 failed, rc 4, no history saved; audit --no-save: rc 0,
+  not saved; history --clear removed the file (total 0); info --json reports
+  schedule daily/active and history path; usage errors exit 2
 - Xyldara Recovery 0.1 (two checks, CLI and recovery boot): the build
   log builds `xyldara-recovery`; the ISO ships the binary, the
   `yee-recovery` alias, the second systemd-boot entry
@@ -1630,8 +1641,8 @@ screenshots).
   Start launcher lit 30.60% → 46.17%; Enter opens Settings (diff 31.7% vs
   desktop); Down, Down switches to the Network pane (diff 17.8% vs System);
   Alt+F4 restores the desktop (diff 0.0%); Super+E opens Files (diff 14.0%).
-- ISO: `xyldaraos-0.7.0-dev-x86_64.iso`, 1,357,256,704 bytes (1.26 GiB),
-  SHA-256 `0c6454443a838a79df0726cee5474e472c5c4106779fc5da928dcf3ea8ba7c7c`.
+- ISO: `xyldaraos-0.7.0-dev-x86_64.iso`, 1,357,273,088 bytes (1.26 GiB),
+  SHA-256 `ce31c12f7063f60734929709118eefa0427fb8b474509d82e1f76ad8d212aa6b`.
 - Viewed screenshots: `docs/screenshots/xyldara-login-0.7.0.png`,
   `xyldara-login-unfocused-0.7.0.png` (grey field ring), `xyldara-login-focused-0.7.0.png`
   (red focus ring), `xyldara-login-error-0.7.0.png`, `xyldara-login-xyldara-0.7.0.png`
@@ -1866,11 +1877,13 @@ screenshots).
   `docs/screenshots/xyldara-perf-desktop-back-0.7.0.png` (desktop after
   Alt+F4).
 - Xyldara Security screenshots: `docs/screenshots/xyldara-security-0.7.0.png`
-  (initial window: SYSTEM facts, 14 check rows with `—` and grey badges,
-  green `Ready. 14 security checks. Press Run audit.`),
+  (initial 0.2 window: SYSTEM facts, SCHEDULE · HISTORY rows `daily ·
+  active`, `0 recorded`, LAST AUDIT `—`, 14 check rows with `—` and grey
+  badges, green `Ready. 14 security checks. Press Run audit.`),
   `docs/screenshots/xyldara-security-run-0.7.0.png` (after **Run audit**:
-  details and green PASS badges in all 14 rows, green `All 14 security
-  checks passed.`), and
+  details and green PASS badges in all 14 rows, HISTORY `1 recorded`,
+  LAST AUDIT `All passed · 14/14`, green `All 14 security checks
+  passed.`), and
   `docs/screenshots/xyldara-security-desktop-back-0.7.0.png` (desktop after
   Alt+F4).
 - Xyldara Recovery screenshots:
@@ -1879,11 +1892,11 @@ screenshots).
   `docs/screenshots/xyldara-recovery-diagnostics-0.7.0.png` (after choice
   `2`: all 10 checks pass, `boot_mode="recovery"`, 29 files verified).
 - QEMU hardware matrix (`tests/test-hw-matrix.py`): **8/8 profiles passed in
-  526.79 s** with QEMU 8.2.2, KVM, and OVMF 2024.02: q35 baseline (1536 MiB,
+  545.81 s** with QEMU 8.2.2, KVM, and OVMF 2024.02: q35 baseline (1536 MiB,
   2 vCPU), 1024 MiB (945 MiB visible), 2048 MiB (1951 MiB), 1 vCPU (1 core),
   i440FX `pc` (IDE CD-ROM, `ens3`), virtio-scsi CD-ROM, std VGA + Intel e1000
-  (`bochs-drm`, `e1000`), and TCG `qemu64` (boot 138.0 s, login screen
-  203.5 s). Each profile passed 21 checks: boot marker, serial shell, kernel
+  (`bochs-drm`, `e1000`), and TCG `qemu64` (boot 161.8 s, login screen
+  229.3 s). Each profile passed 21 checks: boot marker, serial shell, kernel
   cmdline, `xyldara-hwd --json` (DMI product, CPU cores, memory size, GPU
   driver, `/dev/sr0`, NIC driver, `HDA-Intel`, intel+amd microcode,
   linux-firmware), `xyldara-hwd.service` active, 0 failed units, DHCP
@@ -2030,16 +2043,22 @@ screenshots).
   real-hardware benchmark. QEMU covers the CLI as root and as `xyldara` and
   the root desktop window (Run benchmarks, Alt+F4); a non-root window
   session is not tested.
-- Xyldara Security 0.1 limits: the audit covers 14 fixed read-only checks
-  only (no vulnerability, malware, firewall, network port, password-strength,
-  or compliance scan) and reports findings without fixing them; a non-root
-  run cannot read `/etc/shadow`, so two account checks fail (exit 4); the
-  file scans cover `/etc`, `/usr/local/bin`, and `/usr/share/xyldara` (plus
-  the SUID/SGID binaries under `/usr/bin`, `/usr/sbin`, `/usr/local/bin`
-  and the trusted keys) only; `listening_sockets` allows systemd-resolved
-  DNS/LLMNR ports 53 and 5355 and reads TCP listeners only. QEMU covers the
-  CLI as root and as `xyldara` and the root desktop window (Run audit,
-  Alt+F4); a non-root window session is not tested.
+- Xyldara Security 0.2 limits: the audit checks 14 fixed items only (no
+  vulnerability, malware, firewall, network port, password-strength, or
+  compliance scan) and reports findings without fixing them; a non-root
+  run cannot read `/etc/shadow`, so two account checks fail (exit 4), and
+  cannot write the history file; the file scans cover `/etc`,
+  `/usr/local/bin`, and `/usr/share/xyldara` (plus the SUID/SGID binaries
+  under `/usr/bin`, `/usr/sbin`, `/usr/local/bin` and the trusted keys)
+  only; `listening_sockets` allows systemd-resolved DNS/LLMNR ports 53
+  and 5355 and reads TCP listeners only; the daily timer has no catch-up
+  run (`Persistent=false`) and is tested by starting the oneshot service
+  by hand (the timer unit state and next trigger are checked); the
+  history keeps 200 runs, is in RAM on the live image, and has no tamper
+  protection; the window has one action and shows only the history
+  total, last result, and timer state. QEMU covers the CLI as root and
+  as `xyldara`, the root desktop window (Run audit, Alt+F4), and the
+  scheduled audit + history; a non-root window session is not tested.
 - Xyldara Recovery 0.1 limits: the recovery environment is read-only
   diagnostics and a text console only (no installer, disk or partition
   tool, backup, restore, or repair action); the 10 checks are fixed; the
@@ -2053,7 +2072,7 @@ screenshots).
   other physical machines) is not tested; legacy BIOS boot, physical GPUs,
   Wi-Fi, and sound hardware are not tested; the full desktop interaction test
   runs only on the baseline q35/1536 MiB/2 vCPU profile; the TCG profile has
-  no KVM acceleration (boot 138.0 s, login screen 203.5 s).
+  no KVM acceleration (boot 161.8 s, login screen 229.3 s).
 - There is no installer yet. The live image signs in through PAM as `root`
   (`xyldara`) or `xyldara` (`xyldarauser`) from the login screen's session picker;
   the login screen shows both passwords as a developer preview hint. Xyldara

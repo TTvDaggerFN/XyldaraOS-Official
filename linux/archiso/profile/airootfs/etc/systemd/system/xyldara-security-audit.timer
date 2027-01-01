@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: LicenseRef-XyldaraOS-Proprietary
+[Unit]
+Description=XYLDARA OS daily security audit timer
+
+[Timer]
+OnCalendar=daily
+Persistent=false
+Unit=xyldara-security-audit.service
+
+[Install]
+WantedBy=timers.target

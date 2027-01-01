@@ -660,6 +660,7 @@ def run_test(args: argparse.Namespace) -> int:
         "Xyldara Security window shows system facts and check rows, runs the audit with a mouse click, and returns to the desktop",
         "Xyldara Recovery checks boot mode, live root, components, trusted keys, Defender baseline integrity, and enabled services offline (CLI)",
         "Xyldara Recovery boots the ISO into the recovery environment (systemd-boot one-shot entry, tty1 recovery console) without the desktop",
+        "Xyldara Security scheduled audit timer runs the audit and audit history records the runs (CLI)",
     ]
 
     def fail_rest(reason: str) -> None:
@@ -4493,7 +4494,7 @@ def run_test(args: argparse.Namespace) -> int:
                 "listening_sockets": "network", "remote_login": "network",
             }
             security_files_ok = (
-                has_output_line(security_files_out, "xyldara-security 0.1.0 (Xyldara Security, XYLDARA OS)")
+                has_output_line(security_files_out, "xyldara-security 0.2.0 (Xyldara Security, XYLDARA OS)")
                 and has_output_line(security_files_out, "security_version_rc=0")
                 and has_output_line(security_files_out, "security_files=yes")
             )
@@ -4504,10 +4505,12 @@ def run_test(args: argparse.Namespace) -> int:
                 security_info_ok = (
                     security_info.get("ok") is True
                     and s_tool.get("name") == "Xyldara Security"
-                    and s_tool.get("version") == "0.1.0"
+                    and s_tool.get("version") == "0.2.0"
                     and s_tool.get("preview") is True
                     and s_tool.get("read_only") is True
                     and s_tool.get("local_only") is True
+                    and s_tool.get("history") is True
+                    and s_tool.get("scheduled") is True
                     and s_sys.get("hostname") == "xyldara-live"
                     and s_sys.get("architecture") == "x86_64"
                     and bool(str(s_sys.get("kernel", "")))
@@ -4564,7 +4567,7 @@ def run_test(args: argparse.Namespace) -> int:
                 (artifacts / "xyldara-security-report.json").write_text(
                     json.dumps(security_report, indent=2) + "\n")
             security_text_ok = (
-                has_output_line(security_text_out, 'XYLDARA_SECURITY_INFO name="Xyldara Security" version=0.1.0')
+                has_output_line(security_text_out, 'XYLDARA_SECURITY_INFO name="Xyldara Security" version=0.2.0')
                 and re.search(r'^XYLDARA_SECURITY_SYSTEM hostname=xyldara-live kernel=\S+ arch=x86_64 '
                               r'os="[^"]+" accounts=2 uid0=1 suid=15 trusted_keys=3\r?$',
                               security_text_out, re.M) is not None
@@ -4644,7 +4647,8 @@ def run_test(args: argparse.Namespace) -> int:
                 return log
 
             security_ready_re = re.compile(
-                r'^XYLDARA_SECURITY_READY version=0\.1\.0 checks=14 accounts=2 uid0=1 suid=15 trusted_keys=3\r?$',
+                r'^XYLDARA_SECURITY_READY version=0\.2\.0 checks=14 accounts=2 uid0=1 suid=15 trusted_keys=3 '
+                r'history=0 schedule=enabled\r?$',
                 re.M)
             security_log_ready = (security_wait_log(lambda t: security_ready_re.search(t) is not None, 25.0)
                                   if security_proc else "")
@@ -4676,7 +4680,7 @@ def run_test(args: argparse.Namespace) -> int:
             security_run_ppm = artifacts / "xyldara-security-run.ppm"
             security_run_png = artifacts / "xyldara-security-run.png"
             qmp_mouse(602, 553)
-            security_run_re = re.compile(r'^XYLDARA_SECURITY_RUN ok=1 passed=14 failed=0 duration_ms=[\d.]+\r?$', re.M)
+            security_run_re = re.compile(r'^XYLDARA_SECURITY_RUN ok=1 passed=14 failed=0 duration_ms=[\d.]+ history=1\r?$', re.M)
             security_log_run = (security_wait_log(lambda t: security_run_re.search(t) is not None, 30.0)
                                 if security_ready_ok else "")
             time.sleep(0.8)
@@ -4686,17 +4690,23 @@ def run_test(args: argparse.Namespace) -> int:
             security_run_green = -1
             security_badge_changed = -1
             security_detail_changed = -1
+            security_history_changed = -1
             if security_run_shot:
                 ppm_to_png(security_run_ppm, security_run_png)
                 security_run_diff = ppm_diff_ratio(security_init_ppm, security_run_ppm)
                 security_run_green = color_pixels(security_run_ppm, 164, 626, 900, 666, "green")
                 security_badge_changed = changed_pixels(security_init_ppm, security_run_ppm, 1056, 216, 1112, 524)
                 security_detail_changed = changed_pixels(security_init_ppm, security_run_ppm, 900, 216, 1044, 524)
+                # Left panel SCHEDULE / HISTORY / LAST AUDIT rows (screen
+                # x 160..456, y 540..608): "0 recorded"/"—" change to
+                # "1 recorded"/"All passed · 14/14" after Run audit.
+                security_history_changed = changed_pixels(security_init_ppm, security_run_ppm, 160, 540, 456, 608)
             security_gui_run_ok = (
                 security_run_shot and security_run_png.is_file() and security_run_png.stat().st_size > 8000
                 and security_run_re.search(security_log_run) is not None
                 and security_run_diff >= 0.003 and security_run_green > 20
                 and security_badge_changed > 100 and security_detail_changed > 100
+                and security_history_changed > 40
             )
 
             security_closed = False
@@ -4723,8 +4733,9 @@ def run_test(args: argparse.Namespace) -> int:
                 f"Xyldara Security window (frame {security_frame}, Qt Quick): ready (system facts, 14 check rows "
                 f"pending, green status {security_init_green}, diff {security_init_diff:.1%} vs desktop); "
                 f"Run audit (screen 602,553) passed all 14 checks with PASS badges (badge pixels changed "
-                f"{security_badge_changed}, detail pixels changed {security_detail_changed}, green status "
-                f"{security_run_green}, diff {security_run_diff:.1%} vs initial); Alt+F4 closed the window and "
+                f"{security_badge_changed}, detail pixels changed {security_detail_changed}, history rows pixels "
+                f"changed {security_history_changed}, green status {security_run_green}, diff "
+                f"{security_run_diff:.1%} vs initial); Alt+F4 closed the window and "
                 f"returned to the desktop (diff {security_back_diff:.1%})"
                 if security_gui_ok else
                 f"Xyldara Security window mismatch: proc={security_proc} ready={security_ready_ok} "
@@ -4732,10 +4743,243 @@ def run_test(args: argparse.Namespace) -> int:
                 f"diff={security_init_diff:.1%}, frame={security_frame}, green={security_init_green}) "
                 f"run={security_gui_run_ok} (marker={security_run_re.search(security_log_run) is not None}, "
                 f"shot={security_run_shot}, diff={security_run_diff:.1%}, green={security_run_green}, "
-                f"badge={security_badge_changed}, detail={security_detail_changed}) closed={security_closed} "
+                f"badge={security_badge_changed}, detail={security_detail_changed}, "
+                f"history_rows={security_history_changed}) closed={security_closed} "
                 f"back_diff={security_back_diff:.1%}"
             )
             check(names[89], security_gui_ok, security_gui_detail)
+
+            # ---- Xyldara Security 0.2: daily scheduled audit (systemd timer +
+            # oneshot service) and audit history (newest first, limit, clear,
+            # no-save, non-root run cannot write history).
+            sec2_units_out = strip_ansi(run_cmd(
+                "echo; test -f /etc/systemd/system/xyldara-security-audit.service && "
+                "test -f /etc/systemd/system/xyldara-security-audit.timer && "
+                "test -L /etc/systemd/system/timers.target.wants/xyldara-security-audit.timer && "
+                "echo sec2_units=yes || echo sec2_units=no; "
+                "echo sec2_enabled=$(systemctl is-enabled xyldara-security-audit.timer 2>/dev/null); "
+                "echo sec2_active=$(systemctl is-active xyldara-security-audit.timer 2>/dev/null); "
+                "echo sec2_timer_listed=$(systemctl list-timers --all --no-pager 2>/dev/null | "
+                "grep -c 'xyldara-security-audit.timer'); "
+                "echo sec2_service_unit=$(systemctl show xyldara-security-audit.timer -p Unit --value 2>/dev/null); "
+                "echo SEC2_UNITS_END", "SEC2_UNITS_END", timeout=20.0))
+            sec2_hist0_out = strip_ansi(run_cmd(
+                "echo; xyldara-security history --json; echo sec2_hist0_rc=$?; echo SEC2_H0_END",
+                "SEC2_H0_END", timeout=30.0))
+            sec2_h0 = extract_json(sec2_hist0_out)
+            sec2_sched_out = strip_ansi(run_cmd(
+                "echo; systemctl start xyldara-security-audit.service; echo sec2_start_rc=$?; sleep 1; "
+                "echo sec2_report=$(journalctl -b -u xyldara-security-audit.service --no-pager 2>/dev/null | "
+                "grep -c 'XYLDARA_SECURITY_REPORT ok=1 passed=14 failed=0'); "
+                "echo sec2_saved=$(journalctl -b -u xyldara-security-audit.service --no-pager 2>/dev/null | "
+                "grep -c 'XYLDARA_SECURITY_HISTORY_SAVED saved=1 entries=2 source=scheduled'); "
+                "echo sec2_svc_status=$(systemctl show xyldara-security-audit.service -p ExecMainStatus --value 2>/dev/null); "
+                "echo sec2_svc_result=$(systemctl show xyldara-security-audit.service -p Result --value 2>/dev/null); "
+                "echo SEC2_SCHED_END", "SEC2_SCHED_END", timeout=45.0))
+            sec2_hist1_out = strip_ansi(run_cmd(
+                "echo; xyldara-security history --json; echo; echo SEC2_H1_END", "SEC2_H1_END", timeout=30.0))
+            sec2_h1 = extract_json(sec2_hist1_out)
+            sec2_audit_out = strip_ansi(run_cmd(
+                "echo; xyldara-security audit --json; echo sec2_audit_rc=$?; echo; echo SEC2_AUDIT_END",
+                "SEC2_AUDIT_END", timeout=60.0))
+            sec2_audit = extract_json(sec2_audit_out)
+            sec2_hist3_out = strip_ansi(run_cmd(
+                "echo; xyldara-security history --json; echo; echo SEC2_H3_END", "SEC2_H3_END", timeout=30.0))
+            sec2_h3 = extract_json(sec2_hist3_out)
+            if isinstance(sec2_h3, dict):
+                (artifacts / "xyldara-security-history.json").write_text(
+                    json.dumps(sec2_h3, indent=2) + "\n")
+            sec2_limit_out = strip_ansi(run_cmd(
+                "echo; xyldara-security history --json --limit 1; echo sec2_limit_rc=$?; echo; echo SEC2_LIMIT_END",
+                "SEC2_LIMIT_END", timeout=30.0))
+            sec2_limit = extract_json(sec2_limit_out)
+            sec2_text_out = strip_ansi(run_cmd(
+                "echo; xyldara-security history; echo sec2_text_rc=$?; echo SEC2_TEXT_END",
+                "SEC2_TEXT_END", timeout=30.0))
+            sec2_clear_out = strip_ansi(run_cmd(
+                "echo; xyldara-security history --clear; echo sec2_clear_rc=$?; "
+                "test ! -e /var/lib/xyldara/security/history.jsonl && echo sec2_file_gone=yes || echo sec2_file_gone=no; "
+                "xyldara-security history; echo sec2_list_rc=$?; echo SEC2_CLEAR_END",
+                "SEC2_CLEAR_END", timeout=30.0))
+            sec2_afterclear_out = strip_ansi(run_cmd(
+                "echo; xyldara-security history --json; echo; echo SEC2_AC_END", "SEC2_AC_END", timeout=30.0))
+            sec2_ac = extract_json(sec2_afterclear_out)
+            sec2_nosave_out = strip_ansi(run_cmd(
+                "echo; xyldara-security audit --json --no-save; echo sec2_nosave_rc=$?; echo; echo SEC2_NOSAVE_END",
+                "SEC2_NOSAVE_END", timeout=60.0))
+            sec2_nosave = extract_json(sec2_nosave_out)
+            sec2_info_out = strip_ansi(run_cmd(
+                "echo; xyldara-security info --json; echo; echo SEC2_INFO_END", "SEC2_INFO_END", timeout=30.0))
+            sec2_info = extract_json(sec2_info_out)
+            sec2_user_out = strip_ansi(run_cmd(
+                "echo; runuser -l xyldara -c 'xyldara-security audit --json' > /tmp/sec2-user-audit.json 2>/dev/null; "
+                "echo sec2_user_rc=$?; cat /tmp/sec2-user-audit.json; echo; "
+                "rm -f /tmp/sec2-user-audit.json; echo SEC2_USER_END", "SEC2_USER_END", timeout=60.0))
+            sec2_user = extract_json(sec2_user_out)
+            sec2_userhist_out = strip_ansi(run_cmd(
+                "echo; xyldara-security history --json; echo; echo SEC2_UH_END", "SEC2_UH_END", timeout=30.0))
+            sec2_uh = extract_json(sec2_userhist_out)
+            sec2_usage_out = strip_ansi(run_cmd(
+                "echo; xyldara-security history --bogus >/dev/null 2>&1; echo sec2_bogus_rc=$?; "
+                "xyldara-security history --limit x >/dev/null 2>&1; echo sec2_limit_bad_rc=$?; "
+                "xyldara-security history --limit >/dev/null 2>&1; echo sec2_limit_missing_rc=$?; "
+                "xyldara-security audit --source bogus >/dev/null 2>&1; echo sec2_source_bad_rc=$?; "
+                "echo SEC2_USAGE_END", "SEC2_USAGE_END", timeout=20.0))
+
+            sec2_units_ok = (
+                has_output_line(sec2_units_out, "sec2_units=yes")
+                and has_output_line(sec2_units_out, "sec2_enabled=enabled")
+                and has_output_line(sec2_units_out, "sec2_active=active")
+                and re.search(r"^sec2_timer_listed=[1-9]\d*\r?$", sec2_units_out, re.M) is not None
+                and has_output_line(sec2_units_out, "sec2_service_unit=xyldara-security-audit.service")
+            )
+
+            def sec2_entry_ok(e, source: str) -> bool:
+                return (isinstance(e, dict) and e.get("source") == source
+                        and e.get("ok") is True and e.get("passed") == 14 and e.get("failed") == 0
+                        and float(e.get("duration_ms", 0)) > 0
+                        and re.match(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$", str(e.get("time", ""))) is not None)
+
+            sec2_h0_ok = (
+                isinstance(sec2_h0, dict) and sec2_h0.get("ok") is True
+                and sec2_h0.get("total") == 1 and sec2_h0.get("count") == 1
+                and isinstance(sec2_h0.get("entries"), list) and len(sec2_h0["entries"]) == 1
+                and sec2_entry_ok(sec2_h0["entries"][0], "window")
+                and has_output_line(sec2_hist0_out, "sec2_hist0_rc=0")
+            )
+            sec2_sched_ok = (
+                has_output_line(sec2_sched_out, "sec2_start_rc=0")
+                and has_output_line(sec2_sched_out, "sec2_report=1")
+                and has_output_line(sec2_sched_out, "sec2_saved=1")
+                and has_output_line(sec2_sched_out, "sec2_svc_status=0")
+                and has_output_line(sec2_sched_out, "sec2_svc_result=success")
+            )
+            sec2_h1_ok = (
+                isinstance(sec2_h1, dict) and sec2_h1.get("ok") is True
+                and sec2_h1.get("total") == 2 and sec2_h1.get("count") == 2
+                and isinstance(sec2_h1.get("entries"), list) and len(sec2_h1["entries"]) == 2
+                and sec2_entry_ok(sec2_h1["entries"][0], "scheduled")
+                and sec2_entry_ok(sec2_h1["entries"][1], "window")
+            )
+            sec2_audit_ok = (
+                isinstance(sec2_audit, dict) and sec2_audit.get("ok") is True
+                and sec2_audit.get("passed") == 14 and sec2_audit.get("failed") == 0
+                and isinstance(sec2_audit.get("history"), dict)
+                and sec2_audit["history"].get("saved") is True
+                and sec2_audit["history"].get("no_save") is False
+                and sec2_audit["history"].get("entries") == 3
+                and sec2_audit["history"].get("source") == "cli"
+                and has_output_line(sec2_audit_out, "sec2_audit_rc=0")
+            )
+            sec2_h3_ok = (
+                isinstance(sec2_h3, dict) and sec2_h3.get("total") == 3 and sec2_h3.get("count") == 3
+                and isinstance(sec2_h3.get("entries"), list) and len(sec2_h3["entries"]) == 3
+                and sec2_entry_ok(sec2_h3["entries"][0], "cli")
+                and sec2_entry_ok(sec2_h3["entries"][1], "scheduled")
+                and sec2_entry_ok(sec2_h3["entries"][2], "window")
+            )
+            sec2_limit_ok = (
+                isinstance(sec2_limit, dict) and sec2_limit.get("total") == 3
+                and sec2_limit.get("count") == 1
+                and isinstance(sec2_limit.get("entries"), list) and len(sec2_limit["entries"]) == 1
+                and sec2_entry_ok(sec2_limit["entries"][0], "cli")
+                and has_output_line(sec2_limit_out, "sec2_limit_rc=0")
+            )
+            sec2_text_ok = (
+                has_output_line(sec2_text_out, "XYLDARA_SECURITY_HISTORY entries=3 shown=3")
+                and len(re.findall(r"^XYLDARA_SECURITY_HISTORY_ENTRY ", sec2_text_out, re.M)) == 3
+                and re.search(r"^XYLDARA_SECURITY_HISTORY_ENTRY index=1 time=\S+ source=cli passed=14 failed=0 "
+                              r"ok=1 duration_ms=[\d.]+\r?$", sec2_text_out, re.M) is not None
+                and re.search(r"^XYLDARA_SECURITY_HISTORY_ENTRY index=2 time=\S+ source=scheduled passed=14 failed=0 "
+                              r"ok=1 duration_ms=[\d.]+\r?$", sec2_text_out, re.M) is not None
+                and re.search(r"^XYLDARA_SECURITY_HISTORY_ENTRY index=3 time=\S+ source=window passed=14 failed=0 "
+                              r"ok=1 duration_ms=[\d.]+\r?$", sec2_text_out, re.M) is not None
+                and has_output_line(sec2_text_out, "XYLDARA_SECURITY_HISTORY_END entries=3")
+                and has_output_line(sec2_text_out, "sec2_text_rc=0")
+            )
+            sec2_clear_ok = (
+                re.search(r'^XYLDARA_SECURITY_HISTORY_CLEARED ok=1 path="[^"]+"\r?$', sec2_clear_out, re.M) is not None
+                and has_output_line(sec2_clear_out, "sec2_clear_rc=0")
+                and has_output_line(sec2_clear_out, "sec2_file_gone=yes")
+                and has_output_line(sec2_clear_out, "XYLDARA_SECURITY_HISTORY entries=0 shown=0")
+                and has_output_line(sec2_clear_out, "XYLDARA_SECURITY_HISTORY_END entries=0")
+                and has_output_line(sec2_clear_out, "sec2_list_rc=0")
+            )
+            sec2_afterclear_ok = (
+                isinstance(sec2_ac, dict) and sec2_ac.get("total") == 0 and sec2_ac.get("count") == 0
+                and sec2_ac.get("entries") == []
+            )
+            sec2_nosave_ok = (
+                isinstance(sec2_nosave, dict) and sec2_nosave.get("ok") is True
+                and sec2_nosave.get("passed") == 14 and sec2_nosave.get("failed") == 0
+                and isinstance(sec2_nosave.get("history"), dict)
+                and sec2_nosave["history"].get("saved") is False
+                and sec2_nosave["history"].get("no_save") is True
+                and sec2_nosave["history"].get("entries") == 0
+                and has_output_line(sec2_nosave_out, "sec2_nosave_rc=0")
+            )
+            sec2_info_ok = False
+            if isinstance(sec2_info, dict):
+                s2_tool = sec2_info.get("tool") if isinstance(sec2_info.get("tool"), dict) else {}
+                s2_sched = sec2_info.get("schedule") if isinstance(sec2_info.get("schedule"), dict) else {}
+                s2_hist = sec2_info.get("history") if isinstance(sec2_info.get("history"), dict) else {}
+                s2_sys = sec2_info.get("system") if isinstance(sec2_info.get("system"), dict) else {}
+                sec2_info_ok = (
+                    sec2_info.get("ok") is True
+                    and s2_tool.get("name") == "Xyldara Security" and s2_tool.get("version") == "0.2.0"
+                    and s2_tool.get("history") is True and s2_tool.get("scheduled") is True
+                    and s2_sys.get("hostname") == "xyldara-live"
+                    and s2_sched.get("unit") == "xyldara-security-audit.timer"
+                    and s2_sched.get("service") == "xyldara-security-audit.service"
+                    and s2_sched.get("calendar") == "daily"
+                    and s2_sched.get("enabled") is True and s2_sched.get("active") is True
+                    and bool(str(s2_sched.get("next", "")))
+                    and s2_hist.get("total") == 0
+                    and s2_hist.get("path") == "/var/lib/xyldara/security/history.jsonl"
+                )
+            sec2_user_ok = False
+            if isinstance(sec2_user, dict):
+                u_hist = sec2_user.get("history") if isinstance(sec2_user.get("history"), dict) else {}
+                sec2_user_ok = (
+                    sec2_user.get("ok") is False
+                    and sec2_user.get("passed") == 12 and sec2_user.get("failed") == 2
+                    and u_hist.get("saved") is False and u_hist.get("entries") == 0
+                    and has_output_line(sec2_user_out, "sec2_user_rc=4")
+                    and isinstance(sec2_uh, dict) and sec2_uh.get("total") == 0
+                )
+            sec2_usage_ok = (
+                has_output_line(sec2_usage_out, "sec2_bogus_rc=2")
+                and has_output_line(sec2_usage_out, "sec2_limit_bad_rc=2")
+                and has_output_line(sec2_usage_out, "sec2_limit_missing_rc=2")
+                and has_output_line(sec2_usage_out, "sec2_source_bad_rc=2")
+            )
+            sec2_ok = (
+                sec2_units_ok and sec2_h0_ok and sec2_sched_ok and sec2_h1_ok and sec2_audit_ok
+                and sec2_h3_ok and sec2_limit_ok and sec2_text_ok and sec2_clear_ok
+                and sec2_afterclear_ok and sec2_nosave_ok and sec2_info_ok and sec2_user_ok
+                and sec2_usage_ok
+            )
+            if sec2_ok:
+                sec2_detail = (
+                    "Xyldara Security 0.2 scheduled audit and history: xyldara-security-audit.timer "
+                    "enabled and active (daily, next "
+                    f"{sec2_info['schedule']['next']}); starting xyldara-security-audit.service exited 0 and "
+                    "logged REPORT ok=1 passed=14 failed=0 and HISTORY_SAVED saved=1 entries=2 source=scheduled; "
+                    "history after the window run and the timer: total 2 (newest scheduled, then window); "
+                    "CLI audit saved entry 3 (source cli); history --limit 1 returned the newest entry; "
+                    "text history listed 3 entries newest first; non-root audit: 12 passed, 2 failed, rc 4, "
+                    "no history saved; audit --no-save: rc 0, not saved; history --clear removed the file "
+                    "(total 0); info --json reports schedule daily/active and history path; usage errors exit 2"
+                )
+            else:
+                sec2_detail = (
+                    f"Xyldara Security schedule/history mismatch: units={sec2_units_ok} hist0={sec2_h0_ok} "
+                    f"sched={sec2_sched_ok} hist1={sec2_h1_ok} audit={sec2_audit_ok} hist3={sec2_h3_ok} "
+                    f"limit={sec2_limit_ok} text={sec2_text_ok} clear={sec2_clear_ok} "
+                    f"afterclear={sec2_afterclear_ok} nosave={sec2_nosave_ok} info={sec2_info_ok} "
+                    f"user={sec2_user_ok} usage={sec2_usage_ok}"
+                )
+            check(names[92], sec2_ok, sec2_detail)
 
             # ---- Xyldara Recovery 0.1 CLI check: recovery diagnostics (boot
             # mode, live root, memory, components, trusted keys, Defender

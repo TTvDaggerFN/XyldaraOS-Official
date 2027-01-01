@@ -325,11 +325,11 @@ the multi-user session picker, and per-user settings.
   or real-hardware benchmark; one window action; no Start launcher row.
   Details: [PERFORMANCE.md](PERFORMANCE.md).
 
-### Xyldara Security 0.1 preview (0.9.0 roadmap item)
+### Xyldara Security 0.2 preview (0.9.0 roadmap item)
 
 - `xyldara-security` (Qt 6/QML, `/usr/local/bin`, `yee-security` alias,
-  `xyldara-security.desktop` desktop entry): a local, read-only security
-  audit with 14 checks in five groups: accounts (root password hash, empty
+  `xyldara-security.desktop` desktop entry): a local security audit with 14
+  read-only checks in five groups: accounts (root password hash, empty
   passwords, UID 0 accounts, `/etc/shadow` permissions, `xyldara` admin
   group), files (world-writable files in system paths, safe SUID/SGID
   binaries, private `/home/xyldara`), trusted keys (root-owned, read-only,
@@ -339,21 +339,43 @@ the multi-user session picker, and per-user settings.
 - Security baseline: `/etc/sysctl.d/80-xyldara-security.conf` sets
   `kernel.dmesg_restrict = 1`, `kernel.kptr_restrict = 1`, and
   `kernel.yama.ptrace_scope = 1`.
-- CLI: `xyldara-security version`, `info [--json]`, `audit [--json]`,
-  `report [--json]`. Exit codes: 0 ok, 2 usage, 3 operation failed, 4 check
-  failure. Environment: `XYLDARA_SECURITY_QML`.
-- Xyldara Security window (Qt Quick, 1000×560, labwc): **System / Audit**
-  panel (host, kernel, OS, arch, accounts, UID 0 accounts, SUID files,
-  trusted keys, audit counts), **Checks** panel with 14 rows (category,
-  label, detail, PASS/FAIL badge) and **Run audit**, green/red status footer
-  with `Read-only · local only`.
-- Limits: 14 read-only checks only (no vulnerability, malware, firewall,
-  port, password-strength, or compliance scan); it reports findings and does
+- **Scheduled audit (0.2):** `xyldara-security-audit.timer` (`OnCalendar=daily`,
+  `Persistent=false`, enabled in `timers.target.wants`) triggers the oneshot
+  `xyldara-security-audit.service`, which runs
+  `/usr/local/bin/xyldara-security audit --source scheduled` and treats exit
+  code 4 as a successful run (`SuccessExitStatus=4`); the report lines go to
+  the journal and one history entry is saved.
+- **Audit history (0.2):** every audit run (CLI `audit`, window **Run
+  audit**, scheduled service) appends one JSON line
+  `{time, source, passed, failed, ok, duration_ms}` to
+  `/var/lib/xyldara/security/history.jsonl` (last 200 runs; `XYLDARA_SECURITY_HISTORY`
+  overrides the path). `history [--json] [--limit N] [--clear]` lists newest
+  first, limits, or clears the file; `audit --no-save` skips the entry;
+  `info` shows the schedule state (`systemctl show` ActiveState and
+  NextElapseUSecRealtime) and history summary. A non-root run cannot write
+  the history file (`saved: false`).
+- CLI: `xyldara-security version`, `info [--json]`, `audit [--json]
+  [--no-save] [--source cli|scheduled]`, `report [--json]`, `history [--json]
+  [--limit N] [--clear]`. Exit codes: 0 ok, 2 usage, 3 history clear failed,
+  4 check failure. Environment: `XYLDARA_SECURITY_QML`,
+  `XYLDARA_SECURITY_HISTORY`.
+- Xyldara Security window (Qt Quick, 1000×560, labwc): **System / Audit /
+  Schedule** panel (host, kernel, OS, arch, accounts, UID 0 accounts, SUID
+  files, trusted keys, audit counts, SCHEDULE `daily · active`, HISTORY
+  `N recorded`, LAST AUDIT `All passed · 14/14`), **Checks** panel with 14
+  rows (category, label, detail, PASS/FAIL badge) and **Run audit**,
+  green/red status footer with `Read-only · local only`. **Run audit** saves
+  a history entry (`source: window`) and updates the history rows.
+- Limits: 14 checks only (no vulnerability, malware, firewall, port,
+  password-strength, or compliance scan); the checks report findings and do
   not fix them; a non-root run cannot read `/etc/shadow`, so two account
-  checks fail (exit 4); file scans cover the main system paths only; the
-  listener check only allows DNS/LLMNR ports 53 and 5355 on non-loopback
-  addresses and reads TCP listeners; no Start launcher row.
-  Details: [SECURITY.md](SECURITY.md).
+  checks fail (exit 4), and cannot write history; file scans cover the main
+  system paths only; the listener check only allows DNS/LLMNR ports 53 and
+  5355 on non-loopback addresses and reads TCP listeners; the timer has no
+  catch-up runs, the history is in RAM on the live image, keeps 200 runs,
+  and has no signature or tamper protection; the window shows only the
+  history total, last result, and timer state (no list or Clear button);
+  no Start launcher row. Details: [SECURITY.md](SECURITY.md).
 
 ### Xyldara Recovery 0.1 preview (0.9.0 roadmap item)
 
@@ -395,11 +417,11 @@ the multi-user session picker, and per-user settings.
   connected, `XYLDARA_LOGIN_READY`, lockscreen and labwc processes, login
   screen screendump (1280x800, 55.9% lit), and clean power-off (rc 0,
   `reboot: Power down`).
-- Result (2027-01-01): **8/8 profiles passed in 526.79 s** with QEMU 8.2.2,
+- Result (2027-01-01): **8/8 profiles passed in 545.81 s** with QEMU 8.2.2,
   KVM, and OVMF 2024.02. Visible memory: 945 MiB at 1024 MiB, 1447-1448 MiB
   at 1536 MiB, 1951 MiB at 2048 MiB; 1 core at 1 vCPU; `bochs-drm` for std
-  VGA; `e1000` for the Intel NIC; `ens3` on i440FX; TCG boot 138.0 s and
-  login screen 203.5 s. Evidence:
+  VGA; `e1000` for the Intel NIC; `ens3` on i440FX; TCG boot 161.8 s and
+  login screen 229.3 s. Evidence:
   `docs/test-evidence/hardware-qemu-matrix-0.7.0.json`. Screenshots:
   `docs/screenshots/xyldara-hw-matrix-q35-stdvga-e1000-0.7.0.png`,
   `docs/screenshots/xyldara-hw-matrix-pc-i440fx-0.7.0.png`, and
@@ -416,13 +438,13 @@ the multi-user session picker, and per-user settings.
 See [BUILD.md](BUILD.md) for the detailed 0.7.0 test record. The build with
 the XYR 0.1 preview, the Xyldara Store 0.1 preview, the Xyldara Browser 0.1
 preview, the Xyldara Defender 0.1 preview, the Xyldara AI OS integration 0.1
-preview, the Xyldara Performance 0.1 preview, the Xyldara Security 0.1
+preview, the Xyldara Performance 0.1 preview, the Xyldara Security 0.2
 preview, the Xyldara Recovery 0.1 preview, and the QEMU/OVMF test run
-(**92/92 checks in 1399.9 s**) are recorded in
+(**93/93 checks in 1406.31 s**) are recorded in
 `docs/test-evidence/linux-iso-boot-0.7.0.json` and
 `docs/test-evidence/linux-iso-boot-0.7.0-serial.log` (ISO SHA-256
-`0c6454443a838a79df0726cee5474e472c5c4106779fc5da928dcf3ea8ba7c7c`). The separate
-hardware matrix run (**8/8 QEMU hardware profiles in 526.79 s**) is recorded
+`ce31c12f7063f60734929709118eefa0427fb8b474509d82e1f76ad8d212aa6b`). The separate
+hardware matrix run (**8/8 QEMU hardware profiles in 545.81 s**) is recorded
 in `docs/test-evidence/hardware-qemu-matrix-0.7.0.json`. The run
 includes the XYR checks (verification, sandbox, permissions, non-root,
 desktop sample, authoring CLI) and the two Store checks: the Store CLI
@@ -451,11 +473,15 @@ the Performance CLI (version, JSON info with boot breakdown and system
 snapshot, JSON and text report with 8 benchmarks within thresholds,
 non-root `xyldara` report, clean `/tmp`, usage errors) and the Performance
 window (boot and system facts, **Run benchmarks** fills all 8 rows with OK
-badges, Alt+F4), and the two Security checks: the Security CLI (version,
+badges, Alt+F4), and the three Security checks: the Security CLI (version,
 JSON info, 14 security checks all pass, text report, non-root report with
-two shadow failures, usage errors) and the Security window (system facts,
-14 check rows, **Run audit** fills PASS badges, Alt+F4), and the two
-Recovery checks: the Recovery CLI (version, JSON info, 10 checks pass in
+two shadow failures, usage errors), the Security window (system facts,
+14 check rows, **Run audit** fills PASS badges, schedule/history rows,
+Alt+F4), and the scheduled audit and history check (timer enabled and
+active, oneshot service run with REPORT and HISTORY_SAVED, history entries
+from window/scheduled/CLI, `--limit 1`, text listing, `--clear`,
+`--no-save`, `info` schedule fields, non-root rc 4 not saved, usage errors
+exit 2), and the two Recovery checks: the Recovery CLI (version, JSON info, 10 checks pass in
 normal mode, text report, export, non-root diagnose, usage errors) and the
 Recovery boot (systemd-boot one-shot entry, xyldara.recovery=1, tty1
 recovery console, no desktop processes, choice 2 + Enter, power off).
@@ -527,15 +553,20 @@ and `xyldara-store-removed-0.7.0.png`; Browser screenshots:
   benchmark; the window has one action and no Start launcher row. The QEMU
   run covers the CLI as root and as `xyldara` and the root desktop window;
   a non-root window session is not tested. See [PERFORMANCE.md](PERFORMANCE.md).
-- Xyldara Security 0.1: the audit covers 14 fixed read-only checks only (no
+- Xyldara Security 0.2: the audit covers 14 fixed checks only (no
   vulnerability, malware, firewall, network port, password-strength, or
   compliance scan) and reports findings without fixing them; a non-root run
-  cannot read `/etc/shadow`, so two account checks fail (exit 4); the file
-  scans cover the main system paths only; the listener check allows DNS and
-  LLMNR ports 53 and 5355 and reads TCP listeners only; the window has one
-  action and no Start launcher row. The QEMU run covers the CLI (root and
-  non-root) and the root desktop window; a non-root window session is not
-  tested. See [SECURITY.md](SECURITY.md).
+  cannot read `/etc/shadow`, so two account checks fail (exit 4), and cannot
+  write the history file; the file scans cover the main system paths only;
+  the listener check allows DNS and LLMNR ports 53 and 5355 and reads TCP
+  listeners only; the daily timer has no catch-up run (`Persistent=false`),
+  and the scheduled run is tested by starting the oneshot service by hand
+  (the timer unit state and next trigger are checked); the history keeps 200
+  runs, is in RAM on the live image, and has no tamper protection; the
+  window has one action and shows only the history total, last result, and
+  timer state; no Start launcher row. The QEMU run covers the CLI (root and
+  non-root), the root desktop window, and the scheduled audit + history; a
+  non-root window session is not tested. See [SECURITY.md](SECURITY.md).
 - Real hardware validation (Lenovo B50): not done; only QEMU/OVMF has run
   this ISO (KVM and TCG, 8 hardware profiles; see
   [HARDWARE_MATRIX.md](HARDWARE_MATRIX.md)).

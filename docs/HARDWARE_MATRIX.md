@@ -56,27 +56,27 @@ Each profile runs 21 checks:
 
 ## Recorded result (2027-01-01)
 
-**8/8 QEMU hardware profiles passed in 526.79 s** with QEMU 8.2.2
+**8/8 QEMU hardware profiles passed in 545.81 s** with QEMU 8.2.2
 (`qemu-system-x86_64`, Debian 1:8.2.2+ds-0ubuntu1.20), KVM on `/dev/kvm`,
 and OVMF 2024.02.
 
 | Profile | Boot marker (s) | Login screen (s) | Power off (s) | Result |
 | --- | --- | --- | --- | --- |
-| `q35-1536-2cpu` | 22.9 | 38.7 | 1.8 | PASS |
-| `q35-1024-2cpu` | 29.3 | 42.7 | 2.4 | PASS |
-| `q35-2048-2cpu` | 27.5 | 41.2 | 1.8 | PASS |
-| `q35-1536-1cpu` | 25.0 | 38.7 | 1.8 | PASS |
-| `pc-1536-2cpu` | 28.2 | 41.6 | 2.0 | PASS |
-| `q35-scsi-1536-2cpu` | 21.0 | 34.8 | 2.2 | PASS |
-| `q35-stdvga-e1000-1536-2cpu` | 25.0 | 38.4 | 1.8 | PASS |
-| `q35-tcg-1536-2cpu` | 138.0 | 203.5 | 13.4 | PASS |
+| `q35-1536-2cpu` | 23.4 | 36.4 | 2.0 | PASS |
+| `q35-1024-2cpu` | 20.8 | 34.0 | 2.0 | PASS |
+| `q35-2048-2cpu` | 23.9 | 37.0 | 2.2 | PASS |
+| `q35-1536-1cpu` | 29.3 | 42.7 | 2.2 | PASS |
+| `pc-1536-2cpu` | 35.1 | 48.4 | 1.8 | PASS |
+| `q35-scsi-1536-2cpu` | 18.2 | 31.2 | 1.8 | PASS |
+| `q35-stdvga-e1000-1536-2cpu` | 23.7 | 36.8 | 1.8 | PASS |
+| `q35-tcg-1536-2cpu` | 161.8 | 229.3 | 16.0 | PASS |
 
 In every profile the live system had 0 failed systemd units, a DHCP lease on
 the emulated Ethernet device, `HDA-Intel` audio, `intel` and `amd` microcode,
 and the login screen drew at 1280x800 with 55.9% lit pixels.
 
-- ISO: `xyldaraos-0.7.0-dev-x86_64.iso`, 1,357,256,704 bytes, SHA-256
-  `0c6454443a838a79df0726cee5474e472c5c4106779fc5da928dcf3ea8ba7c7c`.
+- ISO: `xyldaraos-0.7.0-dev-x86_64.iso`, 1,357,273,088 bytes, SHA-256
+  `ce31c12f7063f60734929709118eefa0427fb8b474509d82e1f76ad8d212aa6b`.
 - Evidence: `docs/test-evidence/hardware-qemu-matrix-0.7.0.json` (per-profile
   configuration, checks, facts, timings, and login screen statistics).
 - Serial logs per profile are in `build/hw-matrix-artifacts/serial-<profile>.log`
@@ -134,7 +134,7 @@ To see the limits of the profiles, read `PROFILES` at the top of
 - **Memory.** 1024 MiB is the lowest memory size tested (login screen
   reached, 945 MiB visible). The full desktop test runs at 1536 MiB only.
 - **TCG profile.** The TCG profile has no KVM acceleration and is slow
-  (boot 138.0 s, login screen 203.5 s, power off 13.4 s). TCG timing is not
+  (boot 161.8 s, login screen 229.3 s, power off 16.0 s). TCG timing is not
   a performance result.
 - **One run.** The matrix ran once on 2027-01-01 with QEMU 8.2.2 and OVMF
   2024.02; no other QEMU or OVMF versions are tested.

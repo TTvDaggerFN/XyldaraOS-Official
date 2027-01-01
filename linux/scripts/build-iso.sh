@@ -272,6 +272,8 @@ for unit in \
     "$AIROOT/usr/share/xyldara/security/SecurityButton.qml" \
     "$AIROOT/usr/share/xyldara/security/XyldaraEmblem.qml" \
     "$AIROOT/etc/sysctl.d/80-xyldara-security.conf" \
+    "$AIROOT/etc/systemd/system/xyldara-security-audit.service" \
+    "$AIROOT/etc/systemd/system/xyldara-security-audit.timer" \
     "$AIROOT/usr/local/bin/xyldara-recovery" \
     "$AIROOT/usr/local/bin/yee-recovery" \
     "$AIROOT/usr/bin/python3" \
@@ -312,6 +314,10 @@ if [ ! -L "$AIROOT/etc/systemd/system/multi-user.target.wants/seatd.service" ]; 
 fi
 if [ ! -L "$AIROOT/etc/systemd/system/multi-user.target.wants/xyldara-splash.service" ]; then
     echo "[build] ERROR: xyldara-splash.service is not enabled in the live rootfs" >&2
+    exit 1
+fi
+if [ ! -L "$AIROOT/etc/systemd/system/timers.target.wants/xyldara-security-audit.timer" ]; then
+    echo "[build] ERROR: xyldara-security-audit.timer is not enabled in the live rootfs" >&2
     exit 1
 fi
 

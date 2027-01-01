@@ -32,8 +32,9 @@ compatibility aliases (see [docs/MIGRATION.md](docs/MIGRATION.md)).
   Xyldara Browser (a private Qt WebEngine browser with tracker blocking),
   Xyldara Defender (signature scan, integrity check, quarantine, and
   audit log), Xyldara AI (a local read-only OS assistant; no language
-  model is bundled), and Xyldara Performance (boot time, system snapshot, and
-  local benchmarks). No installer yet.
+  model is bundled), Xyldara Performance (boot time, system snapshot, and
+  local benchmarks), and Xyldara Security (a local, read-only security
+  audit). No installer yet.
 
 ![XYLDARA OS 0.7.0 login screen](docs/screenshots/xyldara-login-0.7.0.png)
 
@@ -60,6 +61,8 @@ compatibility aliases (see [docs/MIGRATION.md](docs/MIGRATION.md)).
 ![Xyldara AI window with read-only OS facts and offline answers](docs/screenshots/xyldara-ai-system-0.7.0.png)
 
 ![Xyldara Performance window after running the benchmarks](docs/screenshots/xyldara-perf-run-0.7.0.png)
+
+![Xyldara Security window after an audit](docs/screenshots/xyldara-security-run-0.7.0.png)
 
 ![XYR Sample app running in the Xyldara Runtime sandbox](docs/screenshots/xyldara-xyr-sample-0.7.0.png)
 
@@ -363,6 +366,18 @@ compatibility aliases (see [docs/MIGRATION.md](docs/MIGRATION.md)).
   OK/FAIL badges, and a **Run benchmarks** button, with a green/red status
   line. CLI: `xyldara-perf version`, `info [--json]`, `bench [--json]`,
   `report [--json]`. See [docs/PERFORMANCE.md](docs/PERFORMANCE.md).
+- **Xyldara Security (`xyldara-security`)**: a 0.1 preview of the security
+  testing item. It is a local, read-only audit of 14 checks in five groups:
+  accounts (root password hash, empty passwords, UID 0 accounts,
+  `/etc/shadow` permissions, `xyldara` group memberships), files (no
+  world-writable files in system paths, safe SUID/SGID binaries, private
+  `/home/xyldara`), trusted signing keys (root-owned, read-only,
+  public-only), kernel hardening (ASLR, `dmesg_restrict`, `kptr_restrict`),
+  and network exposure (no unexpected TCP listeners, no SSH server). The
+  window (Qt Quick, 1000×560) shows system facts and 14 check rows with
+  PASS/FAIL badges and a **Run audit** button, with a green/red status line.
+  CLI: `xyldara-security version`, `info [--json]`, `audit [--json]`,
+  `report [--json]`. See [docs/SECURITY.md](docs/SECURITY.md).
 - **Hardware detection (`xyldara-hwd`)**: a Qt 6 Core tool and enabled oneshot
   service (`xyldara-hwd.service`) that writes `/run/xyldara/hardware.json`. It
   reports system identity, CPU, memory, GPUs, storage, network PCI devices and
@@ -399,8 +414,8 @@ compatibility aliases (see [docs/MIGRATION.md](docs/MIGRATION.md)).
   `xyldara-release.service`, `xyldara-welcome` banner, `xyldara-session`; tty1 runs
   `xyldara-login` (login screen → desktop session), ttyS0 auto-logs in root, and
   tty2 (`Ctrl+Alt+F2`) has a text login for the hardware test kit command.
-- **QEMU/OVMF boot and desktop test**: `tests/test-iso-boot.py` passes **88/88**
-  checks in 1344.23 s with KVM: boot + serial shell, os-release/kernel/tools,
+- **QEMU/OVMF boot and desktop test**: `tests/test-iso-boot.py` passes **90/90**
+  checks in 1332.66 s with KVM: boot + serial shell, os-release/kernel/tools,
   firmware/microcode/NetworkManager/resolved/login tools, `xyldara-hwd --json`,
   `xyldara-files --list`, XYR 0.1 package verification (signed, unsigned,
   tampered payload and manifest), XYR sandbox isolation and permissions, the
@@ -429,7 +444,10 @@ compatibility aliases (see [docs/MIGRATION.md](docs/MIGRATION.md)).
   Xyldara Performance 0.1 (CLI: boot breakdown, system snapshot, 8 local
   benchmarks within thresholds, non-root report, clean /tmp, usage errors;
   window: boot and system facts, **Run benchmarks** fills the rows with OK
-  badges, Alt+F4), login screen (labwc + ext-session-lock, PAM, session
+  badges, Alt+F4), Xyldara Security 0.1 (CLI: version, JSON info, 14
+  security checks all pass, text report, non-root report with 2 shadow
+  failures, usage errors; window: system facts, 14 check rows, **Run audit**
+  fills PASS badges, Alt+F4), login screen (labwc + ext-session-lock, PAM, session
   picker with `root` and `xyldara`), typing ignored while the field is unfocused,
   wrong password rejected, clicking the `xyldara` chip and xyldara's password starting
   the desktop as `xyldara` (root's password rejected for xyldara; labwc, xyldara-shell,
@@ -594,6 +612,7 @@ linux/browser/           xyldara-browser: Xyldara Browser (Qt WebEngine private 
 linux/defender/          xyldara-defender: Xyldara Defender (signature scan, integrity check, quarantine, audit log, window)
 linux/ai/                xyldara-ai: Xyldara AI OS integration (Qt Quick window; CLI wrapper for the Python backend)
 linux/perf/              xyldara-perf: Xyldara Performance (boot breakdown, system snapshot, local benchmarks, window)
+linux/security/          xyldara-security: Xyldara Security (read-only audit: accounts, files, keys, kernel, network, window)
 linux/hwd/               xyldara-hwd: hardware detection tool and --json report
 linux/login/             xyldara-lockscreen: login greeter and session lock screen (Wayland client)
 linux/xyr/               xyldara-xyr: Xyldara Runtime (XYR) package verifier and bubblewrap sandbox
@@ -754,6 +773,13 @@ for this ISO yet. The kit and the evidence template are ready.
   `iso_read` reads at most 32 MiB of one file and the tmpfs benchmarks use
   RAM only; no real-storage or real-hardware benchmark; no Start launcher
   row. See [docs/PERFORMANCE.md](docs/PERFORMANCE.md).
+- Xyldara Security 0.1 limits: 14 read-only checks only (no vulnerability,
+  malware, firewall, port, password-strength, or compliance scan); it reports
+  findings and does not fix them; a non-root run cannot read `/etc/shadow`,
+  so two account checks fail and the audit exits 4; the file scans cover the
+  main system paths only; `listening_sockets` allows systemd-resolved on
+  ports 53 and 5355 and reads TCP listeners only; no Start launcher row.
+  See [docs/SECURITY.md](docs/SECURITY.md).
 - Xyldara Setup is not started.
 - Bluetooth (no BlueZ service) and a user management UI: the live image has
   two fixed accounts, `root` and `xyldara`, chosen in the login screen's session
@@ -793,10 +819,11 @@ See [docs/ROADMAP.md](docs/ROADMAP.md):
   0.1 preview done in QEMU (read-only OS facts and `get_os_status` tool,
   offline answers, honest no-model fallback, local-only routing, window and
   CLI; no model bundled).
-- **0.9.0 Installation and Testing** — performance testing 0.1 preview done
-  in QEMU (boot breakdown, system snapshot, 8 local benchmarks, window and
-  CLI); graphical installer, recovery, hardware compatibility, and security
-  testing are still open.
+- **0.9.0 Installation and Testing** — performance testing 0.1 preview and
+  security testing 0.1 preview done in QEMU (boot breakdown, system snapshot,
+  8 local benchmarks; 14 read-only security checks; both with CLI and
+  window); graphical installer, recovery, and hardware compatibility are
+  still open.
 - **1.0.0 Initial Public Release** — stable ISO, complete desktop, docs,
   installation guide, release packaging.
 
@@ -822,6 +849,7 @@ from 0.5.0 onward. See [docs/MIGRATION.md](docs/MIGRATION.md).
 - [Xyldara Defender 0.1](docs/DEFENDER.md)
 - [Xyldara AI OS integration 0.1](docs/AI.md)
 - [Xyldara Performance 0.1](docs/PERFORMANCE.md)
+- [Xyldara Security 0.1](docs/SECURITY.md)
 - [Hardware compatibility](docs/HARDWARE_COMPATIBILITY.md)
 - [Licensing](docs/LICENSING.md)
 - [Xyldara AI 0.2.0](XyldaraAI/README.md)

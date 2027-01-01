@@ -393,7 +393,7 @@ builds the experience, services, runtime, and ecosystem.
   verifies a signed Ed25519 signature database
   (`/etc/xyldara/defender/signatures.json` + `.sig`, 3 test rules: one ASCII
   pattern and two SHA-256 hashes) and a signed integrity baseline
-  (`/usr/share/xyldara/defender/integrity.sha256` + `.sig`, 26 key XYLDARA OS
+  (`/usr/share/xyldara/defender/integrity.sha256` + `.sig`, 28 key XYLDARA OS
   files) against `/etc/xyldara/defender/trusted/*.pem` with `openssl`. `scan
   [--json] [--quarantine] <path>...` hashes regular files and reads files up
   to 4 MiB for pattern rules; `--quarantine` moves detected files to
@@ -413,7 +413,7 @@ builds the experience, services, runtime, and ecosystem.
   `signatures.json` refusal, audit log, usage errors) and window check (Scan,
   Quarantine row 0, Restore, Integrity check, Alt+F4). Limits: 3-rule test
   signature database (no malware feed or update service), ASCII pattern
-  matching in files up to 4 MiB, 26-file baseline, RAM-only state, no
+  matching in files up to 4 MiB, 28-file baseline, RAM-only state, no
   firewall UI, real-time protection, scheduled scan, delete button in the
   window, or Start launcher row. See `docs/DEFENDER.md`.
 - **Xyldara AI (OS integration):** 0.1 preview (done in QEMU): `xyldara-ai`
@@ -448,6 +448,23 @@ builds the experience, services, runtime, and ecosystem.
   check. Limits: QEMU sanity thresholds only (no history, no real-storage or
   real-hardware benchmarks), one window action, no Start launcher row. See
   `docs/PERFORMANCE.md`.
+- **Xyldara Security (security testing):** 0.1 preview (done in QEMU):
+  `xyldara-security` (`linux/security/`, Qt 6/QML window and CLI) runs 14
+  read-only checks in five groups: accounts (root password hash, empty
+  passwords, UID 0 accounts, `/etc/shadow` permissions, `xyldara` group
+  memberships), files (world-writable files in system paths, SUID/SGID
+  binaries, `/home/xyldara` permissions), trusted signing keys (root-owned,
+  read-only, public-only), kernel hardening (ASLR, `dmesg_restrict`,
+  `kptr_restrict`), and network exposure (unexpected TCP listeners, SSH
+  server). `info`, `audit`, and `report` with `--json`; exit 0 ok, 2 usage,
+  4 check failure. The 1000×560 window shows system facts, 14 check rows
+  with PASS/FAIL badges, **Run audit**, and a green/red footer; desktop entry
+  `xyldara-security.desktop`; alias `yee-security`; sysctl baseline
+  `/etc/sysctl.d/80-xyldara-security.conf` sets `kernel.kptr_restrict=1`.
+  QEMU tests: CLI check (root and non-root) and window check. Limits:
+  read-only audit of fixed checks only (no vulnerability, firewall, or
+  malware scan), non-root runs fail two shadow checks, no Start launcher
+  row. See `docs/SECURITY.md`.
 - **Xyldara Store:** signed repositories, discovery, install/update/remove.
   0.1 preview (done in QEMU): `xyldara-store` (`linux/store/`) reads local
   repository directories from `/etc/xyldara/store/sources.conf`, accepts only

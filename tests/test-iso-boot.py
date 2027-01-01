@@ -406,6 +406,8 @@ def run_test(args: argparse.Namespace) -> int:
         "Xyldara AI window shows read-only OS facts, answers quick prompts offline, says that no local model is installed for free-form input, and returns to the desktop",
         "Xyldara Performance measures boot time, system load, and local benchmarks within sanity thresholds (CLI)",
         "Xyldara Performance window shows boot and system facts, runs the benchmarks with a mouse click, and returns to the desktop",
+        "Xyldara Security audits accounts, file permissions, kernel settings, listeners, trusted keys, and remote login offline (CLI)",
+        "Xyldara Security window shows system facts and check rows, runs the audit with a mouse click, and returns to the desktop",
     ]
 
     def fail_rest(reason: str) -> None:
@@ -699,7 +701,7 @@ def run_test(args: argparse.Namespace) -> int:
             check(names[3], kern_ok, "uname Linux x86_64 + /proc/version" if kern_ok else "kernel evidence missing")
 
             tools_list = ("xyldara-welcome", "xyldara-release", "xyldara-splash", "xyldara-login", "xyldara-session", "xyldara-shell",
-                          "xyldara-hwd", "xyldara-hw-report", "xyldara-control", "xyldara-files", "xyldara-store", "xyldara-browser", "xyldara-defender", "xyldara-ai", "xyldara-perf", "xyldara-lockscreen")
+                          "xyldara-hwd", "xyldara-hw-report", "xyldara-control", "xyldara-files", "xyldara-store", "xyldara-browser", "xyldara-defender", "xyldara-ai", "xyldara-perf", "xyldara-security", "xyldara-lockscreen")
             ident = run_cmd(
                 "hostname; cat /proc/cmdline; for t in " + " ".join(tools_list) + "; do command -v $t; done; echo XYLDARA_END",
                 "XYLDARA_END")
@@ -725,20 +727,21 @@ def run_test(args: argparse.Namespace) -> int:
                 "for s in systemd-networkd iwd; do "
                 "systemctl is-enabled $s >/dev/null 2>&1 && echo \"$s=still_enabled\" || echo \"$s=retired\"; done; "
                 "test ! -e /etc/systemd/network/20-wired.network && echo netprofiles=removed || echo netprofiles=present; "
-                "for b in labwc xyldara-shell xyldara-hwd xyldara-control xyldara-files xyldara-store xyldara-browser xyldara-defender xyldara-ai xyldara-perf xyldara-lockscreen xyldara-login "
+                "for b in labwc xyldara-shell xyldara-hwd xyldara-control xyldara-files xyldara-store xyldara-browser xyldara-defender xyldara-ai xyldara-perf xyldara-security xyldara-lockscreen xyldara-login "
                 "NetworkManager nmcli wpa_supplicant pipewire wireplumber wpctl python3; do "
                 "command -v $b >/dev/null && echo \"bin_$b=yes\" || echo \"bin_$b=no\"; done; "
                 "test -f /etc/pam.d/xyldara-login && echo pam_config=yes || echo pam_config=no; "
                 "test -f /etc/pam.d/yee-login && echo legacy_pam=yes || echo legacy_pam=no; "
-                "test -L /usr/local/bin/yee-shell && test -L /usr/local/bin/yee-settings && test -L /usr/local/bin/yee-store && test -L /usr/local/bin/yee-browser && test -L /usr/local/bin/yee-defender && test -L /usr/local/bin/yee-ai && test -L /usr/local/bin/yee-perf && echo legacy_aliases=yes || echo legacy_aliases=no; "
+                "test -L /usr/local/bin/yee-shell && test -L /usr/local/bin/yee-settings && test -L /usr/local/bin/yee-store && test -L /usr/local/bin/yee-browser && test -L /usr/local/bin/yee-defender && test -L /usr/local/bin/yee-ai && test -L /usr/local/bin/yee-perf && test -L /usr/local/bin/yee-security && echo legacy_aliases=yes || echo legacy_aliases=no; "
                 "test -f /usr/share/xyldara/branding/xyldara-emblem.svg && test -f /usr/share/xyldara/branding/xyldara-boot-splash.svg && test -f /usr/share/icons/hicolor/scalable/apps/xyldara-app-icon.svg && echo brand_assets=yes || echo brand_assets=no; "
-                "test -f /usr/share/applications/xyldara-control.desktop && test -f /usr/share/applications/xyldara-files.desktop && test -f /usr/share/applications/xyldara-store.desktop && test -f /usr/share/applications/xyldara-browser.desktop && test -f /usr/share/applications/xyldara-defender.desktop && test -f /usr/share/applications/xyldara-ai.desktop && test -f /usr/share/applications/xyldara-perf.desktop && echo desktop_entries=yes || echo desktop_entries=no; "
+                "test -f /usr/share/applications/xyldara-control.desktop && test -f /usr/share/applications/xyldara-files.desktop && test -f /usr/share/applications/xyldara-store.desktop && test -f /usr/share/applications/xyldara-browser.desktop && test -f /usr/share/applications/xyldara-defender.desktop && test -f /usr/share/applications/xyldara-ai.desktop && test -f /usr/share/applications/xyldara-perf.desktop && test -f /usr/share/applications/xyldara-security.desktop && echo desktop_entries=yes || echo desktop_entries=no; "
                 "test -f /usr/share/xyldara/store/repo/index.json && test -f /usr/share/xyldara/store/repo/index.json.sig && test -f /etc/xyldara/store/trusted/xyldara-live.pem && grep -qx '/usr/share/xyldara/store/repo' /etc/xyldara/store/sources.conf && echo store_repo=yes || echo store_repo=no; "
                 "test -f /etc/xyldara/browser/blocklist.conf && test -f /usr/lib/qt6/QtWebEngineProcess && echo browser_engine=yes || echo browser_engine=no; "
                 "ldconfig -p | grep -q libQt6WebEngineCore && echo webengine_lib=yes || echo webengine_lib=no; "
                 "test -f /etc/xyldara/defender/signatures.json && test -f /etc/xyldara/defender/signatures.json.sig && test -f /etc/xyldara/defender/trusted/xyldara-defender-live.pem && test -f /usr/share/xyldara/defender/integrity.sha256 && test -f /usr/share/xyldara/defender/integrity.sha256.sig && echo defender_db=yes || echo defender_db=no; "
                 "test -f /usr/share/xyldara/ai/xyai && test -f /usr/share/xyldara/ai/xyldara_ai/os_integration.py && test -f /usr/share/xyldara/ai/main.qml && command -v python3 >/dev/null && echo ai_backend=yes || echo ai_backend=no; "
                 "test -f /usr/share/xyldara/perf/main.qml && test -f /usr/share/xyldara/perf/PerfButton.qml && test -f /usr/share/xyldara/perf/XyldaraEmblem.qml && echo perf_files=yes || echo perf_files=no; "
+                "test -f /usr/share/xyldara/security/main.qml && test -f /usr/share/xyldara/security/SecurityButton.qml && test -f /usr/share/xyldara/security/XyldaraEmblem.qml && test -f /etc/sysctl.d/80-xyldara-security.conf && echo security_files=yes || echo security_files=no; "
                 "test -f /etc/xyldara-login/labwc/rc.xml && echo login_config=yes || echo login_config=no; "
                 "nmcli --version 2>/dev/null | grep -q 'nmcli tool' && echo nmcli_version=yes || echo nmcli_version=no; "
                 "ldconfig -p | grep -q libLayerShellQtInterface && echo layershell=yes || echo layershell=no; "
@@ -779,6 +782,7 @@ def run_test(args: argparse.Namespace) -> int:
                 and has_output_line(fw, "defender_db=yes")
                 and has_output_line(fw, "ai_backend=yes")
                 and has_output_line(fw, "perf_files=yes")
+                and has_output_line(fw, "security_files=yes")
             )
             check(names[5], fw_ok,
                   f"firmware {fw_mb} MiB, {fw_hits}/9 vendor sets, ucode, NetworkManager+resolved+xyldara-hwd enabled, "
@@ -1699,8 +1703,14 @@ def run_test(args: argparse.Namespace) -> int:
                     ydj_out = xyldara_cli("xyldara-control --display-json")
                     ydj = extract_json(ydj_out)
                     ydj = ydj if isinstance(ydj, dict) else {}
+                    # The clock box brightness depends on the date text width
+                    # ("Thu 31 Dec" vs "Fri 1 Jan" shifts the clock and pill),
+                    # so the pill left edge and the top bar pixel changes prove
+                    # the wider 12-hour clock; the box count is a sanity check.
+                    ys_ck_changed = (changed_pixels(xyldara_desk_ppm, ys_ck_ppm, 1000, 6, 1279, 46)
+                                     if (ys_ck_shot and xyldara_desk_ppm.is_file()) else -1)
                     xyldara_ck_ok = (
-                        ys_ck_shot and ys_ck_clock >= xyldara_base_clock + 30
+                        ys_ck_shot and ys_ck_clock >= 150 and ys_ck_changed >= 60
                         and ys_ck_pill >= 0 and xyldara_base_pill >= 0 and ys_ck_pill <= xyldara_base_pill - 15
                         and has_output_line(ys_ck_file, "yd24=1") and has_output_line(ys_ck_file, "ydsec=1")
                         and has_output_line(ys_ck_file, "etc24=0")
@@ -1710,7 +1720,8 @@ def run_test(args: argparse.Namespace) -> int:
                     )
                     ys_ck_out = (f"Display 24-hour click -> xyldara-shell top bar clock "
                                  f"{xyldara_base_clock} -> {ys_ck_clock} bright pixels, pill x "
-                                 f"{xyldara_base_pill} -> {ys_ck_pill}, /home/xyldara/.config/xyldara/display.conf "
+                                 f"{xyldara_base_pill} -> {ys_ck_pill}, top bar changed pixels "
+                                 f"{ys_ck_changed}, /home/xyldara/.config/xyldara/display.conf "
                                  f"clock24=0 (xyldara:xyldara), /etc/xyldara/display.conf clock24=0 lines 0, "
                                  f"JSON clock24={ydj.get('clock24')}, path {ydj.get('path')!r}")
                     # Keep xyldara's 12-hour clock (the second xyldara sign-in checks
@@ -1804,6 +1815,8 @@ def run_test(args: argparse.Namespace) -> int:
                 xyldara2_ok = False
                 second_shot = False
                 xyldara2_clock = -1
+                xyldara2_pill = -1
+                xyldara2_top_changed = -1
                 xyldara2_stats = None
                 logout2_ok = False
                 login_back2 = False
@@ -1852,11 +1865,18 @@ def run_test(args: argparse.Namespace) -> int:
                         ppm_to_png(xyldara2_desk_ppm, xyldara2_desk_png)
                         xyldara2_stats = ppm_stats(xyldara2_desk_ppm)
                         xyldara2_clock = bright_pixels(xyldara2_desk_ppm, *XYLDARA_CLOCK_BOX)
+                        xyldara2_pill = left_bright_x(xyldara2_desk_ppm, *XYLDARA_PILL_BOX)
+                        xyldara2_top_changed = (changed_pixels(xyldara_desk_ppm, xyldara2_desk_ppm,
+                                                              1000, 6, 1279, 46)
+                                                if xyldara_desk_ppm.is_file() else -1)
                     xyldara2_ok = (
                         xyldara2_ready and xyldara2_desk_shot and xyldara2_desk_png.stat().st_size > 8000
                         and xyldara2_stats is not None
                         and xyldara2_stats["lit_ratio"] >= 0.08 and xyldara2_stats["accent_ratio"] >= 0.0004
-                        and xyldara_base_clock >= 150 and xyldara2_clock >= xyldara_base_clock + 30
+                        and xyldara_base_clock >= 150 and xyldara2_clock >= 150
+                        and xyldara_base_pill >= 0 and xyldara2_pill >= 0
+                        and xyldara2_pill <= xyldara_base_pill - 15
+                        and xyldara2_top_changed >= 60
                     )
                     # End the second xyldara session as well.
                     ready2_base = journal_count("XYLDARA_LOGIN_READY version=0.7.0")
@@ -1881,7 +1901,8 @@ def run_test(args: argparse.Namespace) -> int:
                     f"user labwc environment XKB_DEFAULT_LAYOUT=de lines "
                     f"{'1' if has_output_line(xyldara2_env_out, 'labwc_env=1') else '0'}, xyldara desktop "
                     f"{xyldara2_size}, top bar clock {xyldara_base_clock} -> {xyldara2_clock} bright pixels "
-                    f"(12-hour); ended the second session: login screen back={login_back2 if first_logout_ok else False}, "
+                    f"(12-hour, pill x {xyldara_base_pill} -> {xyldara2_pill}, top bar changed pixels "
+                    f"{xyldara2_top_changed}); ended the second session: login screen back={login_back2 if first_logout_ok else False}, "
                     f"no xyldara process={logout2_ok}")
             check(names[13], xyldara_reapply_ok,
                   xyldara_reapply_detail if xyldara_reapply_ok else f"xyldara per-user settings on the next sign-in failed ({xyldara_reapply_detail})")
@@ -3194,7 +3215,7 @@ def run_test(args: argparse.Namespace) -> int:
                 and has_output_line(defender_files_out, "defender_files=yes")
                 and has_output_line(defender_files_out, "XYLDARA_DEFENDER_INFO name=Xyldara Defender version=0.1.0")
                 and has_output_line(defender_files_out, "XYLDARA_DEFENDER_INFO signatures=/etc/xyldara/defender/signatures.json name=\"XYLDARA Defender Test Signatures\" rules=3 key=xyldara-defender-live.pem")
-                and has_output_line(defender_files_out, "XYLDARA_DEFENDER_INFO integrity=/usr/share/xyldara/defender/integrity.sha256 files=26 key=xyldara-defender-live.pem")
+                and has_output_line(defender_files_out, "XYLDARA_DEFENDER_INFO integrity=/usr/share/xyldara/defender/integrity.sha256 files=28 key=xyldara-defender-live.pem")
                 and has_output_line(defender_files_out, "XYLDARA_DEFENDER_INFO quarantine=/var/lib/xyldara/defender/quarantine entries=0")
                 and has_output_line(defender_files_out, "XYLDARA_DEFENDER_SIGNATURES file=/etc/xyldara/defender/signatures.json name=\"XYLDARA Defender Test Signatures\" rules=3 key=xyldara-defender-live.pem")
                 and has_output_line(defender_files_out, "XYLDARA_DEFENDER_RULE id=XYD-TEST-MARKER kind=pattern name=\"XYLDARA Defender test marker\"")
@@ -3212,7 +3233,7 @@ def run_test(args: argparse.Namespace) -> int:
                     and sig.get("name") == "XYLDARA Defender Test Signatures"
                     and sig.get("rules") == 3
                     and sig.get("trustedKey") == "xyldara-defender-live.pem"
-                    and integ.get("files") == 26
+                    and integ.get("files") == 28
                     and integ.get("trustedKey") == "xyldara-defender-live.pem"
                     and quar.get("entries") == 0
                 )
@@ -3273,11 +3294,11 @@ def run_test(args: argparse.Namespace) -> int:
                 and has_output_line(defender_delete_out, "qlist2_rc=0")
             )
             defender_integrity_ok = (
-                has_output_line(defender_int_out, "XYLDARA_DEFENDER_INTEGRITY ok=1 checked=26 mismatches=0 missing=0")
+                has_output_line(defender_int_out, "XYLDARA_DEFENDER_INTEGRITY ok=1 checked=28 mismatches=0 missing=0")
                 and has_output_line(defender_int_out, "integrity_rc=0")
                 and re.search(r"^XYLDARA_DEFENDER_MISMATCH path=/usr/lib/os-release expected=[0-9a-f]{64} actual=[0-9a-f]{64}\r?$",
                               defender_int_out, re.M) is not None
-                and has_output_line(defender_int_out, "XYLDARA_DEFENDER_INTEGRITY ok=0 checked=26 mismatches=1 missing=0")
+                and has_output_line(defender_int_out, "XYLDARA_DEFENDER_INTEGRITY ok=0 checked=28 mismatches=1 missing=0")
                 and has_output_line(defender_int_out, "tamper_rc=4")
                 and has_output_line(defender_int_out, "fixed_rc=0")
                 and "signature database is not trusted" in defender_int_out
@@ -3303,12 +3324,12 @@ def run_test(args: argparse.Namespace) -> int:
             )
             defender_cli_detail = (
                 "Xyldara Defender CLI: signed signature database (3 rules: pattern, test-file hash, EICAR "
-                "hash) and signed integrity baseline (26 files) verified; clean scan 1 file (rc 0) as root "
+                "hash) and signed integrity baseline (28 files) verified; clean scan 1 file (rc 0) as root "
                 "and as xyldara; bad scan found 2 threats (XYD-TEST-HASH, XYD-TEST-MARKER; rc 4, JSON scan "
                 "too); non-root scan --quarantine refused (rc 3, files kept); root scan --quarantine moved "
                 "both files (mode 600 in a 0700 directory); restore returned marker.txt (rc 0, second "
                 "restore rc 3); delete removed hash.txt; tampered /usr/lib/os-release detected (ok=0 "
-                "checked=26 mismatches=1, rc 4) and the restored file verified again; a tampered "
+                "checked=28 mismatches=1, rc 4) and the restored file verified again; a tampered "
                 "signatures.json was refused (rc 3); the audit log records scan, quarantine, restore, "
                 "delete, and integrity events; unknown command and missing scan path exited 2, missing "
                 "quarantine id exited 3"
@@ -3353,7 +3374,7 @@ def run_test(args: argparse.Namespace) -> int:
                 return log
 
             defender_ready_re = re.compile(
-                r"^XYLDARA_DEFENDER_READY version=0\.1\.0 signatureRules=3 integrityFiles=26 "
+                r"^XYLDARA_DEFENDER_READY version=0\.1\.0 signatureRules=3 integrityFiles=28 "
                 r"scanPath=/home/xyldara/defender-demo\r?$", re.M)
             defender_log_ready = (defender_wait_log(lambda t: defender_ready_re.search(t) is not None, 25.0)
                                   if defender_proc else "")
@@ -3461,7 +3482,7 @@ def run_test(args: argparse.Namespace) -> int:
             defender_i_ppm = artifacts / "xyldara-defender-integrity.ppm"
             defender_i_png = artifacts / "xyldara-defender-integrity.png"
             defender_i_re = re.compile(
-                r"^XYLDARA_DEFENDER_INTEGRITY ok=1 checked=26 mismatches=0 missing=0\r?$", re.M)
+                r"^XYLDARA_DEFENDER_INTEGRITY ok=1 checked=28 mismatches=0 missing=0\r?$", re.M)
             qmp_mouse(936, 190)
             defender_log_i = (defender_wait_log(lambda t: defender_i_re.search(t) is not None, 20.0)
                               if defender_gui_r_ok else "")
@@ -3509,7 +3530,7 @@ def run_test(args: argparse.Namespace) -> int:
                 f"hash.txt to quarantine (id {defender_qid}, row 1 button red {defender_q_red1}, green status "
                 f"{defender_q_green}, diff {defender_q_diff:.1%}); Restore (1054,294) returned hash.txt to the scan "
                 f"folder (green status {defender_r_green}, diff {defender_r_diff:.1%}); Integrity check (936,190) "
-                f"printed ok=1 checked=26 (green status {defender_i_green}, footer changed pixels "
+                f"printed ok=1 checked=28 (green status {defender_i_green}, footer changed pixels "
                 f"{defender_i_changed}); Alt+F4 closed the window and returned to the desktop "
                 f"(diff {defender_back_diff:.1%})"
                 if defender_gui_ok else
@@ -4176,6 +4197,293 @@ def run_test(args: argparse.Namespace) -> int:
                 f"value={perf_value_changed}) closed={perf_closed} back_diff={perf_back_diff:.1%}"
             )
             check(names[87], perf_gui_ok, perf_gui_detail)
+
+            # ---- Xyldara Security 0.1 CLI check: read-only security audit of
+            # accounts, file permissions, kernel hardening settings, TCP
+            # listeners, trusted signing keys, and remote login tools.
+            security_files_out = strip_ansi(run_cmd(
+                "echo; xyldara-security version; echo security_version_rc=$?; "
+                "test -x /usr/local/bin/xyldara-security && test -L /usr/local/bin/yee-security && "
+                "test -f /usr/share/applications/xyldara-security.desktop && "
+                "test -f /usr/share/xyldara/security/main.qml && test -f /usr/share/xyldara/security/SecurityButton.qml && "
+                "test -f /usr/share/xyldara/security/XyldaraEmblem.qml && "
+                "grep -q '^kernel.kptr_restrict = 1' /etc/sysctl.d/80-xyldara-security.conf && "
+                "echo security_files=yes || echo security_files=no; echo SECURITY_FILES_END",
+                "SECURITY_FILES_END", timeout=15.0))
+            security_info_out = strip_ansi(run_cmd(
+                "echo; xyldara-security info --json; echo; echo SECURITY_INFO_END",
+                "SECURITY_INFO_END", timeout=30.0))
+            security_info = extract_json(security_info_out)
+            security_report_out = strip_ansi(run_cmd(
+                "echo; xyldara-security report --json; echo security_report_rc=$?; echo; echo SECURITY_REPORT_END",
+                "SECURITY_REPORT_END", timeout=60.0))
+            security_report = extract_json(security_report_out)
+            security_text_out = strip_ansi(run_cmd(
+                "echo; xyldara-security report; echo security_text_rc=$?; echo SECURITY_TEXT_END",
+                "SECURITY_TEXT_END", timeout=60.0))
+            security_user_out = strip_ansi(run_cmd(
+                "echo; runuser -l xyldara -c 'xyldara-security info --json' > /tmp/xyldara-security-user-info.json; "
+                "echo security_user_info_rc=$?; "
+                "runuser -l xyldara -c 'xyldara-security report --json' > /tmp/xyldara-security-user.json 2>/dev/null; "
+                "echo security_user_report_rc=$?; cat /tmp/xyldara-security-user.json; echo; "
+                "rm -f /tmp/xyldara-security-user-info.json /tmp/xyldara-security-user.json; "
+                "xyldara-security bogus >/dev/null 2>&1; echo security_bogus_rc=$?; "
+                "xyldara-security report --bogus >/dev/null 2>&1; echo security_badopt_rc=$?; "
+                "xyldara-security audit --bogus >/dev/null 2>&1; echo security_badaudit_rc=$?; "
+                "echo SECURITY_USER_END", "SECURITY_USER_END", timeout=60.0))
+            security_user = extract_json(security_user_out)
+            security_expected = {
+                "root_password": "accounts", "empty_passwords": "accounts", "uid0_accounts": "accounts",
+                "shadow_permissions": "accounts", "xyldara_groups": "accounts",
+                "world_writable": "files", "suid_safe": "files", "home_permissions": "files",
+                "trusted_keys": "keys",
+                "aslr": "kernel", "dmesg_restrict": "kernel", "kptr_restrict": "kernel",
+                "listening_sockets": "network", "remote_login": "network",
+            }
+            security_files_ok = (
+                has_output_line(security_files_out, "xyldara-security 0.1.0 (Xyldara Security, XYLDARA OS)")
+                and has_output_line(security_files_out, "security_version_rc=0")
+                and has_output_line(security_files_out, "security_files=yes")
+            )
+            security_info_ok = False
+            if isinstance(security_info, dict):
+                s_tool = security_info.get("tool") if isinstance(security_info.get("tool"), dict) else {}
+                s_sys = security_info.get("system") if isinstance(security_info.get("system"), dict) else {}
+                security_info_ok = (
+                    security_info.get("ok") is True
+                    and s_tool.get("name") == "Xyldara Security"
+                    and s_tool.get("version") == "0.1.0"
+                    and s_tool.get("preview") is True
+                    and s_tool.get("read_only") is True
+                    and s_tool.get("local_only") is True
+                    and s_sys.get("hostname") == "xyldara-live"
+                    and s_sys.get("architecture") == "x86_64"
+                    and bool(str(s_sys.get("kernel", "")))
+                    and "XYLDARA OS" in str(s_sys.get("os", ""))
+                    and s_sys.get("accounts") == 2
+                    and s_sys.get("uid0_accounts") == 1
+                    and s_sys.get("suid_files") == 15
+                    and s_sys.get("trusted_keys") == 3
+                )
+            security_checks = {}
+            security_report_ok = False
+            if isinstance(security_report, dict):
+                sc = security_report.get("checks") if isinstance(security_report.get("checks"), list) else []
+                security_checks = {c.get("name"): c for c in sc if isinstance(c, dict)}
+                s_tool = security_report.get("tool") if isinstance(security_report.get("tool"), dict) else {}
+                s_sys = security_report.get("system") if isinstance(security_report.get("system"), dict) else {}
+                security_report_ok = (
+                    security_report.get("ok") is True
+                    and security_report.get("passed") == 14
+                    and security_report.get("failed") == 0
+                    and float(security_report.get("duration_ms", 0)) > 0
+                    and s_tool.get("name") == "Xyldara Security"
+                    and s_sys.get("accounts") == 2
+                    and s_sys.get("uid0_accounts") == 1
+                    and s_sys.get("suid_files") == 15
+                    and s_sys.get("trusted_keys") == 3
+                    and set(security_checks) == set(security_expected)
+                    and has_output_line(security_report_out, "security_report_rc=0")
+                    and all(
+                        security_checks[n].get("ok") is True
+                        and security_checks[n].get("category") == cat
+                        and isinstance(security_checks[n].get("label"), str)
+                        and bool(security_checks[n].get("label"))
+                        and isinstance(security_checks[n].get("detail"), str)
+                        and bool(security_checks[n].get("detail"))
+                        for n, cat in security_expected.items()
+                    )
+                    and security_checks["root_password"].get("detail") == "yescrypt"
+                    and security_checks["empty_passwords"].get("detail", "").endswith("empty of 23")
+                    and security_checks["uid0_accounts"].get("detail") == "root only"
+                    and security_checks["shadow_permissions"].get("detail") == "mode 600, root"
+                    and security_checks["xyldara_groups"].get("detail") == "not in wheel/sudo"
+                    and security_checks["world_writable"].get("detail") == "0 files"
+                    and security_checks["suid_safe"].get("detail") == "15 binaries"
+                    and security_checks["home_permissions"].get("detail") == "mode 700, xyldara"
+                    and security_checks["trusted_keys"].get("detail") == "3 public keys"
+                    and security_checks["aslr"].get("detail") == "value 2"
+                    and security_checks["dmesg_restrict"].get("detail") == "value 1"
+                    and security_checks["kptr_restrict"].get("detail") == "value 1"
+                    and "non-loopback" in str(security_checks["listening_sockets"].get("detail", ""))
+                    and security_checks["remote_login"].get("detail") == "no sshd binary"
+                )
+            if isinstance(security_report, dict):
+                (artifacts / "xyldara-security-report.json").write_text(
+                    json.dumps(security_report, indent=2) + "\n")
+            security_text_ok = (
+                has_output_line(security_text_out, 'XYLDARA_SECURITY_INFO name="Xyldara Security" version=0.1.0')
+                and re.search(r'^XYLDARA_SECURITY_SYSTEM hostname=xyldara-live kernel=\S+ arch=x86_64 '
+                              r'os="[^"]+" accounts=2 uid0=1 suid=15 trusted_keys=3\r?$',
+                              security_text_out, re.M) is not None
+                and len(re.findall(r'^XYLDARA_SECURITY_CHECK name=', security_text_out, re.M)) == 14
+                and has_output_line(security_text_out, 'XYLDARA_SECURITY_CHECK name=aslr category=kernel state=pass detail="value 2"')
+                and has_output_line(security_text_out, 'XYLDARA_SECURITY_CHECK name=kptr_restrict category=kernel state=pass detail="value 1"')
+                and has_output_line(security_text_out, 'XYLDARA_SECURITY_CHECK name=remote_login category=network state=pass detail="no sshd binary"')
+                and re.search(r'^XYLDARA_SECURITY_REPORT ok=1 passed=14 failed=0 duration_ms=[\d.]+\r?$',
+                              security_text_out, re.M) is not None
+                and has_output_line(security_text_out, "security_text_rc=0")
+            )
+            security_user_ok = False
+            if isinstance(security_user, dict):
+                sc_u = {c.get("name"): c for c in security_user.get("checks", []) if isinstance(c, dict)}
+                security_user_ok = (
+                    security_user.get("ok") is False
+                    and security_user.get("passed") == 12
+                    and security_user.get("failed") == 2
+                    and isinstance(security_user.get("tool"), dict)
+                    and security_user["tool"].get("name") == "Xyldara Security"
+                    and set(n for n, c in sc_u.items() if c.get("ok") is False) == {"root_password", "empty_passwords"}
+                    and "security_user_info_rc=0" in security_user_out
+                    and "security_user_report_rc=4" in security_user_out
+                )
+            security_usage_ok = (
+                "security_bogus_rc=2" in security_user_out
+                and "security_badopt_rc=2" in security_user_out
+                and "security_badaudit_rc=2" in security_user_out
+            )
+            security_cli_ok = (
+                security_files_ok and security_info_ok and security_report_ok and security_text_ok
+                and security_user_ok and security_usage_ok
+            )
+            if security_cli_ok:
+                _ss = security_info["system"]
+                _sd = {n: security_checks[n]["detail"] for n in security_expected}
+                security_cli_detail = (
+                    f"Xyldara Security CLI: 14 checks passed in {security_report['duration_ms']} ms on "
+                    f"2 login accounts (UID 0: root), {_ss['suid_files']} SUID/SGID binaries, "
+                    f"{_ss['trusted_keys']} trusted keys: {_sd['root_password']}, shadow {_sd['shadow_permissions']}, "
+                    f"{_sd['world_writable']}, {_sd['home_permissions']}, kernel {_sd['aslr']}/"
+                    f"{_sd['dmesg_restrict']}/{_sd['kptr_restrict']}, listeners {_sd['listening_sockets']}, "
+                    f"{_sd['remote_login']}; non-root report: 12 passed, 2 shadow checks failed (rc 4); "
+                    f"usage errors exit 2"
+                )
+            else:
+                security_cli_detail = (
+                    f"Xyldara Security CLI mismatch: files={security_files_ok} info={security_info_ok} "
+                    f"report={security_report_ok} text={security_text_ok} user={security_user_ok} "
+                    f"usage={security_usage_ok}"
+                )
+            check(names[88], security_cli_ok, security_cli_detail)
+
+            # ---- Xyldara Security window: 1000x560 Qt Quick window on the
+            # root desktop. Content origin screen (140,108); header 58 px;
+            # left panel x 16..344; right panel x 360..984, y 70..502; Run
+            # audit button center window (462, 445) -> screen (602, 553).
+            # Footer status screen (164..900, 626..666). Check badges screen
+            # x 1056..1112, details screen x 900..1044, rows screen y 216..524.
+            send("echo; rm -f /tmp/xyldara-security-gui.log; "
+                 f"XDG_RUNTIME_DIR={sess_rt} WAYLAND_DISPLAY={sess_wd} QT_QUICK_BACKEND=software "
+                 "/usr/local/bin/xyldara-security >/tmp/xyldara-security-gui.log 2>&1 & echo XYLDARA_SECURITY_BG")
+            security_proc = wait_proc("xyldara-security", 15.0)
+
+            def security_log() -> str:
+                return strip_ansi(run_cmd("echo; cat /tmp/xyldara-security-gui.log 2>/dev/null; echo; echo SECURITY_LOG_END",
+                                          "SECURITY_LOG_END", timeout=8.0))
+
+            def security_wait_log(predicate, timeout: float = 25.0) -> str:
+                deadline = time.monotonic() + timeout
+                log = ""
+                while time.monotonic() < deadline:
+                    log = security_log()
+                    if predicate(log):
+                        return log
+                    time.sleep(0.8)
+                return log
+
+            security_ready_re = re.compile(
+                r'^XYLDARA_SECURITY_READY version=0\.1\.0 checks=14 accounts=2 uid0=1 suid=15 trusted_keys=3\r?$',
+                re.M)
+            security_log_ready = (security_wait_log(lambda t: security_ready_re.search(t) is not None, 25.0)
+                                  if security_proc else "")
+            time.sleep(1.0)
+            security_init_ppm = artifacts / "xyldara-security.ppm"
+            security_init_png = artifacts / "xyldara-security.png"
+            security_init_shot = (qmp_screendump(str(security_init_ppm)) and security_init_ppm.is_file()
+                                  if security_proc else False)
+            security_init_diff = 0.0
+            security_frame = None
+            security_init_green = -1
+            if security_init_shot:
+                ppm_to_png(security_init_ppm, security_init_png)
+                security_init_diff = ppm_diff_ratio(ppm, security_init_ppm)
+                security_frame = window_frame(security_init_ppm)
+                security_init_green = color_pixels(security_init_ppm, 164, 626, 900, 666, "green")
+            security_frame_ok = (
+                security_frame is not None
+                and 995 <= security_frame[2] - security_frame[0] <= 1005
+                and 580 <= security_frame[3] - security_frame[1] <= 590
+            )
+            security_ready_ok = (
+                security_proc and security_ready_re.search(security_log_ready) is not None
+                and security_init_shot and security_init_png.is_file()
+                and security_init_png.stat().st_size > 8000 and security_init_diff >= 0.05
+                and security_frame_ok and security_init_green > 20
+            )
+
+            security_run_ppm = artifacts / "xyldara-security-run.ppm"
+            security_run_png = artifacts / "xyldara-security-run.png"
+            qmp_mouse(602, 553)
+            security_run_re = re.compile(r'^XYLDARA_SECURITY_RUN ok=1 passed=14 failed=0 duration_ms=[\d.]+\r?$', re.M)
+            security_log_run = (security_wait_log(lambda t: security_run_re.search(t) is not None, 30.0)
+                                if security_ready_ok else "")
+            time.sleep(0.8)
+            security_run_shot = (qmp_screendump(str(security_run_ppm)) and security_run_ppm.is_file()
+                                 if security_ready_ok else False)
+            security_run_diff = 0.0
+            security_run_green = -1
+            security_badge_changed = -1
+            security_detail_changed = -1
+            if security_run_shot:
+                ppm_to_png(security_run_ppm, security_run_png)
+                security_run_diff = ppm_diff_ratio(security_init_ppm, security_run_ppm)
+                security_run_green = color_pixels(security_run_ppm, 164, 626, 900, 666, "green")
+                security_badge_changed = changed_pixels(security_init_ppm, security_run_ppm, 1056, 216, 1112, 524)
+                security_detail_changed = changed_pixels(security_init_ppm, security_run_ppm, 900, 216, 1044, 524)
+            security_gui_run_ok = (
+                security_run_shot and security_run_png.is_file() and security_run_png.stat().st_size > 8000
+                and security_run_re.search(security_log_run) is not None
+                and security_run_diff >= 0.003 and security_run_green > 20
+                and security_badge_changed > 100 and security_detail_changed > 100
+            )
+
+            security_closed = False
+            security_back_diff = 1.0
+            security_back_ppm = artifacts / "xyldara-security-desktop-back.ppm"
+            security_back_png = artifacts / "xyldara-security-desktop-back.png"
+            if security_proc:
+                qmp_key("alt", "f4")
+                security_closed = wait_gone("xyldara-security", 12.0)
+                if not security_closed:
+                    run_cmd("echo; pkill -f '^([^ ]*/)?xyldara-security( |$)'; sleep 1; echo XYLDARA_END",
+                            "XYLDARA_END", timeout=8.0)
+                time.sleep(1.2)
+                if qmp_screendump(str(security_back_ppm)) and security_back_ppm.is_file():
+                    ppm_to_png(security_back_ppm, security_back_png)
+                    security_back_diff = ppm_diff_ratio(ppm, security_back_ppm)
+            run_cmd("echo; rm -f /tmp/xyldara-security-gui.log; echo XYLDARA_END",
+                    "XYLDARA_END", timeout=8.0)
+
+            security_gui_ok = (
+                security_ready_ok and security_gui_run_ok and security_closed and security_back_diff < 0.02
+            )
+            security_gui_detail = (
+                f"Xyldara Security window (frame {security_frame}, Qt Quick): ready (system facts, 14 check rows "
+                f"pending, green status {security_init_green}, diff {security_init_diff:.1%} vs desktop); "
+                f"Run audit (screen 602,553) passed all 14 checks with PASS badges (badge pixels changed "
+                f"{security_badge_changed}, detail pixels changed {security_detail_changed}, green status "
+                f"{security_run_green}, diff {security_run_diff:.1%} vs initial); Alt+F4 closed the window and "
+                f"returned to the desktop (diff {security_back_diff:.1%})"
+                if security_gui_ok else
+                f"Xyldara Security window mismatch: proc={security_proc} ready={security_ready_ok} "
+                f"(log={security_ready_re.search(security_log_ready) is not None}, shot={security_init_shot}, "
+                f"diff={security_init_diff:.1%}, frame={security_frame}, green={security_init_green}) "
+                f"run={security_gui_run_ok} (marker={security_run_re.search(security_log_run) is not None}, "
+                f"shot={security_run_shot}, diff={security_run_diff:.1%}, green={security_run_green}, "
+                f"badge={security_badge_changed}, detail={security_detail_changed}) closed={security_closed} "
+                f"back_diff={security_back_diff:.1%}"
+            )
+            check(names[89], security_gui_ok, security_gui_detail)
 
             # Start launcher search box: F10 opens the launcher with the search
             # field focused (screen box 342..937, 628..659). Typing "fil"
@@ -6984,16 +7292,27 @@ def run_test(args: argparse.Namespace) -> int:
                 shot_24 = audio_shot(clock_24_ppm, clock_24_png)
                 clock_24 = bright_pixels(clock_24_ppm, *CLOCK_BOX) if shot_24 else -1
                 pill_24 = left_bright_x(clock_24_ppm, *PILL_BOX) if shot_24 else -1
+                # The date text width changes with the calendar (for example
+                # "Thu 31 Dec" vs "Fri 1 Jan"), which shifts the clock and the
+                # Wayland pill left or right. The pill left edge and the number
+                # of changed pixels in the top bar are stable signals for a
+                # wider clock text (seconds or 12-hour AM/PM) across dates and
+                # times of day; the fixed clock box brightness is only a sanity
+                # check.
+                top_changed_seconds = (changed_pixels(clock_off_ppm, clock_on_ppm, 1000, 6, 1279, 46)
+                                       if (shot_s and shot_o) else -1)
+                top_changed_12 = (changed_pixels(clock_24_ppm, clock_12_ppm, 1000, 6, 1279, 46)
+                                  if (shot_12 and shot_24) else -1)
                 display_clock_ok = (
                     d0.get("clock24") is True and d0.get("clock_seconds") is False
                     and d1.get("clock_seconds") is True and d2.get("clock_seconds") is False
                     and d3.get("clock24") is False and d4.get("clock24") is True
                     and base_clock >= 150 and base_pill >= 0
-                    and clock_s >= base_clock + 40 and pill_s >= 0 and pill_s <= base_pill - 15
-                    and abs(clock_o - base_clock) <= 45 and abs(pill_o - base_pill) <= 4
-                    and clock_12 >= clock_o + 30 and pill_12 >= 0 and pill_12 <= pill_o - 15
-                    and clock_24 >= 150 and clock_24 <= clock_12 - 35
-                    and abs(pill_24 - base_pill) <= 4
+                    and clock_s >= 150 and pill_s >= 0 and pill_s <= base_pill - 15
+                    and clock_o >= 150 and abs(pill_o - base_pill) <= 4
+                    and clock_12 >= 150 and pill_12 >= 0 and pill_12 <= pill_o - 15
+                    and clock_24 >= 150 and abs(pill_24 - base_pill) <= 4
+                    and top_changed_seconds >= 60 and top_changed_12 >= 60
                     and shot_s and shot_o and shot_12 and shot_24
                     and pane_diff_s >= 0.0002
                     and clock_on_png.stat().st_size > 8000
@@ -7004,9 +7323,11 @@ def run_test(args: argparse.Namespace) -> int:
                 display_clock_detail = (
                     f"Display TOP BAR CLOCK: Seconds click -> clock_seconds={d1.get('clock_seconds')}, "
                     f"clock bright pixels {base_clock} -> {clock_s}, pill left x {base_pill} -> {pill_s} "
-                    f"(pane diff {pane_diff_s:.2%}); second click -> {clock_o} pixels, pill x {pill_o}; "
-                    f"24-hour click -> clock24={d3.get('clock24')} ({clock_12} pixels, pill x {pill_12}); "
-                    f"click again -> clock24={d4.get('clock24')} ({clock_24} pixels, pill x {pill_24})")
+                    f"(top bar changed pixels {top_changed_seconds}, pane diff {pane_diff_s:.2%}); second "
+                    f"click -> {clock_o} pixels, pill x {pill_o}; 24-hour click -> "
+                    f"clock24={d3.get('clock24')} ({clock_12} pixels, pill x {pill_12}, top bar changed "
+                    f"pixels {top_changed_12}); click again -> clock24={d4.get('clock24')} "
+                    f"({clock_24} pixels, pill x {pill_24})")
             check(names[64], display_clock_ok,
                   display_clock_detail if display_clock_ok
                   else f"Display pane top-bar clock controls failed ({display_clock_detail})")

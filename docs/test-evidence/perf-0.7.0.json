@@ -4,124 +4,124 @@
       "detail": "20,000,000 xorshift64* steps",
       "direction": "min",
       "label": "CPU integer",
-      "ms": 48.5,
+      "ms": 48.9,
       "name": "cpu_int",
       "ok": true,
       "threshold": 20,
       "unit": "Mops/s",
-      "value": 412.4
+      "value": 408.6
     },
     {
       "detail": "10,000,000 double multiply-add steps, 4 flops each",
       "direction": "min",
       "label": "CPU float",
-      "ms": 21.1,
+      "ms": 14.4,
       "name": "cpu_float",
       "ok": true,
       "threshold": 10,
       "unit": "Mflop/s",
-      "value": 1899
+      "value": 2780.5
     },
     {
       "detail": "16 MiB x 8 memcpy passes",
       "direction": "min",
       "label": "Memory copy",
-      "ms": 12.8,
+      "ms": 10.1,
       "name": "memory_copy",
       "ok": true,
       "threshold": 200,
       "unit": "MiB/s",
-      "value": 10028.1
+      "value": 12659.1
     },
     {
       "detail": "32 MiB file + fsync under /tmp",
       "direction": "min",
       "label": "tmpfs write",
-      "ms": 13.6,
+      "ms": 10.9,
       "name": "tmpfs_write",
       "ok": true,
       "threshold": 20,
       "unit": "MiB/s",
-      "value": 2355.7
+      "value": 2945.3
     },
     {
       "detail": "32 MiB file read back from /tmp",
       "direction": "min",
       "label": "tmpfs read",
-      "ms": 4.1,
+      "ms": 3.4,
       "name": "tmpfs_read",
       "ok": true,
       "threshold": 100,
       "unit": "MiB/s",
-      "value": 7872.1
+      "value": 9434.3
     },
     {
       "detail": "32.0 MiB of /usr/lib/libQt6WebEngineCore.so.6.140.1",
       "direction": "min",
       "label": "ISO image read",
-      "ms": 80.9,
+      "ms": 97.2,
       "name": "iso_read",
       "ok": true,
       "threshold": 5,
       "unit": "MiB/s",
-      "value": 395.6
+      "value": 329.2
     },
     {
       "detail": "fork + exec /bin/true, average of 5",
       "direction": "max",
       "label": "Process spawn",
-      "ms": 12.8,
+      "ms": 9.9,
       "name": "process_spawn",
       "ok": true,
       "threshold": 500,
       "unit": "ms",
-      "value": 2.6
+      "value": 2
     },
     {
       "detail": "xyldara-perf version, average of 3",
       "direction": "max",
       "label": "App start",
-      "ms": 88.6,
+      "ms": 44,
       "name": "app_start",
       "ok": true,
       "threshold": 2000,
       "unit": "ms",
-      "value": 29.5
+      "value": 14.7
     }
   ],
   "boot": {
     "analyze_ok": true,
     "firmware_s": -1,
-    "graphical_target_s": 18.4,
+    "graphical_target_s": 9.3,
     "initrd_s": -1,
-    "kernel_s": 2.7,
+    "kernel_s": 2.2,
     "loader_s": -1,
     "services": [
       {
-        "name": "ldconfig.service",
-        "seconds": 10.804
-      },
-      {
         "name": "dev-sr0.device",
-        "seconds": 4.074
+        "seconds": 4.068
       },
       {
         "name": "dev-loop0.device",
-        "seconds": 4.005
+        "seconds": 3.922
+      },
+      {
+        "name": "ldconfig.service",
+        "seconds": 3.533
       },
       {
         "name": "systemd-tmpfiles-setup-dev-early.service",
-        "seconds": 3.145
+        "seconds": 2.973
       },
       {
         "name": "systemd-nsresourced.service",
-        "seconds": 2.742
+        "seconds": 2.533
       }
     ],
-    "total_s": 21.2,
-    "userspace_s": 18.4
+    "total_s": 11.5,
+    "userspace_s": 9.3
   },
-  "duration_ms": 289.3,
+  "duration_ms": 244.6,
   "failed": 0,
   "ok": true,
   "passed": 8,
@@ -131,17 +131,17 @@
     "cpu_model": "AMD Ryzen 7 3800X 8-Core Processor",
     "hostname": "xyldara-live",
     "kernel": "7.3.11-arch1-2",
-    "load1": 0.1,
+    "load1": 0.2,
     "load15": 0.1,
-    "load5": 0.1,
-    "memory_available_mib": 1037,
+    "load5": 0.2,
+    "memory_available_mib": 1034,
     "memory_total_mib": 1447,
-    "memory_used_mib": 410,
+    "memory_used_mib": 413,
     "os": "XYLDARA OS 0.7.0 Developer Preview",
     "root_free_gib": 0.2,
     "root_total_gib": 0.3,
     "swap_total_mib": 0,
-    "uptime_seconds": 480
+    "uptime_seconds": 466
   },
   "tool": {
     "local_only": true,

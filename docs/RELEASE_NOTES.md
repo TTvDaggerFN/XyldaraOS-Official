@@ -216,9 +216,10 @@ the multi-user session picker, and per-user settings.
   test rules (`XYD-TEST-MARKER` pattern, `XYD-TEST-HASH` SHA-256, `XYD-EICAR`
   SHA-256). A rule-less or tampered database is refused (exit 3).
 - Signed integrity baseline: `/usr/share/xyldara/defender/integrity.sha256`
-  (+ `.sig`) lists SHA-256 hashes for 26 key XYLDARA OS files (main
+  (+ `.sig`) lists SHA-256 hashes for 28 key XYLDARA OS files (main
   binaries, `/usr/lib/os-release`, browser/Defender config, store repo
-  index and keys, Defender QML, AI CLI/backend/QML, perf binary/QML). `integrity` reports
+  index and keys, Defender QML, AI CLI/backend/QML, perf binary/QML,
+  security binary/QML). `integrity` reports
   `ok`, `checked`, `mismatches`, and `missing` (exit 4 on a mismatch or
   missing file).
 - Scanning: `scan [--json] [--quarantine] <path>...` hashes regular files
@@ -242,7 +243,7 @@ the multi-user session picker, and per-user settings.
   list|restore|delete`, and `log [--json] [count]`. Exit codes: 0 ok, 2
   usage, 3 operation failed or untrusted signature, 4 detection found.
 - Limits: 3-rule test signature database (not a malware feed, no update
-  service), plain ASCII pattern matching in files up to 4 MiB, 26-file
+  service), plain ASCII pattern matching in files up to 4 MiB, 28-file
   baseline, RAM-only quarantine/log/state on the live ISO, root needed for
   quarantine changes, no firewall UI, real-time protection, scheduled or
   boot-time scan, delete button in the window, or Start launcher row.
@@ -324,16 +325,47 @@ the multi-user session picker, and per-user settings.
   or real-hardware benchmark; one window action; no Start launcher row.
   Details: [PERFORMANCE.md](PERFORMANCE.md).
 
+### Xyldara Security 0.1 preview (0.9.0 roadmap item)
+
+- `xyldara-security` (Qt 6/QML, `/usr/local/bin`, `yee-security` alias,
+  `xyldara-security.desktop` desktop entry): a local, read-only security
+  audit with 14 checks in five groups: accounts (root password hash, empty
+  passwords, UID 0 accounts, `/etc/shadow` permissions, `xyldara` admin
+  group), files (world-writable files in system paths, safe SUID/SGID
+  binaries, private `/home/xyldara`), trusted keys (root-owned, read-only,
+  public-only `*.pem` keys), kernel hardening (ASLR, `dmesg_restrict`,
+  `kptr_restrict`), and network exposure (unexpected TCP listeners, no SSH
+  server).
+- Security baseline: `/etc/sysctl.d/80-xyldara-security.conf` sets
+  `kernel.dmesg_restrict = 1`, `kernel.kptr_restrict = 1`, and
+  `kernel.yama.ptrace_scope = 1`.
+- CLI: `xyldara-security version`, `info [--json]`, `audit [--json]`,
+  `report [--json]`. Exit codes: 0 ok, 2 usage, 3 operation failed, 4 check
+  failure. Environment: `XYLDARA_SECURITY_QML`.
+- Xyldara Security window (Qt Quick, 1000×560, labwc): **System / Audit**
+  panel (host, kernel, OS, arch, accounts, UID 0 accounts, SUID files,
+  trusted keys, audit counts), **Checks** panel with 14 rows (category,
+  label, detail, PASS/FAIL badge) and **Run audit**, green/red status footer
+  with `Read-only · local only`.
+- Limits: 14 read-only checks only (no vulnerability, malware, firewall,
+  port, password-strength, or compliance scan); it reports findings and does
+  not fix them; a non-root run cannot read `/etc/shadow`, so two account
+  checks fail (exit 4); file scans cover the main system paths only; the
+  listener check only allows DNS/LLMNR ports 53 and 5355 on non-loopback
+  addresses and reads TCP listeners; no Start launcher row.
+  Details: [SECURITY.md](SECURITY.md).
+
 ### Tests
 
 See [BUILD.md](BUILD.md) for the detailed 0.7.0 test record. The build with
 the XYR 0.1 preview, the Xyldara Store 0.1 preview, the Xyldara Browser 0.1
 preview, the Xyldara Defender 0.1 preview, the Xyldara AI OS integration 0.1
-preview, the Xyldara Performance 0.1 preview, and the QEMU/OVMF test run
-(**88/88 checks in 1344.23 s**) are recorded in
+preview, the Xyldara Performance 0.1 preview, the Xyldara Security 0.1
+preview, and the QEMU/OVMF test run
+(**90/90 checks in 1332.66 s**) are recorded in
 `docs/test-evidence/linux-iso-boot-0.7.0.json` and
 `docs/test-evidence/linux-iso-boot-0.7.0-serial.log` (ISO SHA-256
-`79d8e29c5ba97e1dca2e06e81833a90debc317194cec02fe2f90b56105b7b0a9`). The run
+`3f9b7e67ad55968521750ba1448601d5bc7f206c6abea7ed107e72f9fc21d76d`). The run
 includes the XYR checks (verification, sandbox, permissions, non-root,
 desktop sample, authoring CLI) and the two Store checks: the Store CLI
 (signed live and temporary repositories, text/JSON catalog, non-root
@@ -361,10 +393,16 @@ the Performance CLI (version, JSON info with boot breakdown and system
 snapshot, JSON and text report with 8 benchmarks within thresholds,
 non-root `xyldara` report, clean `/tmp`, usage errors) and the Performance
 window (boot and system facts, **Run benchmarks** fills all 8 rows with OK
-badges, Alt+F4). Performance screenshots:
-`docs/screenshots/xyldara-perf-0.7.0.png`,
+badges, Alt+F4), and the two Security checks: the Security CLI (version,
+JSON info, 14 security checks all pass, text report, non-root report with
+two shadow failures, usage errors) and the Security window (system facts,
+14 check rows, **Run audit** fills PASS badges, Alt+F4). Performance
+screenshots: `docs/screenshots/xyldara-perf-0.7.0.png`,
 `docs/screenshots/xyldara-perf-run-0.7.0.png`, and
-`docs/screenshots/xyldara-perf-desktop-back-0.7.0.png`; AI screenshots:
+`docs/screenshots/xyldara-perf-desktop-back-0.7.0.png`; Security
+screenshots: `docs/screenshots/xyldara-security-0.7.0.png`,
+`docs/screenshots/xyldara-security-run-0.7.0.png`, and
+`docs/screenshots/xyldara-security-desktop-back-0.7.0.png`; AI screenshots:
 `docs/screenshots/xyldara-ai-0.7.0.png`,
 `docs/screenshots/xyldara-ai-system-0.7.0.png`,
 `docs/screenshots/xyldara-ai-calc-0.7.0.png`,
@@ -410,7 +448,7 @@ and `xyldara-store-removed-0.7.0.png`; Browser screenshots:
   non-root browser sessions are not tested in QEMU.
 - Xyldara Defender 0.1: the live signature database is a 3-rule test set
   (no malware feed or update service); pattern rules are plain ASCII
-  substrings in files up to 4 MiB; the integrity baseline covers 26 files;
+  substrings in files up to 4 MiB; the integrity baseline covers 28 files;
   quarantine, log, and state are RAM-only on the live ISO; quarantine changes
   need root; there is no firewall UI, real-time protection, scheduled or
   boot-time scan, delete button in the window, or Start launcher row. The
@@ -425,6 +463,15 @@ and `xyldara-store-removed-0.7.0.png`; Browser screenshots:
   benchmark; the window has one action and no Start launcher row. The QEMU
   run covers the CLI as root and as `xyldara` and the root desktop window;
   a non-root window session is not tested. See [PERFORMANCE.md](PERFORMANCE.md).
+- Xyldara Security 0.1: the audit covers 14 fixed read-only checks only (no
+  vulnerability, malware, firewall, network port, password-strength, or
+  compliance scan) and reports findings without fixing them; a non-root run
+  cannot read `/etc/shadow`, so two account checks fail (exit 4); the file
+  scans cover the main system paths only; the listener check allows DNS and
+  LLMNR ports 53 and 5355 and reads TCP listeners only; the window has one
+  action and no Start launcher row. The QEMU run covers the CLI (root and
+  non-root) and the root desktop window; a non-root window session is not
+  tested. See [SECURITY.md](SECURITY.md).
 - Real hardware validation (Lenovo B50): not done; only QEMU/OVMF with KVM
   has run this ISO.
 - Xyldara AI: 108/108 unit tests pass (90 core tests and 18 OS integration

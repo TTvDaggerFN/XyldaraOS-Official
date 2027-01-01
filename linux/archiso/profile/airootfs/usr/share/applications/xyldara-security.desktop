@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Xyldara Security
+Name[de]=Xyldara Sicherheit
+Comment=Local security audit: accounts, files, kernel settings, listeners, and trusted keys
+Comment[de]=Lokales Sicherheitsaudit: Konten, Dateien, Kernel-Einstellungen, Dienste und Schlüssel
+Exec=/usr/local/bin/xyldara-security
+Icon=xyldara-app-icon
+Terminal=false
+Categories=Utility;Security;
+Keywords=xyldara;security;audit;checks;local;
+StartupNotify=true

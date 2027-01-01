@@ -214,7 +214,8 @@ button, no history, no model selector, and no cloud controls.
   backend launcher, `os_integration.py`, and `/usr/bin/python3`.
 - `linux/scripts/build-defender-db.sh` adds four AI files to the signed
   Defender integrity baseline (`xyldara-ai`, `/usr/share/xyldara/ai/xyai`,
-  `os_integration.py`, `main.qml`), which now covers 26 files.
+  `os_integration.py`, `main.qml`), which now covers 28 files (including
+  the performance and security binaries and their `main.qml` files).
 
 ## Tests
 
@@ -224,8 +225,8 @@ tests (`test_core.py`, `test_engine.py`, `test_providers.py`,
 `XyldaraAI/docs/TEST_EVIDENCE.md`. `make test` runs all 108.
 
 The QEMU/OVMF test `tests/test-iso-boot.py` has two Xyldara AI checks; both
-passed in the 88/88 run (`1344.23 s`, ISO SHA-256
-`79d8e29c5ba97e1dca2e06e81833a90debc317194cec02fe2f90b56105b7b0a9`):
+passed in the 90/90 run (`1332.66 s`, ISO SHA-256
+`3f9b7e67ad55968521750ba1448601d5bc7f206c6abea7ed107e72f9fc21d76d`):
 
 1. **AI CLI check** (run from the serial root shell):
    Xyldara AI OS integration CLI: Xyldara AI 0.2.0 backend installed (Python 3

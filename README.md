@@ -34,8 +34,10 @@ compatibility aliases (see [docs/MIGRATION.md](docs/MIGRATION.md)).
   audit log), Xyldara AI (a local read-only OS assistant; no language
   model is bundled), Xyldara Performance (boot time, system snapshot, and
   local benchmarks), Xyldara Security (a local, read-only security audit),
-  and Xyldara Recovery (a recovery boot entry with a text recovery console
-  and read-only recovery diagnostics). No installer yet.
+  Xyldara Recovery (a recovery boot entry with a text recovery console
+  and read-only recovery diagnostics), and Xyldara Installer (a 0.1 preview
+  that installs the live system to a blank whole disk, with a Qt Quick
+  window and a CLI).
 
 ![XYLDARA OS 0.7.0 login screen](docs/screenshots/xyldara-login-0.7.0.png)
 
@@ -68,6 +70,14 @@ compatibility aliases (see [docs/MIGRATION.md](docs/MIGRATION.md)).
 ![Xyldara Recovery console on tty1](docs/screenshots/xyldara-recovery-console-0.7.0.png)
 
 ![Xyldara Recovery console diagnostics](docs/screenshots/xyldara-recovery-diagnostics-0.7.0.png)
+
+![Xyldara Installer window with the target disk](docs/screenshots/xyldara-installer-0.7.0.png)
+
+![Xyldara Installer confirmation dialog](docs/screenshots/xyldara-installer-confirm-0.7.0.png)
+
+![Xyldara Installer window after the install](docs/screenshots/xyldara-installer-done-0.7.0.png)
+
+![XYLDARA OS installed login screen booted from the target disk](docs/screenshots/xyldara-installed-login-0.7.0.png)
 
 ![XYR Sample app running in the Xyldara Runtime sandbox](docs/screenshots/xyldara-xyr-sample-0.7.0.png)
 
@@ -393,6 +403,26 @@ compatibility aliases (see [docs/MIGRATION.md](docs/MIGRATION.md)).
   line. CLI: `xyldara-security version`, `info [--json]`, `audit [--json]
   [--no-save] [--source cli|scheduled]`, `report [--json]`, `history
   [--json] [--limit N] [--clear]`. See [docs/SECURITY.md](docs/SECURITY.md).
+- **Xyldara Installer (`xyldara-installer`)**: a 0.1 preview of the graphical
+  installer. It installs the running live system to a blank whole disk of at
+  least 8 GiB and erases that disk. Twelve steps: validate, wipe, write a GPT
+  (512 MiB EFI System partition `XYLDARA_ESP` as FAT32, the rest as ext4
+  `xyldara-root`), format, mount under `/run/xyldara-installer/target`, copy
+  `/run/archiso/airootfs`, configure (hostname `xyldara`, new machine-id,
+  `/etc/fstab` by UUID, archiso hook config removed), build a new initramfs
+  in the target with `mkinitcpio`, install systemd-boot with the kernel,
+  initramfs, and the `XYLDARA OS 0.7.0 (installed)` entry, write
+  `/etc/xyldara/install.json`, sync and unmount. The Qt Quick window
+  (1000×560) shows the live system facts, the install plan, up to 3 disks,
+  and the 12 steps; **Install XYLDARA OS** opens a confirmation overlay
+  (**Cancel** writes nothing, **Erase and install** runs the install). CLI:
+  `xyldara-installer version`, `help`, `info [--json]`, `disks [--json]`,
+  `plan [--disk DEV] [--json]`, `install --disk DEV --confirm-erase DEV
+  [--json]`; exit codes 0 ok, 2 usage, 3 operation failed. Mounted disks,
+  the live boot medium, partitions, small disks, and non-root installs are
+  refused before any write. The installed system boots from the disk alone
+  with systemd-boot and the ext4 root by UUID. See
+  [docs/INSTALLER.md](docs/INSTALLER.md).
 - **Xyldara Recovery (`xyldara-recovery`)**: a 0.1 preview of the recovery
   environment. The ISO has a second systemd-boot entry `XYLDARA OS Recovery
   0.1 (UEFI)` (`02-xyldara-recovery.conf`, boot parameter
@@ -442,8 +472,8 @@ compatibility aliases (see [docs/MIGRATION.md](docs/MIGRATION.md)).
   `xyldara-release.service`, `xyldara-welcome` banner, `xyldara-session`; tty1 runs
   `xyldara-login` (login screen → desktop session), ttyS0 auto-logs in root, and
   tty2 (`Ctrl+Alt+F2`) has a text login for the hardware test kit command.
-- **QEMU/OVMF boot and desktop test**: `tests/test-iso-boot.py` passes **94/94**
-  checks in 1536.8 s with KVM: boot + serial shell, os-release/kernel/tools,
+- **QEMU/OVMF boot and desktop test**: `tests/test-iso-boot.py` passes **97/97**
+  checks in 1451.1 s with KVM: boot + serial shell, os-release/kernel/tools,
   firmware/microcode/NetworkManager/resolved/login tools, `xyldara-hwd --json`,
   `xyldara-files --list`, XYR 0.1 package verification (signed, unsigned,
   tampered payload and manifest), XYR sandbox isolation and permissions, the
@@ -484,7 +514,12 @@ compatibility aliases (see [docs/MIGRATION.md](docs/MIGRATION.md)).
   PASS badges and updates the history rows, Alt+F4), Xyldara Recovery 0.1 (CLI: version, JSON info,
   10 checks pass in normal mode, text report, export, non-root diagnose,
   usage errors; recovery boot: systemd-boot one-shot entry, xyldara.recovery=1,
-  tty1 recovery console, no desktop, choice 2 + Enter, power off), login screen
+  tty1 recovery console, no desktop, choice 2 + Enter, power off), Xyldara
+  Installer 0.1 (CLI: info/disks/plan, GPT plan, read-only refusals; window:
+  target disk list, Install → confirmation dialog → Cancel / Erase and
+  install, 12/12 steps, report and on-disk checks, Alt+F4; installed boot:
+  the target disk alone with fresh OVMF variables, ext4 root by UUID,
+  systemd-boot, login screen, services, clean power-off), login screen
   (labwc + ext-session-lock, PAM, session
   picker with `root` and `xyldara`), typing ignored while the field is unfocused,
   wrong password rejected, clicking the `xyldara` chip and xyldara's password starting
@@ -561,7 +596,7 @@ compatibility aliases (see [docs/MIGRATION.md](docs/MIGRATION.md)).
   Evidence: [results JSON](docs/test-evidence/linux-iso-boot-0.7.0.json),
   [serial log](docs/test-evidence/linux-iso-boot-0.7.0-serial.log).
 - **QEMU hardware profile matrix**: `tests/test-hw-matrix.py` boots the ISO
-  in 8 QEMU hardware profiles and passes **8/8** in 421.13 s with QEMU
+  in 8 QEMU hardware profiles and passes **8/8** in 406.62 s with QEMU
   8.2.2: q35 and i440FX (`pc`) chipsets, 1024/1536/2048 MiB memory, 1 and 2
   vCPUs, SATA and virtio-scsi CD-ROM, virtio and std VGA (`bochs-drm`),
   virtio-net and Intel e1000 NICs, and TCG software emulation without KVM.
@@ -663,6 +698,7 @@ linux/ai/                xyldara-ai: Xyldara AI OS integration (Qt Quick window;
 linux/perf/              xyldara-perf: Xyldara Performance (boot breakdown, system snapshot, local benchmarks, window)
 linux/security/          xyldara-security: Xyldara Security (read-only audit: accounts, files, keys, kernel, network, window)
 linux/recovery/          xyldara-recovery: Xyldara Recovery (recovery boot entry, tty1 text console, read-only diagnostics)
+linux/installer/         xyldara-installer: Xyldara Installer (Qt Quick window, CLI, 12-step install to a blank disk)
 linux/hwd/               xyldara-hwd: hardware detection tool and --json report
 linux/login/             xyldara-lockscreen: login greeter and session lock screen (Wayland client)
 linux/xyr/               xyldara-xyr: Xyldara Runtime (XYR) package verifier and bubblewrap sandbox
@@ -727,7 +763,9 @@ The same commands work on a normal Linux host with `qemu-system-x86_64`, OVMF,
 2. Sign in on the tty1 login screen as `root` with password `xyldara` (the
    session picker also offers `xyldara` with password `xyldarauser`). The desktop
    runs with software rendering, so a GPU that is not accelerated still
-   draws the shell. The image has no installer, so it runs from RAM only.
+   draws the shell. The live image includes Xyldara Installer 0.1
+   ([docs/INSTALLER.md](docs/INSTALLER.md)); without an install it runs from
+   RAM only.
 3. Run the desktop checks in
    [docs/HARDWARE_TEST_KIT.md](docs/HARDWARE_TEST_KIT.md): login and lock
    screen, session picker, desktop, Settings panes, Files, wired DHCP,
@@ -838,6 +876,17 @@ for this ISO yet. The kit and the evidence template are ready.
   tamper protection, and keeps 200 runs; the window shows only the total, the
   last result, and the timer state; no Start launcher row. See
   [docs/SECURITY.md](docs/SECURITY.md).
+- Xyldara Installer 0.1 limits: it erases the selected whole disk and writes
+  only the live image's contents (no partition UI, encryption, dual boot,
+  swap, custom hostname, or user setup; the installed system keeps the
+  preview accounts and passwords); UEFI only (systemd-boot on GPT); the
+  window lists up to 3 disks and blocks while the install runs; ext4 root
+  and FAT32 ESP only; the Defender integrity baseline is unchanged at 29
+  files (the installer is not in it); no Start launcher row; tested only in
+  QEMU/OVMF with an 8 GiB virtio target disk (the installed system is
+  checked for boot, services, login screen, and power-off; the full desktop
+  interaction test runs on the live ISO only); real disks and real firmware
+  are not tested. See [docs/INSTALLER.md](docs/INSTALLER.md).
 - Xyldara Recovery 0.1 limits: read-only diagnostics and a text recovery
   console only (no installer, disk repair, backup, or restore); 10 fixed
   checks; the recovery boot entry is selected in QEMU with the systemd-boot
@@ -856,8 +905,8 @@ for this ISO yet. The kit and the evidence template are ready.
   two fixed accounts, `root` and `xyldara`, chosen in the login screen's session
   picker; accounts, passwords, and `/home/xyldara` (owned by `xyldara`) live in RAM
   only, and there is no account creation or password change UI.
-- Graphical installer, disk installation, persistence,
-  XyldaraFS management layer.
+- Persistence on the live image and the XyldaraFS management layer. Disk
+  installation is a 0.1 preview (Xyldara Installer, see above).
 - Windows compatibility (no Wine/Proton backend yet; no compatibility claims).
 - `linux-firmware-amd` (non-GPU AMD firmware, 1.5 GiB) is omitted to fit the
   build disk; add `linux-firmware` instead of the vendor list on a larger disk.
@@ -892,12 +941,14 @@ See [docs/ROADMAP.md](docs/ROADMAP.md):
   offline answers, honest no-model fallback, local-only routing, window and
   CLI; no model bundled).
 - **0.9.0 Installation and Testing** — performance testing 0.2 preview,
-  security testing 0.2 preview, recovery environment 0.1 preview, and the
-  QEMU hardware profile matrix done in QEMU (boot breakdown, system snapshot,
-  8 local benchmarks with history, CLI and window; 14 read-only security
-  checks with daily scheduled audit and history, CLI and window; recovery boot entry, tty1 recovery
-  console, 10 read-only recovery checks; 8/8 QEMU hardware profiles); the
-  graphical installer and real-hardware validation are still open.
+  security testing 0.2 preview, recovery environment 0.1 preview, the
+  graphical installer 0.1 preview, and the QEMU hardware profile matrix done
+  in QEMU (boot breakdown, system snapshot, 8 local benchmarks with history,
+  CLI and window; 14 read-only security checks with daily scheduled audit
+  and history, CLI and window; recovery boot entry, tty1 recovery console,
+  10 read-only recovery checks; installer CLI and window, 12 install steps,
+  and an installed system booted from the target disk; 8/8 QEMU hardware
+  profiles); real-hardware validation is still open.
 - **1.0.0 Initial Public Release** — stable ISO, complete desktop, docs,
   installation guide, release packaging.
 
@@ -925,6 +976,7 @@ from 0.5.0 onward. See [docs/MIGRATION.md](docs/MIGRATION.md).
 - [Xyldara Performance 0.2](docs/PERFORMANCE.md)
 - [Xyldara Security 0.2](docs/SECURITY.md)
 - [Xyldara Recovery 0.1](docs/RECOVERY.md)
+- [Xyldara Installer 0.1](docs/INSTALLER.md)
 - [Hardware compatibility](docs/HARDWARE_COMPATIBILITY.md)
 - [QEMU hardware profile matrix](docs/HARDWARE_MATRIX.md)
 - [Licensing](docs/LICENSING.md)

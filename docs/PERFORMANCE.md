@@ -216,25 +216,25 @@ memory; the history summary comes from the history file.
 
 The 0.7.0 QEMU/OVMF test `tests/test-iso-boot.py` has three Xyldara
 Performance checks (`names[86]`, `names[87]`, and `names[93]`); all three
-passed in the 94/94 run (`1536.8 s`, ISO SHA-256 `4b1b07002298f4210787eccaaa5555183952d8741db4bd91b84b19c0d472313a`):
+passed in the 97/97 run (`1451.1 s`, ISO SHA-256 `36a7f2da2319724318bd2d6d011d40914c82356332b60a80982dcac79d620eb6`):
 
 1. **CLI check** (run from the serial root shell):
 
-   Xyldara Performance CLI: boot kernel 2 s + userspace 12.5 s = 14.5 s
-   (graphical target 12.5 s, slowest ldconfig.service 4.77 s); 2 CPUs, 1447
-   MiB RAM, load1 0.1; 8 benchmarks within thresholds in 278.5 ms: CPU integer
-   436.5 Mops/s, CPU float 2187.9 Mflop/s, memory copy 2898.0 MiB/s, tmpfs
-   write 962.7 MiB/s, tmpfs read 3589.2 MiB/s, ISO image read 967.2 MiB/s,
-   process spawn 3.2 ms, app start 20.1 ms; non-root xyldara report ok; /tmp
+   Xyldara Performance CLI: boot kernel 1.8 s + userspace 4.6 s = 6.4 s
+   (graphical target 4.6 s, slowest dev-sr0.device 1.853 s); 2 CPUs, 1447
+   MiB RAM, load1 0.1; 8 benchmarks within thresholds in 353 ms: CPU integer
+   238.7 Mops/s, CPU float 465.0 Mflop/s, memory copy 8241.1 MiB/s, tmpfs
+   write 3235.0 MiB/s, tmpfs read 6840.5 MiB/s, ISO image read 8018.1 MiB/s,
+   process spawn 3.4 ms, app start 40.9 ms; non-root xyldara report ok; /tmp
    clean; usage errors exit 2
 
 2. **Window check** (root desktop session, QMP mouse click and Alt+F4):
 
    Xyldara Performance window (frame (139, 82, 1140, 667), Qt Quick): ready
-   (boot total and system facts, 8 benchmark rows pending, green status 980,
-   diff 25.5% vs desktop); Run benchmarks (screen 602,531) filled all 8 rows
-   with OK badges (badge pixels changed 6710, value pixels changed 2875,
-   history rows pixels changed 365, green status 1354, diff 2.1% vs initial);
+   (boot total and system facts, 8 benchmark rows pending, green status 966,
+   diff 25.6% vs desktop); Run benchmarks (screen 602,531) filled all 8 rows
+   with OK badges (badge pixels changed 6710, value pixels changed 2784,
+   history rows pixels changed 365, green status 1340, diff 2.1% vs initial);
    Alt+F4 closed the window and returned to the desktop (diff 0.0%)
 
 3. **Benchmark history check** (serial root shell and `xyldara` user):

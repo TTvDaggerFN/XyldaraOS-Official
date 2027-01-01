@@ -1,8 +1,11 @@
 # XYLDARA OS hardware test kit (Lenovo B50 run)
 
 Status date: 2026-12-30. Scope: the XYLDARA OS 0.7.0 development ISO.
-The ISO is a live image: it has **no installer**, it does not write to the
-machine's disk, and every change stays in RAM until power off.
+The ISO is a live image: it does not write to the machine's disk by itself,
+and every change stays in RAM until power off. Xyldara Installer 0.1 is a
+preview in the image (`xyldara-installer`): it can install the live system
+to a blank disk, but it erases that disk. Do not use it for this test kit
+run.
 
 The kit makes a real-hardware run quick and recordable:
 
@@ -50,7 +53,8 @@ row; write details in the notes.
 | 9 | Wi-Fi: Scan lists access points; the join form connects with the password | | | | |
 | 10 | Audio: the 2 s test tone (step 2, `--tone`) is audible on the speakers and on headphones; the input level in the Audio pane moves when you speak | | | | |
 
-Do not install anything: 0.7.0 has no installer. Suspend/resume and
+Do not install anything for this test kit run (Xyldara Installer 0.1 is a
+preview for blank disks and erases the selected disk). Suspend/resume and
 Bluetooth are not part of this run.
 
 ## 2. Collect the facts on the machine

@@ -9,6 +9,7 @@ Status date: 2027-01-01. Only tested configurations are listed as verified.
 | Machine | QEMU `q35`, `-m 1536`, `-smp 2`, KVM when available (baseline); 8 QEMU hardware profiles (q35 and i440FX, 1024/1536/2048 MiB, 1/2 vCPU, SATA/IDE/virtio-scsi CD-ROM, virtio/std VGA, virtio-net/e1000, KVM/TCG) | Verified in QEMU | `tests/test-iso-boot.py` and `tests/test-hw-matrix.py` results; [HARDWARE_MATRIX.md](HARDWARE_MATRIX.md) |
 | Firmware | OVMF 2024.02 (`OVMF_CODE_4M.fd` + fresh `OVMF_VARS_4M.fd`), UEFI | Verified | Boot marker, serial log, screendump |
 | Boot media | El Torito UEFI CD-ROM (ISO with attached FAT EFI system partition, systemd-boot) | Verified | ISO boot test |
+| Installed disk | 8 GiB virtio target disk installed by Xyldara Installer 0.1 preview (GPT, 512 MiB FAT32 ESP `XYLDARA_ESP`, ext4 root `xyldara-root`, systemd-boot, kernel + initramfs on the ESP), then booted alone with fresh OVMF variables (no ISO) | Verified in QEMU | Installer window check, installed-boot check (`tests/test-iso-boot.py`); real disks not tested |
 | CPU | x86_64 virtual CPU (host passthrough under KVM), 2 cores | Verified | `xyldara-hwd --json`, kernel log |
 | Memory | 1447 MiB visible to the live system | Verified | `xyldara-hwd --json` |
 | Display | QEMU virtio-gpu, 1280x800 DRM output, labwc with wlroots pixman renderer, Qt Quick software rendering | Verified | QMP screendumps of the login screen (focused, unfocused, focused again, error), lock screen (via Super+L, unfocused, error, via the Power panel Lock button), desktop, Start launcher (F10 and dock click, the search box with `fil` typed and the single Files row), Power panel (before Lock, Restart, and Power off), Settings (System pane opened from the sidebar with the COMPUTER NAME card, the field with `xyldara-lab` and `Computer name changed.`, the REGIONAL card with `Europe/Berlin`, `America/Chicago`, and `Deutsch` selected, the KEYBOARD card with `Deutsch` selected, the NETWORK PROXY card before Apply (`Not set`), after Apply (`http://proxy.lab:8080`), and after Clear (`Not set`), Hardware, Display with the SCREEN card (22 mode chips, 100%/75%) and the TOP BAR CLOCK card, the 1024x768 screen after the 1024 × 768 chip click, the 1280x800 screen after the 1280 × 800 chip click, the 75% scale desktop, the 100% scale desktop, top bar with seconds `23:05:39` and the green message, top bar with 12-hour `11:05 PM` and the message, Network, disconnected, reconnected, Wi-Fi off/on, Wi-Fi list and scan, join form, wrong-password error, joined network, Audio pane, volume down, volume up, muted, unmuted, the INPUT VOLUME card, input down, input up, input muted with a grey meter and red Unmute, input unmuted, Audio pane before and after Refresh and restored, Audio pane before and after F5 and restored, output-device list with the built-in sink and the Xyldara Lab Output null sink, after a click on the lab output, after a click back on the built-in sink, after the null sink is destroyed and the row is gone, the APPLICATIONS list with the `pw-cat` stream row and after `pkill` when it is empty again, maximized, minimized, moved, resized, closed from the titlebar, snapped to the right half, left half, and top-left quarter, maximized by a top-edge drag and restored, resized from the bottom-right and top-left corners), Files (empty home from the dock click, the folder opened from the launcher search; the lab folder with a selected file and text preview; the rename dialog; the renamed file with status; the copy dialog; the copied file; the copied folder; the move dialog; the moved file; the delete dialog; the deleted file; the green status after Trash and after Undo; the Replace existing item? dialog; after Replace; after Ctrl+Z Undo; after the drag and drop with the green status; the rubber band over two rows while dragging; after Trash of both selected rows; after Ctrl+Z Undo; the Replace prompt from a drag name conflict; after Replace; after Ctrl+Z Undo; the Delete dialog with the Undo note; after Delete; after Undo; the New folder dialog and the created folder; after Undo of the new folder; the search result row for a subfolder file; the search preview; the containing folder opened with the file selected; and the close of Files that removes the session undo folder), restored desktop, the login screen after Restart, and the desktop after the second sign-in |
@@ -20,11 +21,11 @@ Status date: 2027-01-01. Only tested configurations are listed as verified.
 ## QEMU hardware profile matrix (2027-01-01)
 
 `tests/test-hw-matrix.py` boots the 0.7.0 ISO in 8 QEMU hardware profiles
-and passed **8/8 profiles in 421.13 s** (QEMU 8.2.2, KVM, OVMF 2024.02):
+and passed **8/8 profiles in 406.62 s** (QEMU 8.2.2, KVM, OVMF 2024.02):
 q35 baseline (1536 MiB, 2 vCPU), 1024 MiB (945 MiB visible), 2048 MiB
 (1951 MiB), 1 vCPU, i440FX `pc` (IDE CD-ROM, `ens3`), virtio-scsi CD-ROM,
 std VGA + Intel `e1000` (`bochs-drm`, `e1000`), and TCG `qemu64` (boot
-110.9 s, login screen 173.7 s). Each profile passed 21 checks: boot marker,
+103.7 s, login screen 164.6 s). Each profile passed 21 checks: boot marker,
 serial shell, kernel cmdline, `xyldara-hwd --json` facts (DMI product, CPU
 cores, memory, GPU, storage, NIC, HDA audio, microcode, linux-firmware),
 `xyldara-hwd.service`, 0 failed units, DHCP, `XYLDARA_LOGIN_READY`,
@@ -166,8 +167,9 @@ for the run:
 - Intel, AMD, and (where supported) NVIDIA graphics.
 - Wi-Fi, Bluetooth, USB peripherals, audio devices, multiple displays.
 
-These rely on Linux kernel drivers. The live image has no installer and no
-Bluetooth service. Xyldara Control has display controls for the output mode,
+These rely on Linux kernel drivers. The live image has no Bluetooth service
+(Xyldara Installer 0.1 is a preview and is tested in QEMU only; see
+[INSTALLER.md](INSTALLER.md)). Xyldara Control has display controls for the output mode,
 scale, and top-bar clock format, NetworkManager controls in the Network
 pane, output/input/per-stream controls in the Audio pane, and the computer
 name field, time zone and language chips, keyboard layout chips, and the

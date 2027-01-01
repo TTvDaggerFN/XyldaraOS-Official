@@ -146,6 +146,7 @@ build_component linux/ai xyldara-ai ai
 build_component linux/perf xyldara-perf perf
 build_component linux/security xyldara-security security
 build_component linux/recovery xyldara-recovery ""
+build_component linux/installer xyldara-installer installer
 
 # Xyldara AI OS integration: install the Xyldara AI 0.2.0 Python backend
 # (standard library only) at /usr/share/xyldara/ai for the xyldara-ai window
@@ -166,6 +167,7 @@ for pair in             "yee-shell:xyldara-shell" "yee-settings:xyldara-control"
             "yee-files:xyldara-files" "yee-store:xyldara-store" "yee-browser:xyldara-browser" \
             "yee-defender:xyldara-defender" "yee-ai:xyldara-ai" "yee-perf:xyldara-perf" \
             "yee-security:xyldara-security" "yee-recovery:xyldara-recovery" \
+            "yee-installer:xyldara-installer" \
             "yee-hwd:xyldara-hwd" \
             "yee-lockscreen:xyldara-lockscreen" "yee-login:xyldara-login" \
             "yee-session:xyldara-session" "yee-welcome:xyldara-welcome" \
@@ -276,6 +278,12 @@ for unit in \
     "$AIROOT/etc/systemd/system/xyldara-security-audit.timer" \
     "$AIROOT/usr/local/bin/xyldara-recovery" \
     "$AIROOT/usr/local/bin/yee-recovery" \
+    "$AIROOT/usr/local/bin/xyldara-installer" \
+    "$AIROOT/usr/local/bin/yee-installer" \
+    "$AIROOT/usr/share/applications/xyldara-installer.desktop" \
+    "$AIROOT/usr/share/xyldara/installer/main.qml" \
+    "$AIROOT/usr/share/xyldara/installer/InstallerButton.qml" \
+    "$AIROOT/usr/share/xyldara/installer/XyldaraEmblem.qml" \
     "$AIROOT/usr/bin/python3" \
     "$AIROOT/usr/local/bin/xyldara-browser" \
     "$AIROOT/usr/lib/libQt6WebEngineCore.so.6" \
@@ -310,6 +318,13 @@ done
 # resolves inside the live root, so it is checked as a link here).
 if [ ! -L "$AIROOT/etc/systemd/system/multi-user.target.wants/seatd.service" ]; then
     echo "[build] ERROR: seatd.service is not enabled in the live rootfs" >&2
+    exit 1
+fi
+# getty@tty1 starts the login manager on tty1. The live ISO used to get this
+# link from systemd's first-boot presets (machine-id "uninitialized"); an
+# installed system has a real machine-id, so the link must be in the image.
+if [ ! -L "$AIROOT/etc/systemd/system/getty.target.wants/getty@tty1.service" ]; then
+    echo "[build] ERROR: getty@tty1.service is not enabled in the live rootfs" >&2
     exit 1
 fi
 if [ ! -L "$AIROOT/etc/systemd/system/multi-user.target.wants/xyldara-splash.service" ]; then

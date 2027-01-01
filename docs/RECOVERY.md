@@ -177,12 +177,12 @@ root shell.
 ## Tests
 
 The QEMU/OVMF test `tests/test-iso-boot.py` has two Xyldara Recovery
-checks (`names[90]` and `names[91]`); both passed in the 94/94 run
-(`1536.8 s`, ISO SHA-256 `4b1b07002298f4210787eccaaa5555183952d8741db4bd91b84b19c0d472313a`):
+checks (`names[90]` and `names[91]`); both passed in the 97/97 run
+(`1451.1 s`, ISO SHA-256 `36a7f2da2319724318bd2d6d011d40914c82356332b60a80982dcac79d620eb6`):
 
 1. **Recovery CLI check** (run from the serial root shell):
-   Xyldara Recovery CLI: 10 checks passed in 35.2 ms in normal mode (overlay
-   on squashfs, 1067 MiB available, 13 binaries, 4 files, 3 public keys, 3
+   Xyldara Recovery CLI: 10 checks passed in 23.1 ms in normal mode (overlay
+   on squashfs, 1068 MiB available, 13 binaries, 4 files, 3 public keys, 3
    rules, 29 files, 29 files verified, kptr_restrict=1, 3 units enabled); boot
    entry 02-xyldara-recovery.conf present on the ISO; export wrote 2 files;
    non-root xyldara diagnose 10/10; usage errors exit 2 and a non-root export
@@ -197,7 +197,7 @@ checks (`names[90]` and `names[91]`); both passed in the 94/94 run
    desktop processes and 1 recovery console process=True; journal
    XYLDARA_RECOVERY_CONSOLE_READY=True; tty1 recovery console screendump
    (bright pixels 10891, diff 100.0% vs desktop)=True; choice '2' + Enter
-   changed 34346 pixels=True; serial poweroff exit 0 in 1.8 s=True
+   changed 34318 pixels=True; serial poweroff exit 0 in 1.6 s=True
 
 The CLI check saves the parsed report as
 `docs/test-evidence/recovery-0.7.0.json` (the QEMU artifact

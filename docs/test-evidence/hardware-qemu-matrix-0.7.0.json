@@ -4,8 +4,8 @@
   "version": "0.1.0",
   "iso": {
     "name": "xyldaraos-0.7.0-dev-x86_64.iso",
-    "size_bytes": 1357285376,
-    "sha256": "4b1b07002298f4210787eccaaa5555183952d8741db4bd91b84b19c0d472313a"
+    "size_bytes": 1357359104,
+    "sha256": "36a7f2da2319724318bd2d6d011d40914c82356332b60a80982dcac79d620eb6"
   },
   "qemu_version": "QEMU emulator version 8.2.2 (Debian 1:8.2.2+ds-0ubuntu1.20)",
   "ovmf_dir": "/workspace/homes/8207515a5ea64b463d6ad46a/toolchain/root/usr/share/OVMF",
@@ -13,7 +13,7 @@
   "passed": 8,
   "total": 8,
   "ok": true,
-  "duration_seconds": 421.13,
+  "duration_seconds": 406.62,
   "profiles": [
     {
       "name": "q35-1536-2cpu",
@@ -35,9 +35,9 @@
         "height": 800,
         "lit_ratio": 0.55887890625,
         "accent_ratio": 0.003671875,
-        "bright_ratio": 0.01025390625
+        "bright_ratio": 0.00917578125
       },
-      "detail": "q35 chipset, 1536 MiB, 2 vCPU, KVM, virtio VGA, virtio-net, SATA CD-ROM (baseline): boot 14.8 s, login screen 27.7 s; product='Standard PC (Q35 + ICH9, 2009)', cores=2, memory=1447 MiB, gpu=['virtio-pci'], storage=['/dev/sr0'], nic=['enp0s2:virtio_net'], audio=['HDA-Intel']; login screen 1280x800 lit 55.9%; poweroff rc 0 in 1.6 s; all checks passed",
+      "detail": "q35 chipset, 1536 MiB, 2 vCPU, KVM, virtio VGA, virtio-net, SATA CD-ROM (baseline): boot 12.6 s, login screen 25.3 s; product='Standard PC (Q35 + ICH9, 2009)', cores=2, memory=1447 MiB, gpu=['virtio-pci'], storage=['/dev/sr0'], nic=['enp0s2:virtio_net'], audio=['HDA-Intel']; login screen 1280x800 lit 55.9%; poweroff rc 0 in 1.8 s; all checks passed",
       "checks": {
         "boot_marker": true,
         "serial_shell": true,
@@ -65,8 +65,8 @@
         "product": "Standard PC (Q35 + ICH9, 2009)",
         "vendor": "QEMU",
         "bios": "2024.02-2ubuntu0.10",
-        "cpu_model": "AMD Ryzen 7 3800X 8-Core Processor",
-        "cpu_vendor": "AuthenticAMD",
+        "cpu_model": "Intel(R) Xeon(R) E-2386G CPU @ 3.50GHz",
+        "cpu_vendor": "GenuineIntel",
         "cpu_cores": 2,
         "memory_mib": 1447,
         "gpus": [
@@ -80,7 +80,7 @@
             "name": "/dev/sr0",
             "type": "rom",
             "transport": "sata",
-            "size_bytes": 1357285376
+            "size_bytes": 1357359104
           }
         ],
         "network": [
@@ -100,10 +100,10 @@
         "linux_firmware": true,
         "failed_units": 0
       },
-      "boot_seconds": 14.81,
-      "login_seconds": 27.73,
+      "boot_seconds": 12.61,
+      "login_seconds": 25.33,
       "poweroff_rc": 0,
-      "poweroff_seconds": 1.6
+      "poweroff_seconds": 1.8
     },
     {
       "name": "q35-1024-2cpu",
@@ -125,9 +125,9 @@
         "height": 800,
         "lit_ratio": 0.55887890625,
         "accent_ratio": 0.003671875,
-        "bright_ratio": 0.0102734375
+        "bright_ratio": 0.00917578125
       },
-      "detail": "q35 chipset, 1024 MiB (low memory), 2 vCPU, KVM, virtio VGA, virtio-net, SATA CD-ROM: boot 14.4 s, login screen 27.2 s; product='Standard PC (Q35 + ICH9, 2009)', cores=2, memory=945 MiB, gpu=['virtio-pci'], storage=['/dev/sr0'], nic=['enp0s2:virtio_net'], audio=['HDA-Intel']; login screen 1280x800 lit 55.9%; poweroff rc 0 in 1.6 s; all checks passed",
+      "detail": "q35 chipset, 1024 MiB (low memory), 2 vCPU, KVM, virtio VGA, virtio-net, SATA CD-ROM: boot 13.8 s, login screen 26.7 s; product='Standard PC (Q35 + ICH9, 2009)', cores=2, memory=945 MiB, gpu=['virtio-pci'], storage=['/dev/sr0'], nic=['enp0s2:virtio_net'], audio=['HDA-Intel']; login screen 1280x800 lit 55.9%; poweroff rc 0 in 2.0 s; all checks passed",
       "checks": {
         "boot_marker": true,
         "serial_shell": true,
@@ -155,8 +155,8 @@
         "product": "Standard PC (Q35 + ICH9, 2009)",
         "vendor": "QEMU",
         "bios": "2024.02-2ubuntu0.10",
-        "cpu_model": "AMD Ryzen 7 3800X 8-Core Processor",
-        "cpu_vendor": "AuthenticAMD",
+        "cpu_model": "Intel(R) Xeon(R) E-2386G CPU @ 3.50GHz",
+        "cpu_vendor": "GenuineIntel",
         "cpu_cores": 2,
         "memory_mib": 945,
         "gpus": [
@@ -170,7 +170,7 @@
             "name": "/dev/sr0",
             "type": "rom",
             "transport": "sata",
-            "size_bytes": 1357285376
+            "size_bytes": 1357359104
           }
         ],
         "network": [
@@ -190,10 +190,10 @@
         "linux_firmware": true,
         "failed_units": 0
       },
-      "boot_seconds": 14.41,
-      "login_seconds": 27.23,
+      "boot_seconds": 13.81,
+      "login_seconds": 26.73,
       "poweroff_rc": 0,
-      "poweroff_seconds": 1.6
+      "poweroff_seconds": 2.0
     },
     {
       "name": "q35-2048-2cpu",
@@ -215,9 +215,9 @@
         "height": 800,
         "lit_ratio": 0.55887890625,
         "accent_ratio": 0.003671875,
-        "bright_ratio": 0.0102734375
+        "bright_ratio": 0.0091953125
       },
-      "detail": "q35 chipset, 2048 MiB, 2 vCPU, KVM, virtio VGA, virtio-net, SATA CD-ROM: boot 14.2 s, login screen 27.1 s; product='Standard PC (Q35 + ICH9, 2009)', cores=2, memory=1951 MiB, gpu=['virtio-pci'], storage=['/dev/sr0'], nic=['enp0s2:virtio_net'], audio=['HDA-Intel']; login screen 1280x800 lit 55.9%; poweroff rc 0 in 1.6 s; all checks passed",
+      "detail": "q35 chipset, 2048 MiB, 2 vCPU, KVM, virtio VGA, virtio-net, SATA CD-ROM: boot 16.8 s, login screen 29.7 s; product='Standard PC (Q35 + ICH9, 2009)', cores=2, memory=1951 MiB, gpu=['virtio-pci'], storage=['/dev/sr0'], nic=['enp0s2:virtio_net'], audio=['HDA-Intel']; login screen 1280x800 lit 55.9%; poweroff rc 0 in 1.8 s; all checks passed",
       "checks": {
         "boot_marker": true,
         "serial_shell": true,
@@ -245,8 +245,8 @@
         "product": "Standard PC (Q35 + ICH9, 2009)",
         "vendor": "QEMU",
         "bios": "2024.02-2ubuntu0.10",
-        "cpu_model": "AMD Ryzen 7 3800X 8-Core Processor",
-        "cpu_vendor": "AuthenticAMD",
+        "cpu_model": "Intel(R) Xeon(R) E-2386G CPU @ 3.50GHz",
+        "cpu_vendor": "GenuineIntel",
         "cpu_cores": 2,
         "memory_mib": 1951,
         "gpus": [
@@ -260,7 +260,7 @@
             "name": "/dev/sr0",
             "type": "rom",
             "transport": "sata",
-            "size_bytes": 1357285376
+            "size_bytes": 1357359104
           }
         ],
         "network": [
@@ -280,10 +280,10 @@
         "linux_firmware": true,
         "failed_units": 0
       },
-      "boot_seconds": 14.21,
-      "login_seconds": 27.12,
+      "boot_seconds": 16.81,
+      "login_seconds": 29.73,
       "poweroff_rc": 0,
-      "poweroff_seconds": 1.6
+      "poweroff_seconds": 1.8
     },
     {
       "name": "q35-1536-1cpu",
@@ -305,9 +305,9 @@
         "height": 800,
         "lit_ratio": 0.55887890625,
         "accent_ratio": 0.003671875,
-        "bright_ratio": 0.0104140625
+        "bright_ratio": 0.0091953125
       },
-      "detail": "q35 chipset, 1536 MiB, 1 vCPU, KVM, virtio VGA, virtio-net, SATA CD-ROM: boot 15.6 s, login screen 28.7 s; product='Standard PC (Q35 + ICH9, 2009)', cores=1, memory=1448 MiB, gpu=['virtio-pci'], storage=['/dev/sr0'], nic=['enp0s2:virtio_net'], audio=['HDA-Intel']; login screen 1280x800 lit 55.9%; poweroff rc 0 in 1.8 s; all checks passed",
+      "detail": "q35 chipset, 1536 MiB, 1 vCPU, KVM, virtio VGA, virtio-net, SATA CD-ROM: boot 13.4 s, login screen 26.3 s; product='Standard PC (Q35 + ICH9, 2009)', cores=1, memory=1448 MiB, gpu=['virtio-pci'], storage=['/dev/sr0'], nic=['enp0s2:virtio_net'], audio=['HDA-Intel']; login screen 1280x800 lit 55.9%; poweroff rc 0 in 1.6 s; all checks passed",
       "checks": {
         "boot_marker": true,
         "serial_shell": true,
@@ -335,8 +335,8 @@
         "product": "Standard PC (Q35 + ICH9, 2009)",
         "vendor": "QEMU",
         "bios": "2024.02-2ubuntu0.10",
-        "cpu_model": "AMD Ryzen 7 3800X 8-Core Processor",
-        "cpu_vendor": "AuthenticAMD",
+        "cpu_model": "Intel(R) Xeon(R) E-2386G CPU @ 3.50GHz",
+        "cpu_vendor": "GenuineIntel",
         "cpu_cores": 1,
         "memory_mib": 1448,
         "gpus": [
@@ -350,7 +350,7 @@
             "name": "/dev/sr0",
             "type": "rom",
             "transport": "sata",
-            "size_bytes": 1357285376
+            "size_bytes": 1357359104
           }
         ],
         "network": [
@@ -370,10 +370,10 @@
         "linux_firmware": true,
         "failed_units": 0
       },
-      "boot_seconds": 15.61,
-      "login_seconds": 28.73,
+      "boot_seconds": 13.41,
+      "login_seconds": 26.34,
       "poweroff_rc": 0,
-      "poweroff_seconds": 1.8
+      "poweroff_seconds": 1.6
     },
     {
       "name": "pc-1536-2cpu",
@@ -395,9 +395,9 @@
         "height": 800,
         "lit_ratio": 0.55887890625,
         "accent_ratio": 0.003671875,
-        "bright_ratio": 0.0104140625
+        "bright_ratio": 0.0093359375
       },
-      "detail": "i440FX (pc) chipset, 1536 MiB, 2 vCPU, KVM, virtio VGA, virtio-net, IDE CD-ROM: boot 23.8 s, login screen 36.5 s; product='Standard PC (i440FX + PIIX, 1996)', cores=2, memory=1447 MiB, gpu=['virtio-pci'], storage=['/dev/fd0', '/dev/sr0'], nic=['ens3:virtio_net'], audio=['HDA-Intel']; login screen 1280x800 lit 55.9%; poweroff rc 0 in 1.6 s; all checks passed",
+      "detail": "i440FX (pc) chipset, 1536 MiB, 2 vCPU, KVM, virtio VGA, virtio-net, IDE CD-ROM: boot 21.4 s, login screen 34.3 s; product='Standard PC (i440FX + PIIX, 1996)', cores=2, memory=1447 MiB, gpu=['virtio-pci'], storage=['/dev/fd0', '/dev/sr0'], nic=['ens3:virtio_net'], audio=['HDA-Intel']; login screen 1280x800 lit 55.9%; poweroff rc 0 in 1.6 s; all checks passed",
       "checks": {
         "boot_marker": true,
         "serial_shell": true,
@@ -425,8 +425,8 @@
         "product": "Standard PC (i440FX + PIIX, 1996)",
         "vendor": "QEMU",
         "bios": "2024.02-2ubuntu0.10",
-        "cpu_model": "AMD Ryzen 7 3800X 8-Core Processor",
-        "cpu_vendor": "AuthenticAMD",
+        "cpu_model": "Intel(R) Xeon(R) E-2386G CPU @ 3.50GHz",
+        "cpu_vendor": "GenuineIntel",
         "cpu_cores": 2,
         "memory_mib": 1447,
         "gpus": [
@@ -446,7 +446,7 @@
             "name": "/dev/sr0",
             "type": "rom",
             "transport": "ata",
-            "size_bytes": 1357285376
+            "size_bytes": 1357359104
           }
         ],
         "network": [
@@ -466,8 +466,8 @@
         "linux_firmware": true,
         "failed_units": 0
       },
-      "boot_seconds": 23.82,
-      "login_seconds": 36.53,
+      "boot_seconds": 21.42,
+      "login_seconds": 34.33,
       "poweroff_rc": 0,
       "poweroff_seconds": 1.6
     },
@@ -491,9 +491,9 @@
         "height": 800,
         "lit_ratio": 0.55887890625,
         "accent_ratio": 0.003671875,
-        "bright_ratio": 0.01055859375
+        "bright_ratio": 0.00948046875
       },
-      "detail": "q35 chipset, 1536 MiB, 2 vCPU, KVM, virtio VGA, virtio-net, virtio-scsi CD-ROM: boot 15.0 s, login screen 27.7 s; product='Standard PC (Q35 + ICH9, 2009)', cores=2, memory=1447 MiB, gpu=['virtio-pci'], storage=['/dev/sr0'], nic=['enp0s2:virtio_net'], audio=['HDA-Intel']; login screen 1280x800 lit 55.9%; poweroff rc 0 in 1.6 s; all checks passed",
+      "detail": "q35 chipset, 1536 MiB, 2 vCPU, KVM, virtio VGA, virtio-net, virtio-scsi CD-ROM: boot 13.2 s, login screen 25.9 s; product='Standard PC (Q35 + ICH9, 2009)', cores=2, memory=1447 MiB, gpu=['virtio-pci'], storage=['/dev/sr0'], nic=['enp0s2:virtio_net'], audio=['HDA-Intel']; login screen 1280x800 lit 55.9%; poweroff rc 0 in 1.6 s; all checks passed",
       "checks": {
         "boot_marker": true,
         "serial_shell": true,
@@ -521,8 +521,8 @@
         "product": "Standard PC (Q35 + ICH9, 2009)",
         "vendor": "QEMU",
         "bios": "2024.02-2ubuntu0.10",
-        "cpu_model": "AMD Ryzen 7 3800X 8-Core Processor",
-        "cpu_vendor": "AuthenticAMD",
+        "cpu_model": "Intel(R) Xeon(R) E-2386G CPU @ 3.50GHz",
+        "cpu_vendor": "GenuineIntel",
         "cpu_cores": 2,
         "memory_mib": 1447,
         "gpus": [
@@ -536,7 +536,7 @@
             "name": "/dev/sr0",
             "type": "rom",
             "transport": "",
-            "size_bytes": 1357285376
+            "size_bytes": 1357359104
           }
         ],
         "network": [
@@ -556,8 +556,8 @@
         "linux_firmware": true,
         "failed_units": 0
       },
-      "boot_seconds": 15.01,
-      "login_seconds": 27.73,
+      "boot_seconds": 13.21,
+      "login_seconds": 25.93,
       "poweroff_rc": 0,
       "poweroff_seconds": 1.6
     },
@@ -581,9 +581,9 @@
         "height": 800,
         "lit_ratio": 0.55881640625,
         "accent_ratio": 0.003671875,
-        "bright_ratio": 0.010578125
+        "bright_ratio": 0.0095
       },
-      "detail": "q35 chipset, 1536 MiB, 2 vCPU, KVM, std VGA (bochs-drm), Intel e1000 NIC, SATA CD-ROM: boot 15.8 s, login screen 28.6 s; product='Standard PC (Q35 + ICH9, 2009)', cores=2, memory=1448 MiB, gpu=['bochs-drm'], storage=['/dev/sr0'], nic=['enp0s2:e1000'], audio=['HDA-Intel']; login screen 1280x800 lit 55.9%; poweroff rc 0 in 1.6 s; all checks passed",
+      "detail": "q35 chipset, 1536 MiB, 2 vCPU, KVM, std VGA (bochs-drm), Intel e1000 NIC, SATA CD-ROM: boot 16.8 s, login screen 30.0 s; product='Standard PC (Q35 + ICH9, 2009)', cores=2, memory=1447 MiB, gpu=['bochs-drm'], storage=['/dev/sr0'], nic=['enp0s2:e1000'], audio=['HDA-Intel']; login screen 1280x800 lit 55.9%; poweroff rc 0 in 2.6 s; all checks passed",
       "checks": {
         "boot_marker": true,
         "serial_shell": true,
@@ -611,10 +611,10 @@
         "product": "Standard PC (Q35 + ICH9, 2009)",
         "vendor": "QEMU",
         "bios": "2024.02-2ubuntu0.10",
-        "cpu_model": "AMD Ryzen 7 3800X 8-Core Processor",
-        "cpu_vendor": "AuthenticAMD",
+        "cpu_model": "Intel(R) Xeon(R) E-2386G CPU @ 3.50GHz",
+        "cpu_vendor": "GenuineIntel",
         "cpu_cores": 2,
-        "memory_mib": 1448,
+        "memory_mib": 1447,
         "gpus": [
           {
             "name": "Device [1234:1111] (rev 02)",
@@ -626,7 +626,7 @@
             "name": "/dev/sr0",
             "type": "rom",
             "transport": "sata",
-            "size_bytes": 1357285376
+            "size_bytes": 1357359104
           }
         ],
         "network": [
@@ -646,10 +646,10 @@
         "linux_firmware": true,
         "failed_units": 0
       },
-      "boot_seconds": 15.81,
-      "login_seconds": 28.63,
+      "boot_seconds": 16.82,
+      "login_seconds": 30.04,
       "poweroff_rc": 0,
-      "poweroff_seconds": 1.6
+      "poweroff_seconds": 2.61
     },
     {
       "name": "q35-tcg-1536-2cpu",
@@ -671,9 +671,9 @@
         "height": 800,
         "lit_ratio": 0.55887890625,
         "accent_ratio": 0.003671875,
-        "bright_ratio": 0.0105546875
+        "bright_ratio": 0.0094765625
       },
-      "detail": "q35 chipset, 1536 MiB, 2 vCPU, TCG software emulation (no KVM, qemu64 CPU), virtio VGA, virtio-net, SATA CD-ROM: boot 110.9 s, login screen 173.7 s; product='Standard PC (Q35 + ICH9, 2009)', cores=2, memory=1447 MiB, gpu=['virtio-pci'], storage=['/dev/sr0'], nic=['enp0s2:virtio_net'], audio=['HDA-Intel']; login screen 1280x800 lit 55.9%; poweroff rc 0 in 12.6 s; all checks passed",
+      "detail": "q35 chipset, 1536 MiB, 2 vCPU, TCG software emulation (no KVM, qemu64 CPU), virtio VGA, virtio-net, SATA CD-ROM: boot 103.7 s, login screen 164.6 s; product='Standard PC (Q35 + ICH9, 2009)', cores=2, memory=1447 MiB, gpu=['virtio-pci'], storage=['/dev/sr0'], nic=['enp0s2:virtio_net'], audio=['HDA-Intel']; login screen 1280x800 lit 55.9%; poweroff rc 0 in 11.2 s; all checks passed",
       "checks": {
         "boot_marker": true,
         "serial_shell": true,
@@ -716,7 +716,7 @@
             "name": "/dev/sr0",
             "type": "rom",
             "transport": "sata",
-            "size_bytes": 1357285376
+            "size_bytes": 1357359104
           }
         ],
         "network": [
@@ -736,10 +736,10 @@
         "linux_firmware": true,
         "failed_units": 0
       },
-      "boot_seconds": 110.88,
-      "login_seconds": 173.68,
+      "boot_seconds": 103.7,
+      "login_seconds": 164.58,
       "poweroff_rc": 0,
-      "poweroff_seconds": 12.61
+      "poweroff_seconds": 11.21
     }
   ]
 }

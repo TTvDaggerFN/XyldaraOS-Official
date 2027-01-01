@@ -4,144 +4,144 @@
       "detail": "20,000,000 xorshift64* steps",
       "direction": "min",
       "label": "CPU integer",
-      "ms": 45.8,
+      "ms": 83.8,
       "name": "cpu_int",
       "ok": true,
       "threshold": 20,
       "unit": "Mops/s",
-      "value": 436.5
+      "value": 238.7
     },
     {
       "detail": "10,000,000 double multiply-add steps, 4 flops each",
       "direction": "min",
       "label": "CPU float",
-      "ms": 18.3,
+      "ms": 86,
       "name": "cpu_float",
       "ok": true,
       "threshold": 10,
       "unit": "Mflop/s",
-      "value": 2187.9
+      "value": 465
     },
     {
       "detail": "16 MiB x 8 memcpy passes",
       "direction": "min",
       "label": "Memory copy",
-      "ms": 44.2,
+      "ms": 15.5,
       "name": "memory_copy",
       "ok": true,
       "threshold": 200,
       "unit": "MiB/s",
-      "value": 2898
+      "value": 8241.1
     },
     {
       "detail": "32 MiB file + fsync under /tmp",
       "direction": "min",
       "label": "tmpfs write",
-      "ms": 33.2,
+      "ms": 9.9,
       "name": "tmpfs_write",
       "ok": true,
       "threshold": 20,
       "unit": "MiB/s",
-      "value": 962.7
+      "value": 3235
     },
     {
       "detail": "32 MiB file read back from /tmp",
       "direction": "min",
       "label": "tmpfs read",
-      "ms": 8.9,
+      "ms": 4.7,
       "name": "tmpfs_read",
       "ok": true,
       "threshold": 100,
       "unit": "MiB/s",
-      "value": 3589.2
+      "value": 6840.5
     },
     {
       "detail": "32.0 MiB of /usr/lib/libQt6WebEngineCore.so.6.140.1",
       "direction": "min",
       "label": "ISO image read",
-      "ms": 33.1,
+      "ms": 4,
       "name": "iso_read",
       "ok": true,
       "threshold": 5,
       "unit": "MiB/s",
-      "value": 967.2
+      "value": 8018.1
     },
     {
       "detail": "fork + exec /bin/true, average of 5",
       "direction": "max",
       "label": "Process spawn",
-      "ms": 16.2,
+      "ms": 17.2,
       "name": "process_spawn",
       "ok": true,
       "threshold": 500,
       "unit": "ms",
-      "value": 3.2
+      "value": 3.4
     },
     {
       "detail": "xyldara-perf version, average of 3",
       "direction": "max",
       "label": "App start",
-      "ms": 60.2,
+      "ms": 122.7,
       "name": "app_start",
       "ok": true,
       "threshold": 2000,
       "unit": "ms",
-      "value": 20.1
+      "value": 40.9
     }
   ],
   "boot": {
     "analyze_ok": true,
     "firmware_s": -1,
-    "graphical_target_s": 12.5,
+    "graphical_target_s": 4.6,
     "initrd_s": -1,
-    "kernel_s": 2,
+    "kernel_s": 1.8,
     "loader_s": -1,
     "services": [
       {
-        "name": "ldconfig.service",
-        "seconds": 4.77
-      },
-      {
         "name": "dev-sr0.device",
-        "seconds": 3.802
+        "seconds": 1.853
       },
       {
         "name": "dev-loop0.device",
-        "seconds": 3.715
+        "seconds": 1.826
       },
       {
         "name": "systemd-tmpfiles-setup-dev-early.service",
-        "seconds": 2.949
+        "seconds": 1.336
       },
       {
         "name": "systemd-nsresourced.service",
-        "seconds": 2.673
+        "seconds": 1.192
+      },
+      {
+        "name": "ldconfig.service",
+        "seconds": 0.848
       }
     ],
-    "total_s": 14.5,
-    "userspace_s": 12.5
+    "total_s": 6.4,
+    "userspace_s": 4.6
   },
-  "duration_ms": 278.5,
+  "duration_ms": 353,
   "failed": 0,
   "ok": true,
   "passed": 8,
   "system": {
     "architecture": "x86_64",
     "cpu_count": 2,
-    "cpu_model": "AMD Ryzen 7 3800X 8-Core Processor",
+    "cpu_model": "Intel(R) Xeon(R) E-2386G CPU @ 3.50GHz",
     "hostname": "xyldara-live",
     "kernel": "7.3.11-arch1-2",
-    "load1": 0.2,
-    "load15": 0.1,
+    "load1": 0.1,
+    "load15": 0,
     "load5": 0.1,
-    "memory_available_mib": 1036,
+    "memory_available_mib": 1040,
     "memory_total_mib": 1447,
-    "memory_used_mib": 411,
+    "memory_used_mib": 407,
     "os": "XYLDARA OS 0.7.0 Developer Preview",
     "root_free_gib": 0.2,
     "root_total_gib": 0.3,
     "swap_total_mib": 0,
-    "uptime_seconds": 510
+    "uptime_seconds": 452
   },
   "tool": {
     "history": true,

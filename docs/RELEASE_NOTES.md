@@ -418,6 +418,60 @@ the multi-user session picker, and per-user settings.
   the Start launcher); manual real-hardware boot-menu selection and a
   non-root console are not tested. Details: [RECOVERY.md](RECOVERY.md).
 
+### Xyldara Installer 0.1 preview (0.9.0 roadmap item)
+
+- `xyldara-installer` (Qt 6/QML window and CLI, `/usr/local/bin`,
+  `yee-installer` alias, desktop entry `xyldara-installer.desktop`): installs
+  the running live system to a blank whole disk of at least 8 GiB. The
+  install erases the selected disk.
+- 12 steps: validate, wipe (`wipefs`), GPT (`sfdisk`: 512 MiB EFI System
+  partition + ext4 root), `mkfs.fat -F 32` `XYLDARA_ESP`, `mkfs.ext4`
+  `xyldara-root`, mount under `/run/xyldara-installer/target` (+ `/efi`),
+  `cp -a /run/archiso/airootfs` (and the `/etc/os-release` symlink),
+  configure (hostname `xyldara`, new machine-id, `/etc/fstab` by UUID,
+  archiso hook config removed), new initramfs with `mkinitcpio -k <kver> -S
+  autodetect` in `arch-chroot`, systemd-boot on the ESP with the kernel, the
+  initramfs, and the entry `XYLDARA OS 0.7.0 (installed)` (`root=UUID=<root>
+  rw console=tty0 console=ttyS0,115200 quiet loglevel=3`), manifest
+  `/etc/xyldara/install.json`, `sync` and unmount.
+- CLI: `xyldara-installer version`, `help`, `info [--json]`, `disks
+  [--json]`, `plan [--disk DEV] [--json]`, `install --disk DEV
+  --confirm-erase DEV [--json]`. Exit codes: 0 ok, 2 usage, 3 operation
+  failed. `info`, `disks`, and `plan` are read-only. Install needs root; a
+  mismatch between `--disk` and `--confirm-erase`, a missing option value,
+  unknown commands, and a missing confirmation stop with exit 2 before any
+  write; mounted disks, the live boot medium, partitions, small disks, and
+  non-root installs are refused with exit 3 before any write.
+- Window (1000×560, labwc): live system facts, install plan, target disk
+  list (up to 3 disks, eligible disks with a green `READY` badge), 12 step
+  rows, **Install XYLDARA OS** → confirmation overlay (**Cancel** writes
+  nothing; **Erase and install** runs the install); green/red status footer;
+  Alt+F4 closes the window.
+- Markers: `XYLDARA_INSTALLER_READY`, `XYLDARA_INSTALLER_STEP`,
+  `XYLDARA_INSTALLER_DONE`, `XYLDARA_INSTALLER_START`,
+  `XYLDARA_INSTALLER_RUN`, `XYLDARA_INSTALLER_ERROR`; every install run
+  writes `/run/xyldara/installer-report.json`.
+- `getty.target.wants/getty@tty1.service` is now in the live rootfs, so the
+  installed system starts the login manager on tty1 (the live ISO used to
+  get this link from systemd's first-boot presets).
+- QEMU tests: CLI check (info/disks/plan, GPT plan, refusals), window check
+  (ready, confirmation dialog, Cancel, Erase and install, 12/12 steps,
+  report JSON, on-disk result, Alt+F4), and installed boot check (the target
+  disk alone with fresh OVMF variables: `root=UUID` ext4 root `/dev/vda2`,
+  vfat `/efi`, hostname `xyldara`, new machine-id, no `/run/archiso`,
+  `/etc/xyldara/install.json`, login screen on tty1, services active, clean
+  power-off).
+- Limits: erases the whole selected disk and writes only the live image's
+  contents (no partition UI, encryption, dual boot, swap, custom hostname
+  or user setup; the installed system keeps the preview accounts and
+  passwords); UEFI only; GPT, ext4 root, and 512 MiB FAT32 ESP only; the
+  window lists up to 3 disks and blocks while installing; not in the
+  Defender 29-file integrity baseline; no Start launcher row; tested only in
+  QEMU/OVMF with an 8 GiB virtio target disk (the installed system is checked
+  for boot, login screen, services, and power-off; the full desktop
+  interaction test runs on the live ISO only); real disks and real firmware
+  are not tested. Details: [INSTALLER.md](INSTALLER.md).
+
 ### Hardware compatibility testing: QEMU hardware profile matrix (0.9.0 roadmap item)
 
 - `tests/test-hw-matrix.py`: boots the 0.7.0 ISO in 8 QEMU hardware profiles
@@ -431,11 +485,11 @@ the multi-user session picker, and per-user settings.
   connected, `XYLDARA_LOGIN_READY`, lockscreen and labwc processes, login
   screen screendump (1280x800, 55.9% lit), and clean power-off (rc 0,
   `reboot: Power down`).
-- Result (2027-01-01): **8/8 profiles passed in 421.13 s** with QEMU 8.2.2,
+- Result (2027-01-01): **8/8 profiles passed in 406.62 s** with QEMU 8.2.2,
   KVM, and OVMF 2024.02. Visible memory: 945 MiB at 1024 MiB, 1447-1448 MiB
   at 1536 MiB, 1951 MiB at 2048 MiB; 1 core at 1 vCPU; `bochs-drm` for std
-  VGA; `e1000` for the Intel NIC; `ens3` on i440FX; TCG boot 110.9 s and
-  login screen 173.7 s. Evidence:
+  VGA; `e1000` for the Intel NIC; `ens3` on i440FX; TCG boot 103.7 s and
+  login screen 164.6 s. Evidence:
   `docs/test-evidence/hardware-qemu-matrix-0.7.0.json`. Screenshots:
   `docs/screenshots/xyldara-hw-matrix-q35-stdvga-e1000-0.7.0.png`,
   `docs/screenshots/xyldara-hw-matrix-pc-i440fx-0.7.0.png`, and
@@ -453,12 +507,13 @@ See [BUILD.md](BUILD.md) for the detailed 0.7.0 test record. The build with
 the XYR 0.1 preview, the Xyldara Store 0.1 preview, the Xyldara Browser 0.1
 preview, the Xyldara Defender 0.1 preview, the Xyldara AI OS integration 0.1
 preview, the Xyldara Performance 0.2 preview, the Xyldara Security 0.2
-preview, the Xyldara Recovery 0.1 preview, and the QEMU/OVMF test run
-(**94/94 checks in 1536.8 s**) are recorded in
+preview, the Xyldara Recovery 0.1 preview, the Xyldara Installer 0.1
+preview, and the QEMU/OVMF test run
+(**97/97 checks in 1451.1 s**) are recorded in
 `docs/test-evidence/linux-iso-boot-0.7.0.json` and
 `docs/test-evidence/linux-iso-boot-0.7.0-serial.log` (ISO SHA-256
-`4b1b07002298f4210787eccaaa5555183952d8741db4bd91b84b19c0d472313a`). The separate
-hardware matrix run (**8/8 QEMU hardware profiles in 421.13 s**) is recorded
+`36a7f2da2319724318bd2d6d011d40914c82356332b60a80982dcac79d620eb6`). The separate
+hardware matrix run (**8/8 QEMU hardware profiles in 406.62 s**) is recorded
 in `docs/test-evidence/hardware-qemu-matrix-0.7.0.json`. The run
 includes the XYR checks (verification, sandbox, permissions, non-root,
 desktop sample, authoring CLI) and the two Store checks: the Store CLI
@@ -499,12 +554,22 @@ Alt+F4), and the scheduled audit and history check (timer enabled and
 active, oneshot service run with REPORT and HISTORY_SAVED, history entries
 from window/scheduled/CLI, `--limit 1`, text listing, `--clear`,
 `--no-save`, `info` schedule fields, non-root rc 4 not saved, usage errors
-exit 2), and the two Recovery checks: the Recovery CLI (version, JSON info, 10 checks pass in
+exit 2), the two Recovery checks: the Recovery CLI (version, JSON info, 10 checks pass in
 normal mode, text report, export, non-root diagnose, usage errors) and the
 Recovery boot (systemd-boot one-shot entry, xyldara.recovery=1, tty1
-recovery console, no desktop processes, choice 2 + Enter, power off).
+recovery console, no desktop processes, choice 2 + Enter, power off), and
+the three Installer checks: the Installer CLI (info/disks/plan, GPT plan,
+refusals, disk still unpartitioned), the Installer window (ready, frame,
+confirmation dialog, Cancel, Erase and install, 12/12 steps, report JSON,
+on-disk checks, Alt+F4), and the installed boot (target disk alone, fresh
+OVMF variables, `root=UUID` ext4 root, vfat `/efi`, hostname `xyldara`,
+new machine-id, manifest, login screen, services, clean power-off).
 Recovery screenshots: `docs/screenshots/xyldara-recovery-console-0.7.0.png`
-and `docs/screenshots/xyldara-recovery-diagnostics-0.7.0.png`; Performance
+and `docs/screenshots/xyldara-recovery-diagnostics-0.7.0.png`; Installer
+screenshots: `docs/screenshots/xyldara-installer-0.7.0.png`,
+`docs/screenshots/xyldara-installer-confirm-0.7.0.png`,
+`docs/screenshots/xyldara-installer-done-0.7.0.png`, and
+`docs/screenshots/xyldara-installed-login-0.7.0.png`; Performance
 screenshots: `docs/screenshots/xyldara-perf-0.7.0.png`,
 `docs/screenshots/xyldara-perf-run-0.7.0.png`, and
 `docs/screenshots/xyldara-perf-desktop-back-0.7.0.png`; Security
@@ -538,8 +603,22 @@ and `xyldara-store-removed-0.7.0.png`; Browser screenshots:
 
 ### Known issues and not yet done
 
-- Graphical installer, recovery environment, disk installation, persistence:
-  not started (no installer in this release).
+- Xyldara Installer 0.1: the installer is a preview. It erases the selected
+  whole disk and installs only the live image's contents; there is no
+  partition UI, encryption, dual boot, swap, custom hostname or user setup,
+  and the installed system keeps the preview accounts and passwords (`root` /
+  `xyldara`, `xyldara` / `xyldarauser`). UEFI only (systemd-boot on a GPT
+  ESP); ext4 root and 512 MiB FAT32 ESP only; the window lists up to 3
+  disks and blocks while the install runs; the installer is not in the
+  Defender 29-file baseline and has no Start launcher row. Only QEMU/OVMF
+  with an 8 GiB virtio disk was tested; the installed system is checked for
+  boot, login screen, services, and power-off, while the full desktop
+  interaction test runs on the live ISO only; real disks and firmware are
+  not tested. The installed system does not run systemd first-boot presets;
+  only the units enabled in the live rootfs and `getty@tty1` start. See
+  [INSTALLER.md](INSTALLER.md).
+- Recovery on an installed system, persistence on the live image, the
+  XyldaraFS management layer, disk repair, backup, and restore: not started.
 - Xyldara Store 0.1: local repository directories only (no HTTP transport or
   download UI), RAM-only installs, no Start launcher row or dock button, no
   dependency resolution or rollback, no key rotation or revocation list, and

@@ -126,6 +126,7 @@ linux/shell/             Qt 6/QML desktop shell (xyldara-shell)
 linux/settings/          Xyldara Control application
 linux/files/             Xyldara Files application
 linux/login/             xyldara-lockscreen (login greeter and lock screen)
+linux/installer/         xyldara-installer (graphical installer preview)
 branding/                original SVG brand assets
 tests/                   QEMU boot test for the built ISO (test-iso-boot.py)
 docs/                    architecture, migration, roadmap, build, branding, release notes, licensing, hardware
@@ -139,7 +140,11 @@ XyldaraAI/               existing Xyldara AI project (kept for later integration
   milestones added the Wayland desktop, labwc, login/lock screen, Xyldara
   Control, Xyldara Files, hardware detection, NetworkManager, and PipeWire;
   see [ROADMAP.md](ROADMAP.md).
-- Still not done: graphical installer, recovery environment, persistent
-  installed system (the live image is RAM-only), Xyldara Runtime (XYR),
-  `.xyldara` packages, Store, Browser, Defender, and Windows compatibility
-  (no Wine/Proton backend yet).
+- Added later in the 0.7.0 preview line: Xyldara Runtime (XYR),
+  `.xyldara` packages, Store, Browser, Defender, AI OS integration,
+  Performance, Security, Recovery, the QEMU hardware matrix, and the
+  Xyldara Installer 0.1 preview (installs the live system to a blank disk;
+  see [INSTALLER.md](INSTALLER.md)).
+- Still not done: persistence on the live image, the XyldaraFS management
+  layer, disk repair and backup, and Windows compatibility (no Wine/Proton
+  backend yet).

@@ -492,6 +492,36 @@ builds the experience, services, runtime, and ecosystem.
   entry, cmdline, tty1 console screendumps, power off). Limits: read-only
   diagnostics only (no installer, disk repair, backup, or restore), no
   graphical window, no Start launcher row. See `docs/RECOVERY.md`.
+- **Xyldara Installer (graphical installer):** 0.1 preview (done in QEMU):
+  `xyldara-installer` (`linux/installer/`, Qt 6/QML window and CLI) installs
+  the running live system to a blank whole disk of at least 8 GiB. Safety:
+  root needed; mounted disks, the live boot medium, partitions, read-only
+  disks, virtual/loop devices, and disks under 8 GiB are refused before any
+  write; `--confirm-erase DEV` must equal `--disk DEV`. Twelve steps:
+  validate, wipe (`wipefs`), GPT (`sfdisk`: 512 MiB EFI System + ext4 root),
+  `mkfs.fat -F 32` `XYLDARA_ESP`, `mkfs.ext4` `xyldara-root`, mount under
+  `/run/xyldara-installer/target` (+ `/efi`), `cp -a /run/archiso/airootfs`,
+  configure (hostname `xyldara`, remove `archiso.conf` and old
+  `/etc/machine-id`, `/etc/fstab` by UUID, `/etc/os-release` symlink),
+  `arch-chroot` `systemd-machine-id-setup && mkinitcpio -k <kver> -S autodetect
+  -g /boot/initramfs-linux.img`, systemd-boot on the ESP
+  (`/EFI/BOOT/BOOTX64.EFI`, `/EFI/systemd/systemd-bootx64.efi`, kernel and
+  initramfs under `/xyldara/`, `loader.conf`, entry `xyldara.conf` with
+  `root=UUID=<root> rw console=tty0 console=ttyS0,115200 quiet loglevel=3`),
+  write `/etc/xyldara/install.json`, sync and unmount. The 1000×560 window
+  shows live facts, the plan, up to 3 disks, and the 12 steps;
+  **Install XYLDARA OS** opens the confirmation overlay (**Cancel** writes
+  nothing; **Erase and install** runs the install). CLI `version`, `help`,
+  `info [--json]`, `disks [--json]`, `plan [--disk DEV] [--json]`, `install
+  --disk DEV --confirm-erase DEV [--json]`; exit 0 ok, 2 usage, 3 operation
+  failed. `yee-installer` alias, desktop entry `xyldara-installer.desktop`,
+  report JSON `/run/xyldara/installer-report.json`. QEMU tests: CLI check,
+  window check, and installed boot check (target disk alone, fresh OVMF
+  variables, `root=UUID` ext4 root, vfat `/efi`, login screen, clean
+  power-off). Limits: erases the whole disk, live rootfs only (no
+  encryption, dual boot, swap, custom hostname/user setup, preview accounts
+  stay), UEFI only, no Start launcher row, not in the Defender baseline,
+  QEMU only. See `docs/INSTALLER.md`.
 - **Xyldara Store:** signed repositories, discovery, install/update/remove.
   0.1 preview (done in QEMU): `xyldara-store` (`linux/store/`) reads local
   repository directories from `/etc/xyldara/store/sources.conf`, accepts only

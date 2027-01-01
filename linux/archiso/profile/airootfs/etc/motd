@@ -4,7 +4,8 @@ YeeYeeDevelopment  -  Beyond the Expected.
 This is a live development image. It boots from the ISO and keeps nothing
 you change in RAM after reboot. tty1 starts the XYLDARA OS login manager on
 labwc (Wayland); after sign-in it starts the Qt 6/QML XYLDARA OS desktop.
-This serial console stays a root shell. There is no installer yet.
+This serial console stays a root shell. Xyldara Installer 0.1 preview
+(xyldara-installer) can install this live system to a blank disk.
 
 Live image desktop passwords: root: xyldara   xyldara: xyldarauser   (checked with PAM)
 Super+L locks the session. NetworkManager manages wired and Wi-Fi connections:

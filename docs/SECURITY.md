@@ -239,11 +239,11 @@ stay in memory; the history summary comes from the history file.
 
 The 0.7.0 QEMU/OVMF test `tests/test-iso-boot.py` has three Xyldara Security
 checks (`names[88]`, `names[89]`, and `names[92]`); all three passed in the
-94/94 run (`1536.8 s`, ISO SHA-256 `4b1b07002298f4210787eccaaa5555183952d8741db4bd91b84b19c0d472313a`):
+97/97 run (`1451.1 s`, ISO SHA-256 `36a7f2da2319724318bd2d6d011d40914c82356332b60a80982dcac79d620eb6`):
 
 1. **CLI check** (run from the serial root shell):
 
-   Xyldara Security CLI: 14 checks passed in 20 ms on 2 login accounts (UID 0:
+   Xyldara Security CLI: 14 checks passed in 11.2 ms on 2 login accounts (UID 0:
    root), 15 SUID/SGID binaries, 3 trusted keys: yescrypt, shadow mode 600,
    root, 0 files, mode 700, xyldara, kernel value 2/value 1/value 1, listeners
    2 non-loopback (5355), no sshd binary; non-root report: 12 passed, 2 shadow
@@ -252,7 +252,7 @@ checks (`names[88]`, `names[89]`, and `names[92]`); all three passed in the
 2. **Window check** (root desktop session, QMP mouse click and Alt+F4):
 
    Xyldara Security window (frame (139, 82, 1140, 667), Qt Quick): ready
-   (system facts, 14 check rows pending, green status 861, diff 26.2% vs
+   (system facts, 14 check rows pending, green status 861, diff 26.4% vs
    desktop); Run audit (screen 602,553) passed all 14 checks with PASS badges
    (badge pixels changed 13394, detail pixels changed 2820, history rows
    pixels changed 336, green status 603, diff 2.3% vs initial); Alt+F4 closed

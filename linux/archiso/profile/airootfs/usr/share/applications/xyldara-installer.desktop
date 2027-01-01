@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Xyldara Installer
+Name[de]=Xyldara Installationsprogramm
+Comment=Install XYLDARA OS from the live image to a local disk (erases the disk)
+Comment[de]=XYLDARA OS vom Live-Abbild auf eine lokale Festplatte installieren (löscht die Festplatte)
+Exec=/usr/local/bin/xyldara-installer
+Icon=xyldara-app-icon
+Terminal=false
+Categories=System;
+Keywords=xyldara;installer;install;disk;
+StartupNotify=true

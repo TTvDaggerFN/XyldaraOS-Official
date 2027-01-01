@@ -206,8 +206,8 @@ entry, and runs the integrity check. It does not have a delete button (use
 ## Tests
 
 The QEMU/OVMF test `tests/test-iso-boot.py` has two Defender checks; both
-passed in the 94/94 run (`1536.8 s`, ISO SHA-256
-`4b1b07002298f4210787eccaaa5555183952d8741db4bd91b84b19c0d472313a`):
+passed in the 97/97 run (`1451.1 s`, ISO SHA-256
+`36a7f2da2319724318bd2d6d011d40914c82356332b60a80982dcac79d620eb6`):
 
 1. **Defender CLI check** (run from the serial root shell):
    - `version`, `info`, `info --json`, and `signatures` passed; the binary,

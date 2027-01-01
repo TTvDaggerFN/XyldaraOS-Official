@@ -16,6 +16,10 @@ printf '                 Login  : XYLDARA OS login screen on tty1 (root: xyldara
 printf '                 Apps   : xyldara-control, xyldara-files, xyldara-hwd, xyldara-lockscreen\n'
 printf '                 Network: NetworkManager (nmcli) + systemd-resolved\n'
 printf '                 Host   : %s\n' "$(cat /etc/hostname 2>/dev/null || echo xyldara-live)"
-printf '                 Mode   : live ISO, RAM only; no installer yet\n'
+if [ -f /etc/xyldara/install.json ]; then
+    printf '                 Mode   : installed system (Xyldara Installer 0.1 preview)\n'
+else
+    printf '                 Mode   : live ISO, RAM only; installer 0.1 preview (xyldara-installer)\n'
+fi
 printf '                 Help   : xyldara-welcome, xyldara-hwd --summary, xyldara-hw-report --help\n'
 printf '\n'

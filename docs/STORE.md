@@ -202,8 +202,8 @@ inside the live rootfs through proot. The build log shows
 ## Tests
 
 The QEMU/OVMF test `tests/test-iso-boot.py` has two Store checks; both passed
-in the 94/94 run (`1536.8 s`, ISO SHA-256
-`4b1b07002298f4210787eccaaa5555183952d8741db4bd91b84b19c0d472313a`):
+in the 97/97 run (`1451.1 s`, ISO SHA-256
+`36a7f2da2319724318bd2d6d011d40914c82356332b60a80982dcac79d620eb6`):
 
 1. **Store CLI** — lists the live repository (3 packages,
    `trusted:xyldara-live.pem`) and a temporary repository signed by its own

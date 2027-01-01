@@ -536,6 +536,248 @@ def run_recovery_boot(qemu: str, iso: Path, ovmf_dir: Path, use_kvm: bool,
     return ok, detail
 
 
+def run_installed_boot(qemu: str, target_img: Path, ovmf_dir: Path, use_kvm: bool,
+                       artifacts: Path, desktop_ppm: Path | None) -> tuple[bool, str]:
+    """Boot the installed target disk alone (no ISO) and check the installed system.
+
+    The installer wrote the disk in the live VM: GPT with a 512 MiB FAT32 ESP
+    (XYLDARA_ESP) and an ext4 root (xyldara-root), systemd-boot, the kernel, a
+    new initramfs, and /etc/xyldara/install.json. Fresh OVMF variables make the
+    firmware boot /EFI/BOOT/BOOTX64.EFI from the disk. The check reads the
+    serial root shell, the tty1 login screen screendump, and the power-off.
+    """
+    qmp_path = artifacts / "qmp-installed.sock"
+    try:
+        qmp_path.unlink()
+    except OSError:
+        pass
+    vars_path = artifacts / "OVMF_VARS-installed.fd"
+    shutil.copyfile(ovmf_dir / "OVMF_VARS_4M.fd", vars_path)
+    cmd = [
+        qemu, "-machine", "q35", "-m", "1536", "-smp", "2",
+        "-nic", "user,model=virtio-net-pci",
+        "-audiodev", "none,id=snd0", "-device", "intel-hda",
+        "-device", "hda-duplex,audiodev=snd0",
+        "-drive", f"if=pflash,format=raw,readonly=on,file={ovmf_dir / 'OVMF_CODE_4M.fd'}",
+        "-drive", f"if=pflash,format=raw,file={vars_path}",
+        "-drive", f"file={target_img},if=virtio,format=raw,index=0,media=disk",
+        "-boot", "c",
+        "-vga", "virtio",
+        "-device", "virtio-tablet-pci", "-device", "virtio-keyboard-pci",
+        "-display", "none",
+        "-serial", "stdio", "-monitor", "none",
+        "-qmp", f"unix:{qmp_path},server=on,wait=off",
+    ]
+    if os.environ.get("QEMU_DATADIR"):
+        cmd += ["-L", os.environ["QEMU_DATADIR"]]
+    if use_kvm:
+        cmd += ["-accel", "kvm", "-cpu", "host"]
+    else:
+        cmd += ["-accel", "tcg", "-cpu", "qemu64"]
+    proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                            stderr=subprocess.STDOUT, bufsize=0)
+    serial_buf = bytearray()
+    lock = threading.Lock()
+
+    def reader() -> None:
+        while True:
+            chunk = proc.stdout.read(4096)
+            if not chunk:
+                break
+            with lock:
+                serial_buf.extend(chunk)
+
+    thread = threading.Thread(target=reader, daemon=True)
+    thread.start()
+
+    def text() -> str:
+        with lock:
+            return serial_buf.decode("utf-8", "replace")
+
+    def wait_for(pattern: str, timeout: float) -> bool:
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            if pattern in text():
+                return True
+            if proc.poll() is not None:
+                return pattern in text()
+            time.sleep(0.2)
+        return pattern in text()
+
+    def send(line: str) -> None:
+        proc.stdin.write(line.encode() + b"\r")
+        proc.stdin.flush()
+
+    def run_cmd(line: str, marker: str, timeout: float = 15.0) -> str:
+        start = len(text())
+        send(line)
+        needle = "\n" + marker
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            if needle in strip_ansi(text()[start:]):
+                break
+            if proc.poll() is not None:
+                break
+            time.sleep(0.1)
+        time.sleep(0.15)
+        return text()[start:]
+
+    def qmp(command: dict[str, object]) -> bool:
+        try:
+            s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+            s.settimeout(5.0)
+            s.connect(str(qmp_path))
+            s.recv(65536)
+            s.sendall(b'{"execute":"qmp_capabilities"}\n')
+            time.sleep(0.15)
+            s.recv(65536)
+            s.sendall(json.dumps(command).encode() + b"\n")
+            time.sleep(0.35)
+            s.recv(65536)
+            s.close()
+            return True
+        except OSError:
+            return False
+
+    def sysval(region: str, key: str) -> str:
+        m = re.search(r"^" + re.escape(key) + r"=(.*?)\r?$", region, re.M)
+        return m.group(1).strip() if m else ""
+
+    ok = False
+    detail = "installed disk VM did not reach the serial shell"
+    try:
+        boot_marker = "XYLDARA_LINUX_BOOT_OK version=0.7.0 arch=x86_64 init=systemd base=archlinux"
+        banner = "XYLDARA OS 0.7.0 - Developer Preview"
+        booted = wait_for(boot_marker, 150.0)
+        banner_ok = wait_for(banner, 60.0)
+        shell_ok = False
+        if banner_ok:
+            for _ in range(4):
+                out = run_cmd("echo XYLDARA_INSTALLED_SHELL_OK", "XYLDARA_INSTALLED_SHELL_OK", timeout=6.0)
+                if "XYLDARA_INSTALLED_SHELL_OK" in strip_ansi(out):
+                    shell_ok = True
+                    break
+                time.sleep(1.0)
+        sys_region = strip_ansi(run_cmd(
+            "echo; cat /proc/cmdline; "
+            "echo sys_root=$(findmnt -n -o SOURCE /); echo sys_root_fs=$(findmnt -n -o FSTYPE /); "
+            "echo sys_esp_fs=$(findmnt -n -o FSTYPE /efi); echo sys_hostname=$(cat /etc/hostname); "
+            "echo sys_machine_id_chars=$(tr -d '\\n' < /etc/machine-id | wc -c); "
+            "echo sys_archiso_dir=$(test -d /run/archiso && echo yes || echo no); "
+            "echo sys_root_uuid=$(blkid -s UUID -o value /dev/vda2); "
+            "echo sys_vda_parts=$(ls /sys/class/block | grep -c '^vda[0-9]'); "
+            "echo INST_SYS_END", "INST_SYS_END", 25.0)) if shell_ok else ""
+        cmdline = ""
+        for line in sys_region.splitlines():
+            if "root=UUID=" in line and "BOOT_IMAGE" not in line and "echo " not in line and "=" in line:
+                cmdline = line.strip()
+                break
+        cmdline_ok = (
+            "root=UUID=" in cmdline and "archisobasedir" not in cmdline
+            and "xyldara.recovery=1" not in cmdline
+            and sysval(sys_region, "sys_root") == "/dev/vda2"
+            and sysval(sys_region, "sys_root_fs") == "ext4"
+            and sysval(sys_region, "sys_esp_fs") == "vfat"
+            and sysval(sys_region, "sys_hostname") == "xyldara"
+            and sysval(sys_region, "sys_machine_id_chars") == "32"
+            and sysval(sys_region, "sys_archiso_dir") == "no"
+            and re.fullmatch(r"[0-9a-f-]{36}", sysval(sys_region, "sys_root_uuid")) is not None
+            and sysval(sys_region, "sys_vda_parts") == "2"
+        )
+        manifest_region = strip_ansi(run_cmd(
+            "echo; cat /etc/xyldara/install.json; echo; echo INST_MANIFEST_END",
+            "INST_MANIFEST_END", 15.0)) if shell_ok else ""
+        manifest = extract_json(manifest_region)
+        manifest_ok = False
+        if isinstance(manifest, dict):
+            manifest_ok = (
+                manifest.get("installer_version") == "0.1.0"
+                and manifest.get("disk") == "/dev/vda"
+                and manifest.get("hostname") == "xyldara"
+                and manifest.get("bootloader") == "systemd-boot"
+                and manifest.get("root_filesystem") == "ext4"
+                and manifest.get("esp_filesystem") == "vfat"
+                and manifest.get("root_uuid") == sysval(sys_region, "sys_root_uuid")
+                and bool(manifest.get("kernel"))
+                and bool(manifest.get("installed_at"))
+            )
+        svc_region = strip_ansi(run_cmd(
+            "echo; echo svc_login_ready=$(journalctl -b -o cat | grep -c 'XYLDARA_LOGIN_READY'); "
+            "echo svc_boot_marker=$(journalctl -b -o cat | grep -c 'XYLDARA_LINUX_BOOT_OK'); "
+            "echo svc_getty=$(systemctl is-active getty@tty1); echo svc_hwd=$(systemctl is-active xyldara-hwd); "
+            "echo svc_nm=$(systemctl is-active NetworkManager); "
+            "echo svc_resolved=$(systemctl is-active systemd-resolved); "
+            "echo svc_seatd=$(systemctl is-active seatd); "
+            "echo svc_security_timer=$(systemctl is-active xyldara-security-audit.timer); "
+            "echo svc_failed=$(systemctl --failed --no-legend | wc -l); "
+            "echo svc_login_procs=$(pgrep -fc 'xyldara-login|xyldara-lockscreen'); "
+            "echo INST_SVC_END", "INST_SVC_END", 25.0)) if shell_ok else ""
+        services_ok = (
+            int(sysval(svc_region, "svc_login_ready") or "0") >= 1
+            and sysval(svc_region, "svc_boot_marker") == "1"
+            and sysval(svc_region, "svc_getty") == "active"
+            and sysval(svc_region, "svc_hwd") == "active"
+            and sysval(svc_region, "svc_nm") == "active"
+            and sysval(svc_region, "svc_resolved") == "active"
+            and sysval(svc_region, "svc_seatd") == "active"
+            and sysval(svc_region, "svc_security_timer") == "active"
+            and sysval(svc_region, "svc_failed") == "0"
+            and int(sysval(svc_region, "svc_login_procs") or "0") >= 1
+        )
+        shot = None
+        shot_png = artifacts / "xyldara-installed-tty1.png"
+        shot_ppm = artifacts / "xyldara-installed-tty1.ppm"
+        if shell_ok and qmp({"execute": "screendump", "arguments": {"filename": str(shot_ppm)}}):
+            if shot_ppm.is_file():
+                ppm_to_png(shot_ppm, shot_png)
+                shot = shot_ppm
+        shot_bright = 0
+        shot_diff = 0.0
+        shot_ok = False
+        if shot is not None:
+            shot_bright = bright_pixels(shot, 0, 0, 1279, 799)
+            if desktop_ppm is not None and desktop_ppm.is_file():
+                shot_diff = ppm_diff_ratio(desktop_ppm, shot)
+            shot_ok = shot_png.stat().st_size > 8000 and shot_bright >= 500 and shot_diff >= 0.05
+        po_offset = len(text())
+        t_down = time.monotonic()
+        if shell_ok:
+            send("systemctl poweroff")
+        deadline = time.monotonic() + 60.0
+        while time.monotonic() < deadline and proc.poll() is None:
+            time.sleep(0.2)
+        shutdown_secs = time.monotonic() - t_down
+        rc = proc.poll()
+        shutdown_log = strip_ansi(text()[po_offset:])
+        poweroff_ok = rc == 0 and ("reboot: Power down" in shutdown_log
+                                   or "System is powering down" in shutdown_log)
+        ok = (booted and banner_ok and shell_ok and cmdline_ok and manifest_ok
+              and services_ok and shot_ok and poweroff_ok)
+        detail = (
+            f"installed disk boot (no ISO, fresh OVMF variables, systemd-boot from the ESP): "
+            f"boot marker={booted}, banner={banner_ok}, serial shell={shell_ok}, "
+            f"cmdline root=UUID (no archisobasedir, no recovery) + /dev/vda2 ext4 + /efi vfat + "
+            f"hostname xyldara + new machine-id + no /run/archiso={cmdline_ok} "
+            f"(cmdline {cmdline!r}); install.json={manifest_ok}; "
+            f"login ready={sysval(svc_region, 'svc_login_ready')}, login procs={sysval(svc_region, 'svc_login_procs')}, "
+            f"services getty/hwd/NetworkManager/resolved/seatd/security timer active, failed units={sysval(svc_region, 'svc_failed')}={services_ok}; "
+            f"tty1 login screen bright pixels {shot_bright}, diff {shot_diff:.1%} vs live desktop={shot_ok}; "
+            f"serial poweroff exit {rc} in {shutdown_secs:.1f} s={poweroff_ok}"
+        )
+    finally:
+        try:
+            proc.terminate()
+            proc.wait(timeout=5)
+        except Exception:  # noqa: BLE001
+            try:
+                proc.kill()
+            except Exception:  # noqa: BLE001
+                pass
+        thread.join(timeout=2)
+        (artifacts / "serial-installed.log").write_text(text(), encoding="utf-8", errors="replace")
+    return ok, detail
+
+
 def run_test(args: argparse.Namespace) -> int:
     iso = Path(args.iso).resolve()
     if not iso.is_file():
@@ -662,6 +904,9 @@ def run_test(args: argparse.Namespace) -> int:
         "Xyldara Recovery boots the ISO into the recovery environment (systemd-boot one-shot entry, tty1 recovery console) without the desktop",
         "Xyldara Security scheduled audit timer runs the audit and audit history records the runs (CLI)",
         "Xyldara Performance benchmark history records window and CLI runs, lists newest first, skips with --no-save, refuses non-root writes, clears, and rejects bad usage (CLI)",
+        "Xyldara Installer lists the blank target disk, plans the GPT layout (512 MiB ESP, ext4 root, systemd-boot), and refuses unsafe or non-root install requests (CLI)",
+        "Xyldara Installer window installs XYLDARA OS to the blank disk after the Cancel and Erase and install confirmation clicks, writes the install manifest, and returns to the desktop",
+        "The installed XYLDARA OS boots from the target disk without the live image (ext4 root, systemd-boot), runs the login screen and desktop services, and powers off cleanly (installed boot)",
     ]
 
     def fail_rest(reason: str) -> None:
@@ -673,6 +918,16 @@ def run_test(args: argparse.Namespace) -> int:
     serial_buf = bytearray()
     lock = threading.Lock()
     qmp_path = artifacts / "qmp.sock"
+    # Blank 8 GiB sparse target disk for the Xyldara Installer checks (CLI +
+    # window). The CLI check runs on the live VM; the window check installs
+    # to /dev/vda; the installed-boot check starts a second VM from this disk.
+    installer_target = artifacts / "xyldara-installer-target.img"
+    try:
+        installer_target.unlink()
+    except OSError:
+        pass
+    with open(installer_target, "wb") as _installer_img:
+        _installer_img.truncate(8 * 1024 * 1024 * 1024)
     cmd = [
         qemu, "-machine", "q35", "-m", "1536", "-smp", "2",
         "-nic", "user,model=virtio-net-pci",
@@ -681,6 +936,7 @@ def run_test(args: argparse.Namespace) -> int:
         "-drive", f"if=pflash,format=raw,readonly=on,file={ovmf_dir / 'OVMF_CODE_4M.fd'}",
         "-drive", f"if=pflash,format=raw,file={vars_path}",
         "-cdrom", str(iso), "-boot", "d",
+        "-drive", f"file={installer_target},if=virtio,format=raw,index=0,media=disk",
         "-vga", "virtio",
         "-device", "virtio-tablet-pci", "-device", "virtio-keyboard-pci",
         "-display", "none",
@@ -5344,6 +5600,365 @@ def run_test(args: argparse.Namespace) -> int:
                 )
             check(names[90], recovery_cli_ok, recovery_cli_detail)
 
+            # ---- Xyldara Installer 0.1: CLI. Read-only info/disks/plan, and
+            # refusals (unsafe device, partition node, confirmation mismatch,
+            # missing confirmation, unknown command, non-root install) before
+            # anything is written to /dev/vda.
+            installer_boot_ready = False
+            inst_info_region = strip_ansi(run_cmd("echo; xyldara-installer info --json; echo; echo INST_INFO_END",
+                                                  "INST_INFO_END", timeout=20.0))
+            inst_info = extract_json(inst_info_region)
+            inst_disks_region = strip_ansi(run_cmd("echo; xyldara-installer disks --json; echo; echo INST_DISKS_END",
+                                                   "INST_DISKS_END", timeout=20.0))
+            inst_disks = extract_json(inst_disks_region)
+            inst_plan_region = strip_ansi(run_cmd("echo; xyldara-installer plan --disk /dev/vda --json; echo; echo INST_PLAN_END",
+                                                  "INST_PLAN_END", timeout=20.0))
+            inst_plan = extract_json(inst_plan_region)
+            inst_cli_text = strip_ansi(run_cmd(
+                "echo; xyldara-installer version; "
+                "xyldara-installer plan >/tmp/inst-plan.txt 2>&1; echo plan_auto_rc=$?; "
+                "grep -q '^XYLDARA_INSTALLER_PLAN ok=1 disk=/dev/vda ' /tmp/inst-plan.txt && echo plan_auto_line=yes || echo plan_auto_line=no; "
+                "xyldara-installer disks | grep -q '^XYLDARA_INSTALLER_DISKS total=1 eligible=1 target=/dev/vda' && echo disks_text=yes || echo disks_text=no; "
+                "xyldara-installer plan --disk /dev/sr0 >/dev/null 2>&1; echo plan_sr0_rc=$?; "
+                "xyldara-installer plan --disk /dev/vda1 >/dev/null 2>&1; echo plan_part_rc=$?; "
+                "xyldara-installer plan --disk /dev/vda --confirm-erase /dev/vda >/dev/null 2>&1; echo plan_confirm_rc=$?; "
+                "xyldara-installer install --disk /dev/vda --confirm-erase /dev/sdb >/dev/null 2>&1; echo mismatch_rc=$?; "
+                "xyldara-installer install --disk /dev/vda >/dev/null 2>&1; echo missing_rc=$?; "
+                "xyldara-installer install --disk /dev/vda --confirm-erase >/dev/null 2>&1; echo novalue_rc=$?; "
+                "xyldara-installer bogus >/dev/null 2>&1; echo bogus_rc=$?; "
+                "xyldara-installer help >/dev/null 2>&1; echo help_rc=$?; "
+                "runuser -l xyldara -c 'xyldara-installer install --disk /dev/vda --confirm-erase /dev/vda' >/dev/null 2>&1; echo nonroot_rc=$?; "
+                "echo before_vda_parts=$(sfdisk -d /dev/vda 2>/dev/null | grep -c '^/dev/vda[12]'); "
+                "rm -f /tmp/inst-plan.txt; echo INST_CLI_END", "INST_CLI_END", timeout=40.0))
+            inst_info_ok = False
+            if isinstance(inst_info, dict) and isinstance(inst_info.get("system"), dict) and isinstance(inst_info.get("tool"), dict):
+                isys = inst_info["system"]
+                inst_info_ok = (
+                    inst_info.get("ok") is True
+                    and inst_info["tool"].get("name") == "Xyldara Installer"
+                    and inst_info["tool"].get("version") == "0.1.0"
+                    and inst_info["tool"].get("preview") is True
+                    and inst_info["tool"].get("erases_target") is True
+                    and isys.get("rootfs") == "/run/archiso/airootfs"
+                    and isys.get("rootfs_ready") is True
+                    and isys.get("is_root") is True
+                    and isys.get("uefi") is True
+                    and isys.get("boot_medium") == "/dev/sr0"
+                    and isys.get("hostname") == "xyldara-live"
+                    and bool(isys.get("kernel_version"))
+                    and inst_info.get("target") == "/dev/vda"
+                    and inst_info.get("eligible") == 1
+                )
+            inst_kver = inst_info["system"].get("kernel_version") if isinstance(inst_info, dict) and isinstance(inst_info.get("system"), dict) else ""
+            inst_disks_ok = False
+            if isinstance(inst_disks, dict) and isinstance(inst_disks.get("disks"), list):
+                dlist = inst_disks["disks"]
+                vda = next((d for d in dlist if isinstance(d, dict) and d.get("path") == "/dev/vda"), None)
+                inst_disks_ok = (
+                    inst_disks.get("ok") is True
+                    and inst_disks.get("total") == 1
+                    and inst_disks.get("eligible") == 1
+                    and inst_disks.get("target") == "/dev/vda"
+                    and isinstance(vda, dict)
+                    and vda.get("name") == "vda"
+                    and vda.get("size_bytes") == 8 * 1024 * 1024 * 1024
+                    and abs(float(vda.get("size_gib", 0)) - 8.0) < 0.01
+                    and vda.get("eligible") is True
+                    and vda.get("reason") == "ready"
+                    and vda.get("target") is True
+                    and vda.get("mounted") is False
+                    and vda.get("live_medium") is False
+                    and bool(vda.get("model"))
+                    and all(not str(d.get("path", "")).startswith(("/dev/sr", "/dev/loop")) for d in dlist if isinstance(d, dict))
+                )
+            inst_plan_ok = False
+            if isinstance(inst_plan, dict) and isinstance(inst_plan.get("esp"), dict) and isinstance(inst_plan.get("root"), dict):
+                ipe = inst_plan["esp"]
+                ipr = inst_plan["root"]
+                inst_plan_ok = (
+                    inst_plan.get("ok") is True
+                    and inst_plan.get("disk") == "/dev/vda"
+                    and inst_plan.get("partition_table") == "gpt"
+                    and ipe.get("partition") == "/dev/vda1"
+                    and ipe.get("size_mib") == 512
+                    and ipe.get("filesystem") == "vfat"
+                    and ipe.get("label") == "XYLDARA_ESP"
+                    and ipr.get("partition") == "/dev/vda2"
+                    and ipr.get("filesystem") == "ext4"
+                    and ipr.get("label") == "xyldara-root"
+                    and abs(float(ipr.get("size_gib", 0)) - 7.5) < 0.05
+                    and inst_plan.get("bootloader") == "systemd-boot"
+                    and inst_plan.get("rootfs") == "/run/archiso/airootfs"
+                    and inst_plan.get("kernel") == inst_kver
+                    and inst_plan.get("hostname") == "xyldara"
+                    and inst_plan.get("destructive") is True
+                )
+            inst_cli_refuse_ok = (
+                re.search(r"^xyldara-installer 0\.1\.0\r?$", inst_cli_text, re.M) is not None
+                and has_output_line(inst_cli_text, "plan_auto_rc=0")
+                and has_output_line(inst_cli_text, "plan_auto_line=yes")
+                and has_output_line(inst_cli_text, "disks_text=yes")
+                and has_output_line(inst_cli_text, "plan_sr0_rc=3")
+                and has_output_line(inst_cli_text, "plan_part_rc=3")
+                and has_output_line(inst_cli_text, "plan_confirm_rc=2")
+                and has_output_line(inst_cli_text, "mismatch_rc=2")
+                and has_output_line(inst_cli_text, "missing_rc=2")
+                and has_output_line(inst_cli_text, "novalue_rc=2")
+                and has_output_line(inst_cli_text, "bogus_rc=2")
+                and has_output_line(inst_cli_text, "help_rc=0")
+                and has_output_line(inst_cli_text, "nonroot_rc=3")
+                and has_output_line(inst_cli_text, "before_vda_parts=0")
+            )
+            inst_cli_ok = inst_info_ok and inst_disks_ok and inst_plan_ok and inst_cli_refuse_ok
+            inst_cli_detail = (
+                f"Xyldara Installer CLI: info (live rootfs ready, root, UEFI, boot medium /dev/sr0, kernel {inst_kver}); "
+                f"disks: /dev/vda 8.0 GiB eligible ready, sr0/loop excluded, target /dev/vda; "
+                f"plan: GPT, /dev/vda1 512 MiB vfat XYLDARA_ESP, /dev/vda2 7.5 GiB ext4 xyldara-root, "
+                f"systemd-boot, hostname xyldara; refusals: plan /dev/sr0 and /dev/vda1 exit 3, "
+                f"plan with --confirm-erase, --confirm-erase mismatch, missing value, missing disk, unknown "
+                f"command exit 2, help exit 0, non-root install exit 3, /dev/vda still has no partitions"
+                if inst_cli_ok else
+                f"Xyldara Installer CLI mismatch: info={inst_info_ok} disks={inst_disks_ok} plan={inst_plan_ok} "
+                f"refusals={inst_cli_refuse_ok} (info={inst_info}, plan={inst_plan})"
+            )
+            check(names[94], inst_cli_ok, inst_cli_detail)
+
+            # ---- Xyldara Installer 0.1 window: 1000x560 Qt Quick window on the
+            # root desktop. Content origin screen (140,108). Disk row /dev/vda;
+            # Install XYLDARA OS button center screen (612, 564). Confirm
+            # dialog: Cancel (520, 462), Erase and install (740, 462). The
+            # window installs the live system to /dev/vda (12 steps) and
+            # Alt+F4 returns to the desktop.
+            send("echo; rm -f /tmp/xyldara-installer-gui.log /run/xyldara/installer-report.json; "
+                 f"XDG_RUNTIME_DIR={sess_rt} WAYLAND_DISPLAY={sess_wd} QT_QUICK_BACKEND=software "
+                 "/usr/local/bin/xyldara-installer >/tmp/xyldara-installer-gui.log 2>&1 & echo XYLDARA_INSTALLER_BG")
+            inst_proc = wait_proc("xyldara-installer", 15.0)
+
+            def inst_gui_log() -> str:
+                return strip_ansi(run_cmd("echo; cat /tmp/xyldara-installer-gui.log 2>/dev/null; echo; echo INST_GUI_LOG_END",
+                                          "INST_GUI_LOG_END", timeout=8.0))
+
+            def inst_gui_wait(predicate, timeout: float = 20.0) -> str:
+                deadline = time.monotonic() + timeout
+                log = ""
+                while time.monotonic() < deadline:
+                    log = inst_gui_log()
+                    if predicate(log):
+                        return log
+                    time.sleep(0.8)
+                return log
+
+            inst_ready_re = re.compile(
+                r'^XYLDARA_INSTALLER_READY version=0\.1\.0 disks=1 eligible=1 target=/dev/vda esp_mib=512\r?$',
+                re.M)
+            inst_log_ready = (inst_gui_wait(lambda t: inst_ready_re.search(t) is not None, 25.0)
+                              if inst_proc else "")
+            time.sleep(1.0)
+            inst_init_ppm = artifacts / "xyldara-installer.ppm"
+            inst_init_png = artifacts / "xyldara-installer.png"
+            inst_init_shot = (qmp_screendump(str(inst_init_ppm)) and inst_init_ppm.is_file()) if inst_proc else False
+            inst_init_diff = 0.0
+            inst_frame = None
+            inst_init_green = -1
+            if inst_init_shot:
+                ppm_to_png(inst_init_ppm, inst_init_png)
+                inst_init_diff = ppm_diff_ratio(ppm, inst_init_ppm)
+                inst_frame = window_frame(inst_init_ppm)
+                inst_init_green = color_pixels(inst_init_ppm, 164, 626, 900, 666, "green")
+            inst_frame_ok = (
+                inst_frame is not None
+                and 995 <= inst_frame[2] - inst_frame[0] <= 1005
+                and 580 <= inst_frame[3] - inst_frame[1] <= 590
+            )
+            inst_ready_ok = (
+                bool(inst_proc) and inst_ready_re.search(inst_log_ready) is not None
+                and inst_init_shot and inst_init_png.is_file()
+                and inst_init_png.stat().st_size > 8000 and inst_init_diff >= 0.05
+                and inst_frame_ok and inst_init_green > 20
+            )
+
+            # Install -> confirmation dialog (no disk write yet).
+            inst_confirm_ppm = artifacts / "xyldara-installer-confirm.ppm"
+            inst_confirm_png = artifacts / "xyldara-installer-confirm.png"
+            if inst_ready_ok:
+                qmp_mouse(612, 564)
+                time.sleep(0.9)
+            inst_confirm_shot = (qmp_screendump(str(inst_confirm_ppm)) and inst_confirm_ppm.is_file()) if inst_ready_ok else False
+            inst_confirm_diff = 0.0
+            inst_confirm_red = -1
+            inst_cancel_back_diff = 1.0
+            if inst_confirm_shot:
+                ppm_to_png(inst_confirm_ppm, inst_confirm_png)
+                inst_confirm_diff = ppm_diff_ratio(inst_init_ppm, inst_confirm_ppm)
+                inst_confirm_red = color_pixels(inst_confirm_ppm, 630, 444, 850, 480, "red")
+            inst_confirm_ok = (
+                inst_confirm_shot and inst_confirm_png.is_file() and inst_confirm_png.stat().st_size > 8000
+                and inst_confirm_diff >= 0.05 and inst_confirm_red > 300
+                and "XYLDARA_INSTALLER_START" not in inst_log_ready
+            )
+            # Cancel closes the dialog without installing.
+            inst_cancel_ppm = artifacts / "xyldara-installer-cancelled.ppm"
+            inst_cancel_png = artifacts / "xyldara-installer-cancelled.png"
+            inst_cancel_log = inst_log_ready
+            if inst_confirm_ok:
+                qmp_mouse(520, 462)
+                time.sleep(0.9)
+                if qmp_screendump(str(inst_cancel_ppm)) and inst_cancel_ppm.is_file():
+                    ppm_to_png(inst_cancel_ppm, inst_cancel_png)
+                    inst_cancel_back_diff = ppm_diff_ratio(inst_init_ppm, inst_cancel_ppm)
+                inst_cancel_log = inst_gui_log()
+            inst_cancel_ok = (
+                inst_confirm_ok and inst_cancel_ppm.is_file() and inst_cancel_back_diff < 0.02
+                and "XYLDARA_INSTALLER_START" not in inst_cancel_log
+            )
+            # Install again -> Erase and install runs the 12 install steps.
+            if inst_cancel_ok:
+                qmp_mouse(612, 564)
+                time.sleep(0.9)
+                qmp_mouse(740, 462)
+            inst_run_re = re.compile(
+                r'^XYLDARA_INSTALLER_RUN ok=1 disk=/dev/vda steps=12/12 duration_s=[\d.]+ '
+                r'root_uuid=[0-9a-f-]{36} esp_uuid=(?:[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}|[0-9a-f-]{36})\r?$', re.M)
+            inst_log_run = (inst_gui_wait(lambda t: inst_run_re.search(t) is not None, 480.0)
+                            if inst_cancel_ok else "")
+            time.sleep(1.2)
+            inst_run_ppm = artifacts / "xyldara-installer-done.ppm"
+            inst_run_png = artifacts / "xyldara-installer-done.png"
+            inst_run_shot = (qmp_screendump(str(inst_run_ppm)) and inst_run_ppm.is_file()) if inst_cancel_ok else False
+            inst_run_green = -1
+            inst_run_steps_changed = -1
+            inst_run_footer_changed = -1
+            if inst_run_shot:
+                ppm_to_png(inst_run_ppm, inst_run_png)
+                inst_run_green = color_pixels(inst_run_ppm, 164, 626, 900, 666, "green")
+                inst_run_steps_changed = changed_pixels(inst_init_ppm, inst_run_ppm, 516, 386, 1106, 520)
+                inst_run_footer_changed = changed_pixels(inst_init_ppm, inst_run_ppm, 164, 626, 900, 666)
+            inst_report_region = strip_ansi(run_cmd(
+                "echo; cat /run/xyldara/installer-report.json 2>/dev/null; echo; echo INST_REPORT_END",
+                "INST_REPORT_END", timeout=15.0)) if inst_cancel_ok else ""
+            inst_report = extract_json(inst_report_region)
+            inst_report_ok = False
+            inst_step_names = ["validate", "wipe", "partition", "mkfs_esp", "mkfs_root", "mount",
+                               "copy_rootfs", "configure", "initramfs", "bootloader", "manifest", "unmount"]
+            if isinstance(inst_report, dict):
+                rsteps = inst_report.get("steps") if isinstance(inst_report.get("steps"), list) else []
+                rman = inst_report.get("manifest") if isinstance(inst_report.get("manifest"), dict) else {}
+                rtool = inst_report.get("tool") if isinstance(inst_report.get("tool"), dict) else {}
+                inst_report_ok = (
+                    inst_report.get("ok") is True
+                    and inst_report.get("mode") == "window"
+                    and inst_report.get("disk") == "/dev/vda"
+                    and inst_report.get("bootloader") == "systemd-boot"
+                    and inst_report.get("hostname") == "xyldara"
+                    and inst_report.get("kernel") == inst_kver
+                    and inst_report.get("steps_ok") == 12
+                    and inst_report.get("steps_total") == 12
+                    and len(rsteps) == 12
+                    and [s.get("name") for s in rsteps if isinstance(s, dict)] == inst_step_names
+                    and all(isinstance(s, dict) and s.get("ok") is True for s in rsteps)
+                    and re.fullmatch(r"[0-9a-f-]{36}", str(inst_report.get("root_uuid", ""))) is not None
+                    and re.fullmatch(r"(?:[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}|[0-9a-f-]{36})", str(inst_report.get("esp_uuid", ""))) is not None
+                    and rtool.get("name") == "Xyldara Installer"
+                    and rman.get("installer_version") == "0.1.0"
+                    and rman.get("hostname") == "xyldara"
+                    and rman.get("disk") == "/dev/vda"
+                    and rman.get("root_uuid") == inst_report.get("root_uuid")
+                    and rman.get("esp_uuid") == inst_report.get("esp_uuid")
+                    and rman.get("root_filesystem") == "ext4"
+                    and rman.get("esp_filesystem") == "vfat"
+                    and rman.get("bootloader") == "systemd-boot"
+                )
+            if isinstance(inst_report, dict):
+                (artifacts / "xyldara-installer-report.json").write_text(
+                    json.dumps(inst_report, indent=2) + "\n", encoding="utf-8")
+            inst_disk_region = strip_ansi(run_cmd(
+                "echo; mkdir -p /mnt/instcheck /mnt/instcheck/efi; "
+                "mount -o ro /dev/vda2 /mnt/instcheck && echo root_ro_mount=ok; "
+                "mount -o ro /dev/vda1 /mnt/instcheck/efi && echo esp_ro_mount=ok; "
+                "echo disk_hostname=$(cat /mnt/instcheck/etc/hostname); "
+                "echo disk_fstab_root=$(grep -c '^UUID=.* / *ext4 ' /mnt/instcheck/etc/fstab); "
+                "echo disk_fstab_efi=$(grep -c '^UUID=.* /efi *vfat ' /mnt/instcheck/etc/fstab); "
+                "echo disk_archiso_conf=$(test -f /mnt/instcheck/etc/mkinitcpio.conf.d/archiso.conf && echo yes || echo no); "
+                "echo disk_machine_id_chars=$(tr -d '\\n' < /mnt/instcheck/etc/machine-id | wc -c); "
+                "echo disk_initramfs=$(test -s /mnt/instcheck/boot/initramfs-linux.img && echo present || echo missing); "
+                "echo disk_entry_root=$(grep -c 'root=UUID=' /mnt/instcheck/efi/loader/entries/xyldara.conf); "
+                "echo disk_loader_default=$(grep -c '^default xyldara.conf' /mnt/instcheck/efi/loader/loader.conf); "
+                "echo esp_boot=$(test -f /mnt/instcheck/efi/EFI/BOOT/BOOTX64.EFI && echo yes || echo no); "
+                "echo esp_systemd_boot=$(test -f /mnt/instcheck/efi/EFI/systemd/systemd-bootx64.efi && echo yes || echo no); "
+                "echo esp_kernel=$(test -s /mnt/instcheck/efi/xyldara/vmlinuz-linux && echo yes || echo no); "
+                "echo esp_initramfs=$(test -s /mnt/instcheck/efi/xyldara/initramfs-linux.img && echo yes || echo no); "
+                "echo disk_manifest=$(test -s /mnt/instcheck/etc/xyldara/install.json && echo present || echo missing); "
+                "echo disk_parts=$(ls /sys/class/block | grep -c '^vda[0-9]'); "
+                "umount /mnt/instcheck/efi; umount /mnt/instcheck; rmdir /mnt/instcheck/efi /mnt/instcheck 2>/dev/null; "
+                "echo INST_DISK_END", "INST_DISK_END", timeout=40.0)) if inst_cancel_ok else ""
+            inst_disk_ok = (
+                has_output_line(inst_disk_region, "root_ro_mount=ok")
+                and has_output_line(inst_disk_region, "esp_ro_mount=ok")
+                and has_output_line(inst_disk_region, "disk_hostname=xyldara")
+                and has_output_line(inst_disk_region, "disk_fstab_root=1")
+                and has_output_line(inst_disk_region, "disk_fstab_efi=1")
+                and has_output_line(inst_disk_region, "disk_archiso_conf=no")
+                and has_output_line(inst_disk_region, "disk_machine_id_chars=32")
+                and has_output_line(inst_disk_region, "disk_initramfs=present")
+                and has_output_line(inst_disk_region, "disk_entry_root=1")
+                and has_output_line(inst_disk_region, "disk_loader_default=1")
+                and has_output_line(inst_disk_region, "esp_boot=yes")
+                and has_output_line(inst_disk_region, "esp_systemd_boot=yes")
+                and has_output_line(inst_disk_region, "esp_kernel=yes")
+                and has_output_line(inst_disk_region, "esp_initramfs=yes")
+                and has_output_line(inst_disk_region, "disk_manifest=present")
+                and has_output_line(inst_disk_region, "disk_parts=2")
+            )
+            installer_boot_ready = inst_ready_ok and inst_report_ok and inst_disk_ok
+            inst_run_ok = (
+                inst_run_re.search(inst_log_run) is not None
+                and inst_run_shot and inst_run_png.is_file() and inst_run_png.stat().st_size > 8000
+                and inst_run_green > 20 and inst_run_steps_changed > 200 and inst_run_footer_changed > 100
+            )
+            inst_closed = False
+            inst_back_diff = 1.0
+            inst_back_ppm = artifacts / "xyldara-installer-desktop-back.ppm"
+            inst_back_png = artifacts / "xyldara-installer-desktop-back.png"
+            if inst_proc:
+                qmp_key("alt", "f4")
+                inst_closed = wait_gone("xyldara-installer", 12.0)
+                if not inst_closed:
+                    run_cmd("echo; pkill -f '^([^ ]*/)?xyldara-installer( |$)'; sleep 1; echo XYLDARA_END",
+                            "XYLDARA_END", timeout=8.0)
+                time.sleep(1.2)
+                if qmp_screendump(str(inst_back_ppm)) and inst_back_ppm.is_file():
+                    ppm_to_png(inst_back_ppm, inst_back_png)
+                    inst_back_diff = ppm_diff_ratio(ppm, inst_back_ppm)
+            run_cmd("echo; rm -f /tmp/xyldara-installer-gui.log; echo XYLDARA_END",
+                    "XYLDARA_END", timeout=8.0)
+            inst_gui_ok = (
+                inst_ready_ok and inst_confirm_ok and inst_cancel_ok and inst_run_ok
+                and inst_report_ok and inst_disk_ok and inst_closed and inst_back_diff < 0.02
+            )
+            inst_gui_detail = (
+                f"Xyldara Installer window (frame {inst_frame}, Qt Quick): ready (target /dev/vda 8.0 GiB READY, "
+                f"12 steps pending, green status {inst_init_green}, diff {inst_init_diff:.1%} vs desktop); "
+                f"Install XYLDARA OS -> confirmation dialog (red Erase and install button pixels {inst_confirm_red}, "
+                f"diff {inst_confirm_diff:.1%}, no START marker); Cancel returned to the plan (diff "
+                f"{inst_cancel_back_diff:.1%}, no START marker); Erase and install ran 12/12 steps in "
+                f"{inst_report.get('duration_ms', 0) / 1000.0:.1f} s (footer green {inst_run_green}, step pixels "
+                f"changed {inst_run_steps_changed}, footer pixels changed {inst_run_footer_changed}); "
+                f"install.json root UUID {inst_report.get('root_uuid')}, ESP UUID {inst_report.get('esp_uuid')}; "
+                f"on-disk check: /dev/vda2 ext4 hostname xyldara, fstab UUID root+ESP, archiso hook config "
+                f"removed, new machine-id, initramfs + systemd-boot + kernel on the ESP, manifest present; "
+                f"Alt+F4 closed the window and returned to the desktop (diff {inst_back_diff:.1%})"
+                if inst_gui_ok else
+                f"Xyldara Installer window mismatch: proc={inst_proc} ready={inst_ready_ok} "
+                f"(marker={inst_ready_re.search(inst_log_ready) is not None}, shot={inst_init_shot}, frame={inst_frame}, "
+                f"green={inst_init_green}, diff={inst_init_diff:.1%}) confirm={inst_confirm_ok} "
+                f"(diff={inst_confirm_diff:.1%}, red={inst_confirm_red}) cancel={inst_cancel_ok} "
+                f"(back_diff={inst_cancel_back_diff:.1%}) run={inst_run_ok} "
+                f"(marker={inst_run_re.search(inst_log_run) is not None}, green={inst_run_green}, "
+                f"steps_changed={inst_run_steps_changed}, footer_changed={inst_run_footer_changed}) "
+                f"report={inst_report_ok} disk={inst_disk_ok} closed={inst_closed} back_diff={inst_back_diff:.1%}"
+            )
+            check(names[95], inst_gui_ok, inst_gui_detail)
+
             # Start launcher search box: F10 opens the launcher with the search
             # field focused (screen box 342..937, 628..659). Typing "fil"
             # replaces the two rows with the single matching Files row in the
@@ -8767,6 +9382,24 @@ def run_test(args: argparse.Namespace) -> int:
                 recovery_boot_detail = "first VM still running; recovery boot skipped"
             check(names[91], recovery_boot_ok,
                   recovery_boot_detail if recovery_boot_ok else f"Xyldara Recovery boot failed ({recovery_boot_detail})")
+
+            # Xyldara Installer installed boot: the target disk written by the
+            # installer window check boots alone (no ISO, fresh OVMF variables)
+            # into the installed ext4 root with systemd-boot, login screen, and
+            # desktop services, then powers off cleanly.
+            installed_boot_ok = False
+            installed_boot_detail = "Installer window check or recovery boot was not ready"
+            if installer_boot_ready and proc.poll() is not None and installer_target.is_file():
+                installed_boot_ok, installed_boot_detail = run_installed_boot(
+                    qemu, installer_target, ovmf_dir, use_kvm, artifacts, ppm)
+            elif proc.poll() is None:
+                installed_boot_detail = "first VM still running; installed boot skipped"
+            check(names[96], installed_boot_ok,
+                  installed_boot_detail if installed_boot_ok else f"Installed boot failed ({installed_boot_detail})")
+            try:
+                installer_target.unlink()
+            except OSError:
+                pass
         else:
             for name in names[2:]:
                 check(name, False, "serial shell not ready")

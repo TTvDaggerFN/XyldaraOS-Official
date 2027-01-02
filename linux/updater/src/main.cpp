@@ -501,7 +501,9 @@ bool fetchAndVerifyRepo(const QString &spec, const QString &workDir, RepoDoc *do
         QString base = spec;
         while (base.endsWith(QLatin1Char('/')))
             base.chop(1);
-        if (base.endsWith(QLatin1String(".json")))
+        if (base.endsWith(QLatin1String("/index.json")))
+            base.chop(11);
+        else if (base.endsWith(QLatin1String(".json")))
             base.chop(5);
         if (!QDir().mkpath(workDir)) {
             *code = OpFailed;

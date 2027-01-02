@@ -49,8 +49,8 @@ if [ ! -x "$ROOTS/usr/bin/mkarchiso" ]; then
         pacman -S --noconfirm --needed archiso mkinitcpio \
             gcc cmake make pkgconf qt6-base qt6-declarative qt6-wayland qt6-webengine layer-shell-qt \
             wayland wayland-protocols libxkbcommon pam
-        gpgconf --kill gpg-agent 2>/dev/null || true
-        gpgconf --kill dirmngr 2>/dev/null || true
+        pkill -9 -x gpg-agent 2>/dev/null || true
+        pkill -9 -x dirmngr 2>/dev/null || true
     '
 fi
 
@@ -65,10 +65,13 @@ if [ ! -d "$ROOTS/usr/lib/cmake/Qt6Quick" ] || [ ! -d "$ROOTS/usr/lib/cmake/Qt6W
         pacman -Sy --noconfirm archlinux-keyring
         pacman -S --noconfirm --needed gcc cmake make pkgconf qt6-base qt6-declarative qt6-wayland qt6-webengine layer-shell-qt \
             wayland wayland-protocols libxkbcommon pam
-        gpgconf --kill gpg-agent 2>/dev/null || true
-        gpgconf --kill dirmngr 2>/dev/null || true
+        pkill -9 -x gpg-agent 2>/dev/null || true
+        pkill -9 -x dirmngr 2>/dev/null || true
     '
 fi
 
+# The filesystem package can reset the root directory mode to 0555 during
+# package installation; make it writable again before creating work dirs.
+chmod u+w "$ROOTS"
 mkdir -p "$ROOTS/work" "$ROOTS/out" "$ROOTS/profile"
 echo "[setup] Arch build environment ready: $ROOTS"

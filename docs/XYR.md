@@ -245,7 +245,7 @@ key are in the live root.
    desktop, the sandboxed process environment shows `HOME=/home/app`,
    `WAYLAND_DISPLAY=/run/xyr/wayland-0`, `XYR_PERMISSIONS=graphics`, and
    `XYR_SIGNED=trusted`, and Alt+F4 closes the app and `xyldara-xyr` and
-   returns to the desktop. Screenshot: `docs/screenshots/xyldara-xyr-sample-0.7.0.png`.
+   returns to the desktop. Screenshot: `docs/screenshots/xyldara-xyr-sample-1.0.0.png`.
 5. XYR as the non-root `xyldara` user (`runuser -l xyldara`): `verify` of the
    signed sample succeeds; `run` of the signed no-permission probe reports
    uid 1000 inside the sandbox, blocked `/etc/shadow`, hostname, host home,
@@ -263,7 +263,7 @@ key are in the live root.
    `QT_QUICK_BACKEND=software`, `XYR_PERMISSIONS=graphics`, and
    `XYR_SIGNED=trusted`; Alt+F4 closes the app and `xyldara-xyr` and returns to
    the xyldara desktop. Screenshot:
-   `docs/screenshots/xyldara-xyr-sample-xyldara-0.7.0.png`.
+   `docs/screenshots/xyldara-xyr-sample-xyldara-1.0.0.png`.
 7. The authoring CLI: `keygen` makes an Ed25519 key pair (private 600, public
    644) and refuses to overwrite it; `pack` builds a signed package from a
    source tree (tar entries, manifest, checksum list, signature), which
@@ -276,12 +276,12 @@ key are in the live root.
    and an invalid id (exit 3); removing the trusted key makes `verify` fail
    (exit 4); `keygen` and `pack` also work as the non-root `xyldara` user.
 
-Recorded result (2027-01-01): **97/97 checks passed in 1640.0 s** with the
+Recorded result (2027-01-01): **97/97 checks passed in 1546.3 s** with the
 XYR checks above (checks 71 to 77 in the run order), ISO
-`xyldaraos-0.7.0-dev-x86_64.iso` SHA-256
-`f818a6b8a60f6b1606a052f89505b239deacfb5d983eb65e931ebfd7d7dd9c80`; evidence in
-`docs/test-evidence/linux-iso-boot-0.7.0.json` and
-`docs/test-evidence/linux-iso-boot-0.7.0-serial.log`. In that run the
+`xyldaraos-1.0.0-x86_64.iso` SHA-256
+`831ee50c8d5ce84f53205c967728da5440246640ec360ad531129d476a6e78b5`; evidence in
+`docs/test-evidence/linux-iso-boot-1.0.0.json` and
+`docs/test-evidence/linux-iso-boot-1.0.0-serial.log`. In that run the
 root no-permission probe reported `shadow=blocked`, `hostname=blocked`,
 `host_home=blocked`, `usr_write=blocked`, `app_write=blocked`,
 `ifaces=lo`, `wayland=none`, and 5 processes in the PID namespace; the

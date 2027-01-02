@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: LicenseRef-XyldaraOS-Proprietary
-"""QEMU hardware-profile matrix test for the XYLDARA OS 0.7.0 development ISO.
+"""QEMU hardware-profile matrix test for the XYLDARA OS 1.0.0 stable ISO.
 
 Boots the live ISO under several QEMU hardware profiles (memory size, CPU
 count, machine/chipset, CD-ROM bus, display adapter, NIC model, and TCG
@@ -12,7 +12,7 @@ emulated NIC, the login screen on tty1 (journal marker, processes, QMP
 screendump), and a clean power-off.
 
 Usage: source ~/toolchain/env.sh; python3 tests/test-hw-matrix.py \
-           --iso build/iso-out/xyldaraos-0.7.0-dev-x86_64.iso
+           --iso build/iso-out/xyldaraos-1.0.0-x86_64.iso
 
 Exit codes: 0 all profiles passed, 1 a profile failed, 2 usage/setup error.
 """
@@ -345,9 +345,9 @@ def run_profile(profile: dict, qemu: str, iso: Path, ovmf_dir: Path,
     ok = False
     detail = "VM did not reach the serial shell"
     try:
-        boot_marker = ("XYLDARA_LINUX_BOOT_OK version=0.7.0 arch=x86_64 "
+        boot_marker = ("XYLDARA_LINUX_BOOT_OK version=1.0.0 arch=x86_64 "
                        "init=systemd base=archlinux")
-        banner = "XYLDARA OS 0.7.0 - Developer Preview"
+        banner = "XYLDARA OS 1.0.0 - Stable Release"
         booted = wait_for(boot_marker, 150.0 * scale)
         boot_seconds = time.monotonic() - started if booted else 0.0
         checks["boot_marker"] = booted
@@ -465,7 +465,7 @@ def run_profile(profile: dict, qemu: str, iso: Path, ovmf_dir: Path,
             while time.monotonic() < deadline:
                 j_out = strip_ansi(run_cmd(
                     "echo; echo login_ready=$(journalctl -b --no-pager 2>/dev/null | "
-                    "grep -c 'XYLDARA_LOGIN_READY version=0.7.0'); echo HW_J_END",
+                    "grep -c 'XYLDARA_LOGIN_READY version=1.0.0'); echo HW_J_END",
                     "HW_J_END", 12.0 * scale))
                 m = re.search(r"^login_ready=(\d+)\r?$", j_out, re.M)
                 if m and int(m.group(1)) >= 1:
@@ -577,7 +577,7 @@ def sha256_file(path: Path) -> str:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--iso", default=str(ROOT / "build/iso-out/xyldaraos-0.7.0-dev-x86_64.iso"))
+    parser.add_argument("--iso", default=str(ROOT / "build/iso-out/xyldaraos-1.0.0-x86_64.iso"))
     parser.add_argument("--artifacts", default=str(ROOT / "build/hw-matrix-artifacts"))
     parser.add_argument("--profiles", default="", help="comma-separated profile names (default: all)")
     parser.add_argument("--list", action="store_true", help="list profile names and exit")
@@ -637,7 +637,7 @@ def main() -> int:
         "duration_seconds": round(duration, 2),
         "profiles": results,
     }
-    out = artifacts / "hardware-qemu-matrix-0.7.0.json"
+    out = artifacts / "hardware-qemu-matrix-1.0.0.json"
     out.write_text(json.dumps(evidence, indent=2) + "\n")
     print(f"{passed}/{total} QEMU hardware profiles passed in {duration:.2f}s", flush=True)
     print(f"Evidence: {out}", flush=True)

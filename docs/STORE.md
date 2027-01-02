@@ -157,7 +157,7 @@ labwc desktop (frame `(139, 82, 1140, 667)`; content origin `(140, 108)` on
 the 1280×800 screen). The window lists the catalog from the signed
 repositories:
 
-- Header with emblem, "Xyldara Store", the `0.1.0 Developer Preview` pill, the
+- Header with emblem, "Xyldara Store", the `0.1.0 Preview` pill, the
   last refresh time, and a **Refresh** button.
 - Summary bar: signed repository and package counts, and the index signature
   and trusted key directory.
@@ -175,13 +175,13 @@ install, update, or remove action and shows the backend message; the list
 then reloads from the catalog and installed state. The C++ backend exposes
 `store.refresh()` and `store.act(id, action)` to QML as compact JSON strings.
 
-Screenshots from the QEMU run: `docs/screenshots/xyldara-store-0.7.0.png`
-(catalog, three available packages), `xyldara-store-installed-0.7.0.png`
+Screenshots from the QEMU run: `docs/screenshots/xyldara-store-1.0.0.png`
+(catalog, three available packages), `xyldara-store-installed-1.0.0.png`
 (probe installed, badge `Installed 0.1.0`, grey Remove, green
 `Installed org.xyldara.xyr-probe 0.1.0.`),
-`xyldara-store-refreshed-0.7.0.png` (green
+`xyldara-store-refreshed-1.0.0.png` (green
 `Catalog refreshed from signed repositories.`), and
-`xyldara-store-removed-0.7.0.png` (Install button back, green
+`xyldara-store-removed-1.0.0.png` (Install button back, green
 `Removed org.xyldara.xyr-probe.`).
 
 ## Build integration
@@ -202,8 +202,8 @@ inside the live rootfs through proot. The build log shows
 ## Tests
 
 The QEMU/OVMF test `tests/test-iso-boot.py` has two Store checks; both passed
-in the 97/97 run (`1640.0 s`, ISO SHA-256
-`f818a6b8a60f6b1606a052f89505b239deacfb5d983eb65e931ebfd7d7dd9c80`):
+in the 97/97 run (`1546.3 s`, ISO SHA-256
+`831ee50c8d5ce84f53205c967728da5440246640ec360ad531129d476a6e78b5`):
 
 1. **Store CLI** — lists the live repository (3 packages,
    `trusted:xyldara-live.pem`) and a temporary repository signed by its own
@@ -231,8 +231,8 @@ in the 97/97 run (`1640.0 s`, ISO SHA-256
    `status=available`, red button pixels 3707, green 404); Alt+F4 closes the
    window and returns to the desktop (diff 0.0%).
 
-Evidence: `docs/test-evidence/linux-iso-boot-0.7.0.json` and
-`docs/test-evidence/linux-iso-boot-0.7.0-serial.log`. A separate local smoke
+Evidence: `docs/test-evidence/linux-iso-boot-1.0.0.json` and
+`docs/test-evidence/linux-iso-boot-1.0.0-serial.log`. A separate local smoke
 test of the same CLI sequence ran in a proot sandbox before the QEMU run.
 
 ## Limits (0.1)

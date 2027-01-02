@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: LicenseRef-XyldaraOS-Proprietary
-# Build the XYLDARA OS development ISO (x86_64, UEFI systemd-boot).
+# Build the XYLDARA OS stable ISO (x86_64, UEFI systemd-boot).
 #
 # The build uses the Arch Linux environment prepared by setup-arch-env.sh.
 # It runs in three proot phases so that no real root privileges, mounts, or
@@ -25,7 +25,7 @@ EPOCH="${SOURCE_DATE_EPOCH:-1767225600}"
 ISO_UUID="$(TZ=UTC date --date="@$EPOCH" +%Y-%m-%d-%H-%M-%S-00)"
 ISO_LABEL="XYLDARA_$(TZ=UTC date --date="@$EPOCH" +%Y%m)"
 ISO_VERSION="$(TZ=UTC date --date="@$EPOCH" +%Y.%m.%d)"
-ISO_NAME="xyldaraos-0.7.0-dev-x86_64.iso"
+ISO_NAME="xyldaraos-1.0.0-x86_64.iso"
 
 if [ ! -x "$PROOT" ] || [ ! -x "$ROOTS/usr/bin/pacman" ]; then
     echo "Arch build environment is missing; run linux/scripts/setup-arch-env.sh first." >&2
@@ -401,7 +401,7 @@ echo "[build] phase 3: creating squashfs, EFI system partition, and ISO"
     xorriso -no_rc -as mkisofs \
         -iso-level 3 -full-iso9660-filenames -joliet -joliet-long -rational-rock \
         -volid '$ISO_LABEL' \
-        -appid 'XYLDARA OS Developer Preview' \
+        -appid 'XYLDARA OS 1.0.0' \
         -publisher 'YeeYeeDevelopment' \
         -preparer 'prepared by XYLDARA OS build-iso.sh' \
         -partition_offset 16 \

@@ -1,0 +1,125 @@
+{
+  "checks": [
+    {
+      "category": "accounts",
+      "detail": "yescrypt",
+      "label": "Root account has a password hash",
+      "name": "root_password",
+      "ok": true
+    },
+    {
+      "category": "accounts",
+      "detail": "0 empty of 23",
+      "label": "No account has an empty password",
+      "name": "empty_passwords",
+      "ok": true
+    },
+    {
+      "category": "accounts",
+      "detail": "root only",
+      "label": "Only root has UID 0",
+      "name": "uid0_accounts",
+      "ok": true
+    },
+    {
+      "category": "accounts",
+      "detail": "mode 600, root",
+      "label": "/etc/shadow is private to root",
+      "name": "shadow_permissions",
+      "ok": true
+    },
+    {
+      "category": "accounts",
+      "detail": "not in wheel/sudo",
+      "label": "xyldara is not in an admin group",
+      "name": "xyldara_groups",
+      "ok": true
+    },
+    {
+      "category": "files",
+      "detail": "0 files",
+      "label": "No world-writable files in system paths",
+      "name": "world_writable",
+      "ok": true
+    },
+    {
+      "category": "files",
+      "detail": "15 binaries",
+      "label": "SUID/SGID binaries are safe",
+      "name": "suid_safe",
+      "ok": true
+    },
+    {
+      "category": "files",
+      "detail": "mode 700, xyldara",
+      "label": "/home/xyldara is private",
+      "name": "home_permissions",
+      "ok": true
+    },
+    {
+      "category": "keys",
+      "detail": "3 public keys",
+      "label": "Trusted keys are root-owned and read-only",
+      "name": "trusted_keys",
+      "ok": true
+    },
+    {
+      "category": "kernel",
+      "detail": "value 2",
+      "label": "ASLR is enabled",
+      "name": "aslr",
+      "ok": true
+    },
+    {
+      "category": "kernel",
+      "detail": "value 1",
+      "label": "Kernel logs are root-only",
+      "name": "dmesg_restrict",
+      "ok": true
+    },
+    {
+      "category": "kernel",
+      "detail": "value 1",
+      "label": "Kernel pointers are hidden",
+      "name": "kptr_restrict",
+      "ok": true
+    },
+    {
+      "category": "network",
+      "detail": "2 non-loopback (5355)",
+      "label": "No unexpected TCP listeners",
+      "name": "listening_sockets",
+      "ok": true
+    },
+    {
+      "category": "network",
+      "detail": "no sshd binary",
+      "label": "No SSH server is installed",
+      "name": "remote_login",
+      "ok": true
+    }
+  ],
+  "duration_ms": 13.3,
+  "failed": 0,
+  "ok": true,
+  "passed": 14,
+  "system": {
+    "accounts": 2,
+    "architecture": "x86_64",
+    "hostname": "xyldara-live",
+    "kernel": "7.3.11-arch1-2",
+    "os": "XYLDARA OS 1.0.0",
+    "suid_files": 15,
+    "trusted_keys": 3,
+    "uid0_accounts": 1
+  },
+  "tool": {
+    "history": true,
+    "local_only": true,
+    "name": "Xyldara Security",
+    "preview": true,
+    "read_only": true,
+    "scheduled": true,
+    "version": "0.2.0"
+  }
+}

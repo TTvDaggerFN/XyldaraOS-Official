@@ -17,10 +17,10 @@ The 0.7.0 image was renamed from YeeYeeOS to XYLDARA OS; old `yee-*`
 commands, PAM service, config paths, and environment variables remain as
 compatibility aliases (see [docs/MIGRATION.md](docs/MIGRATION.md)).
 
-- Version: **0.7.0 Developer Preview (System Integration)**
+- Version: **1.0.0 Stable Release**
 - Architecture: x86_64, UEFI
 - Base: Arch Linux, systemd, Linux kernel 7.3
-- Status: live development ISO boots in QEMU/OVMF to an XYLDARA OS login screen
+- Status: live stable ISO boots in QEMU/OVMF to an XYLDARA OS login screen
   (PAM sign-in over labwc + ext-session-lock with a session picker for the
   `root` and `xyldara` accounts), then a labwc Wayland desktop
   with the layer-shell XYLDARA OS Qt 6/QML shell, window management, a Super+L
@@ -39,51 +39,51 @@ compatibility aliases (see [docs/MIGRATION.md](docs/MIGRATION.md)).
   that installs the live system to a blank whole disk, with a Qt Quick
   window and a CLI).
 
-![XYLDARA OS 0.7.0 login screen](docs/screenshots/xyldara-login-0.7.0.png)
+![XYLDARA OS 1.0.0 login screen](docs/screenshots/xyldara-login-1.0.0.png)
 
-![XYLDARA OS login screen with the xyldara account selected](docs/screenshots/xyldara-login-xyldara-0.7.0.png)
+![XYLDARA OS login screen with the xyldara account selected](docs/screenshots/xyldara-login-xyldara-1.0.0.png)
 
-![XYLDARA OS 0.7.0 desktop](docs/screenshots/xyldara-desktop-0.7.0.png)
+![XYLDARA OS 1.0.0 desktop](docs/screenshots/xyldara-desktop-1.0.0.png)
 
-![XYLDARA OS Start launcher](docs/screenshots/xyldara-start-panel-0.7.0.png)
+![XYLDARA OS Start launcher](docs/screenshots/xyldara-start-panel-1.0.0.png)
 
-![Xyldara Control window over labwc](docs/screenshots/xyldara-control-0.7.0.png)
+![Xyldara Control window over labwc](docs/screenshots/xyldara-control-1.0.0.png)
 
-![Xyldara Control Network pane with NetworkManager](docs/screenshots/xyldara-control-network-0.7.0.png)
+![Xyldara Control Network pane with NetworkManager](docs/screenshots/xyldara-control-network-1.0.0.png)
 
-![XYLDARA OS lock screen](docs/screenshots/xyldara-lockscreen-0.7.0.png)
+![XYLDARA OS lock screen](docs/screenshots/xyldara-lockscreen-1.0.0.png)
 
-![Xyldara Files window over labwc](docs/screenshots/xyldara-files-0.7.0.png)
+![Xyldara Files window over labwc](docs/screenshots/xyldara-files-1.0.0.png)
 
-![Xyldara Store window with the signed catalog](docs/screenshots/xyldara-store-0.7.0.png)
+![Xyldara Store window with the signed catalog](docs/screenshots/xyldara-store-1.0.0.png)
 
-![Xyldara Browser private start page](docs/screenshots/xyldara-browser-0.7.0.png)
+![Xyldara Browser private start page](docs/screenshots/xyldara-browser-1.0.0.png)
 
-![Xyldara Defender window after a scan](docs/screenshots/xyldara-defender-scan-0.7.0.png)
+![Xyldara Defender window after a scan](docs/screenshots/xyldara-defender-scan-1.0.0.png)
 
-![Xyldara AI window with read-only OS facts and offline answers](docs/screenshots/xyldara-ai-system-0.7.0.png)
+![Xyldara AI window with read-only OS facts and offline answers](docs/screenshots/xyldara-ai-system-1.0.0.png)
 
-![Xyldara Performance window after running the benchmarks](docs/screenshots/xyldara-perf-run-0.7.0.png)
+![Xyldara Performance window after running the benchmarks](docs/screenshots/xyldara-perf-run-1.0.0.png)
 
-![Xyldara Security window after an audit](docs/screenshots/xyldara-security-run-0.7.0.png)
+![Xyldara Security window after an audit](docs/screenshots/xyldara-security-run-1.0.0.png)
 
-![Xyldara Recovery console on tty1](docs/screenshots/xyldara-recovery-console-0.7.0.png)
+![Xyldara Recovery console on tty1](docs/screenshots/xyldara-recovery-console-1.0.0.png)
 
-![Xyldara Recovery console diagnostics](docs/screenshots/xyldara-recovery-diagnostics-0.7.0.png)
+![Xyldara Recovery console diagnostics](docs/screenshots/xyldara-recovery-diagnostics-1.0.0.png)
 
-![Xyldara Installer window with the target disk](docs/screenshots/xyldara-installer-0.7.0.png)
+![Xyldara Installer window with the target disk](docs/screenshots/xyldara-installer-1.0.0.png)
 
-![Xyldara Installer confirmation dialog](docs/screenshots/xyldara-installer-confirm-0.7.0.png)
+![Xyldara Installer confirmation dialog](docs/screenshots/xyldara-installer-confirm-1.0.0.png)
 
-![Xyldara Installer window after the install](docs/screenshots/xyldara-installer-done-0.7.0.png)
+![Xyldara Installer window after the install](docs/screenshots/xyldara-installer-done-1.0.0.png)
 
-![XYLDARA OS installed login screen booted from the target disk](docs/screenshots/xyldara-installed-login-0.7.0.png)
+![XYLDARA OS installed login screen booted from the target disk](docs/screenshots/xyldara-installed-login-1.0.0.png)
 
-![XYR Sample app running in the Xyldara Runtime sandbox](docs/screenshots/xyldara-xyr-sample-0.7.0.png)
+![XYR Sample app running in the Xyldara Runtime sandbox](docs/screenshots/xyldara-xyr-sample-1.0.0.png)
 
-![XYR Sample app running in the sandbox on the xyldara desktop](docs/screenshots/xyldara-xyr-sample-xyldara-0.7.0.png)
+![XYR Sample app running in the sandbox on the xyldara desktop](docs/screenshots/xyldara-xyr-sample-xyldara-1.0.0.png)
 
-## What works today (0.7.0)
+## What works today (1.0.0)
 
 - **Login manager and lock screen (`xyldara-login`, `xyldara-lockscreen`)**:
   - `/usr/local/bin/xyldara-login` runs on tty1 from `/root/.bash_profile`. It
@@ -112,7 +112,7 @@ compatibility aliases (see [docs/MIGRATION.md](docs/MIGRATION.md)).
     home `/home/xyldara`, bash, groups `seat`, `audio`, `video`, `input`,
     `render`) with password `xyldarauser`. The passwords differ, so the test
     proves PAM checks the selected account: `xyldara` is rejected for `xyldara`.
-    The login screen shows both as a "Developer preview live image" hint on
+    The login screen shows both as a "Stable live image" hint on
     the live ISO (the lock screen does not); an installed system shows
     "Installed system · sign in with your account" because the installer
     creates a real user and locks root (the installed login picker hides a
@@ -420,7 +420,7 @@ compatibility aliases (see [docs/MIGRATION.md](docs/MIGRATION.md)).
   `seat`, `audio`, `video`, `input`, `render`, `sudo` through wheel, preview
   account `xyldara` removed, root locked), build a new initramfs in the
   target with `mkinitcpio`, install systemd-boot with the kernel, initramfs,
-  and the `XYLDARA OS 0.7.0 (installed)` entry, write
+  and the `XYLDARA OS 1.0.0 (installed)` entry, write
   `/etc/xyldara/install.json`, sync and unmount. The Qt Quick window
   (1000×560) shows the live system facts, the install plan, up to 3 disks,
   and the 13 steps; **Install XYLDARA OS** opens a confirmation overlay with
@@ -478,12 +478,12 @@ compatibility aliases (see [docs/MIGRATION.md](docs/MIGRATION.md)).
     described above. Wi-Fi can be joined from Xyldara Control → Network or
     from a console with `nmcli device wifi connect "<SSID>" password "..."`.
 - **Linux foundation**: Linux 7.3.11, UEFI systemd-boot, squashfs live root
-  (zstd), `/etc/os-release` 0.7.0, hostname `xyldara-live`,
+  (zstd), `/etc/os-release` 1.0.0, hostname `xyldara-live`,
   `xyldara-release.service`, `xyldara-welcome` banner, `xyldara-session`; tty1 runs
   `xyldara-login` (login screen → desktop session), ttyS0 auto-logs in root, and
   tty2 (`Ctrl+Alt+F2`) has a text login for the hardware test kit command.
 - **QEMU/OVMF boot and desktop test**: `tests/test-iso-boot.py` passes **97/97**
-  checks in 1640.0 s with KVM: boot + serial shell, os-release/kernel/tools,
+  checks in 1546.3 s with KVM: boot + serial shell, os-release/kernel/tools,
   firmware/microcode/NetworkManager/resolved/login tools, `xyldara-hwd --json`,
   `xyldara-files --list`, XYR 0.1 package verification (signed, unsigned,
   tampered payload and manifest), XYR sandbox isolation and permissions, the
@@ -606,10 +606,10 @@ compatibility aliases (see [docs/MIGRATION.md](docs/MIGRATION.md)).
   the Power panel's
   Power off button, after which the VM shuts down cleanly (QEMU exit code 0,
   `reboot: Power down`).
-  Evidence: [results JSON](docs/test-evidence/linux-iso-boot-0.7.0.json),
-  [serial log](docs/test-evidence/linux-iso-boot-0.7.0-serial.log).
+  Evidence: [results JSON](docs/test-evidence/linux-iso-boot-1.0.0.json),
+  [serial log](docs/test-evidence/linux-iso-boot-1.0.0-serial.log).
 - **QEMU hardware profile matrix**: `tests/test-hw-matrix.py` boots the ISO
-  in 8 QEMU hardware profiles and passes **8/8** in 686.50 s with QEMU
+  in 8 QEMU hardware profiles and passes **8/8** in 480.98 s with QEMU
   8.2.2: q35 and i440FX (`pc`) chipsets, 1024/1536/2048 MiB memory, 1 and 2
   vCPUs, SATA and virtio-scsi CD-ROM, virtio and std VGA (`bochs-drm`),
   virtio-net and Intel e1000 NICs, and TCG software emulation without KVM.
@@ -617,7 +617,7 @@ compatibility aliases (see [docs/MIGRATION.md](docs/MIGRATION.md)).
   facts (DMI product, CPU cores, memory, GPU, storage, network, audio,
   microcode), DHCP, the login screen on tty1 (screendump), no failed units,
   and a clean power-off. Evidence:
-  [hardware matrix JSON](docs/test-evidence/hardware-qemu-matrix-0.7.0.json).
+  [hardware matrix JSON](docs/test-evidence/hardware-qemu-matrix-1.0.0.json).
   See [docs/HARDWARE_MATRIX.md](docs/HARDWARE_MATRIX.md).
 - **Xyldara Runtime (XYR) 0.1 preview** ([docs/XYR.md](docs/XYR.md)):
   - `xyldara-xyr` verifies `.xyldara` packages (tar with `xyldara.json`,
@@ -689,9 +689,9 @@ compatibility aliases (see [docs/MIGRATION.md](docs/MIGRATION.md)).
     root desktop, row 0 Install installs `org.xyldara.xyr-probe` (checked
     with `xyldara-store list` and a sandboxed `xyldara-store run`), Refresh
     reloads the catalog, row 0 Remove removes it, and Alt+F4 returns to the
-    desktop. Screenshots: `docs/screenshots/xyldara-store-0.7.0.png`,
-    `xyldara-store-installed-0.7.0.png`,
-    `xyldara-store-refreshed-0.7.0.png`, `xyldara-store-removed-0.7.0.png`.
+    desktop. Screenshots: `docs/screenshots/xyldara-store-1.0.0.png`,
+    `xyldara-store-installed-1.0.0.png`,
+    `xyldara-store-refreshed-1.0.0.png`, `xyldara-store-removed-1.0.0.png`.
   - Limits: local repository directories only (no remote transport or
     download UI), RAM-only installs on the live ISO, no launcher row yet, no
     dependencies or rollback, no key rotation or revocation list, and no
@@ -729,13 +729,13 @@ XyldaraAI/                Xyldara AI 0.2.0 backend (installed at /usr/share/xyld
 # 1. Prepare the Arch build environment (network required the first time)
 linux/scripts/setup-arch-env.sh
 
-# 2. Build the live development ISO (about 5-7 minutes with a warm package cache)
+# 2. Build the live stable ISO (about 5-7 minutes with a warm package cache)
 linux/scripts/build-iso.sh
-# -> build/iso-out/xyldaraos-0.7.0-dev-x86_64.iso (+ .sha256)
+# -> build/iso-out/xyldaraos-1.0.0-x86_64.iso (+ .sha256)
 
 # 3. Boot and desktop-test it in QEMU/OVMF
 source ~/toolchain/env.sh   # provides qemu-system-x86_64 and OVMF_DIR here
-python3 tests/test-iso-boot.py --iso build/iso-out/xyldaraos-0.7.0-dev-x86_64.iso
+python3 tests/test-iso-boot.py --iso build/iso-out/xyldaraos-1.0.0-x86_64.iso
 ```
 
 The same commands work on a normal Linux host with `qemu-system-x86_64`, OVMF,
@@ -751,27 +751,27 @@ The same commands work on a normal Linux host with `qemu-system-x86_64`, OVMF,
   PipeWire/WirePlumber and `labwc` → `xyldara-shell` (1280x800 in QEMU) as that
   account. ttyS0 gives a root shell with the `xyldara-welcome` banner.
 - Kernel command line: `archisobasedir=xyldara archisosearchuuid=... console=tty0 console=ttyS0,115200 systemd.firstboot=0`.
-- Markers: `XYLDARA_LINUX_BOOT_OK version=0.7.0 ... desktop=wayland-qt6`
-  from `xyldara-release.service`; `XYLDARA_LOGIN_READY version=0.7.0 mode=login
+- Markers: `XYLDARA_LINUX_BOOT_OK version=1.0.0 ... desktop=wayland-qt6`
+  from `xyldara-release.service`; `XYLDARA_LOGIN_READY version=1.0.0 mode=login
   compositor=labwc user=root accounts=root,xyldara image=live` (`image=installed`
   on an installed system), `XYLDARA_LOGIN_FAILED
   ... user=<selected>`, and `XYLDARA_LOGIN_SUCCESS ... user=<selected>` from
   `xyldara-lockscreen` in login mode; `XYLDARA_SESSION_USER user=<name>
   uid=<uid>` and `XYLDARA_SESSION_END user=<name>` from `xyldara-login`;
-  `XYLDARA_SESSION_START version=0.7.0 compositor=labwc shell=xyldara-shell
+  `XYLDARA_SESSION_START version=1.0.0 compositor=labwc shell=xyldara-shell
   user=<name>` from `xyldara-session` (root sessions write it to the console and
   kernel log; the unprivileged `xyldara` session cannot write those devices, so
   its start is shown by the process owners and the `xyldara-shell` marker);
-  `XYLDARA_SHELL_READY version=0.7.0 compositor=labwc shell=xyldara-shell
+  `XYLDARA_SHELL_READY version=1.0.0 compositor=labwc shell=xyldara-shell
   qml=loaded platform=wayland windows=3` from `xyldara-shell`; and
-  `XYLDARA_LOCK_ACTIVE version=0.7.0 mode=lock compositor=labwc user=root`,
+  `XYLDARA_LOCK_ACTIVE version=1.0.0 mode=lock compositor=labwc user=root`,
   `XYLDARA_LOCK_FAILED`, and `XYLDARA_LOCK_UNLOCKED` from the lock screen
   (written to stderr and the kernel log; errors add
   `XYLDARA_LOGIN_ERROR`/`XYLDARA_LOCK_ERROR ... reason=`).
 
 ## Trying the ISO on a Lenovo B50
 
-1. Write `xyldaraos-0.7.0-dev-x86_64.iso` to a USB stick or CD/DVD, or attach
+1. Write `xyldaraos-1.0.0-x86_64.iso` to a USB stick or CD/DVD, or attach
    it as a CD-ROM. Boot in UEFI mode with Secure Boot off (the ISO is
    unsigned).
 2. Sign in on the tty1 login screen as `root` with password `xyldara` (the
@@ -944,8 +944,7 @@ See [docs/ROADMAP.md](docs/ROADMAP.md):
   layer-shell desktop shell, Start launcher, Xyldara Control, Xyldara Files,
   hardware detection service, PipeWire audio, login manager and lock screen,
   multi-user login with a session picker (`root` and `xyldara`), per-user
-  settings, NetworkManager with a network UI in Xyldara Control. Real
-  hardware validation of the 0.7.0 ISO is the only open 0.7.0 item.
+  settings, NetworkManager with a network UI in Xyldara Control. Real hardware validation of the ISO is still open.
 - **0.8.0 Xyldara Ecosystem** — XYR and `.xyldara` packages done as a preview
   in QEMU (signed packages, bubblewrap sandbox with graphics/network/storage
   permissions, Qt Quick sample app); Xyldara Store 0.1 preview done in QEMU
@@ -967,8 +966,10 @@ See [docs/ROADMAP.md](docs/ROADMAP.md):
   including a real user account with sudo, and an installed system booted
   from the target disk; 8/8 QEMU hardware
   profiles); real-hardware validation is still open.
-- **1.0.0 Initial Public Release** — stable ISO, complete desktop, docs,
-  installation guide, release packaging.
+- **1.0.0 Initial Public Release** — stable ISO `xyldaraos-1.0.0-x86_64.iso`
+  built and tested in QEMU (97/97 checks), with the desktop, applications,
+  docs, installation guide, and release packaging. Real hardware validation
+  of the 1.0.0 ISO is still open.
 
 ## Previous custom-kernel project
 

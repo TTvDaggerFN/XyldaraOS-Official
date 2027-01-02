@@ -169,7 +169,7 @@ labwc. Environment variables: `XYLDARA_DEFENDER_SCAN_PATH` sets the scan
 folder (default `/home/xyldara`); `XYLDARA_DEFENDER_QML` sets the QML
 directory (default `/usr/share/xyldara/defender`).
 
-- Header: emblem, "Xyldara Defender", pill `0.1.0 Developer Preview`.
+- Header: emblem, "Xyldara Defender", pill `0.1.0 Preview`.
 - Action bar: detection and quarantine counts, **Integrity check**, **Scan**.
 - Detections panel: one row per detection (rule name, rule id, file path)
   with a crimson **Quarantine** button. The empty state says "No detections."
@@ -206,8 +206,8 @@ entry, and runs the integrity check. It does not have a delete button (use
 ## Tests
 
 The QEMU/OVMF test `tests/test-iso-boot.py` has two Defender checks; both
-passed in the 97/97 run (`1640.0 s`, ISO SHA-256
-`f818a6b8a60f6b1606a052f89505b239deacfb5d983eb65e931ebfd7d7dd9c80`):
+passed in the 97/97 run (`1546.3 s`, ISO SHA-256
+`831ee50c8d5ce84f53205c967728da5440246640ec360ad531129d476a6e78b5`):
 
 1. **Defender CLI check** (run from the serial root shell):
    - `version`, `info`, `info --json`, and `signatures` passed; the binary,
@@ -283,13 +283,13 @@ passed in the 97/97 run (`1640.0 s`, ISO SHA-256
 
 The window test used the test folder `/home/xyldara/defender-demo` and the
 test signature database from the live ISO. Evidence:
-`docs/test-evidence/linux-iso-boot-0.7.0.json` and
-`docs/test-evidence/linux-iso-boot-0.7.0-serial.log`. Screenshots:
-`docs/screenshots/xyldara-defender-0.7.0.png` (initial window),
-`xyldara-defender-scan-0.7.0.png`, `xyldara-defender-quarantined-0.7.0.png`,
-`xyldara-defender-restored-0.7.0.png`,
-`xyldara-defender-integrity-0.7.0.png`, and
-`xyldara-defender-desktop-back-0.7.0.png`.
+`docs/test-evidence/linux-iso-boot-1.0.0.json` and
+`docs/test-evidence/linux-iso-boot-1.0.0-serial.log`. Screenshots:
+`docs/screenshots/xyldara-defender-1.0.0.png` (initial window),
+`xyldara-defender-scan-1.0.0.png`, `xyldara-defender-quarantined-1.0.0.png`,
+`xyldara-defender-restored-1.0.0.png`,
+`xyldara-defender-integrity-1.0.0.png`, and
+`xyldara-defender-desktop-back-1.0.0.png`.
 
 ## Limits (0.1)
 

@@ -28,7 +28,7 @@ The ISO EFI partition has two systemd-boot entries:
 
 | Sort key | Entry file | Title | Extra kernel parameter |
 | --- | --- | --- | --- |
-| 01 (default) | `01-xyldara-linux.conf` | `XYLDARA OS 0.7.0 Developer Preview (UEFI)` | none |
+| 01 (default) | `01-xyldara-linux.conf` | `XYLDARA OS 1.0.0 (UEFI)` | none |
 | 02 | `02-xyldara-recovery.conf` | `XYLDARA OS Recovery 0.1 (UEFI)` | `xyldara.recovery=1` |
 
 The menu timeout is 3 seconds (`/loader/loader.conf`). The default entry boots
@@ -178,11 +178,11 @@ root shell.
 
 The QEMU/OVMF test `tests/test-iso-boot.py` has two Xyldara Recovery
 checks (`names[90]` and `names[91]`); both passed in the 97/97 run
-(`1640.0 s`, ISO SHA-256 `f818a6b8a60f6b1606a052f89505b239deacfb5d983eb65e931ebfd7d7dd9c80`):
+(`1546.3 s`, ISO SHA-256 `831ee50c8d5ce84f53205c967728da5440246640ec360ad531129d476a6e78b5`):
 
 1. **Recovery CLI check** (run from the serial root shell):
-   Xyldara Recovery CLI: 10 checks passed in 29.5 ms in normal mode (overlay
-   on squashfs, 1069 MiB available, 13 binaries, 4 files, 3 public keys, 3
+   Xyldara Recovery CLI: 10 checks passed in 35 ms in normal mode (overlay
+   on squashfs, 1071 MiB available, 13 binaries, 4 files, 3 public keys, 3
    rules, 29 files, 29 files verified, kptr_restrict=1, 3 units enabled); boot
    entry 02-xyldara-recovery.conf present on the ISO; export wrote 2 files;
    non-root xyldara diagnose 10/10; usage errors exit 2 and a non-root export
@@ -196,19 +196,19 @@ checks (`names[90]` and `names[91]`); both passed in the 97/97 run
    mode=recovery=True; diagnose 10/10 (boot_mode='recovery', rc 0)=True; no
    desktop processes and 1 recovery console process=True; journal
    XYLDARA_RECOVERY_CONSOLE_READY=True; tty1 recovery console screendump
-   (bright pixels 10907, diff 100.0% vs desktop)=True; choice '2' + Enter
-   changed 34353 pixels=True; serial poweroff exit 0 in 2.2 s=True
+   (bright pixels 10891, diff 100.0% vs desktop)=True; choice '2' + Enter
+   changed 33884 pixels=True; serial poweroff exit 0 in 1.6 s=True
 
 The CLI check saves the parsed report as
-`docs/test-evidence/recovery-0.7.0.json` (the QEMU artifact
+`docs/test-evidence/recovery-1.0.0.json` (the QEMU artifact
 `xyldara-recovery-report.json`).
 
 Screenshots from that run:
 
-- `docs/screenshots/xyldara-recovery-console-0.7.0.png`: the tty1 text
+- `docs/screenshots/xyldara-recovery-console-1.0.0.png`: the tty1 text
   recovery console in the recovery boot entry (menu with options 1-7 and
   the `Choice:` prompt).
-- `docs/screenshots/xyldara-recovery-diagnostics-0.7.0.png`: after typing
+- `docs/screenshots/xyldara-recovery-diagnostics-1.0.0.png`: after typing
   `2` and Enter, the console shows the 10 checks (all pass,
   `boot_mode="recovery"`, `29 files verified`) and the
   `XYLDARA_RECOVERY_REPORT` line.

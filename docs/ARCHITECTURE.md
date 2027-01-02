@@ -11,11 +11,11 @@ builds the experience, services, runtime, and ecosystem.
 | Base distribution | Arch Linux (rolling) | Live rootfs built from official Arch packages |
 | Kernel | Linux (x86_64) | In the live ISO; boots under UEFI/OVMF |
 | Init | systemd | PID 1 in the live ISO; release marker service and serial/getty autologin |
-| Boot | UEFI, systemd-boot; XYLDARA OS console boot splash | El Torito UEFI boot with an attached FAT EFI system partition image; systemd-boot entry `XYLDARA OS 0.7.0 Developer Preview`; enabled oneshot `xyldara-splash.service` draws the X emblem, wordmark, and tagline on the console |
+| Boot | UEFI, systemd-boot; XYLDARA OS console boot splash | El Torito UEFI boot with an attached FAT EFI system partition image; systemd-boot entry `XYLDARA OS 1.0.0`; enabled oneshot `xyldara-splash.service` draws the X emblem, wordmark, and tagline on the console |
 | Live root | squashfs (zstd), archiso initramfs hooks | Built by `linux/scripts/build-iso.sh` |
 | Userland | Arch base + networking/disk tools + firmware/microcode | In the live ISO; tty1 desktop session, ttyS0 console shell |
 
-## Desktop stack (0.7.0)
+## Desktop stack (1.0.0)
 
 | Layer | Choice | State |
 | --- | --- | --- |
@@ -31,7 +31,7 @@ builds the experience, services, runtime, and ecosystem.
 | Login manager / lock screen | Xyldara own: `xyldara-login` + `xyldara-lockscreen` | `xyldara-login` (tty1) runs labwc with `/etc/xyldara-login/labwc/rc.xml` and `xyldara-lockscreen --login`; PAM service `xyldara-login` (`pam_unix`) checks the account selected in the login screen's session picker (`root` and normal users from `/etc/passwd`; the live image has `root` and `xyldara`). `xyldara-login` starts `xyldara-session` as that account: `root` in the tty1 logind session, other accounts through `runuser -l` with their own `/run/user/<uid>` and the `seatd` seat backend (`seatd.service` enabled, group `seat`). Lock screen uses `ext-session-lock-v1` (Super+L / Power panel Lock) and stays bound to the user that runs it. Qt offscreen + wl_shm drawing, xkbcommon keyboard, wl_pointer focus for the password field and the user chips |
 | Settings | `xyldara-control` | Panes over live data (System, Hardware, Network, Audio, Display); Network pane has NetworkManager controls (Disconnect/Connect of managed Ethernet/Wi-Fi devices, Wi-Fi radio, Scan, network list, join form; result message in a fixed bar above the scrolling list, join form, scrolled into view when a network is selected); the Audio pane has WirePlumber controls (output-device list with a green Default badge where a click makes that sink the default output, Volume down, Volume up, Mute/Unmute, level meter, live percentage, input volume and mute, per-stream Vol -/Vol +/Mute, hot-plug watch); the System pane has a COMPUTER NAME field with Apply (`hostnamectl set-hostname`, live session only) and a REGIONAL card with TIME ZONE chips (UTC, Europe/Berlin, America/New_York, America/Chicago, Asia/Tokyo) and LANGUAGE chips (C.UTF-8, English (US), Deutsch) that call `timedatectl set-timezone` and `localectl set-locale LANG=<locale>` (with fallbacks that write `/etc/localtime` and `/etc/locale.conf`), a KEYBOARD card with English (US) and Deutsch chips (`localectl set-keymap <layout>`, fallback writes `/etc/vconsole.conf`, plus `XKB_DEFAULT_LAYOUT=<layout>` in `/etc/xdg/labwc/environment` for new labwc sessions), and a NETWORK PROXY card with a proxy field and Apply/Clear buttons (`/etc/xyldara/proxy.conf` holds `http_proxy=`/`https_proxy=` and `/etc/profile.d/xyldara-proxy.sh` exports them for new login shells; only `http://` and `https://` URLs are accepted, with an optional port 1-65535, and a typed value without a scheme gets `http://`; Clear removes both files); `--system-json` reports `timezone`, `locale`, `zones`, `locales`, `keyboard`, `keyboards`, `proxy`, and `--system-action` accepts `set-hostname`, `set-timezone`, `set-locale`, `set-keymap`, `set-proxy`, and `clear-proxy`); the Display pane has a SCREEN card (active labwc output, its modes, and the scale from `wlr-randr`; a click runs `wlr-randr --mode` or `--scale` for the live session only) and TOP BAR CLOCK buttons that write `/etc/xyldara/display.conf` (24-hour clock, seconds; `--display-json`/`--display-action` covers `set-clock24`, `set-seconds`, `set-mode`, and `set-scale`) and the shell clock reads that file every second (a normal user's settings are saved under `~/.config/xyldara` and override `/etc` for that user; see below); Hardware and the other Display facts are read-only. Clicks on the sidebar rows switch panes, and Refresh re-reads hardware, runtime, NetworkManager, and WirePlumber data |
 
-## 0.7.0 desktop session
+## 1.0.0 desktop session
 
 - Sources: `linux/shell/` (`src/main.cpp`, `qml/main.qml`, `qml/XyldaraButton.qml`,
   `qml/XyldaraChip.qml`), `linux/settings/`, `linux/files/`, `linux/store/`,
@@ -279,22 +279,22 @@ builds the experience, services, runtime, and ecosystem.
   plays the bundled `/usr/share/xyldara/sounds/test-tone.wav` (2 s, 440 Hz
   mono, 48 kHz) with `pw-play`. `getty@tty2.service` is enabled in the image;
   tty2 (`Ctrl+Alt+F2`) is a text login and tty1 stays the desktop.
-- Ready markers: `xyldara-session` prints `XYLDARA_SESSION_START version=0.7.0
+- Ready markers: `xyldara-session` prints `XYLDARA_SESSION_START version=1.0.0
   compositor=labwc shell=xyldara-shell user=<name>` to `/dev/console` and the
   kernel log (root sessions; an unprivileged session cannot write those two
   devices, so its start shows in the process owners, `xyldara-login`'s
   `XYLDARA_SESSION_USER user=<name> uid=<uid>` journal line, and the shell
-  marker). `xyldara-shell` prints `XYLDARA_SHELL_READY version=0.7.0
+  marker). `xyldara-shell` prints `XYLDARA_SHELL_READY version=1.0.0
   compositor=labwc shell=xyldara-shell qml=loaded platform=wayland windows=3` to
   stderr and the kernel log (stderr reaches the journal through `logger -t
   xyldara-shell` for both accounts). `xyldara-lockscreen` prints
-  `XYLDARA_LOGIN_READY version=0.7.0 mode=login compositor=labwc user=root
+  `XYLDARA_LOGIN_READY version=1.0.0 mode=login compositor=labwc user=root
   accounts=root,xyldara image=live` (`image=installed` on an installed system,
   where the installer's user is the only account in the picker because root is
-  locked; the login screen hint reads "Developer preview live image" or
+  locked; the login screen hint reads "Stable live image" or
   "Installed system · sign in with your account") / `XYLDARA_LOGIN_FAILED ... user=<selected>` /
   `XYLDARA_LOGIN_SUCCESS ... user=<selected>` in login mode and
-  `XYLDARA_LOCK_ACTIVE version=0.7.0 mode=lock compositor=labwc user=root` /
+  `XYLDARA_LOCK_ACTIVE version=1.0.0 mode=lock compositor=labwc user=root` /
   `XYLDARA_LOCK_FAILED` / `XYLDARA_LOCK_UNLOCKED` in lock mode (stderr and
   kernel log; failures add `XYLDARA_LOGIN_ERROR`/`XYLDARA_LOCK_ERROR ...
   reason=`). `xyldara-xyr` prints `XYR_VERIFY_OK id=... version=...

@@ -1244,7 +1244,7 @@ public:
         display.insert(QStringLiteral("quick_backend"),
                        qEnvironmentVariable("QT_QUICK_BACKEND", QStringLiteral("default")));
         obj.insert(QStringLiteral("display"), display);
-        obj.insert(QStringLiteral("app_version"), QStringLiteral("0.7.0"));
+        obj.insert(QStringLiteral("app_version"), QStringLiteral("1.0.0"));
         return QString::fromUtf8(QJsonDocument(obj).toJson(QJsonDocument::Compact));
     }
 
@@ -2049,7 +2049,7 @@ int main(int argc, char **argv)
     QGuiApplication app(argc, argv);
     app.setApplicationName(QStringLiteral("xyldara-control"));
     app.setApplicationDisplayName(QStringLiteral("Xyldara Control"));
-    app.setApplicationVersion(QStringLiteral("0.7.0"));
+    app.setApplicationVersion(QStringLiteral("1.0.0"));
     app.setOrganizationName(QStringLiteral("YeeYeeDevelopment"));
 
     QFont font(QStringLiteral("DejaVu Sans"));

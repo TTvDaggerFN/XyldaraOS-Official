@@ -99,7 +99,7 @@ Window {
             Text {
                 id: versionText
                 anchors.centerIn: parent
-                text: "0.1.0 Developer Preview"
+                text: "0.1.0 Preview"
                 color: "#AEB6C2"
                 font.family: "DejaVu Sans"
                 font.pixelSize: 11
@@ -317,7 +317,7 @@ Window {
             anchors.right: parent.right
             anchors.rightMargin: 24
             anchors.verticalCenter: parent.verticalCenter
-            text: "Private · XYLDARA OS 0.7.0"
+            text: "Private · XYLDARA OS 1.0.0"
             color: "#6E7783"
             font.family: "DejaVu Sans"
             font.pixelSize: 11

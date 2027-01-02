@@ -108,7 +108,7 @@ xyldara-browser check <URL>        load a page headlessly and report it
 labwc desktop (frame `(139, 82, 1140, 667)`; content origin `(140, 108)` on
 the 1280×800 screen):
 
-- **Header (58 px):** emblem, "Xyldara Browser", the `0.1.0 Developer Preview`
+- **Header (58 px):** emblem, "Xyldara Browser", the `0.1.0 Preview`
   pill, the `Blocked: N` counter, a **Clear** button (content center
   `(824, 29)`, screen `(964, 137)`), and a **Privacy** button (content center
   `(928, 29)`, screen `(1068, 137)`).
@@ -124,7 +124,7 @@ the 1280×800 screen):
 - **Footer (y 516..560):** green/red status line ("Loading …",
   `Loaded "<title>" - private session`, `Could not load …`,
   `Browsing data cleared. The profile stays private.`, or the red address
-  error), and `Private · XYLDARA OS 0.7.0`.
+  error), and `Private · XYLDARA OS 1.0.0`.
 
 The C++ backend exposes `browser.profile`, `browser.blockedCount`,
 `browser.resolveUrl(text)`, `browser.clearData()`, `browser.reportReady(url)`,
@@ -148,8 +148,8 @@ packing the ISO. `qt6-webengine` (Qt WebEngine 6.140.1, Chromium 140) is in
 ## Tests
 
 The QEMU/OVMF test `tests/test-iso-boot.py` has two Browser checks; both
-passed in the 97/97 run (`1640.0 s`, ISO SHA-256
-`f818a6b8a60f6b1606a052f89505b239deacfb5d983eb65e931ebfd7d7dd9c80`):
+passed in the 97/97 run (`1546.3 s`, ISO SHA-256
+`831ee50c8d5ce84f53205c967728da5440246640ec360ad531129d476a6e78b5`):
 
 1. **Browser check (headless engine)** — `xyldara-browser version` and
    `info`/`info --json` report Qt WebEngine 6.140.1 and Chromium
@@ -195,8 +195,8 @@ The window and privacy/about checks use the temporary blocklist
 `/tmp/xyldara-browser-test.conf` (one domain), so the privacy and about
 screenshots show that path and `(1 domains)`; the CLI `info` check confirms
 the shipped `/etc/xyldara/browser/blocklist.conf` has 16 domains. Evidence:
-`docs/test-evidence/linux-iso-boot-0.7.0.json` and
-`docs/test-evidence/linux-iso-boot-0.7.0-serial.log`. A separate local
+`docs/test-evidence/linux-iso-boot-1.0.0.json` and
+`docs/test-evidence/linux-iso-boot-1.0.0-serial.log`. A separate local
 headless smoke test of `check` ran in a proot sandbox before the QEMU run.
 
 ## Limits (0.1)

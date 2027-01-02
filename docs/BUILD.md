@@ -26,7 +26,7 @@ the official Arch repositories:
 Network access is required the first time. Everything stays inside `build/`.
 The script also installs missing tools into an older environment.
 
-## 2. Build the development ISO
+## 2. Build the stable ISO
 
 ```sh
 linux/scripts/build-iso.sh
@@ -70,7 +70,7 @@ the same Arch components (`pacman`, `mkinitcpio`, `mksquashfs`, `mkfs.fat`,
 attached FAT EFI system partition, `EFI/boot.cat`, and an `airootfs.sfs`
 root filesystem.
 
-Output: `build/iso-out/xyldaraos-0.7.0-dev-x86_64.iso` with a `.sha256` file.
+Output: `build/iso-out/xyldaraos-1.0.0-x86_64.iso` with a `.sha256` file.
 `SOURCE_DATE_EPOCH` (default `1767225600`) fixes timestamps and the ISO UUID
 used by the archiso initramfs hook.
 
@@ -88,7 +88,7 @@ The live profile is in `linux/archiso/profile/`:
   replaced them. `hostapd`, `iw`, and `dnsmasq` are only used when
   `xyldara-wifi-sim` is run; nothing is started at boot.
 - `pacman.conf`: package repositories used while installing the live rootfs.
-- `efiboot/`: systemd-boot loader configuration and 0.7.0 boot entry.
+- `efiboot/`: systemd-boot loader configuration and 1.0.0 boot entry.
 - `airootfs/`: overlay with `/etc/os-release`, hostname `xyldara-live`, motd,
   issue, autologin drop-ins, `xyldara-release.service`, `xyldara-hwd.service`,
   `xyldara-splash.service` and their `multi-user.target.wants` symlinks,
@@ -120,14 +120,14 @@ The live profile is in `linux/archiso/profile/`:
 
 ```sh
 source ~/toolchain/env.sh   # provides qemu-system-x86_64 and OVMF_DIR here
-python3 tests/test-iso-boot.py --iso build/iso-out/xyldaraos-0.7.0-dev-x86_64.iso
+python3 tests/test-iso-boot.py --iso build/iso-out/xyldaraos-1.0.0-x86_64.iso
 ```
 
-For the QEMU hardware profile matrix (8 hardware profiles, about 9 minutes):
+For the QEMU hardware profile matrix (8 hardware profiles, about 8 minutes):
 
 ```sh
 source ~/toolchain/env.sh
-python3 tests/test-hw-matrix.py --iso build/iso-out/xyldaraos-0.7.0-dev-x86_64.iso
+python3 tests/test-hw-matrix.py --iso build/iso-out/xyldaraos-1.0.0-x86_64.iso
 ```
 
 `tests/test-hw-matrix.py` boots the same ISO in 8 QEMU hardware profiles
@@ -141,7 +141,7 @@ failed units, DHCP, `XYLDARA_LOGIN_READY`, lockscreen/labwc processes, login
 screen screendump, and clean power-off. Results go to
 `build/hw-matrix-artifacts/` (evidence JSON, per-profile serial logs, login
 screen PPM/PNG) and the evidence JSON is copied to
-`docs/test-evidence/hardware-qemu-matrix-0.7.0.json`. Options: `--profiles
+`docs/test-evidence/hardware-qemu-matrix-1.0.0.json`. Options: `--profiles
 a,b`, `--list`, `--artifacts DIR`; exit codes 0 (all passed), 1 (failed), 2
 (setup error). See [HARDWARE_MATRIX.md](HARDWARE_MATRIX.md).
 
@@ -192,9 +192,9 @@ with `/usr/local/bin/xyldara-wifi-sim` (`mac80211_hwsim` radios + `hostapd` +
 `dnsmasq`); nothing wireless is loaded at boot and real Wi-Fi hardware is
 not used:
 
-1. boot under UEFI/OVMF to systemd with the XYLDARA OS 0.7.0 release marker;
+1. boot under UEFI/OVMF to systemd with the XYLDARA OS 1.0.0 release marker;
 2. serial autologin root shell and `xyldara-welcome` banner;
-3. `/etc/os-release` identifies XYLDARA OS 0.7.0 (Arch base: `ID=xyldara`,
+3. `/etc/os-release` identifies XYLDARA OS 1.0.0 (Arch base: `ID=xyldara`,
    `LOGO=xyldara`, `NAME="XYLDARA OS"`);
 4. Linux kernel + x86_64 userland;
 5. hostname `xyldara-live`, live kernel command line, and the Xyldara tools
@@ -217,7 +217,7 @@ not used:
 9. login screen: `xyldara-lockscreen --login` runs under the greeter's labwc,
    `XYLDARA_LOGIN_READY` is in the journal with `user=root`,
    `accounts=root,xyldara`, and `image=live` (the session picker lists `root`
-   and `xyldara`, and the hint reads "Developer preview live image"),
+   and `xyldara`, and the hint reads "Stable live image"),
    `xyldara-shell` is not running, and the 1280x800 screendump shows the login
    UI with the `root` chip selected, the `xyldara` chip next to it, and the
    password field focused (red ring, lit=55.56%, accent=0.36%, saved as
@@ -244,8 +244,8 @@ not used:
     `XDG_RUNTIME_DIR=/run/user/1000` (owned by `xyldara`, mode 700; the
     session D-Bus is `unix:path=/run/user/1000/bus` and
     `LIBSEAT_BACKEND=seatd`; `seatd.service` is active); the xyldara desktop
-    renders (1280x800, lit=30.60%, saved as `xyldara-desktop-xyldara.png`) and the
-    `XYLDARA_SHELL_READY version=0.7.0` marker is in the `xyldara-shell`
+    renders (1280x800, lit=30.70%, saved as `xyldara-desktop-xyldara.png`) and the
+    `XYLDARA_SHELL_READY version=1.0.0` marker is in the `xyldara-shell`
     journal;
 13. per-user Settings in the xyldara session: `xyldara-control --system-json` as
     `xyldara` reports `"perUser": true` (keyboard `us`, proxy empty, time zone
@@ -301,11 +301,11 @@ not used:
     click on the `root` chip selects root and focuses the password field,
     a click on the field plus `root`/`xyldara` succeeds
     (`XYLDARA_LOGIN_SUCCESS ... user=root`), `xyldara-session` starts as root
-    (`XYLDARA_SESSION_START version=0.7.0 compositor=labwc shell=xyldara-shell
+    (`XYLDARA_SESSION_START version=1.0.0 compositor=labwc shell=xyldara-shell
     user=root`), the greeter exits, and `xyldara-shell` runs as `root`;
 16. `labwc` and `xyldara-shell` are running with `WAYLAND_DISPLAY`,
     `XDG_SESSION_TYPE=wayland`, `QT_QPA_PLATFORM=wayland`,
-    `QT_QUICK_BACKEND=software`, and the `XYLDARA_SHELL_READY version=0.7.0`
+    `QT_QUICK_BACKEND=software`, and the `XYLDARA_SHELL_READY version=1.0.0`
     journal marker;
 17. `pipewire` and `wireplumber` processes are running (`xyldara-session` waits
     for the PipeWire socket before starting WirePlumber);
@@ -316,7 +316,7 @@ not used:
     (device down, no IPv4), connect (DHCP back), Wi-Fi radio off and on;
 20. a 1280x800 QMP screendump of the rendered desktop (lit/accent/bright pixel
     thresholds), saved as `xyldara-desktop.png`;
-21. F10 opens the Start launcher (lit pixels 30.60% → 46.17%), saved as
+21. F10 opens the Start launcher (lit pixels 30.70% → 46.28%), saved as
     `xyldara-start-panel.png`;
 22. Enter in the launcher starts `xyldara-control`; the window renders over
     labwc with the Wayland env and a screen diff of 31.7% vs the desktop,
@@ -904,9 +904,9 @@ not used:
 Artifacts go to `build/iso-test-artifacts/` (serial log, JSON results, PPM/PNG
 screenshots).
 
-### Recorded result (2027-01-01, 0.7.0 with Xyldara Runtime, Store, Browser, Defender, AI, Performance, Security, Recovery, and Installer previews)
+### Recorded result (2027-01-02, 1.0.0 with Xyldara Runtime, Store, Browser, Defender, AI, Performance, Security, Recovery, and Installer previews)
 
-- `tests/test-iso-boot.py`: **97/97 checks passed in 1640.0 s** with KVM and
+- `tests/test-iso-boot.py`: **97/97 checks passed in 1546.3 s** with KVM and
   OVMF, Linux 7.3.11-arch1-2 x86_64, hostname `xyldara-live`, ISO label/UUID
   `2026-01-01-00-00-00-00`, desktop 1280x800, `compositor=labwc`,
   `shell=xyldara-shell`, `platform=wayland`, Qt Quick software backend.
@@ -933,8 +933,8 @@ screenshots).
   has `HOME=/home/xyldara`, `USER=xyldara`, `LOGNAME=xyldara`,
   `XDG_RUNTIME_DIR=/run/user/1000` (owned by `xyldara`, mode 700), the session
   bus `unix:path=/run/user/1000/bus`, and `LIBSEAT_BACKEND=seatd`; the
-  `xyldara-shell` journal carries `XYLDARA_SHELL_READY version=0.7.0`, and the
-  xyldara desktop renders (lit=30.60%, accent=0.30%, saved as
+  `xyldara-shell` journal carries `XYLDARA_SHELL_READY version=1.0.0`, and the
+  xyldara desktop renders (lit=30.70%, accent=0.30%, saved as
   `xyldara-desktop-xyldara.png`).
 - Per-user settings as `xyldara`: `xyldara-control --system-json` as `xyldara` reports
   `"perUser": true` (keyboard `us`, proxy empty, time zone `UTC`), and
@@ -1303,7 +1303,7 @@ screenshots).
 - Hardware test kit: `getty@tty2.service` is active. Running
   `/usr/local/bin/xyldara-hw-report --tone /tmp/xyldara-hw-kit` from the serial shell
   with the desktop session up exits 0 and writes
-  `/tmp/xyldara-hw-kit/xyldara-hw-report-20261231-013218/`: `report.md` (27,628
+  `/tmp/xyldara-hw-kit/xyldara-hw-report-20270102-001513/`: `report.md` (28,353
   characters, all 18 sections; saved in the artifacts as
   `hardware-kit-report.md`), `hardware.json`, and 23 files in `logs/`.
   `hardware.json` parses as `xyldara-hwd` JSON (schema 1, vendor `QEMU`, product
@@ -1315,7 +1315,7 @@ screenshots).
   (`card1-Virtual-1`). The container audio device has no output
   (`-audiodev none`), so the tone was not audible in QEMU; the command exit
   code and the report were checked. A copy of the report is in
-  `docs/test-evidence/hardware/qemu-0.7.0-sample-report.md`.
+  `docs/test-evidence/hardware/qemu-1.0.0-sample-report.md`.
 - Restart: a click on **Power** in the dock opens the Power panel (saved as
   `xyldara-power-panel-restart.png`) and a click on **Restart** runs
   `systemctl reboot`. Within 5.1 s the serial console shows "Reached target
@@ -1561,14 +1561,14 @@ screenshots).
   0.2.0 Python backend (`xyai`, `xyldara_ai/`, `os_integration.py`), and
   `python` (`/usr/bin/python3`).
   Xyldara AI OS integration CLI: Xyldara AI 0.2.0 backend installed (Python 3
-  standard library); status reports XYLDARA OS 0.7.0, kernel, 2 CPUs,
+  standard library); status reports XYLDARA OS 1.0.0, kernel, 2 CPUs,
   memory/disk, root console session, xyldara-hwd report present, local-only
   offline provider, 5 read-only tools; offline answers: math '17 * 23 = 391'
   (calculate), system facts (get_os_status), UTC time (get_current_time), text
   count (count_text), capability guard and no-model fallback; xyldara user
   math '6 * 7 = 42' and system info; usage errors exit 2
   Xyldara AI window (frame (139, 82, 1140, 667), Qt Quick): ready (offline, 5
-  tools, XYLDARA OS 0.7.0 facts, green status 1150); System info (screen
+  tools, XYLDARA OS 1.0.0 facts, green status 1150); System info (screen
   583,502) answered with OS and hardware facts (green 894, diff 12.3%); 17 *
   23 (889,502) answered '17 * 23 = 391' (green 689, diff 10.1%); typed 'tell
   me a joke about cats' + Ask (1068,546) gave the honest no-local-model answer
@@ -1579,18 +1579,18 @@ screenshots).
   binary, the `yee-perf` alias, `xyldara-perf.desktop`, and QML under
   `/usr/share/xyldara/perf/`; the Defender integrity baseline still covers
   29 files (including the performance binary and `main.qml`).
-  Xyldara Performance CLI: boot kernel 2.9 s + userspace 11.7 s = 14.6 s
-  (graphical target 11.7 s, slowest dev-sr0.device 5.122 s); 2 CPUs, 1447 MiB
-  RAM, load1 0.2; 8 benchmarks within thresholds in 202.7 ms: CPU integer
-  351.8 Mops/s, CPU float 2150.0 Mflop/s, memory copy 10630.3 MiB/s, tmpfs
-  write 1966.1 MiB/s, tmpfs read 3278.9 MiB/s, ISO image read 9245.2 MiB/s,
-  process spawn 3.1 ms, app start 20.9 ms; non-root xyldara report ok; /tmp
+  Xyldara Performance CLI: boot kernel 2.8 s + userspace 13.3 s = 16.1 s
+  (graphical target 13.3 s, slowest dev-sr0.device 4.398 s); 2 CPUs, 1447 MiB
+  RAM, load1 0.2; 8 benchmarks within thresholds in 179.2 ms: CPU integer
+  426.0 Mops/s, CPU float 2621.1 Mflop/s, memory copy 9809.8 MiB/s, tmpfs
+  write 2561.4 MiB/s, tmpfs read 7569.0 MiB/s, ISO image read 9266.4 MiB/s,
+  process spawn 2.0 ms, app start 22.5 ms; non-root xyldara report ok; /tmp
   clean; usage errors exit 2
   Xyldara Performance window (frame (139, 82, 1140, 667), Qt Quick): ready
-  (boot total and system facts, 8 benchmark rows pending, green status 982,
+  (boot total and system facts, 8 benchmark rows pending, green status 973,
   diff 25.6% vs desktop); Run benchmarks (screen 602,531) filled all 8 rows
-  with OK badges (badge pixels changed 6710, value pixels changed 2955,
-  history rows pixels changed 365, green status 1356, diff 2.1% vs initial);
+  with OK badges (badge pixels changed 6710, value pixels changed 2904,
+  history rows pixels changed 365, green status 1347, diff 2.1% vs initial);
   Alt+F4 closed the window and returned to the desktop (diff 0.0%)
   Xyldara Performance 0.2 benchmark history: the window run saved entry 1
   (source window, 8/8 passed); bench --json saved entry 2 (source cli, 8/8
@@ -1607,13 +1607,13 @@ screenshots).
   `xyldara-security-audit.timer`, and the build checks the enabled timer
   symlink in `timers.target.wants`; the Defender integrity baseline still
   covers 29 files (including the security binary and `main.qml`).
-  Xyldara Security CLI: 14 checks passed in 14 ms on 2 login accounts (UID 0:
+  Xyldara Security CLI: 14 checks passed in 13.3 ms on 2 login accounts (UID 0:
   root), 15 SUID/SGID binaries, 3 trusted keys: yescrypt, shadow mode 600,
   root, 0 files, mode 700, xyldara, kernel value 2/value 1/value 1, listeners
   2 non-loopback (5355), no sshd binary; non-root report: 12 passed, 2 shadow
   checks failed (rc 4); usage errors exit 2
   Xyldara Security window (frame (139, 82, 1140, 667), Qt Quick): ready
-  (system facts, 14 check rows pending, green status 861, diff 26.4% vs
+  (system facts, 14 check rows pending, green status 861, diff 26.3% vs
   desktop); Run audit (screen 602,553) passed all 14 checks with PASS badges
   (badge pixels changed 13394, detail pixels changed 2820, history rows pixels
   changed 336, green status 603, diff 2.5% vs initial); Alt+F4 closed the
@@ -1634,8 +1634,8 @@ screenshots).
   `02-xyldara-recovery.conf` (`xyldara.recovery=1`), and the
   `.bash_profile` recovery console hook; the Defender integrity baseline
   now covers 29 files (including the recovery binary).
-  Xyldara Recovery CLI: 10 checks passed in 29.5 ms in normal mode (overlay on
-  squashfs, 1069 MiB available, 13 binaries, 4 files, 3 public keys, 3 rules,
+  Xyldara Recovery CLI: 10 checks passed in 35 ms in normal mode (overlay on
+  squashfs, 1071 MiB available, 13 binaries, 4 files, 3 public keys, 3 rules,
   29 files, 29 files verified, kptr_restrict=1, 3 units enabled); boot entry
   02-xyldara-recovery.conf present on the ISO; export wrote 2 files; non-root
   xyldara diagnose 10/10; usage errors exit 2 and a non-root export to /root
@@ -1646,8 +1646,8 @@ screenshots).
   mode=recovery=True; diagnose 10/10 (boot_mode='recovery', rc 0)=True; no
   desktop processes and 1 recovery console process=True; journal
   XYLDARA_RECOVERY_CONSOLE_READY=True; tty1 recovery console screendump
-  (bright pixels 10907, diff 100.0% vs desktop)=True; choice '2' + Enter
-  changed 34353 pixels=True; serial poweroff exit 0 in 2.2 s=True
+  (bright pixels 10891, diff 100.0% vs desktop)=True; choice '2' + Enter
+  changed 33884 pixels=True; serial poweroff exit 0 in 1.6 s=True
 - Xyldara Installer 0.1 (three checks, CLI, window, and installed boot): the
   build log builds `xyldara-installer`; the ISO ships the binary, the
   `yee-installer` alias, the desktop entry `xyldara-installer.desktop`, and
@@ -1673,23 +1673,23 @@ screenshots).
   name and password fields (red Erase and install button pixels 7251, diff
   38.2%, no START marker); Cancel returned to the plan (diff 0.5%, no START
   marker); typed user 'alice' and password (field pixels changed 2340);
-  Erase and install ran 13/13 steps in 87.4 s (footer green 2144, step
+  Erase and install ran 13/13 steps in 79.5 s (footer green 2144, step
   pixels changed 5035, footer pixels changed 4359); install.json root UUID
-  fafd2f17-32e0-4622-912a-d6752459cbc0, ESP UUID 000C-72D1, user 'alice',
+  2f6de155-35f4-4d12-a49b-a2e64aff950a, ESP UUID E332-92D3, user 'alice',
   preview_credentials=False; on-disk check: /dev/vda2 ext4 hostname
   xyldara, user alice with password hash and six groups, home 1000/700,
   root locked, preview account and home gone, wheel sudoers, fstab UUID
   root+ESP, archiso hook config removed, new machine-id, initramfs +
   systemd-boot + kernel on the ESP, manifest present; Alt+F4 closed the
   window and returned to the desktop (diff 0.0%). The report JSON is
-  `docs/test-evidence/installer-0.7.0.json` (13/13 steps, duration_ms
-  87413.2, step `user` 1.3 s).
+  `docs/test-evidence/installer-1.0.0.json` (13/13 steps, duration_ms
+  79495.8, step `user` 0.6 s).
   installed disk boot (no ISO, fresh OVMF variables, systemd-boot from the
   ESP): boot marker=True, banner=True, serial shell=True, cmdline root=UUID
   (no archisobasedir, no recovery) + /dev/vda2 ext4 + /efi vfat + hostname
   xyldara + new machine-id + no /run/archiso=True (cmdline
   'initrd=\\xyldara\\initramfs-linux.img
-  root=UUID=fafd2f17-32e0-4622-912a-d6752459cbc0 rw console=tty0
+  root=UUID=2f6de155-35f4-4d12-a49b-a2e64aff950a rw console=tty0
   console=ttyS0,115200 quiet loglevel=3'); install.json=True; account alice
   password set, uid 1000, groups alice/audio/input/render/seat/video/wheel,
   home 1000 700, root locked, preview account xyldara + /home/xyldara
@@ -1698,311 +1698,311 @@ screenshots).
   services getty/hwd/NetworkManager/resolved/seatd/security timer active,
   failed units=0=True; login screen image label='installed', picker
   accounts='alice' (installed, not live; preview accounts gone)=True; tty1
-  login screen bright pixels 11760, diff 55.1% vs live desktop=True; serial
-  poweroff exit 0 in 2.2 s=True
-- Desktop: `xyldara-desktop.png` lit=30.60%, accent=0.30%, bright=2.27%; F10
-  Start launcher lit 30.60% → 46.17%; Enter opens Settings (diff 31.7% vs
+  login screen bright pixels 12010, diff 55.1% vs live desktop=True; serial
+  poweroff exit 0 in 1.4 s=True
+- Desktop: `xyldara-desktop.png` lit=30.70%, accent=0.30%, bright=2.38%; F10
+  Start launcher lit 30.70% → 46.28%; Enter opens Settings (diff 31.7% vs
   desktop); Down, Down switches to the Network pane (diff 17.8% vs System);
   Alt+F4 restores the desktop (diff 0.0%); Super+E opens Files (diff 14.0%).
-- ISO: `xyldaraos-0.7.0-dev-x86_64.iso`, 1,358,579,712 bytes (1.27 GiB),
-  SHA-256 `f818a6b8a60f6b1606a052f89505b239deacfb5d983eb65e931ebfd7d7dd9c80`.
-- Viewed screenshots: `docs/screenshots/xyldara-login-0.7.0.png`,
-  `xyldara-login-unfocused-0.7.0.png` (grey field ring), `xyldara-login-focused-0.7.0.png`
-  (red focus ring), `xyldara-login-error-0.7.0.png`, `xyldara-login-xyldara-0.7.0.png`
+- ISO: `xyldaraos-1.0.0-x86_64.iso`, 1,358,579,712 bytes (1.27 GiB),
+  SHA-256 `831ee50c8d5ce84f53205c967728da5440246640ec360ad531129d476a6e78b5`.
+- Viewed screenshots: `docs/screenshots/xyldara-login-1.0.0.png`,
+  `xyldara-login-unfocused-1.0.0.png` (grey field ring), `xyldara-login-focused-1.0.0.png`
+  (red focus ring), `xyldara-login-error-1.0.0.png`, `xyldara-login-xyldara-1.0.0.png`
   (session picker with the `xyldara` chip selected and avatar X),
-  `xyldara-login-xyldara-error-0.7.0.png` (root's password rejected for xyldara),
-  `xyldara-desktop-xyldara-0.7.0.png` (desktop rendered by the `xyldara` session, top
-  bar clock in 24-hour format), `xyldara-control-xyldara-system-0.7.0.png` (System
-  pane opened as `xyldara`), `xyldara-control-xyldara-keyboard-0.7.0.png` (KEYBOARD
+  `xyldara-login-xyldara-error-1.0.0.png` (root's password rejected for xyldara),
+  `xyldara-desktop-xyldara-1.0.0.png` (desktop rendered by the `xyldara` session, top
+  bar clock in 24-hour format), `xyldara-control-xyldara-system-1.0.0.png` (System
+  pane opened as `xyldara`), `xyldara-control-xyldara-keyboard-1.0.0.png` (KEYBOARD
   summary `de`, Deutsch chip highlighted, green `Keyboard layout set to
   Deutsch. It applies to new sessions of this user.`),
-  `xyldara-control-xyldara-proxy-0.7.0.png` (NETWORK PROXY `http://proxy.lab:8080`,
+  `xyldara-control-xyldara-proxy-1.0.0.png` (NETWORK PROXY `http://proxy.lab:8080`,
   green `Proxy set to http://proxy.lab:8080. It applies to new sessions of
-  this user.`), `xyldara-control-xyldara-clock-0.7.0.png` (Display pane TOP BAR
+  this user.`), `xyldara-control-xyldara-clock-1.0.0.png` (Display pane TOP BAR
   CLOCK with 24-hour clock: Off, top bar at `1:17 AM`, green `Display
-  settings changed.`), `xyldara-desktop-xyldara-after-settings-0.7.0.png` (xyldara
+  settings changed.`), `xyldara-desktop-xyldara-after-settings-1.0.0.png` (xyldara
   desktop after Alt+F4, top bar clock `1:17 AM`),
-  `xyldara-login-returned-0.7.0.png` (login screen back after the first xyldara
-  session ended), `xyldara-login-xyldara-second-0.7.0.png` (login screen with the
+  `xyldara-login-returned-1.0.0.png` (login screen back after the first xyldara
+  session ended), `xyldara-login-xyldara-second-1.0.0.png` (login screen with the
   `xyldara` chip selected again for the second xyldara sign-in),
-  `xyldara-desktop-xyldara-peruser-0.7.0.png` (second xyldara session desktop, top bar
-  clock `1:18 AM`), `xyldara-desktop-0.7.0.png`,
-  `xyldara-start-panel-0.7.0.png`, `xyldara-start-panel-mouse-0.7.0.png`,
-  `xyldara-control-0.7.0.png`, `xyldara-control-network-0.7.0.png` (NetworkManager
+  `xyldara-desktop-xyldara-peruser-1.0.0.png` (second xyldara session desktop, top bar
+  clock `1:18 AM`), `xyldara-desktop-1.0.0.png`,
+  `xyldara-start-panel-1.0.0.png`, `xyldara-start-panel-mouse-1.0.0.png`,
+  `xyldara-control-1.0.0.png`, `xyldara-control-network-1.0.0.png` (NetworkManager
   status, `enp0s2` card with full MAC, Disconnect, Wi-Fi radio and Scan
-  controls), `xyldara-control-network-disconnected-0.7.0.png` (Connect button
-  and result message), `xyldara-control-network-wifi-off-0.7.0.png` (Turn Wi-Fi
-  on), `xyldara-files-0.7.0.png`,
-  `xyldara-files-lab-0.7.0.png` (`/root/lab` with `notes.txt` selected and the
-  text preview), `xyldara-files-rename-dialog-0.7.0.png` (Rename dialog with
-  `renamed.txt` typed), `xyldara-files-renamed-0.7.0.png` (renamed list, green
-  `Renamed notes.txt to renamed.txt`), `xyldara-files-copy-dialog-0.7.0.png`
-  (Copy dialog with `/root/lab/docs`), `xyldara-files-copied-file-0.7.0.png`
+  controls), `xyldara-control-network-disconnected-1.0.0.png` (Connect button
+  and result message), `xyldara-control-network-wifi-off-1.0.0.png` (Turn Wi-Fi
+  on), `xyldara-files-1.0.0.png`,
+  `xyldara-files-lab-1.0.0.png` (`/root/lab` with `notes.txt` selected and the
+  text preview), `xyldara-files-rename-dialog-1.0.0.png` (Rename dialog with
+  `renamed.txt` typed), `xyldara-files-renamed-1.0.0.png` (renamed list, green
+  `Renamed notes.txt to renamed.txt`), `xyldara-files-copy-dialog-1.0.0.png`
+  (Copy dialog with `/root/lab/docs`), `xyldara-files-copied-file-1.0.0.png`
   (green `Copied renamed.txt to /root/lab/docs`),
-  `xyldara-files-copied-folder-0.7.0.png` (green `Copied docs to /root`),
-  `xyldara-files-move-dialog-0.7.0.png` (Move dialog with `/root/lab/docs`),
-  `xyldara-files-moved-0.7.0.png` (3 items, green `Moved draft.txt to
-  /root/lab/docs`), `xyldara-files-delete-dialog-0.7.0.png` (confirmation for
-  `temp.txt`), `xyldara-files-deleted-0.7.0.png` (2 items, green `Deleted
-  temp.txt`), `xyldara-files-rubber-band-0.7.0.png` (rubber band over
+  `xyldara-files-copied-folder-1.0.0.png` (green `Copied docs to /root`),
+  `xyldara-files-move-dialog-1.0.0.png` (Move dialog with `/root/lab/docs`),
+  `xyldara-files-moved-1.0.0.png` (3 items, green `Moved draft.txt to
+  /root/lab/docs`), `xyldara-files-delete-dialog-1.0.0.png` (confirmation for
+  `temp.txt`), `xyldara-files-deleted-1.0.0.png` (2 items, green `Deleted
+  temp.txt`), `xyldara-files-rubber-band-1.0.0.png` (rubber band over
   `renamed.txt` and `trashme.txt` while dragging from the empty list area),
-  `xyldara-files-rubber-trash-0.7.0.png` (green `Moved 2 items to Trash`, only
-  `docs` left), `xyldara-files-drag-replace-dialog-0.7.0.png` (Replace prompt
-  opened by the drop on `docs`), `xyldara-files-drag-replaced-0.7.0.png` (green
+  `xyldara-files-rubber-trash-1.0.0.png` (green `Moved 2 items to Trash`, only
+  `docs` left), `xyldara-files-drag-replace-dialog-1.0.0.png` (Replace prompt
+  opened by the drop on `docs`), `xyldara-files-drag-replaced-1.0.0.png` (green
   `Replaced renamed.txt in /root/lab/docs`),
-  `xyldara-files-drag-replace-undo-0.7.0.png` (green `Undid replace of
-  renamed.txt.`, 3 items), `xyldara-files-delete-undo-dialog-0.7.0.png`
+  `xyldara-files-drag-replace-undo-1.0.0.png` (green `Undid replace of
+  renamed.txt.`, 3 items), `xyldara-files-delete-undo-dialog-1.0.0.png`
   (`Delete "trashme.txt"? You can restore it with Undo.`),
-  `xyldara-files-delete-undo-done-0.7.0.png` (green `Deleted trashme.txt`,
-  2 items), `xyldara-files-undo-delete-0.7.0.png` (green `Undid delete of
+  `xyldara-files-delete-undo-done-1.0.0.png` (green `Deleted trashme.txt`,
+  2 items), `xyldara-files-undo-delete-1.0.0.png` (green `Undid delete of
   trashme.txt.`, 3 items with `trashme.txt` selected and its preview),
-  `xyldara-files-new-folder-dialog-0.7.0.png` (New folder dialog with `Folder
+  `xyldara-files-new-folder-dialog-1.0.0.png` (New folder dialog with `Folder
   name in "/root/lab"`, empty name field, Cancel and red Create),
-  `xyldara-files-new-folder-0.7.0.png` (4 items with `projects` selected, folder
+  `xyldara-files-new-folder-1.0.0.png` (4 items with `projects` selected, folder
   preview, green `Created folder projects`),
-  `xyldara-files-new-folder-undo-0.7.0.png` (green `Undid new folder of
-  projects.`, 3 items), `xyldara-files-search-0.7.0.png` (header search box with
+  `xyldara-files-new-folder-undo-1.0.0.png` (green `Undid new folder of
+  projects.`, 3 items), `xyldara-files-search-1.0.0.png` (header search box with
   `inner`, SEARCH RESULTS, one row `inner.txt` with `/root/lab/docs`, green
   `Found 1 item matching "inner" in /root/lab`),
-  `xyldara-files-search-preview-0.7.0.png` (`inner.txt` selected with the `inside
-  docs` preview), `xyldara-files-search-revealed-0.7.0.png` (`/root/lab/docs`
+  `xyldara-files-search-preview-1.0.0.png` (`inner.txt` selected with the `inside
+  docs` preview), `xyldara-files-search-revealed-1.0.0.png` (`/root/lab/docs`
   opened with `inner.txt` selected and the search box cleared),
-  `xyldara-lockscreen-0.7.0.png`,
-  `xyldara-lockscreen-error-0.7.0.png`, `xyldara-lockscreen-power-0.7.0.png`,
-  `xyldara-lockscreen-unfocused-0.7.0.png`,
-  `xyldara-power-panel-poweroff-0.7.0.png` (Power panel with the red Power off
-  button, captured just before the click), `xyldara-power-panel-restart-0.7.0.png`,
-  `xyldara-control-maximized-0.7.0.png` (titlebar buttons at the top right of
-  the filled area), `xyldara-control-minimized-0.7.0.png` (desktop, window
-  hidden), `xyldara-control-moved-0.7.0.png`, `xyldara-control-resized-0.7.0.png`,
-  `xyldara-control-titlebar-close-0.7.0.png` (desktop after the Close click),
-  `xyldara-control-snap-base-0.7.0.png` (Settings reopened with Super+Return at
-  its centered frame), `xyldara-control-snap-right-0.7.0.png` (snapped to the
-  right half of the usable area), `xyldara-control-snap-unsnapped-0.7.0.png`
-  (centered again after the unsnap drag), `xyldara-control-snap-left-0.7.0.png`
-  (snapped to the left half), `xyldara-control-snap-corner-0.7.0.png`
-  (snapped to the top-left quarter), `xyldara-control-snap-top-0.7.0.png`
-  (maximized by the top-edge drag), `xyldara-control-snap-restored-0.7.0.png`
+  `xyldara-lockscreen-1.0.0.png`,
+  `xyldara-lockscreen-error-1.0.0.png`, `xyldara-lockscreen-power-1.0.0.png`,
+  `xyldara-lockscreen-unfocused-1.0.0.png`,
+  `xyldara-power-panel-poweroff-1.0.0.png` (Power panel with the red Power off
+  button, captured just before the click), `xyldara-power-panel-restart-1.0.0.png`,
+  `xyldara-control-maximized-1.0.0.png` (titlebar buttons at the top right of
+  the filled area), `xyldara-control-minimized-1.0.0.png` (desktop, window
+  hidden), `xyldara-control-moved-1.0.0.png`, `xyldara-control-resized-1.0.0.png`,
+  `xyldara-control-titlebar-close-1.0.0.png` (desktop after the Close click),
+  `xyldara-control-snap-base-1.0.0.png` (Settings reopened with Super+Return at
+  its centered frame), `xyldara-control-snap-right-1.0.0.png` (snapped to the
+  right half of the usable area), `xyldara-control-snap-unsnapped-1.0.0.png`
+  (centered again after the unsnap drag), `xyldara-control-snap-left-1.0.0.png`
+  (snapped to the left half), `xyldara-control-snap-corner-1.0.0.png`
+  (snapped to the top-left quarter), `xyldara-control-snap-top-1.0.0.png`
+  (maximized by the top-edge drag), `xyldara-control-snap-restored-1.0.0.png`
   (restored with the maximize button, pointer on it),
-  `xyldara-control-corner-resized-0.7.0.png` (after the bottom-right corner
-  drag), and `xyldara-control-corner-resized-tl-0.7.0.png` (after the
+  `xyldara-control-corner-resized-1.0.0.png` (after the bottom-right corner
+  drag), and `xyldara-control-corner-resized-tl-1.0.0.png` (after the
   top-left corner drag),
-  `xyldara-login-restarted-0.7.0.png` (login screen after Restart),
-  `xyldara-desktop-restarted-0.7.0.png` (desktop after the second sign-in),
-  `xyldara-control-wifi-list-0.7.0.png` (Network pane with only the managed
+  `xyldara-login-restarted-1.0.0.png` (login screen after Restart),
+  `xyldara-desktop-restarted-1.0.0.png` (desktop after the second sign-in),
+  `xyldara-control-wifi-list-1.0.0.png` (Network pane with only the managed
   `enp0s2` and `wlan0` cards and the simulated `Xyldara-Lab` network listed),
-  `xyldara-control-wifi-scan-0.7.0.png` (green "Wi-Fi scan complete." bar),
-  `xyldara-control-wifi-scrolled-0.7.0.png` (pane scrolled with the mouse
-  wheel), `xyldara-control-wifi-join-0.7.0.png` (join form with password
-  field, red Connect and Cancel), `xyldara-control-wifi-join-failed-0.7.0.png`
+  `xyldara-control-wifi-scan-1.0.0.png` (green "Wi-Fi scan complete." bar),
+  `xyldara-control-wifi-scrolled-1.0.0.png` (pane scrolled with the mouse
+  wheel), `xyldara-control-wifi-join-1.0.0.png` (join form with password
+  field, red Connect and Cancel), `xyldara-control-wifi-join-failed-1.0.0.png`
   (red error bar for the wrong password), and
-  `xyldara-control-wifi-joined-0.7.0.png` (green joined message, `wlan0`
-  connected with IPv4 `192.168.60.18/24`), `xyldara-control-audio-pane-0.7.0.png`
+  `xyldara-control-wifi-joined-1.0.0.png` (green joined message, `wlan0`
+  connected with IPv4 `192.168.60.18/24`), `xyldara-control-audio-pane-1.0.0.png`
   (Audio pane with the volume card: 40%, green meter, Volume down, Volume up,
   Mute, and the OUTPUT DEVICES list with the one built-in sink and its green
-  Default badge), `xyldara-control-audio-volume-down-0.7.0.png` (35%, shorter meter,
-  "Volume lowered by 5%."), `xyldara-control-audio-volume-up-0.7.0.png` (40%
-  again), `xyldara-control-audio-muted-0.7.0.png` (red "Muted", grey meter, red
-  **Unmute** button), `xyldara-control-audio-unmuted-0.7.0.png` (40%, green
-  meter, **Mute** button again), `xyldara-control-system-0.7.0.png` (System
+  Default badge), `xyldara-control-audio-volume-down-1.0.0.png` (35%, shorter meter,
+  "Volume lowered by 5%."), `xyldara-control-audio-volume-up-1.0.0.png` (40%
+  again), `xyldara-control-audio-muted-1.0.0.png` (red "Muted", grey meter, red
+  **Unmute** button), `xyldara-control-audio-unmuted-1.0.0.png` (40%, green
+  meter, **Mute** button again), `xyldara-control-system-1.0.0.png` (System
   pane opened with the sidebar click: red selection bar, **COMPUTER NAME**,
   **REGIONAL**, and **KEYBOARD** cards (`UTC · C.UTF-8`, five TIME ZONE chips
   with America/Chicago, LANGUAGE chips, `us` with English (US) and Deutsch
   chips), OS, kernel 7.3.11, hostname `xyldara-live`, x86_64, QEMU machine),
-  `xyldara-control-hardware-0.7.0.png`
+  `xyldara-control-hardware-1.0.0.png`
   (Hardware pane: Intel Xeon E-2386G with 2 logical cores, 1.41 GiB memory,
   virtio GPU, `/dev/sr0`, firmware and microcode), and
-  `xyldara-control-display-0.7.0.png` (Display pane: the **SCREEN** card with
+  `xyldara-control-display-1.0.0.png` (Display pane: the **SCREEN** card with
   `Virtual-1 · 1280 × 800 · scale 100%`, 22 resolution chips with
   1280 × 800 highlighted, the 100% and 75% scale buttons, and the **TOP BAR
   CLOCK** card with 24-hour clock: On and Seconds: Off; the fact rows scroll
-  below them), `xyldara-control-audio-refresh-0.7.0.png` (Audio
+  below them), `xyldara-control-audio-refresh-1.0.0.png` (Audio
   pane after the Refresh click: 25% and a shorter green meter),
-  `xyldara-control-audio-f5-before-0.7.0.png` (Audio pane at 40% while `wpctl`
-  is already at 0.25, before the F5 key), `xyldara-control-audio-f5-0.7.0.png`
+  `xyldara-control-audio-f5-before-1.0.0.png` (Audio pane at 40% while `wpctl`
+  is already at 0.25, before the F5 key), `xyldara-control-audio-f5-1.0.0.png`
   (Audio pane after F5: 25%, shorter green meter, new "Updated" time,
-  pointer still over Refresh), and `xyldara-control-audio-f5-restored-0.7.0.png`
+  pointer still over Refresh), and `xyldara-control-audio-f5-restored-1.0.0.png`
   (40% and the full green meter after the second F5),
-  `xyldara-control-audio-outputs-0.7.0.png` (OUTPUT DEVICES list with two
+  `xyldara-control-audio-outputs-1.0.0.png` (OUTPUT DEVICES list with two
   outputs: Built-in Audio Analog Stereo with the green Default badge and
-  Xyldara Lab Output below it), `xyldara-control-audio-output-picked-0.7.0.png`
+  Xyldara Lab Output below it), `xyldara-control-audio-output-picked-1.0.0.png`
   (after the click on Xyldara Lab Output: 100%, "Default output changed.",
   Default badge on the lab row), and
-  `xyldara-control-audio-output-back-0.7.0.png` (after the click on the built-in
+  `xyldara-control-audio-output-back-1.0.0.png` (after the click on the built-in
   row: 40% and the Default badge back on Built-in Audio Analog Stereo),
-  `xyldara-start-panel-search-0.7.0.png` (Start launcher with `fil` typed and
-  the single Xyldara Files row), `xyldara-files-from-search-0.7.0.png` (Xyldara
-  Files opened from the search result), `xyldara-files-trash-0.7.0.png` (green
+  `xyldara-start-panel-search-1.0.0.png` (Start launcher with `fil` typed and
+  the single Xyldara Files row), `xyldara-files-from-search-1.0.0.png` (Xyldara
+  Files opened from the search result), `xyldara-files-trash-1.0.0.png` (green
   `Moved trashme.txt to Trash` and the red Trash/Undo toolbar buttons),
-  `xyldara-files-undo-trash-0.7.0.png` (file back on disk after Undo),
-  `xyldara-files-replace-dialog-0.7.0.png` (`Replace existing item? A file named
+  `xyldara-files-undo-trash-1.0.0.png` (file back on disk after Undo),
+  `xyldara-files-replace-dialog-1.0.0.png` (`Replace existing item? A file named
   renamed.txt already exists in that folder. Replace it?` with Cancel and a
-  red Replace button), `xyldara-files-replaced-0.7.0.png` (after Replace: green
-  status), `xyldara-files-undo-replace-0.7.0.png` (after Ctrl+Z: the old copy is
-  back), `xyldara-files-dragged-0.7.0.png` (green `Moved undo.txt to
+  red Replace button), `xyldara-files-replaced-1.0.0.png` (after Replace: green
+  status), `xyldara-files-undo-replace-1.0.0.png` (after Ctrl+Z: the old copy is
+  back), `xyldara-files-dragged-1.0.0.png` (green `Moved undo.txt to
   /root/lab/docs` and the docs row highlighted as the drop target),
-  `xyldara-control-audio-input-0.7.0.png` (INPUT VOLUME card: 100%, green
-  meter, Volume down, Volume up, Mute), `xyldara-control-audio-input-muted-0.7.0.png`
+  `xyldara-control-audio-input-1.0.0.png` (INPUT VOLUME card: 100%, green
+  meter, Volume down, Volume up, Mute), `xyldara-control-audio-input-muted-1.0.0.png`
   (red "Muted", grey meter, red **Unmute** button),
-  `xyldara-control-audio-app-0.7.0.png` (`pw-cat` listed under APPLICATIONS
-  with 100%, Vol -, Vol +, and Mute), `xyldara-control-audio-output-gone-0.7.0.png`
+  `xyldara-control-audio-app-1.0.0.png` (`pw-cat` listed under APPLICATIONS
+  with 100%, Vol -, Vol +, and Mute), `xyldara-control-audio-output-gone-1.0.0.png`
   (after `pw-cli destroy`: only the Built-in Audio row remains),
-  `xyldara-control-system-hostname-0.7.0.png` (field `xyldara-lab`, green
+  `xyldara-control-system-hostname-1.0.0.png` (field `xyldara-lab`, green
   `Computer name changed.`, Hostname row `xyldara-lab`),
-  `xyldara-control-system-timezone-0.7.0.png` (REGIONAL summary
+  `xyldara-control-system-timezone-1.0.0.png` (REGIONAL summary
   `Europe/Berlin · C.UTF-8`, Europe/Berlin chip highlighted in red, green
   `Time zone changed to Europe/Berlin.`, top-bar clock at Berlin time),
-  `xyldara-control-system-cst-0.7.0.png` (summary `America/Chicago · C.UTF-8`,
+  `xyldara-control-system-cst-1.0.0.png` (summary `America/Chicago · C.UTF-8`,
   America/Chicago chip highlighted in red, green `Time zone changed to
   America/Chicago.`, top-bar clock at Central time),
-  `xyldara-control-system-locale-0.7.0.png` (summary `America/Chicago ·
+  `xyldara-control-system-locale-1.0.0.png` (summary `America/Chicago ·
   de_DE.UTF-8`, Deutsch chip highlighted in red, green `Language set to
   Deutsch. It applies to new sessions.`),
-  `xyldara-control-system-keyboard-0.7.0.png` (KEYBOARD card summary `de`,
+  `xyldara-control-system-keyboard-1.0.0.png` (KEYBOARD card summary `de`,
   Deutsch chip highlighted in red, green `Keyboard layout set to Deutsch. It
   applies to new sessions.`, REGIONAL summary back at `UTC · C.UTF-8`),
-  `xyldara-control-system-proxy-before-0.7.0.png` (System pane scrolled down to
+  `xyldara-control-system-proxy-before-1.0.0.png` (System pane scrolled down to
   the NETWORK PROXY card: `Not set`, empty field, **Apply** and **Clear**,
   with the KEYBOARD card still showing `de` and its green message from the
-  previous click), `xyldara-control-system-proxy-0.7.0.png` (summary
+  previous click), `xyldara-control-system-proxy-1.0.0.png` (summary
   `http://proxy.lab:8080`, the URL in the field, green `Proxy set to
   http://proxy.lab:8080. It applies to new login shells.`), and
-  `xyldara-control-system-proxy-cleared-0.7.0.png` (`Not set`, empty field,
+  `xyldara-control-system-proxy-cleared-1.0.0.png` (`Not set`, empty field,
   green `Proxy cleared. New login shells go direct.`),
-  `xyldara-control-display-clock-seconds-0.7.0.png` (top bar `23:05:39`,
+  `xyldara-control-display-clock-seconds-1.0.0.png` (top bar `23:05:39`,
   Seconds: On, green `Display settings changed.` in the TOP BAR CLOCK
   card),
-  `xyldara-control-display-clock-12h-0.7.0.png` (top bar `11:05 PM`, 24-hour
+  `xyldara-control-display-clock-12h-1.0.0.png` (top bar `11:05 PM`, 24-hour
   clock: Off, Seconds: Off),
-  `xyldara-control-display-mode-1024-0.7.0.png` (1024x768 screen after the
+  `xyldara-control-display-mode-1024-1.0.0.png` (1024x768 screen after the
   **1024 × 768** chip click: `Virtual-1 · 1024 × 768 · scale 100%`, the
   1024 × 768 chip highlighted, green `Display mode changed to 1024 × 768.`,
   and the Settings window cut at the right screen edge),
-  `xyldara-control-display-mode-back-0.7.0.png` (1280 × 800 again:
+  `xyldara-control-display-mode-back-1.0.0.png` (1280 × 800 again:
   `Virtual-1 · 1280 × 800 · scale 100%`, 1280 × 800 highlighted, green
   `Display mode changed to 1280 × 800.`),
-  `xyldara-control-display-scale-75-0.7.0.png` (75% scale: the desktop and the
+  `xyldara-control-display-scale-75-1.0.0.png` (75% scale: the desktop and the
   window at 0.75 size, `Virtual-1 · 1280 × 800 · scale 75%`, the 75% button
   highlighted, green `Display scale changed to 75%.`), and
-  `xyldara-control-display-scale-back-0.7.0.png` (100% again: green `Display
+  `xyldara-control-display-scale-back-1.0.0.png` (100% again: green `Display
   scale changed to 100%.`).
-- Xyldara Runtime (XYR) screenshots: `docs/screenshots/xyldara-xyr-sample-0.7.0.png`
+- Xyldara Runtime (XYR) screenshots: `docs/screenshots/xyldara-xyr-sample-1.0.0.png`
   (the signed XYR Sample window on the root desktop in the bubblewrap sandbox)
-  and `docs/screenshots/xyldara-xyr-sample-xyldara-0.7.0.png` (the same window
+  and `docs/screenshots/xyldara-xyr-sample-xyldara-1.0.0.png` (the same window
   started as the non-root `xyldara` account on the xyldara desktop; both show
   `org.xyldara.xyr-sample`, `XYR Sample`, `graphics`, `trusted · platform
   wayland`).
-- Xyldara Store screenshots: `docs/screenshots/xyldara-store-0.7.0.png`
+- Xyldara Store screenshots: `docs/screenshots/xyldara-store-1.0.0.png`
   (window with the three live packages available: `XYR Sandbox Probe`,
   `XYR Open Probe`, `XYR Sample`; summary `1 signed repository · 3 packages`),
-  `docs/screenshots/xyldara-store-installed-0.7.0.png` (first row with
+  `docs/screenshots/xyldara-store-installed-1.0.0.png` (first row with
   `Installed 0.1.0` badge, grey `Remove` button, green `Installed
-  org.xyldara.xyr-probe 0.1.0.`), `docs/screenshots/xyldara-store-refreshed-0.7.0.png`
+  org.xyldara.xyr-probe 0.1.0.`), `docs/screenshots/xyldara-store-refreshed-1.0.0.png`
   (green `Catalog refreshed from signed repositories.`), and
-  `docs/screenshots/xyldara-store-removed-0.7.0.png` (first row back to
+  `docs/screenshots/xyldara-store-removed-1.0.0.png` (first row back to
   `Available` and the crimson `Install` button, green `Removed
   org.xyldara.xyr-probe.`).
-- Xyldara Browser screenshots: `docs/screenshots/xyldara-browser-0.7.0.png`
+- Xyldara Browser screenshots: `docs/screenshots/xyldara-browser-1.0.0.png`
   (private start page: crimson bar, "Xyldara Start", green "Private session
   ready" badge, Privacy dashboard and About cards, `Blocked: 1`, address
   `xyldara://start`, green `Loaded "Xyldara Start" - private session`),
-  `docs/screenshots/xyldara-browser-tracker-0.7.0.png` (green tracker test
+  `docs/screenshots/xyldara-browser-tracker-1.0.0.png` (green tracker test
   page with the blocked image icon and `Blocked: 1`),
-  `docs/screenshots/xyldara-browser-privacy-0.7.0.png` (privacy dashboard:
+  `docs/screenshots/xyldara-browser-privacy-1.0.0.png` (privacy dashboard:
   blue bar, `1 requests blocked this session`, temporary blocklist path,
-  `Loaded "Privacy Dashboard"`), `docs/screenshots/xyldara-browser-about-0.7.0.png`
+  `Loaded "Privacy Dashboard"`), `docs/screenshots/xyldara-browser-about-1.0.0.png`
   (about page: amber bar, `Qt WebEngine 6.140.1 (Chromium 140.0.7339.264)`,
   `Private (off-the-record)`, `xyldara://start`, `Blocked this session 1`),
-  `docs/screenshots/xyldara-browser-back-0.7.0.png`,
-  `docs/screenshots/xyldara-browser-forward-0.7.0.png`,
-  `docs/screenshots/xyldara-browser-cleared-0.7.0.png` (green
+  `docs/screenshots/xyldara-browser-back-1.0.0.png`,
+  `docs/screenshots/xyldara-browser-forward-1.0.0.png`,
+  `docs/screenshots/xyldara-browser-cleared-1.0.0.png` (green
   `Browsing data cleared. The profile stays private.`), and
-  `docs/screenshots/xyldara-browser-desktop-back-0.7.0.png` (desktop after
+  `docs/screenshots/xyldara-browser-desktop-back-1.0.0.png` (desktop after
   Alt+F4).
-- Xyldara Defender screenshots: `docs/screenshots/xyldara-defender-0.7.0.png`
+- Xyldara Defender screenshots: `docs/screenshots/xyldara-defender-1.0.0.png`
   (initial window: 0 detections, empty quarantine, green `Ready. Signatures
-  verified: 3 rules.`), `docs/screenshots/xyldara-defender-scan-0.7.0.png`
+  verified: 3 rules.`), `docs/screenshots/xyldara-defender-scan-1.0.0.png`
   (2 detections: `XYLDARA Defender test file (hash) · XYD-TEST-HASH` and
   `XYLDARA Defender test marker · XYD-TEST-MARKER`, crimson Quarantine
   buttons, red `Scan complete: 3 files checked, 2 detections found.`),
-  `docs/screenshots/xyldara-defender-quarantined-0.7.0.png` (1 detection,
+  `docs/screenshots/xyldara-defender-quarantined-1.0.0.png` (1 detection,
   quarantine row `hash.txt` with Restore, green `Quarantined hash.txt.`),
-  `docs/screenshots/xyldara-defender-restored-0.7.0.png` (empty quarantine,
-  green `Restored hash.txt.`), `docs/screenshots/xyldara-defender-integrity-0.7.0.png`
+  `docs/screenshots/xyldara-defender-restored-1.0.0.png` (empty quarantine,
+  green `Restored hash.txt.`), `docs/screenshots/xyldara-defender-integrity-1.0.0.png`
   (green `Integrity check passed: 29 files verified.`), and
-  `docs/screenshots/xyldara-defender-desktop-back-0.7.0.png` (desktop after
+  `docs/screenshots/xyldara-defender-desktop-back-1.0.0.png` (desktop after
   Alt+F4).
-- Xyldara Performance screenshots: `docs/screenshots/xyldara-perf-0.7.0.png`
+- Xyldara Performance screenshots: `docs/screenshots/xyldara-perf-1.0.0.png`
   (initial 0.2 window: BOOT, SYSTEM, and HISTORY rows (`0 recorded`, LAST
   RUN `—`), benchmark rows with `—` and grey badges, green `Ready. Boot
   total 14.6 s. Press Run benchmarks.`),
-  `docs/screenshots/xyldara-perf-run-0.7.0.png` (after **Run benchmarks**:
+  `docs/screenshots/xyldara-perf-run-1.0.0.png` (after **Run benchmarks**:
   values and green OK badges in all eight rows, HISTORY `1 recorded`, LAST
   RUN `All passed · 8/8`, green `All 8 benchmarks are within the test
-  thresholds. Boot total 14.6 s.`), and
-  `docs/screenshots/xyldara-perf-desktop-back-0.7.0.png` (desktop after
+  thresholds. Boot total 16.1 s.`), and
+  `docs/screenshots/xyldara-perf-desktop-back-1.0.0.png` (desktop after
   Alt+F4).
-- Xyldara Security screenshots: `docs/screenshots/xyldara-security-0.7.0.png`
+- Xyldara Security screenshots: `docs/screenshots/xyldara-security-1.0.0.png`
   (initial 0.2 window: SYSTEM facts, SCHEDULE · HISTORY rows `daily ·
   active`, `0 recorded`, LAST AUDIT `—`, 14 check rows with `—` and grey
   badges, green `Ready. 14 security checks. Press Run audit.`),
-  `docs/screenshots/xyldara-security-run-0.7.0.png` (after **Run audit**:
+  `docs/screenshots/xyldara-security-run-1.0.0.png` (after **Run audit**:
   details and green PASS badges in all 14 rows, HISTORY `1 recorded`,
   LAST AUDIT `All passed · 14/14`, green `All 14 security checks
   passed.`), and
-  `docs/screenshots/xyldara-security-desktop-back-0.7.0.png` (desktop after
+  `docs/screenshots/xyldara-security-desktop-back-1.0.0.png` (desktop after
   Alt+F4).
 - Xyldara Recovery screenshots:
-  `docs/screenshots/xyldara-recovery-console-0.7.0.png` (tty1 text
+  `docs/screenshots/xyldara-recovery-console-1.0.0.png` (tty1 text
   recovery console menu after the recovery boot entry) and
-  `docs/screenshots/xyldara-recovery-diagnostics-0.7.0.png` (after choice
+  `docs/screenshots/xyldara-recovery-diagnostics-1.0.0.png` (after choice
   `2`: all 10 checks pass, `boot_mode="recovery"`, 29 files verified).
-- Xyldara Installer screenshots: `docs/screenshots/xyldara-installer-0.7.0.png`
+- Xyldara Installer screenshots: `docs/screenshots/xyldara-installer-1.0.0.png`
   (window on the root desktop: `/dev/vda` `disk · 8.0 GiB` row with the green
   `READY` badge and `selected target`, install plan, 13 pending steps, green
   `Ready. Target /dev/vda selected. Press Install XYLDARA OS to set your
   account and install.`),
-  `docs/screenshots/xyldara-installer-confirm-0.7.0.png` (confirmation
+  `docs/screenshots/xyldara-installer-confirm-1.0.0.png` (confirmation
   overlay `Erase /dev/vda and install XYLDARA OS?` with the USER NAME,
   PASSWORD, and CONFIRM PASSWORD fields plus Cancel and Erase and install),
-  `docs/screenshots/xyldara-installer-account-0.7.0.png` (the same overlay
+  `docs/screenshots/xyldara-installer-account-1.0.0.png` (the same overlay
   with `alice` typed in the user name field and masked password dots in both
-  password fields), `docs/screenshots/xyldara-installer-done-0.7.0.png`
+  password fields), `docs/screenshots/xyldara-installer-done-1.0.0.png`
   (13 steps `OK`, Install again, green `XYLDARA OS is installed on /dev/vda.
   Sign in as alice. Remove the live medium and boot from the disk.`), and
-  `docs/screenshots/xyldara-installed-login-0.7.0.png` (tty1 login screen of
+  `docs/screenshots/xyldara-installed-login-1.0.0.png` (tty1 login screen of
   the installed system booted from the target disk, with only the `alice`
   account in the picker and the hint `Installed system · sign in with your
   account`).
 - QEMU hardware matrix (`tests/test-hw-matrix.py`): **8/8 profiles passed in
-  686.50 s** with QEMU 8.2.2, KVM, and OVMF 2024.02: q35 baseline (1536 MiB,
+  480.98 s** with QEMU 8.2.2, KVM, and OVMF 2024.02: q35 baseline (1536 MiB,
   2 vCPU), 1024 MiB (945 MiB visible), 2048 MiB (1951 MiB), 1 vCPU (1 core),
   i440FX `pc` (IDE CD-ROM, `ens3`), virtio-scsi CD-ROM, std VGA + Intel e1000
-  (`bochs-drm`, `e1000`), and TCG `qemu64` (boot 174.5 s, login screen
-  246.4 s). Each profile passed 21 checks: boot marker, serial shell, kernel
+  (`bochs-drm`, `e1000`), and TCG `qemu64` (boot 143.1 s, login screen
+  207.9 s). Each profile passed 21 checks: boot marker, serial shell, kernel
   cmdline, `xyldara-hwd --json` (DMI product, CPU cores, memory size, GPU
   driver, `/dev/sr0`, NIC driver, `HDA-Intel`, intel+amd microcode,
   linux-firmware), `xyldara-hwd.service` active, 0 failed units, DHCP
   connected, `XYLDARA_LOGIN_READY`, lockscreen and labwc processes, login
-  screen 1280x800 at 55.9% lit, and clean power-off (rc 0, `reboot: Power
-  down`). Evidence: `docs/test-evidence/hardware-qemu-matrix-0.7.0.json`.
+  screen 1280x800 at 55.7% lit, and clean power-off (rc 0, `reboot: Power
+  down`). Evidence: `docs/test-evidence/hardware-qemu-matrix-1.0.0.json`.
 - QEMU hardware matrix screenshots:
-  `docs/screenshots/xyldara-hw-matrix-q35-stdvga-e1000-0.7.0.png` (std VGA /
-  `bochs-drm` login screen), `docs/screenshots/xyldara-hw-matrix-pc-i440fx-0.7.0.png`
-  (i440FX login screen) and `docs/screenshots/xyldara-hw-matrix-q35-1024-0.7.0.png`
+  `docs/screenshots/xyldara-hw-matrix-q35-stdvga-e1000-1536-2cpu-1.0.0.png` (std VGA /
+  `bochs-drm` login screen), `docs/screenshots/xyldara-hw-matrix-pc-1536-2cpu-1.0.0.png`
+  (i440FX login screen) and `docs/screenshots/xyldara-hw-matrix-q35-1024-2cpu-1.0.0.png`
   (1024 MiB low-memory login screen).
-- Xyldara AI screenshots: `docs/screenshots/xyldara-ai-0.7.0.png`
+- Xyldara AI screenshots: `docs/screenshots/xyldara-ai-1.0.0.png`
   (initial window: read-only OS facts, welcome bubble, quick prompts, green
   `Ready. Offline OS assistant. No local model installed.`),
-  `docs/screenshots/xyldara-ai-system-0.7.0.png` (System info reply with OS,
+  `docs/screenshots/xyldara-ai-system-1.0.0.png` (System info reply with OS,
   kernel, CPU, memory, storage, session, and hardware report lines),
-  `docs/screenshots/xyldara-ai-calc-0.7.0.png` (`17 * 23 = 391` reply),
-  `docs/screenshots/xyldara-ai-offline-0.7.0.png` (typed `tell me a joke
+  `docs/screenshots/xyldara-ai-calc-1.0.0.png` (`17 * 23 = 391` reply),
+  `docs/screenshots/xyldara-ai-offline-1.0.0.png` (typed `tell me a joke
   about cats` with the honest no-local-model reply), and
-  `docs/screenshots/xyldara-ai-desktop-back-0.7.0.png` (desktop after
+  `docs/screenshots/xyldara-ai-desktop-back-1.0.0.png` (desktop after
   Alt+F4).
-- Evidence: `docs/test-evidence/linux-iso-boot-0.7.0.json`,
-  `docs/test-evidence/linux-iso-boot-0.7.0-serial.log`, and the screenshots
+- Evidence: `docs/test-evidence/linux-iso-boot-1.0.0.json`,
+  `docs/test-evidence/linux-iso-boot-1.0.0-serial.log`, and the screenshots
   above. Earlier 0.6.0 and 0.5.0 evidence remains in `docs/test-evidence/`
   and `docs/screenshots/`.
 
@@ -2159,7 +2159,7 @@ screenshots).
   other physical machines) is not tested; legacy BIOS boot, physical GPUs,
   Wi-Fi, and sound hardware are not tested; the full desktop interaction test
   runs only on the baseline q35/1536 MiB/2 vCPU profile; the TCG profile has
-  no KVM acceleration (boot 174.5 s, login screen 246.4 s).
+  no KVM acceleration (boot 143.1 s, login screen 207.9 s).
 - Xyldara Installer 0.1 limits: the installer erases the selected whole disk
   and writes only the live image's contents (no partition UI, encryption,
   dual boot, swap, or custom hostname; it creates one real user account with

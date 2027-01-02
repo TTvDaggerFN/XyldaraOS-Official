@@ -147,7 +147,7 @@ Environment variables:
 
 ```
 XYLDARA_AI_STATUS version=0.1.0 assistant=0.2.0 provider=offline model=none model_installed=0 runtime_installed=0 tools=5
-XYLDARA_AI_OS name="XYLDARA OS" version=0.7.0 pretty="XYLDARA OS 0.7.0 Developer Preview" id=xyldara kernel=<kernel> arch=x86_64
+XYLDARA_AI_OS name="XYLDARA OS" version=1.0.0 pretty="XYLDARA OS 1.0.0" id=xyldara kernel=<kernel> arch=x86_64
 XYLDARA_AI_HOST hostname=xyldara-live user=root session=tty cpu_model="<CPU>" cpu_count=2 memory_total_mib=<N> memory_available_mib=<N> disk_total_gib=<N> disk_free_gib=<N> uptime_seconds=<N> hardware_report=yes
 ```
 
@@ -194,7 +194,7 @@ Window-local coordinates (content origin on the 1280×800 desktop is screen
 
 The window prints these marker lines to standard output: `XYLDARA_AI_READY
 version=0.1.0 assistant=0.2.0 provider=offline model=none tools=5
-os="XYLDARA OS 0.7.0" kernel=<kernel> user=<user> session=<session>`,
+os="XYLDARA OS 1.0.0" kernel=<kernel> user=<user> session=<session>`,
 `XYLDARA_AI_REPLY <compact JSON>` for each answer, and `XYLDARA_AI_ERROR` on a
 backend failure. The QEMU test reads these lines to check each action.
 
@@ -225,12 +225,12 @@ tests (`test_core.py`, `test_engine.py`, `test_providers.py`,
 `XyldaraAI/docs/TEST_EVIDENCE.md`. `make test` runs all 108.
 
 The QEMU/OVMF test `tests/test-iso-boot.py` has two Xyldara AI checks; both
-passed in the 97/97 run (`1640.0 s`, ISO SHA-256
-`f818a6b8a60f6b1606a052f89505b239deacfb5d983eb65e931ebfd7d7dd9c80`):
+passed in the 97/97 run (`1546.3 s`, ISO SHA-256
+`831ee50c8d5ce84f53205c967728da5440246640ec360ad531129d476a6e78b5`):
 
 1. **AI CLI check** (run from the serial root shell):
    Xyldara AI OS integration CLI: Xyldara AI 0.2.0 backend installed (Python 3
-   standard library); status reports XYLDARA OS 0.7.0, kernel, 2 CPUs,
+   standard library); status reports XYLDARA OS 1.0.0, kernel, 2 CPUs,
    memory/disk, root console session, xyldara-hwd report present, local-only
    offline provider, 5 read-only tools; offline answers: math '17 * 23 = 391'
    (calculate), system facts (get_os_status), UTC time (get_current_time),
@@ -239,7 +239,7 @@ passed in the 97/97 run (`1640.0 s`, ISO SHA-256
 
 2. **AI window check** (root labwc desktop, Qt Quick):
    Xyldara AI window (frame (139, 82, 1140, 667), Qt Quick): ready (offline, 5
-   tools, XYLDARA OS 0.7.0 facts, green status 1150); System info (screen
+   tools, XYLDARA OS 1.0.0 facts, green status 1150); System info (screen
    583,502) answered with OS and hardware facts (green 894, diff 12.3%); 17 *
    23 (889,502) answered '17 * 23 = 391' (green 689, diff 10.1%); typed 'tell
    me a joke about cats' + Ask (1068,546) gave the honest no-local-model
@@ -248,18 +248,18 @@ passed in the 97/97 run (`1640.0 s`, ISO SHA-256
 
 Screenshots from that run:
 
-- `docs/screenshots/xyldara-ai-0.7.0.png`: initial window (read-only
+- `docs/screenshots/xyldara-ai-1.0.0.png`: initial window (read-only
   **This computer** facts, welcome bubble, four quick prompts, input field,
   **Ask**, green `Ready. Offline OS assistant. No local model installed.`).
-- `docs/screenshots/xyldara-ai-system-0.7.0.png`: **System info** reply
+- `docs/screenshots/xyldara-ai-system-1.0.0.png`: **System info** reply
   (System, Kernel, Computer, CPU, Memory, Storage, Session, Hardware report
   lines; green `Offline answer · system_info (get_os_status)`).
-- `docs/screenshots/xyldara-ai-calc-0.7.0.png`: **17 * 23** reply
+- `docs/screenshots/xyldara-ai-calc-1.0.0.png`: **17 * 23** reply
   (`17 * 23 = 391`; green `Offline answer · math (calculate)`).
-- `docs/screenshots/xyldara-ai-offline-0.7.0.png`: typed `tell me a joke
+- `docs/screenshots/xyldara-ai-offline-1.0.0.png`: typed `tell me a joke
   about cats` plus **Ask** (honest no-local-model reply; green
   `Offline answer · no local model`).
-- `docs/screenshots/xyldara-ai-desktop-back-0.7.0.png`: desktop after
+- `docs/screenshots/xyldara-ai-desktop-back-1.0.0.png`: desktop after
   Alt+F4 closed the window.
 
 The run does not install a language model; the `route=model` path is

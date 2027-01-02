@@ -63,14 +63,14 @@ The installed system:
 - hostname `xyldara`, new `/etc/machine-id`, `/efi` mounted from the ESP by
   UUID with `umask=0077`;
 - boots through systemd-boot from the ESP; the loader entry title is
-  `XYLDARA OS 0.7.0 (installed)`;
+  `XYLDARA OS 1.0.0 (installed)`;
 - has one real login account with the chosen user name and password (uid
   1000, home `/home/<name>` mode 0700, groups `wheel`, `seat`, `audio`,
   `video`, `input`, `render`, `sudo` through `wheel`), the live preview
   account `xyldara` and `/home/xyldara` removed, and the root password locked
   (`passwd -l root`). It keeps the live image's other services;
 - shows its own login screen hint, `Installed system · sign in with your
-  account`, instead of the live-image hint `Developer preview live image ·
+  account`, instead of the live-image hint `Stable live image ·
   root: xyldara · xyldara: xyldarauser`. The hint is chosen from the manifest
   `/etc/xyldara/install.json`: `XYLDARA_LOGIN_READY` logs `image=installed` on
   the installed system and `image=live` on the live ISO. Because root is
@@ -232,8 +232,8 @@ and three checks (97 checks in total):
    accounts=alice image=installed`), takes a tty1 screendump (login screen),
    and powers off cleanly.
 
-Recorded result (2027-01-01, 97/97 checks passed in 1639.99 s, ISO SHA-256
-`f818a6b8a60f6b1606a052f89505b239deacfb5d983eb65e931ebfd7d7dd9c80`):
+Recorded result (2027-01-01, 97/97 checks passed in 1546.29 s, ISO SHA-256
+`831ee50c8d5ce84f53205c967728da5440246640ec360ad531129d476a6e78b5`):
 
 - **Installer CLI** (`names[94]`): `info --json` reported `version=0.1.0`,
   live rootfs ready, root, UEFI, boot medium `/dev/sr0`, kernel
@@ -249,17 +249,17 @@ Recorded result (2027-01-01, 97/97 checks passed in 1639.99 s, ISO SHA-256
   had no partitions.
 - **Installer window** (`names[95]`): the window opened on the root desktop
   (frame (139, 82, 1140, 667), 1000×560 inner size, `READY` target
-  `/dev/vda` 8.0 GiB, 13 steps pending, green status 1877 pixels, diff 26.5%
+  `/dev/vda` 8.0 GiB, 13 steps pending, green status 1877 pixels, diff 26.6%
   vs the desktop); **Install XYLDARA OS** opened the account confirmation
   dialog with user name, password, and confirm password fields (red Erase
   and install button pixels 7251, diff 38.2%, no `START` marker); **Cancel**
   returned to the plan (diff 0.5%, no `START` marker); **Install XYLDARA
   OS** again, typed user `alice` and password `alicepass9` in both password
   fields (field pixels changed 2340), and **Erase and install** ran 13/13
-  steps in 87.4 s (footer green 2144, step pixels changed 5035, footer
-  pixels changed 4359; step `user` 1.3 s, `copy_rootfs` 39.9 s, `initramfs`
-  43.9 s), root UUID `fafd2f17-32e0-4622-912a-d6752459cbc0`, ESP UUID
-  `000C-72D1`, report `user='alice'`, `preview_credentials=False`; the
+  steps in 79.5 s (footer green 2144, step pixels changed 5035, footer
+  pixels changed 4359; step `user` 0.6 s, `copy_rootfs` 37.8 s, `initramfs`
+  38.7 s), root UUID `2f6de155-35f4-4d12-a49b-a2e64aff950a`, ESP UUID
+  `E332-92D3`, report `user='alice'`, `preview_credentials=False`; the
   report JSON and the on-disk check passed (ext4 root mounted read-only with
   hostname `xyldara`, `alice` in `/etc/passwd` with a password hash and the
   six groups wheel/seat/audio/video/input/render, home 1000/700, root locked
@@ -268,10 +268,10 @@ Recorded result (2027-01-01, 97/97 checks passed in 1639.99 s, ISO SHA-256
   machine-id, initramfs, systemd-boot, kernel, loader entry, manifest with
   `user`, `user_uid: 1000`, `user_admin_group: wheel`, `root_locked: true`,
   `preview_credentials: false`); Alt+F4 closed the window and returned to
-  the desktop (diff 0.0%).
+  the desktop (diff 1.5%).
 - **Installed boot** (`names[96]`): the target disk alone with fresh OVMF
   variables (no ISO) booted through systemd-boot; cmdline `initrd=\xyldara\
-  initramfs-linux.img root=UUID=fafd2f17-32e0-4622-912a-d6752459cbc0 rw
+  initramfs-linux.img root=UUID=2f6de155-35f4-4d12-a49b-a2e64aff950a rw
   console=tty0 console=ttyS0,115200 quiet loglevel=3`; `/dev/vda2` ext4,
   `/efi` vfat, hostname `xyldara`, new 32-character machine-id, no
   `/run/archiso`; `/etc/xyldara/install.json` matched (user `alice`,
@@ -285,34 +285,34 @@ Recorded result (2027-01-01, 97/97 checks passed in 1639.99 s, ISO SHA-256
   ready=2, login processes=4; login screen hint label `installed`
   (`XYLDARA_LOGIN_READY ... accounts=alice image=installed`, not
   `image=live`; only `alice` in the picker); tty1 login screen screendump
-  bright pixels 11760, diff 55.1% vs the live desktop; serial poweroff exit
-  0 in 2.2 s.
+  bright pixels 12010, diff 55.1% vs the live desktop; serial poweroff exit
+  0 in 1.4 s.
 
 Evidence and screenshots:
 
-- `docs/test-evidence/linux-iso-boot-0.7.0.json` (all 97 checks) and
-  `docs/test-evidence/linux-iso-boot-0.7.0-serial.log`.
-- `docs/test-evidence/installer-0.7.0.json` (the installer report JSON from
-  the window install: 13/13 steps, duration_ms 87413.2, user `alice`).
-- `docs/screenshots/xyldara-installer-0.7.0.png`: the window on the root
+- `docs/test-evidence/linux-iso-boot-1.0.0.json` (all 97 checks) and
+  `docs/test-evidence/linux-iso-boot-1.0.0-serial.log`.
+- `docs/test-evidence/installer-1.0.0.json` (the installer report JSON from
+  the window install: 13/13 steps, duration_ms 79495.8, user `alice`).
+- `docs/screenshots/xyldara-installer-1.0.0.png`: the window on the root
   desktop with the `/dev/vda` `disk · 8.0 GiB` row (green `READY` badge,
   `selected target`), the install plan, 13 pending steps, and the green
   status line.
-- `docs/screenshots/xyldara-installer-confirm-0.7.0.png`: the account
+- `docs/screenshots/xyldara-installer-confirm-1.0.0.png`: the account
   confirmation overlay `Erase /dev/vda and install XYLDARA OS?` with the
   USER NAME, PASSWORD, and CONFIRM PASSWORD fields and the **Cancel** and
   **Erase and install** buttons.
-- `docs/screenshots/xyldara-installer-account-0.7.0.png`: the same overlay
+- `docs/screenshots/xyldara-installer-account-1.0.0.png`: the same overlay
   with `alice` typed in the user name field and masked password dots in both
   password fields.
-- `docs/screenshots/xyldara-installer-done-0.7.0.png`: after the install,
+- `docs/screenshots/xyldara-installer-done-1.0.0.png`: after the install,
   all 13 steps `OK` (including `9. Create user account`), **Install again**,
   and the green footer `XYLDARA OS is installed on /dev/vda. Sign in as
   alice. Remove the live medium and boot from the disk.`
-- `docs/screenshots/xyldara-installed-login-0.7.0.png`: the tty1 login screen
+- `docs/screenshots/xyldara-installed-login-1.0.0.png`: the tty1 login screen
   of the installed system booted from the target disk, with only the `alice`
   account in the picker and the hint `Installed system · sign in with your
-  account` (the live ISO keeps `Developer preview live image · root:
+  account` (the live ISO keeps `Stable live image · root:
   xyldara · xyldara: xyldarauser`).
 
 ## Limits (0.1 preview)

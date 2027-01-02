@@ -1,4 +1,4 @@
-# XYLDARA OS 0.7.0 live image packages (x86_64, UEFI-only development ISO).
+# XYLDARA OS 1.0.0 live image packages (x86_64, UEFI-only stable ISO).
 # Base userland, Linux kernel, archiso initramfs hooks, networking, disk tools,
 # firmware/microcode for physical laptops (Lenovo B50 target), and the
 # Wayland + Qt 6/QML desktop: labwc compositor, layer-shell shell, PipeWire,

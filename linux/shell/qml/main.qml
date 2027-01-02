@@ -239,7 +239,7 @@ Window {
                     anchors.verticalCenter: parent.verticalCenter
                 }
                 Text {
-                    text: "XYLDARA OS DESKTOP  ·  0.7.0 DEVELOPER PREVIEW"
+                    text: "XYLDARA OS DESKTOP  ·  1.0.0 STABLE RELEASE"
                     color: desktop.cMetal
                     font.family: "DejaVu Sans"
                     font.pixelSize: 11
@@ -374,7 +374,7 @@ Window {
                 anchors.verticalCenter: parent.verticalCenter
             }
             Text {
-                text: "Developer Preview 0.7.0"
+                text: "Stable Release 1.0.0"
                 color: "#6E7783"
                 font.family: "DejaVu Sans"
                 font.pixelSize: 12
@@ -584,7 +584,7 @@ Window {
                 }
 
                 Text {
-                    text: "XYLDARA OS applications  ·  0.7.0 Developer Preview"
+                    text: "XYLDARA OS applications  ·  1.0.0"
                     color: "#AEB6C2"
                     font.family: "DejaVu Sans"
                     font.pixelSize: 12

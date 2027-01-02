@@ -2,7 +2,7 @@
 
 Status date: 2027-01-01. Only tested configurations are listed as verified.
 
-## Verified with the XYLDARA OS 0.7.0 development ISO
+## Verified with the XYLDARA OS 1.0.0 stable ISO
 
 | Item | Value | Status | Evidence |
 | --- | --- | --- | --- |
@@ -18,25 +18,25 @@ Status date: 2027-01-01. Only tested configurations are listed as verified.
 | Audio device | QEMU Intel HDA (`intel-hda` + `hda-duplex`, `-audiodev none`); built-in sink and source `Built-in Audio Analog Stereo` (`alsa_output.pci-0000_00_03.0.analog-stereo`, `alsa_input.pci-0000_00_03.0.analog-stereo`); a PipeWire null sink `xyldara_lab_output` (description `Xyldara Lab Output`) added by the test with `pw-cli`; a `pw-cat` playback stream of a generated silent WAV file | Verified that PipeWire + WirePlumber run and list the sink, the source, and the stream; Xyldara Control Audio pane clicks verified with `wpctl`: output volume 0.40 → 0.35 → 0.40 (5% steps) and mute on/off; the null sink appears in the output list without a click (hot-plug watch) and disappears again 3.5 s after `pw-cli destroy`; a click on `Xyldara Lab Output` makes it the default sink (`wpctl inspect @DEFAULT_AUDIO_SINK@` → `xyldara_lab_output`, 100%), a click on `Built-in Audio Analog Stereo` makes the HDA sink the default again (40%); input volume 1.00 → 0.95 → 1.00 and mute on/off; the `pw-cat` stream is listed under APPLICATIONS and its Vol -/Vol +/Mute/Unmute buttons change that stream's `wpctl get-volume <node>`; real sound hardware, audible sound output, and recording were not tested | Boot test (`wpctl` + `xyldara-control --audio-json` + Settings Audio pane), manual `wpctl status` |
 | Network device | QEMU virtio-net (`enp0s2`), NetworkManager 1.58, DHCP `10.0.2.15/24`, MAC `52:54:00:12:34:56`; simulated Wi-Fi for tests (`xyldara-wifi-sim`: `mac80211_hwsim` radios `wlan0`/`wlan1`, `hostapd` WPA2-PSK access point `Xyldara-Lab`, `dnsmasq` DHCP `192.168.60.0/24`) | Verified: DHCP, disconnect, reconnect, Wi-Fi radio off/on; Wi-Fi Scan, join form (wrong password rejected, right password joins `Xyldara-Lab` with DHCP IPv4 `192.168.60.18/24`) against the simulated access point; no real Wi-Fi radio present in QEMU | Boot test via `xyldara-control --network-json`, `--network-action`, and the Settings UI |
 
-## QEMU hardware profile matrix (2027-01-01)
+## QEMU hardware profile matrix (2027-01-02)
 
-`tests/test-hw-matrix.py` boots the 0.7.0 ISO in 8 QEMU hardware profiles
-and passed **8/8 profiles in 686.50 s** (QEMU 8.2.2, KVM, OVMF 2024.02):
+`tests/test-hw-matrix.py` boots the 1.0.0 ISO in 8 QEMU hardware profiles
+and passed **8/8 profiles in 480.98 s** (QEMU 8.2.2, KVM, OVMF 2024.02):
 q35 baseline (1536 MiB, 2 vCPU), 1024 MiB (945 MiB visible), 2048 MiB
 (1951 MiB), 1 vCPU, i440FX `pc` (IDE CD-ROM, `ens3`), virtio-scsi CD-ROM,
 std VGA + Intel `e1000` (`bochs-drm`, `e1000`), and TCG `qemu64` (boot
-174.5 s, login screen 246.4 s). Each profile passed 21 checks: boot marker,
+143.1 s, login screen 207.9 s). Each profile passed 21 checks: boot marker,
 serial shell, kernel cmdline, `xyldara-hwd --json` facts (DMI product, CPU
 cores, memory, GPU, storage, NIC, HDA audio, microcode, linux-firmware),
 `xyldara-hwd.service`, 0 failed units, DHCP, `XYLDARA_LOGIN_READY`,
-lockscreen and labwc processes, login screen screendump (1280x800, 55.9%
+lockscreen and labwc processes, login screen screendump (1280x800, 55.7%
 lit), and clean power-off. See [HARDWARE_MATRIX.md](HARDWARE_MATRIX.md) and
-evidence `docs/test-evidence/hardware-qemu-matrix-0.7.0.json`.
+evidence `docs/test-evidence/hardware-qemu-matrix-1.0.0.json`.
 
 Real hardware (Lenovo B50 notebook and other physical machines) is still
 **not tested**; see [HARDWARE_TEST_KIT.md](HARDWARE_TEST_KIT.md).
 
-## Hardware support in the 0.7.0 live image
+## Hardware support in the 1.0.0 live image
 
 - **Linux firmware:** the `linux-firmware` default set is installed, 402 MiB
   under `/usr/lib/firmware`, with the `.zst` firmware files used by the 7.3
@@ -136,7 +136,7 @@ Real hardware (Lenovo B50 notebook and other physical machines) is still
 
 The Lenovo B50 family uses Intel or AMD x86_64 CPUs, Intel/AMD/NVIDIA
 graphics, and Intel, Realtek, Broadcom, or Atheros Wi-Fi depending on the
-model. The 0.7.0 live image includes firmware and microcode for those
+model. The 1.0.0 live image includes firmware and microcode for those
 components, plus the audio stack and the hardware report, so a test on the B50
 is meaningful. It is **not verified** yet: no B50 boot report exists for the
 Linux ISO. The test kit is ready; follow [HARDWARE_TEST_KIT.md](HARDWARE_TEST_KIT.md)

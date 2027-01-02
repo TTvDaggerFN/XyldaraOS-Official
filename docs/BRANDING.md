@@ -6,7 +6,7 @@ Base: **Arch Linux**.
 
 The brand was renamed from YeeYeeOS on 2026-12-31. The visual direction comes
 from the earlier XYLDARA OS desktop preview, first implemented in the 0.6.0
-`xyldara-shell` QML screen. It now covers the 0.7.0 boot splash, systemd-boot
+`xyldara-shell` QML screen. It now covers the 1.0.0 stable boot splash, systemd-boot
 entry, login screen, lock screen, desktop wallpaper, top bar, dock, Start
 launcher, Xyldara Control (System, Hardware, Network, Audio, Display panes),
 Xyldara Files, and the labwc window theme
@@ -46,9 +46,9 @@ In-product emblem component: `XyldaraEmblem.qml` (Qt Quick, scalable canvas
 drawing of the geometric X) is shipped in the shell, Xyldara Control, and
 Xyldara Files QML directories.
 
-Where the brand appears in the 0.7.0 image:
+Where the brand appears in the 1.0.0 image:
 
-- **Boot**: systemd-boot entry `XYLDARA OS 0.7.0 Developer Preview` (loader
+- **Boot**: systemd-boot entry `XYLDARA OS 1.0.0` (loader
   title `XYLDARA OS`); console boot splash `xyldara-splash` (enabled
   `xyldara-splash.service`) draws the X emblem, wordmark, tagline, and a
   version line in graphite/silver/crimson ANSI colors, then clears the
@@ -59,8 +59,8 @@ Where the brand appears in the 0.7.0 image:
   focus/error ring; the session picker shows the selected account avatar
   initial (`R` for root, `X` for xyldara).
 - **Desktop shell**: top-bar graphite emblem tile with `XYLDARA OS` and
-  `Developer Preview 0.7.0`; desktop watermark X emblem, kicker
-  `XYLDARA OS DESKTOP · 0.7.0 DEVELOPER PREVIEW`, headline, body text, and
+  `Stable Release 1.0.0`; desktop watermark X emblem, kicker
+  `XYLDARA OS DESKTOP · 1.0.0 STABLE RELEASE`, headline, body text, and
   tagline; dock Start glyph `X`; launcher header `Xyldara Launcher`.
 - **Applications**: Xyldara Control and Xyldara Files header emblem tile;
   Xyldara Control shows a `Brand` fact line with the tagline; desktop entries
@@ -70,7 +70,7 @@ Where the brand appears in the 0.7.0 image:
   silver title text, minimize/maximize/close icons on the right).
 
 Screenshots of the current user interface are in `docs/screenshots/` with the
-`xyldara-*-0.7.0.png` names.
+`xyldara-*-1.0.0.png` names.
 
 ## Palette tokens
 
@@ -108,10 +108,10 @@ Screenshots of the current user interface are in `docs/screenshots/` with the
 - Developer: **YeeYeeDevelopment**
 - Tagline: **Beyond the Expected.**
 - Linux edition codenames: 0.5.0 **Linux Foundation**, 0.6.0 **Desktop
-  Foundation**, 0.7.0 **System Integration**
+  Foundation**, 0.7.0 **System Integration**, 1.0.0 **Stable Release**
 - Live image hostname: `xyldara-live`
 - OS identity (`/etc/os-release`): `NAME="XYLDARA OS"`, `ID=xyldara`,
-  `LOGO=xyldara`, `PRETTY_NAME="XYLDARA OS 0.7.0 Developer Preview"`
+  `LOGO=xyldara`, `PRETTY_NAME="XYLDARA OS 1.0.0"`
 - Window theme: `Xyldara` (labwc/openbox-3)
 - Login and lock screen: `xyldara-login` (login manager script),
   `xyldara-lockscreen` (login greeter and session lock screen), PAM service

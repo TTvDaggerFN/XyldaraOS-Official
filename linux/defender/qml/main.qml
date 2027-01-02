@@ -80,7 +80,7 @@ Window {
             Text {
                 id: versionText
                 anchors.centerIn: parent
-                text: "0.1.0 Developer Preview"
+                text: "0.1.0 Preview"
                 color: "#AEB6C2"
                 font.family: "DejaVu Sans"
                 font.pixelSize: 11

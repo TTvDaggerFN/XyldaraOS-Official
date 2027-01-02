@@ -1,5 +1,5 @@
 NAME="XYLDARA OS"
-PRETTY_NAME="XYLDARA OS 0.7.0 Developer Preview"
+PRETTY_NAME="XYLDARA OS 1.0.0"
 ID=xyldara
 ID_LIKE=arch
 BUILD_ID=rolling
@@ -9,6 +9,6 @@ DOCUMENTATION_URL="https://github.com/TTvDaggerFN/XyldaraOS-Official/tree/main/d
 SUPPORT_URL="https://github.com/TTvDaggerFN/XyldaraOS-Official/issues"
 BUG_REPORT_URL="https://github.com/TTvDaggerFN/XyldaraOS-Official/issues"
 LOGO=xyldara
-VERSION_ID=0.7.0
-VERSION="0.7.0 Developer Preview (System Integration)"
-VERSION_CODENAME=SystemIntegration
+VERSION_ID=1.0.0
+VERSION="1.0.0 (Stable Release)"
+VERSION_CODENAME=Stable

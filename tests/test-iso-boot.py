@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: LicenseRef-XyldaraOS-Proprietary
-"""QEMU/OVMF boot test for the XYLDARA OS 0.7.0 development ISO.
+"""QEMU/OVMF boot test for the XYLDARA OS 1.0.0 stable ISO.
 
 Checks the Linux foundation, firmware, xyldara-hwd, xyldara-files, the XYLDARA OS
 login manager (PAM login screen on tty1 via ext-session-lock), the labwc
@@ -405,8 +405,8 @@ def run_recovery_boot(qemu: str, iso: Path, ovmf_dir: Path, use_kvm: bool,
     ok = False
     detail = "recovery VM did not reach the serial shell"
     try:
-        boot_marker = "XYLDARA_LINUX_BOOT_OK version=0.7.0 arch=x86_64 init=systemd base=archlinux"
-        banner = "XYLDARA OS 0.7.0 - Developer Preview"
+        boot_marker = "XYLDARA_LINUX_BOOT_OK version=1.0.0 arch=x86_64 init=systemd base=archlinux"
+        banner = "XYLDARA OS 1.0.0 - Stable Release"
         booted = wait_for(boot_marker, 120.0)
         shell_ready = wait_for(banner, 45.0)
         shell_ok = False
@@ -646,8 +646,8 @@ def run_installed_boot(qemu: str, target_img: Path, ovmf_dir: Path, use_kvm: boo
     ok = False
     detail = "installed disk VM did not reach the serial shell"
     try:
-        boot_marker = "XYLDARA_LINUX_BOOT_OK version=0.7.0 arch=x86_64 init=systemd base=archlinux"
-        banner = "XYLDARA OS 0.7.0 - Developer Preview"
+        boot_marker = "XYLDARA_LINUX_BOOT_OK version=1.0.0 arch=x86_64 init=systemd base=archlinux"
+        banner = "XYLDARA OS 1.0.0 - Stable Release"
         booted = wait_for(boot_marker, 150.0)
         banner_ok = wait_for(banner, 60.0)
         shell_ok = False
@@ -764,8 +764,8 @@ def run_installed_boot(qemu: str, target_img: Path, ovmf_dir: Path, use_kvm: boo
             "echo svc_security_timer=$(systemctl is-active xyldara-security-audit.timer); "
             "echo svc_failed=$(systemctl --failed --no-legend | wc -l); "
             "echo svc_login_procs=$(pgrep -fc 'xyldara-login|xyldara-lockscreen'); "
-            "echo svc_login_image=$(journalctl -b -o cat | grep 'XYLDARA_LOGIN_READY version=0.7.0' | tail -n 1 | sed -n 's/.* image=//p'); "
-            "echo svc_login_accounts=$(journalctl -b -o cat | grep 'XYLDARA_LOGIN_READY version=0.7.0' | tail -n 1 | sed -n 's/.* accounts=\\([^ ]*\\) image=.*/\\1/p'); "
+            "echo svc_login_image=$(journalctl -b -o cat | grep 'XYLDARA_LOGIN_READY version=1.0.0' | tail -n 1 | sed -n 's/.* image=//p'); "
+            "echo svc_login_accounts=$(journalctl -b -o cat | grep 'XYLDARA_LOGIN_READY version=1.0.0' | tail -n 1 | sed -n 's/.* accounts=\\([^ ]*\\) image=.*/\\1/p'); "
             "echo INST_SVC_END", "INST_SVC_END", 25.0)) if shell_ok else ""
         services_ok = (
             int(sysval(svc_region, "svc_login_ready") or "0") >= 1
@@ -874,9 +874,9 @@ def run_test(args: argparse.Namespace) -> int:
             failures.append(name)
 
     names = [
-        "ISO boots under UEFI/OVMF to systemd and prints the XYLDARA OS 0.7.0 release marker",
+        "ISO boots under UEFI/OVMF to systemd and prints the XYLDARA OS 1.0.0 release marker",
         "Serial autologin reaches a root shell and the XYLDARA OS welcome banner",
-        "os-release identifies XYLDARA OS 0.7.0 (Arch Linux base)",
+        "os-release identifies XYLDARA OS 1.0.0 (Arch Linux base)",
         "Linux kernel and x86_64 userland are running from the live ISO",
         "Hostname, live-ISO kernel command line, and XYLDARA OS tools are installed",
         "Firmware, microcode, NetworkManager, resolved, labwc, layer-shell-qt, PipeWire and login tools are in the image",
@@ -1246,13 +1246,13 @@ def run_test(args: argparse.Namespace) -> int:
         )
 
     try:
-        boot_marker = "XYLDARA_LINUX_BOOT_OK version=0.7.0 arch=x86_64 init=systemd base=archlinux"
+        boot_marker = "XYLDARA_LINUX_BOOT_OK version=1.0.0 arch=x86_64 init=systemd base=archlinux"
         booted = wait_for(boot_marker, 120.0)
         tx = text()
         check(names[0], booted and ("[  OK  ]" in tx or "systemd" in tx),
               "marker seen" if booted else "boot marker missing")
 
-        banner = "XYLDARA OS 0.7.0 - Developer Preview"
+        banner = "XYLDARA OS 1.0.0 - Stable Release"
         shell_ready = wait_for(banner, 40.0)
         if shell_ready:
             out = run_cmd("echo XYLDARA_SERIAL_SHELL_OK", "XYLDARA_SERIAL_SHELL_OK")
@@ -1265,10 +1265,10 @@ def run_test(args: argparse.Namespace) -> int:
             osr_ok = (
                 'NAME="XYLDARA OS"' in osr
                 and "ID=xyldara" in osr and "ID_LIKE=arch" in osr and "LOGO=xyldara" in osr
-                and "VERSION_ID=0.7.0" in osr
-                and 'PRETTY_NAME="XYLDARA OS 0.7.0 Developer Preview"' in osr
+                and "VERSION_ID=1.0.0" in osr
+                and 'PRETTY_NAME="XYLDARA OS 1.0.0"' in osr
             )
-            check(names[2], osr_ok, "os-release matches XYLDARA OS 0.7.0" if osr_ok else "os-release mismatch")
+            check(names[2], osr_ok, "os-release matches XYLDARA OS 1.0.0" if osr_ok else "os-release mismatch")
 
             kern = run_cmd("uname -sm; cat /proc/version; echo XYLDARA_END", "XYLDARA_END")
             kern_ok = bool(re.search(r"Linux x86_64", kern)) and "Linux version " in kern
@@ -1808,13 +1808,13 @@ def run_test(args: argparse.Namespace) -> int:
             # moves left because the xyldara chip is wider than the old xyldara chip.
             LOGIN_ROOT_CHIP_X = 589
             LOGIN_XYLDARA_CHIP_X = 678
-            login_ready = wait_journal_count("XYLDARA_LOGIN_READY version=0.7.0", 1, 60.0)
+            login_ready = wait_journal_count("XYLDARA_LOGIN_READY version=1.0.0", 1, 60.0)
             if login_ready:
                 time.sleep(1.0)
                 lockproc_up = proc_running("xyldara-lockscreen")
                 shell_early = proc_running("xyldara-shell")
                 ready_line = run_cmd(
-                    "echo; journalctl -b --no-pager 2>/dev/null | grep 'XYLDARA_LOGIN_READY version=0.7.0' | tail -n 1; echo XYLDARA_END",
+                    "echo; journalctl -b --no-pager 2>/dev/null | grep 'XYLDARA_LOGIN_READY version=1.0.0' | tail -n 1; echo XYLDARA_END",
                     "XYLDARA_END", timeout=8.0)
                 picker_listed = ("accounts=root,xyldara" in ready_line and "user=root" in ready_line)
                 live_label = "image=live" in ready_line
@@ -1963,7 +1963,7 @@ def run_test(args: argparse.Namespace) -> int:
                         "pid=$(pgrep -u xyldara -x xyldara-shell | head -n 1); "
                         "if [ -n \"$pid\" ]; then tr '\\0' '\\n' < /proc/$pid/environ | grep -E '^(HOME|USER|LOGNAME|XDG_RUNTIME_DIR)='; fi; "
                         "stat -c 'runtime=%U:%G %a' /run/user/1000 2>/dev/null || echo runtime=missing; "
-                        "journalctl -b -t xyldara-shell --no-pager 2>/dev/null | grep -q 'XYLDARA_SHELL_READY version=0.7.0' && echo shell_marker=yes || echo shell_marker=no; "
+                        "journalctl -b -t xyldara-shell --no-pager 2>/dev/null | grep -q 'XYLDARA_SHELL_READY version=1.0.0' && echo shell_marker=yes || echo shell_marker=no; "
                         "echo XYLDARA_END",
                         "XYLDARA_END", timeout=10.0)
                     xyldara_ready = (
@@ -2367,11 +2367,11 @@ def run_test(args: argparse.Namespace) -> int:
             xyldara_reapply_ok = False
             xyldara_reapply_detail = "xyldara per-user settings check not passed"
             if xyldara_login_ok and xyldara_settings_ok:
-                ready_base = journal_count("XYLDARA_LOGIN_READY version=0.7.0")
+                ready_base = journal_count("XYLDARA_LOGIN_READY version=1.0.0")
                 end_base = journal_count("XYLDARA_SESSION_END")
                 run_cmd("echo; pkill -TERM -u xyldara; sleep 0.3; echo XYLDARA_KILLED", "XYLDARA_KILLED", timeout=10.0)
                 login_back = wait_journal_count(
-                    "XYLDARA_LOGIN_READY version=0.7.0", ready_base + 1, 30.0)
+                    "XYLDARA_LOGIN_READY version=1.0.0", ready_base + 1, 30.0)
                 session_end = wait_journal_count("XYLDARA_SESSION_END user=xyldara", end_base + 1, 6.0) if login_back else False
                 time.sleep(1.0)
                 back_ppm = artifacts / "xyldara-login-returned.ppm"
@@ -2454,11 +2454,11 @@ def run_test(args: argparse.Namespace) -> int:
                         and xyldara2_top_changed >= 60
                     )
                     # End the second xyldara session as well.
-                    ready2_base = journal_count("XYLDARA_LOGIN_READY version=0.7.0")
+                    ready2_base = journal_count("XYLDARA_LOGIN_READY version=1.0.0")
                     end2_base = journal_count("XYLDARA_SESSION_END")
                     run_cmd("echo; pkill -TERM -u xyldara; sleep 0.3; echo XYLDARA_KILLED", "XYLDARA_KILLED", timeout=10.0)
                     login_back2 = wait_journal_count(
-                        "XYLDARA_LOGIN_READY version=0.7.0", ready2_base + 1, 30.0)
+                        "XYLDARA_LOGIN_READY version=1.0.0", ready2_base + 1, 30.0)
                     session_end2 = wait_journal_count("XYLDARA_SESSION_END user=xyldara", end2_base + 1, 6.0) if login_back2 else False
                     time.sleep(1.0)
                     left2 = run_cmd("echo; pgrep -u xyldara -a || echo no_xyldara_procs; echo XYLDARA_END", "XYLDARA_END", timeout=6.0)
@@ -2498,7 +2498,7 @@ def run_test(args: argparse.Namespace) -> int:
                 qmp_key("ret")
                 signed = wait_journal_count("XYLDARA_LOGIN_SUCCESS", root_success_base + 1, 12.0)
                 session_marker = wait_for(
-                    "XYLDARA_SESSION_START version=0.7.0 compositor=labwc shell=xyldara-shell user=root",
+                    "XYLDARA_SESSION_START version=1.0.0 compositor=labwc shell=xyldara-shell user=root",
                     25.0) if signed else False
                 greeter_gone = wait_gone("xyldara-lockscreen", 10.0) if signed else False
                 ok_line = run_cmd(
@@ -2535,7 +2535,7 @@ def run_test(args: argparse.Namespace) -> int:
                         "pgrep -f '^([^ ]*/)?xyldara-lockscreen( |$)' >/dev/null && echo lockscreen=yes || echo lockscreen=no; "
                         "pid=$(pidof xyldara-shell | awk '{print $1}'); "
                         "if [ -n \"$pid\" ]; then tr '\\0' '\\n' < /proc/$pid/environ | grep -E '^(WAYLAND_DISPLAY|XDG_SESSION_TYPE|QT_QPA_PLATFORM|QT_QUICK_BACKEND)='; fi; "
-                        "journalctl -b -t xyldara-shell --no-pager 2>/dev/null | grep -q 'XYLDARA_SHELL_READY version=0.7.0' && echo shell_marker=yes || echo shell_marker=no; "
+                        "journalctl -b -t xyldara-shell --no-pager 2>/dev/null | grep -q 'XYLDARA_SHELL_READY version=1.0.0' && echo shell_marker=yes || echo shell_marker=no; "
                         "echo XYLDARA_END",
                         "XYLDARA_END", timeout=10.0)
                     procs_ok = (
@@ -4180,7 +4180,7 @@ def run_test(args: argparse.Namespace) -> int:
                 and has_output_line(ai_files_out, "info_rc=0")
                 and has_output_line(ai_files_out, "ai_files=yes")
                 and has_output_line(ai_files_out, "XYLDARA_AI_STATUS version=0.1.0 assistant=0.2.0 provider=offline model=none model_installed=0 runtime_installed=0 tools=5")
-                and re.search(r'^XYLDARA_AI_OS name="XYLDARA OS" version=0\.7\.0 pretty="XYLDARA OS 0\.7\.0 Developer Preview" id=xyldara kernel=\S+ arch=x86_64\r?$', ai_files_out, re.M) is not None
+                and re.search(r'^XYLDARA_AI_OS name="XYLDARA OS" version=1\.0\.0 pretty="XYLDARA OS 1\.0\.0" id=xyldara kernel=\S+ arch=x86_64\r?$', ai_files_out, re.M) is not None
                 and re.search(r'^XYLDARA_AI_HOST hostname=xyldara-live user=root session=tty cpu_model="[^"]+" cpu_count=2 memory_total_mib=\d+ memory_available_mib=\d+ disk_total_gib=[\d.]+ disk_free_gib=[\d.]+ uptime_seconds=\d+ hardware_report=yes\r?$', ai_files_out, re.M) is not None
             )
             ai_status_ok = False
@@ -4205,7 +4205,7 @@ def run_test(args: argparse.Namespace) -> int:
                     and ai_asst.get("cloud") is False
                     and ai_asst.get("tools") == ["calculate", "count_text", "get_current_time", "get_os_status", "get_system_info"]
                     and ai_os.get("name") == "XYLDARA OS"
-                    and ai_os.get("version") == "0.7.0"
+                    and ai_os.get("version") == "1.0.0"
                     and ai_os.get("id") == "xyldara"
                     and ai_os.get("id_like") == "arch"
                     and ai_os.get("os_release_file") == "/etc/os-release"
@@ -4237,7 +4237,7 @@ def run_test(args: argparse.Namespace) -> int:
                 and ai_system.get("route") == "offline"
                 and ai_system.get("kind") == "system_info"
                 and ai_system.get("tool") == "get_os_status"
-                and has_output_line(ai_system_text, "System: XYLDARA OS 0.7.0 Developer Preview (arch base)")
+                and has_output_line(ai_system_text, "System: XYLDARA OS 1.0.0 (arch base)")
                 and "Kernel: " in ai_system_text
                 and "CPU: " in ai_system_text
                 and "Memory: " in ai_system_text
@@ -4282,7 +4282,7 @@ def run_test(args: argparse.Namespace) -> int:
                 and "user_ask_rc=0" in ai_user_out
                 and "user_sys_rc=0" in ai_user_out
                 and "XYLDARA_AI_ANSWER route=offline kind=system_info tool=get_os_status" in ai_user_out
-                and "System: XYLDARA OS 0.7.0 Developer Preview (arch base)" in ai_user_out
+                and "System: XYLDARA OS 1.0.0 (arch base)" in ai_user_out
             )
             ai_cli_ok = (
                 has_output_line(ai_cli_out, "XYLDARA_AI_ANSWER route=offline kind=math tool=calculate")
@@ -4300,7 +4300,7 @@ def run_test(args: argparse.Namespace) -> int:
             )
             ai_cli_detail = (
                 "Xyldara AI OS integration CLI: Xyldara AI 0.2.0 backend installed (Python 3 standard "
-                "library); status reports XYLDARA OS 0.7.0, kernel, 2 CPUs, memory/disk, root console "
+                "library); status reports XYLDARA OS 1.0.0, kernel, 2 CPUs, memory/disk, root console "
                 "session, xyldara-hwd report present, local-only offline provider, 5 read-only tools; "
                 "offline answers: math '17 * 23 = 391' (calculate), system facts (get_os_status), UTC "
                 "time (get_current_time), text count (count_text), capability guard and no-model "
@@ -4361,7 +4361,7 @@ def run_test(args: argparse.Namespace) -> int:
 
             ai_ready_re = re.compile(
                 r'^XYLDARA_AI_READY version=0\.1\.0 assistant=0\.2\.0 provider=offline model=none tools=5 '
-                r'os="XYLDARA OS 0\.7\.0" kernel=\S+ user=root session=wayland\r?$', re.M)
+                r'os="XYLDARA OS 1\.0\.0" kernel=\S+ user=root session=wayland\r?$', re.M)
             ai_log_ready = (ai_wait_log(lambda t: ai_ready_re.search(t) is not None, 25.0)
                             if ai_proc else "")
             time.sleep(1.0)
@@ -4392,7 +4392,7 @@ def run_test(args: argparse.Namespace) -> int:
             ai_sys_ppm = artifacts / "xyldara-ai-system.ppm"
             ai_sys_png = artifacts / "xyldara-ai-system.png"
             qmp_mouse(583, 502)
-            ai_log_sys = (ai_wait_log(lambda t: ai_has_reply(t, "system_info", "XYLDARA OS 0.7.0 Developer Preview"), 20.0)
+            ai_log_sys = (ai_wait_log(lambda t: ai_has_reply(t, "system_info", "XYLDARA OS 1.0.0"), 20.0)
                           if ai_ready_ok else "")
             time.sleep(0.8)
             ai_sys_shot = (qmp_screendump(str(ai_sys_ppm)) and ai_sys_ppm.is_file()
@@ -4485,7 +4485,7 @@ def run_test(args: argparse.Namespace) -> int:
             )
             ai_gui_detail = (
                 f"Xyldara AI window (frame {ai_frame}, Qt Quick): ready (offline, 5 tools, XYLDARA OS "
-                f"0.7.0 facts, green status {ai_init_green}); System info (screen 583,502) answered with OS "
+                f"1.0.0 facts, green status {ai_init_green}); System info (screen 583,502) answered with OS "
                 f"and hardware facts (green {ai_sys_green}, diff {ai_sys_diff:.1%}); 17 * 23 (889,502) "
                 f"answered '17 * 23 = 391' (green {ai_calc_green}, diff {ai_calc_diff:.1%}); typed 'tell me "
                 f"a joke about cats' + Ask (1068,546) gave the honest no-local-model answer (green "
@@ -6213,7 +6213,7 @@ def run_test(args: argparse.Namespace) -> int:
             lock_unlock_base = journal_count("XYLDARA_LOCK_UNLOCKED") if files_open else 0
             if files_open:
                 qmp_key("meta_l", "l")
-                locked = wait_journal_count("XYLDARA_LOCK_ACTIVE version=0.7.0", 1, 12.0)
+                locked = wait_journal_count("XYLDARA_LOCK_ACTIVE version=1.0.0", 1, 12.0)
                 lock_running = wait_proc("xyldara-lockscreen", 6.0) if locked else False
                 time.sleep(1.0)
                 if locked and lock_running and qmp_screendump(str(lock_ppm)) and lock_ppm.is_file():
@@ -6309,7 +6309,7 @@ def run_test(args: argparse.Namespace) -> int:
             power_lock_ok = False
             power_lock_detail = "Power panel did not open by mouse click"
             if lock_auth_ok:
-                lock_active_base = journal_count("XYLDARA_LOCK_ACTIVE version=0.7.0")
+                lock_active_base = journal_count("XYLDARA_LOCK_ACTIVE version=1.0.0")
                 lock_unlock_base2 = journal_count("XYLDARA_LOCK_UNLOCKED")
                 qmp_mouse(814, 749)  # Power button in the dock
                 time.sleep(0.8)
@@ -6320,7 +6320,7 @@ def run_test(args: argparse.Namespace) -> int:
                 )
                 if power_ok:
                     qmp_mouse(724, 627)  # Lock button in the Power panel
-                    locked2 = wait_journal_count("XYLDARA_LOCK_ACTIVE version=0.7.0", lock_active_base + 1, 12.0)
+                    locked2 = wait_journal_count("XYLDARA_LOCK_ACTIVE version=1.0.0", lock_active_base + 1, 12.0)
                     lock_running2 = wait_proc("xyldara-lockscreen", 6.0) if locked2 else False
                     time.sleep(1.0)
                     relock_ppm = artifacts / "xyldara-lockscreen-power.ppm"
@@ -9425,7 +9425,7 @@ def run_test(args: argparse.Namespace) -> int:
                     greeter_png = artifacts / "xyldara-login-restarted.png"
                     greeter2 = login2 = desktop2 = False
                     login2_ready = wait_journal_count(
-                        "XYLDARA_LOGIN_READY version=0.7.0", 1, 60.0) if shell2 else False
+                        "XYLDARA_LOGIN_READY version=1.0.0", 1, 60.0) if shell2 else False
                     if login2_ready:
                         time.sleep(1.0)
                         greeter2 = proc_running("xyldara-lockscreen") and not proc_running("xyldara-shell")
@@ -9587,7 +9587,7 @@ def run_test(args: argparse.Namespace) -> int:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--iso", default=str(ROOT / "build/iso-out/xyldaraos-0.7.0-dev-x86_64.iso"))
+    parser.add_argument("--iso", default=str(ROOT / "build/iso-out/xyldaraos-1.0.0-x86_64.iso"))
     parser.add_argument("--artifacts", default=str(ROOT / "build/iso-test-artifacts"))
     parser.add_argument("--keep", action="store_true")
     return run_test(parser.parse_args())

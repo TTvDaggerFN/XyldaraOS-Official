@@ -306,7 +306,7 @@ static QJsonObject detect()
     QJsonObject report;
     report.insert(QStringLiteral("schema"), 1);
     report.insert(QStringLiteral("tool"), QStringLiteral("xyldara-hwd"));
-    report.insert(QStringLiteral("version"), QStringLiteral("0.7.0"));
+    report.insert(QStringLiteral("version"), QStringLiteral("1.0.0"));
     report.insert(QStringLiteral("system"), system);
     report.insert(QStringLiteral("cpu"), cpu);
     report.insert(QStringLiteral("memory"), memory);
@@ -362,7 +362,7 @@ int main(int argc, char **argv)
 {
     QCoreApplication app(argc, argv);
     app.setApplicationName(QStringLiteral("xyldara-hwd"));
-    app.setApplicationVersion(QStringLiteral("0.7.0"));
+    app.setApplicationVersion(QStringLiteral("1.0.0"));
 
     QString outputPath = QStringLiteral("/run/xyldara/hardware.json");
     bool toStdout = false;
@@ -377,7 +377,7 @@ int main(int argc, char **argv)
         } else if (arg == QLatin1String("--output") && i + 1 < args.size()) {
             outputPath = args.at(++i);
         } else if (arg == QLatin1String("--version")) {
-            QTextStream(stdout) << "xyldara-hwd 0.7.0\n";
+            QTextStream(stdout) << "xyldara-hwd 1.0.0\n";
             return 0;
         } else if (arg == QLatin1String("--help") || arg == QLatin1String("-h")) {
             QTextStream(stdout) << "Usage: xyldara-hwd [--json] [--summary] [--output PATH]\n"

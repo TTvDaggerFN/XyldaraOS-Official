@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(xyldara-hwd VERSION 0.7.0 LANGUAGES CXX)
+project(xyldara-hwd VERSION 1.0.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)

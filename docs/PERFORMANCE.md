@@ -214,27 +214,27 @@ memory; the history summary comes from the history file.
 
 ## Tests
 
-The 0.7.0 QEMU/OVMF test `tests/test-iso-boot.py` has three Xyldara
+The 1.0.0 QEMU/OVMF test `tests/test-iso-boot.py` has three Xyldara
 Performance checks (`names[86]`, `names[87]`, and `names[93]`); all three
-passed in the 97/97 run (`1640.0 s`, ISO SHA-256 `f818a6b8a60f6b1606a052f89505b239deacfb5d983eb65e931ebfd7d7dd9c80`):
+passed in the 97/97 run (`1546.3 s`, ISO SHA-256 `831ee50c8d5ce84f53205c967728da5440246640ec360ad531129d476a6e78b5`):
 
 1. **CLI check** (run from the serial root shell):
 
-   Xyldara Performance CLI: boot kernel 2.9 s + userspace 11.7 s = 14.6 s
-   (graphical target 11.7 s, slowest dev-sr0.device 5.122 s); 2 CPUs, 1447
-   MiB RAM, load1 0.2; 8 benchmarks within thresholds in 202.7 ms: CPU integer
-   351.8 Mops/s, CPU float 2150.0 Mflop/s, memory copy 10630.3 MiB/s, tmpfs
-   write 1966.1 MiB/s, tmpfs read 3278.9 MiB/s, ISO image read 9245.2 MiB/s,
-   process spawn 3.1 ms, app start 20.9 ms; non-root xyldara report ok; /tmp
+   Xyldara Performance CLI: boot kernel 2.8 s + userspace 13.3 s = 16.1 s
+   (graphical target 13.3 s, slowest dev-sr0.device 4.398 s); 2 CPUs, 1447
+   MiB RAM, load1 0.2; 8 benchmarks within thresholds in 179.2 ms: CPU integer
+   426.0 Mops/s, CPU float 2621.1 Mflop/s, memory copy 9809.8 MiB/s, tmpfs
+   write 2561.4 MiB/s, tmpfs read 7569.0 MiB/s, ISO image read 9266.4 MiB/s,
+   process spawn 2.0 ms, app start 22.5 ms; non-root xyldara report ok; /tmp
    clean; usage errors exit 2
 
 2. **Window check** (root desktop session, QMP mouse click and Alt+F4):
 
    Xyldara Performance window (frame (139, 82, 1140, 667), Qt Quick): ready
-   (boot total and system facts, 8 benchmark rows pending, green status 982,
+   (boot total and system facts, 8 benchmark rows pending, green status 973,
    diff 25.6% vs desktop); Run benchmarks (screen 602,531) filled all 8 rows
-   with OK badges (badge pixels changed 6710, value pixels changed 2955,
-   history rows pixels changed 365, green status 1356, diff 2.1% vs initial);
+   with OK badges (badge pixels changed 6710, value pixels changed 2904,
+   history rows pixels changed 365, green status 1347, diff 2.1% vs initial);
    Alt+F4 closed the window and returned to the desktop (diff 0.0%)
 
 3. **Benchmark history check** (serial root shell and `xyldara` user):
@@ -249,22 +249,22 @@ passed in the 97/97 run (`1640.0 s`, ISO SHA-256 `f818a6b8a60f6b1606a052f89505b2
    --clear removed the file (total 0); usage errors exit 2
 
 The CLI check saves the parsed report as
-[test-evidence/perf-0.7.0.json](test-evidence/perf-0.7.0.json). The
+[test-evidence/perf-1.0.0.json](test-evidence/perf-1.0.0.json). The
 benchmark history check saves the parsed history state as
-[test-evidence/perf-history-0.7.0.json](test-evidence/perf-history-0.7.0.json).
+[test-evidence/perf-history-1.0.0.json](test-evidence/perf-history-1.0.0.json).
 The full run record is
-[test-evidence/linux-iso-boot-0.7.0.json](test-evidence/linux-iso-boot-0.7.0.json)
+[test-evidence/linux-iso-boot-1.0.0.json](test-evidence/linux-iso-boot-1.0.0.json)
 and the serial log is
-[test-evidence/linux-iso-boot-0.7.0-serial.log](test-evidence/linux-iso-boot-0.7.0-serial.log).
+[test-evidence/linux-iso-boot-1.0.0-serial.log](test-evidence/linux-iso-boot-1.0.0-serial.log).
 
 Screenshots:
-[screenshots/xyldara-perf-0.7.0.png](screenshots/xyldara-perf-0.7.0.png)
+[screenshots/xyldara-perf-1.0.0.png](screenshots/xyldara-perf-1.0.0.png)
 (initial window: BOOT, SYSTEM, and HISTORY rows with `0 recorded` and
 LAST RUN `—`, eight pending benchmark rows),
-[screenshots/xyldara-perf-run-0.7.0.png](screenshots/xyldara-perf-run-0.7.0.png)
+[screenshots/xyldara-perf-run-1.0.0.png](screenshots/xyldara-perf-run-1.0.0.png)
 (after **Run benchmarks**: values and green OK badges in all eight rows,
 HISTORY `1 recorded`, LAST RUN `All passed · 8/8`), and
-[screenshots/xyldara-perf-desktop-back-0.7.0.png](screenshots/xyldara-perf-desktop-back-0.7.0.png)
+[screenshots/xyldara-perf-desktop-back-1.0.0.png](screenshots/xyldara-perf-desktop-back-1.0.0.png)
 (desktop after Alt+F4).
 
 ## Limits (0.2)

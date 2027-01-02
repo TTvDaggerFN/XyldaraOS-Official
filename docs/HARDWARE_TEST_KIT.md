@@ -1,6 +1,6 @@
 # XYLDARA OS hardware test kit (Lenovo B50 run)
 
-Status date: 2026-12-30. Scope: the XYLDARA OS 0.7.0 development ISO.
+Status date: 2027-01-01. Scope: the XYLDARA OS 1.0.0 stable ISO.
 The ISO is a live image: it does not write to the machine's disk by itself,
 and every change stays in RAM until power off. Xyldara Installer 0.1 is a
 preview in the image (`xyldara-installer`): it can install the live system
@@ -20,7 +20,7 @@ The kit makes a real-hardware run quick and recordable:
 
 ## What you need
 
-- The 0.7.0 ISO on a USB stick or CD/DVD.
+- The 1.0.0 ISO on a USB stick or CD/DVD.
 - A second USB stick formatted **FAT32 or ext4** for the report.
 - A wired network cable and/or a Wi-Fi network name and password.
 - Speakers or headphones, and the built-in microphone.

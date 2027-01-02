@@ -1,5 +1,81 @@
 # XYLDARA OS release notes
 
+## 1.0.0 Stable Release — Initial Public Release
+
+Release date: 2027-01-01 (ISO built 2027-01-01; QEMU tests finished 2027-01-02)
+Developer: YeeYeeDevelopment
+Base: Arch Linux (Linux 7.3, systemd, UEFI systemd-boot)
+Tagline: **Beyond the Expected.**
+
+This is the first stable XYLDARA OS release. It keeps all functionality from
+the 0.7.0 developer preview line: labwc window management, the layer-shell
+QML desktop shell, Start launcher, Xyldara Control, Xyldara Files, Xyldara
+Runtime (XYR), Xyldara Store, Xyldara Browser, Xyldara Defender, Xyldara AI
+OS integration, Xyldara Performance, Xyldara Security, Xyldara Recovery,
+Xyldara Installer, and the QEMU hardware profile matrix.
+
+### Stable release changes
+
+- Version 1.0.0: `VERSION` is `1.0.0`; `/etc/os-release` has `VERSION_ID=1.0.0`,
+  `VERSION="1.0.0 (Stable Release)"`, `VERSION_CODENAME=Stable`, and
+  `PRETTY_NAME="XYLDARA OS 1.0.0"`.
+- ISO name: `xyldaraos-1.0.0-x86_64.iso` (no `-dev` suffix).
+- Removed Developer Preview labels from the OS: systemd-boot entry
+  `XYLDARA OS 1.0.0 (UEFI)`, console splash `Stable Release 1.0.0`,
+  welcome banner `XYLDARA OS 1.0.0 - Stable Release`, `/etc/issue`
+  `XYLDARA OS 1.0.0`, desktop watermark `XYLDARA OS DESKTOP · 1.0.0 STABLE
+  RELEASE`, top bar `Stable Release 1.0.0`, shell footer `XYLDARA OS
+  applications · 1.0.0`, Settings pill `1.0.0 Stable Release`, login footer
+  `XYLDARA OS 1.0.0 · PAM sign-in · ext-session-lock`, and login live hint
+  `Stable live image · root: xyldara · xyldara: xyldarauser`.
+- Live and installed markers use `version=1.0.0`: `XYLDARA_LINUX_BOOT_OK`,
+  `XYLDARA_LOGIN_READY`, `XYLDARA_SESSION_START`, `XYLDARA_SHELL_READY`, and
+  `XYLDARA_LOCK_ACTIVE`.
+- OS desktop component versions are 1.0.0 (`xyldara-shell`, `xyldara-control`,
+  `xyldara-files`, `xyldara-hwd`, `xyldara-lockscreen`). Preview applications
+  keep their own versions (XYR/Store/Browser/Defender/AI/Recovery/Installer
+  0.1, Performance/Security 0.2); the Store, Browser, and Defender window
+  pills read `0.1.0 Preview`.
+- Installer writes boot entry `XYLDARA OS 1.0.0 (installed)` and installed
+  motd `XYLDARA OS 1.0.0 (installed system)`. The real user account (chosen
+  name, uid 1000, wheel admin group, locked root, preview account removed)
+  and the installed-system security audit from 0.7.0 are unchanged.
+- Tests and screenshots moved to 1.0.0 names; the 0.7.0 evidence and
+  screenshots stay as historical records.
+
+### Tests
+
+- `tests/test-iso-boot.py`: **97/97 checks passed in 1546.29 s** with QEMU,
+  KVM, and OVMF on the 1.0.0 stable ISO. Evidence:
+  `docs/test-evidence/linux-iso-boot-1.0.0.json` and
+  `docs/test-evidence/linux-iso-boot-1.0.0-serial.log`.
+- `tests/test-hw-matrix.py`: **8/8 QEMU hardware profiles passed in 480.98 s**
+  (QEMU 8.2.2, KVM, OVMF 2024.02). Evidence:
+  `docs/test-evidence/hardware-qemu-matrix-1.0.0.json`.
+- Per-app evidence: `perf-1.0.0.json`, `perf-history-1.0.0.json`,
+  `security-1.0.0.json`, `security-history-1.0.0.json`,
+  `security-installed-1.0.0.json`, `recovery-1.0.0.json`,
+  `installer-1.0.0.json`, and `hardware/qemu-1.0.0-sample-report.md` in
+  `docs/test-evidence/`.
+- Screenshots: `docs/screenshots/xyldara-*-1.0.0.png` (177 screenshots from
+  the boot test and 8 from the hardware matrix).
+- Key results: Xyldara Performance boot 16.1 s (kernel 2.8 s, userspace
+  13.3 s) and 8/8 benchmarks in 179.2 ms; Xyldara Security 14/14 checks in
+  13.3 ms and 14/14 on the installed system; Xyldara Recovery 10/10 checks
+  in 35 ms; installer 13/13 steps in 79.5 s with user `alice`; installed
+  disk boots with root UUID `2f6de155-35f4-4d12-a49b-a2e64aff950a` and ESP
+  UUID `E332-92D3`; tty1 recovery console 10891 bright pixels; installed
+  login screen 12010 bright pixels.
+- Limits: real hardware (Lenovo B50) is not tested; the preview applications
+  keep their documented limits; the ISO is unsigned for Secure Boot.
+
+### Files
+
+- ISO: `xyldaraos-1.0.0-x86_64.iso`, 1,358,579,712 bytes (1.27 GiB), SHA-256
+  `831ee50c8d5ce84f53205c967728da5440246640ec360ad531129d476a6e78b5`.
+- Build and detailed test record: [BUILD.md](BUILD.md).
+- Installation guide and installed-system audit: [INSTALLER.md](INSTALLER.md).
+
 ## 0.7.0 Developer Preview — System Integration (XYLDARA OS rebrand)
 
 Release date: 2026-12-31

@@ -246,13 +246,13 @@ stay in memory; the history summary comes from the history file.
 
 ## Tests
 
-The 0.7.0 QEMU/OVMF test `tests/test-iso-boot.py` has three Xyldara Security
+The 1.0.0 QEMU/OVMF test `tests/test-iso-boot.py` has three Xyldara Security
 checks (`names[88]`, `names[89]`, and `names[92]`); all three passed in the
-97/97 run (`1640.0 s`, ISO SHA-256 `f818a6b8a60f6b1606a052f89505b239deacfb5d983eb65e931ebfd7d7dd9c80`):
+97/97 run (`1546.3 s`, ISO SHA-256 `831ee50c8d5ce84f53205c967728da5440246640ec360ad531129d476a6e78b5`):
 
 1. **CLI check** (run from the serial root shell):
 
-   Xyldara Security CLI: 14 checks passed in 14 ms on 2 login accounts (UID 0:
+   Xyldara Security CLI: 14 checks passed in 13.3 ms on 2 login accounts (UID 0:
    root), 15 SUID/SGID binaries, 3 trusted keys: yescrypt, shadow mode 600,
    root, 0 files, mode 700, xyldara, kernel value 2/value 1/value 1, listeners
    2 non-loopback (5355), no sshd binary; non-root report: 12 passed, 2 shadow
@@ -261,7 +261,7 @@ checks (`names[88]`, `names[89]`, and `names[92]`); all three passed in the
 2. **Window check** (root desktop session, QMP mouse click and Alt+F4):
 
    Xyldara Security window (frame (139, 82, 1140, 667), Qt Quick): ready
-   (system facts, 14 check rows pending, green status 861, diff 26.4% vs
+   (system facts, 14 check rows pending, green status 861, diff 26.3% vs
    desktop); Run audit (screen 602,553) passed all 14 checks with PASS badges
    (badge pixels changed 13394, detail pixels changed 2820, history rows
    pixels changed 336, green status 603, diff 2.5% vs initial); Alt+F4 closed
@@ -271,7 +271,7 @@ checks (`names[88]`, `names[89]`, and `names[92]`); all three passed in the
    user):
 
    Xyldara Security 0.2 scheduled audit and history: xyldara-security-
-   audit.timer enabled and active (daily, next Sat 2027-01-02 00:00:00 UTC);
+   audit.timer enabled and active (daily, next Sun 2027-01-03 00:00:00 UTC);
    starting xyldara-security-audit.service exited 0 and logged REPORT ok=1
    passed=14 failed=0 and HISTORY_SAVED saved=1 entries=2 source=scheduled;
    history after the window run and the timer: total 2 (newest scheduled, then
@@ -286,25 +286,25 @@ The installed boot check (`names[96]`) also runs `xyldara-security report
 account policy: `root_password` detail `locked (user alice)`, `xyldara_groups`
 detail `alice in wheel`, `home_permissions` detail `mode 700, alice`. The
 parsed installed report is saved as
-[test-evidence/security-installed-0.7.0.json](test-evidence/security-installed-0.7.0.json).
+[test-evidence/security-installed-1.0.0.json](test-evidence/security-installed-1.0.0.json).
 
 The CLI check saves the parsed report as
-[test-evidence/security-0.7.0.json](test-evidence/security-0.7.0.json).
+[test-evidence/security-1.0.0.json](test-evidence/security-1.0.0.json).
 The scheduled audit and history check saves the parsed history state as
-[test-evidence/security-history-0.7.0.json](test-evidence/security-history-0.7.0.json).
+[test-evidence/security-history-1.0.0.json](test-evidence/security-history-1.0.0.json).
 The full run record is
-[test-evidence/linux-iso-boot-0.7.0.json](test-evidence/linux-iso-boot-0.7.0.json)
+[test-evidence/linux-iso-boot-1.0.0.json](test-evidence/linux-iso-boot-1.0.0.json)
 and the serial log is
-[test-evidence/linux-iso-boot-0.7.0-serial.log](test-evidence/linux-iso-boot-0.7.0-serial.log).
+[test-evidence/linux-iso-boot-1.0.0-serial.log](test-evidence/linux-iso-boot-1.0.0-serial.log).
 
 Screenshots:
-[screenshots/xyldara-security-0.7.0.png](screenshots/xyldara-security-0.7.0.png)
+[screenshots/xyldara-security-1.0.0.png](screenshots/xyldara-security-1.0.0.png)
 (initial window: SYSTEM facts, SCHEDULE `daily · active`, HISTORY
 `0 recorded`, LAST AUDIT `—`, 14 pending rows),
-[screenshots/xyldara-security-run-0.7.0.png](screenshots/xyldara-security-run-0.7.0.png)
+[screenshots/xyldara-security-run-1.0.0.png](screenshots/xyldara-security-run-1.0.0.png)
 (after **Run audit**: PASS badges in all 14 rows, HISTORY `1 recorded`,
 LAST AUDIT `All passed · 14/14`), and
-[screenshots/xyldara-security-desktop-back-0.7.0.png](screenshots/xyldara-security-desktop-back-0.7.0.png)
+[screenshots/xyldara-security-desktop-back-1.0.0.png](screenshots/xyldara-security-desktop-back-1.0.0.png)
 (desktop after Alt+F4).
 
 ## Limits (0.2)

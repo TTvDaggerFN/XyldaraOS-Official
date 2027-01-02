@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-XyldaraOS-Proprietary
-// XYLDARA OS lock screen and login screen (0.7.0).
+// XYLDARA OS lock screen and login screen (1.0.0).
 //
 // xyldara-lockscreen is a Wayland client for the ext-session-lock-v1 protocol.
 // labwc hides all normal windows and sends input only to the lock surface
@@ -14,8 +14,8 @@
 // is checked with PAM and written to the result file ("ok" and "user=NAME")
 // so xyldara-login can start xyldara-session as that account. The screen is drawn
 // with QPainter into wl_shm buffers, so it needs no GPU and no extra toolkit.
-// The login screen hint names the image: the live ISO shows "Developer preview
-// live image", and an installed system (manifest /etc/xyldara/install.json)
+// The login screen hint names the image: the live ISO shows "Stable live
+// image", and an installed system (manifest /etc/xyldara/install.json)
 // shows "Installed system" (the installer creates a real user and locks root,
 // so the live preview accounts are not shown there).
 // Pointer input uses wl_pointer: a click on a user chip selects the account
@@ -60,7 +60,7 @@
 
 namespace {
 
-const char *kVersion = "0.7.0";
+const char *kVersion = "1.0.0";
 
 struct Output {
     uint32_t globalName = 0;
@@ -518,7 +518,7 @@ void drawLockScreen(QImage &img, const State &s, const QDateTime &now, QRectF *f
         p.setFont(hint);
         const QString text = s.installed
             ? QStringLiteral("Installed system  ·  sign in with your account")
-            : QStringLiteral("Developer preview live image  ·  root: xyldara  ·  xyldara: xyldarauser");
+            : QStringLiteral("Stable live image  ·  root: xyldara  ·  xyldara: xyldarauser");
         const int tw = QFontMetrics(hint).horizontalAdvance(text) + 30;
         const QRectF r((w - tw) / 2.0, y, tw, 28);
         p.setPen(QPen(QColor("#343B46"), 1));
@@ -536,7 +536,7 @@ void drawLockScreen(QImage &img, const State &s, const QDateTime &now, QRectF *f
         p.setPen(cDim);
         const QFontMetrics fm(foot);
         const QString text = QStringLiteral(
-            "XYLDARA OS 0.7.0 Developer Preview  ·  PAM sign-in  ·  ext-session-lock");
+            "XYLDARA OS 1.0.0  ·  PAM sign-in  ·  ext-session-lock");
         p.drawText(QRectF(0, h - 44, w, fm.height()), Qt::AlignHCenter, text);
     }
     p.end();

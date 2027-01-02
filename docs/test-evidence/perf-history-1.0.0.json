@@ -1,0 +1,54 @@
+{
+  "count": 2,
+  "entries": [
+    {
+      "benchmarks": {
+        "app_start": 21.8,
+        "cpu_float": 2189.6,
+        "cpu_int": 322.5,
+        "iso_read": 4207.4,
+        "memory_copy": 6069.9,
+        "process_spawn": 1.6,
+        "tmpfs_read": 3139.7,
+        "tmpfs_write": 1501.9
+      },
+      "boot_total_s": 16.1,
+      "duration_ms": 227.4,
+      "failed": 0,
+      "ok": true,
+      "passed": 8,
+      "source": "cli",
+      "time": "2027-01-01T23:59:43Z"
+    },
+    {
+      "benchmarks": {
+        "app_start": 21,
+        "cpu_float": 2046.1,
+        "cpu_int": 308.7,
+        "iso_read": 10245.5,
+        "memory_copy": 7662.4,
+        "process_spawn": 3.1,
+        "tmpfs_read": 6192.9,
+        "tmpfs_write": 2642.8
+      },
+      "boot_total_s": 16.1,
+      "duration_ms": 206.2,
+      "failed": 0,
+      "ok": true,
+      "passed": 8,
+      "source": "window",
+      "time": "2027-01-01T23:59:37Z"
+    }
+  ],
+  "ok": true,
+  "path": "/var/lib/xyldara/performance/history.jsonl",
+  "tool": {
+    "history": true,
+    "local_only": true,
+    "name": "Xyldara Performance",
+    "preview": true,
+    "read_only": true,
+    "version": "0.2.0"
+  },
+  "total": 2
+}

@@ -1,7 +1,7 @@
-XYLDARA OS 0.7.0 Developer Preview (System Integration)
+XYLDARA OS 1.0.0 (Stable Release)
 YeeYeeDevelopment  -  Beyond the Expected.
 
-This is a live development image. It boots from the ISO and keeps nothing
+This is a live image. It boots from the ISO and keeps nothing
 you change in RAM after reboot. tty1 starts the XYLDARA OS login manager on
 labwc (Wayland); after sign-in it starts the Qt 6/QML XYLDARA OS desktop.
 This serial console stays a root shell. Xyldara Installer 0.1 preview

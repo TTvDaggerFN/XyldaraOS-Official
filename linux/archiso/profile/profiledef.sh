@@ -5,7 +5,7 @@
 iso_name="xyldaraos"
 iso_label="XYLDARA_$(date --date="@${SOURCE_DATE_EPOCH:-$(date +%s)}" +%Y%m)"
 iso_publisher="YeeYeeDevelopment"
-iso_application="XYLDARA OS Developer Preview"
+iso_application="XYLDARA OS 1.0.0"
 iso_version="$(date --date="@${SOURCE_DATE_EPOCH:-$(date +%s)}" +%Y.%m.%d)"
 install_dir="xyldara"
 bootmodes=('uefi.systemd-boot')

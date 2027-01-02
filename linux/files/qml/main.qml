@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-XyldaraOS-Proprietary
-// Xyldara Files 0.7.0: folder browser and file previewer for the live desktop.
+// Xyldara Files 1.0.0: folder browser and file previewer for the live desktop.
 // Copy, Move, Rename, Delete, Trash, and Undo work on the selected file or
 // folder through the toolbar buttons, F2, the Delete key, and Ctrl+Z.
 // Ctrl+click adds items to the selection, Ctrl+A selects all, dragging on the

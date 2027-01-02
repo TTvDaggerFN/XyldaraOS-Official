@@ -102,9 +102,9 @@ original `TTvDaggerFN/YeeYeeOS` repository, not in this tree:
 | `kernel-vfs-wip` (commit `8ee210d`) | Paused, unbuilt work from the 0.4.0 development package: RAM VFS copied into `kernel/fs`, shell commands, boot init, host and QEMU tests |
 
 This repository (`TTvDaggerFN/XyldaraOS-Official`) holds the Linux-based
-XYLDARA OS from 0.5.0 onward. Its `main` branch is the current 0.7.0
-development tree; the repository history from the original YeeYeeOS project
-is preserved.
+XYLDARA OS from 0.5.0 onward. Its `main` branch is the current 1.0.0
+stable release line; the repository history from the original YeeYeeOS
+project is preserved.
 
 ### Reused work
 
@@ -145,6 +145,9 @@ XyldaraAI/               existing Xyldara AI project (kept for later integration
   Performance, Security, Recovery, the QEMU hardware matrix, and the
   Xyldara Installer 0.1 preview (installs the live system to a blank disk;
   see [INSTALLER.md](INSTALLER.md)).
+- 1.0.0 stable release: the OS version is 1.0.0 (`PRETTY_NAME="XYLDARA OS
+  1.0.0"`, ISO `xyldaraos-1.0.0-x86_64.iso`). The `0.7.0 Developer
+  Preview` names above record the rebrand at the time of 0.7.0.
 - Still not done: persistence on the live image, the XyldaraFS management
   layer, disk repair and backup, and Windows compatibility (no Wine/Proton
   backend yet).

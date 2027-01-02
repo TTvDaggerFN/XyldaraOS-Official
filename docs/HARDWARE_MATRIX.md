@@ -1,6 +1,6 @@
 # XYLDARA OS QEMU hardware profile matrix
 
-Status date: 2027-01-01. Scope: the XYLDARA OS 0.7.0 development ISO.
+Status date: 2027-01-01. Scope: the XYLDARA OS 1.0.0 stable ISO.
 
 `tests/test-hw-matrix.py` boots the live ISO under several QEMU hardware
 profiles. Each profile is a fresh VM with fresh OVMF variables and changes
@@ -34,7 +34,7 @@ networking (DHCP).
 Each profile runs 21 checks:
 
 - **Boot**: kernel boot marker
-  `XYLDARA_LINUX_BOOT_OK version=0.7.0 arch=x86_64 init=systemd base=archlinux`,
+  `XYLDARA_LINUX_BOOT_OK version=1.0.0 arch=x86_64 init=systemd base=archlinux`,
   serial root shell, kernel command line with `archisobasedir=xyldara`.
 - **Hardware facts** from `xyldara-hwd --json`: JSON parses; DMI product
   matches the chipset (`Q35` or `i440FX`); CPU cores match `-smp`; memory
@@ -48,68 +48,68 @@ Each profile runs 21 checks:
 - **Network**: NetworkManager reports the Ethernet device connected and an
   IPv4 address is assigned by DHCP.
 - **Login screen on tty1**: journal marker
-  `XYLDARA_LOGIN_READY version=0.7.0`, `xyldara-lockscreen` and `labwc`
+  `XYLDARA_LOGIN_READY version=1.0.0`, `xyldara-lockscreen` and `labwc`
   processes running, and a QMP screendump of the login screen (1280x800,
-  lit 55.9%, accent and bright pixel thresholds, PNG larger than 8 KB).
+  lit 55.7%, accent and bright pixel thresholds, PNG larger than 8 KB).
 - **Power off**: `systemctl poweroff` exits QEMU with code 0 and the serial
   log ends with `reboot: Power down`.
 
-## Recorded result (2027-01-01)
+## Recorded result (2027-01-02)
 
-**8/8 QEMU hardware profiles passed in 686.50 s** with QEMU 8.2.2
+**8/8 QEMU hardware profiles passed in 480.98 s** with QEMU 8.2.2
 (`qemu-system-x86_64`, Debian 1:8.2.2+ds-0ubuntu1.20), KVM on `/dev/kvm`,
 and OVMF 2024.02.
 
 | Profile | Boot marker (s) | Login screen (s) | Power off (s) | Result |
 | --- | --- | --- | --- | --- |
-| `q35-1536-2cpu` | 23.7 | 37.0 | 2.0 | PASS |
-| `q35-1024-2cpu` | 25.7 | 39.2 | 2.4 | PASS |
-| `q35-2048-2cpu` | 61.5 | 80.0 | 4.5 | PASS |
-| `q35-1536-1cpu` | 61.8 | 75.6 | 3.0 | PASS |
-| `pc-1536-2cpu` | 46.8 | 61.2 | 2.4 | PASS |
-| `q35-scsi-1536-2cpu` | 28.8 | 42.9 | 2.8 | PASS |
-| `q35-stdvga-e1000-1536-2cpu` | 32.4 | 46.9 | 2.2 | PASS |
-| `q35-tcg-1536-2cpu` | 174.5 | 246.4 | 17.0 | PASS |
+| `q35-1536-2cpu` | 17.8 | 30.8 | 2.0 | PASS |
+| `q35-1024-2cpu` | 17.0 | 29.9 | 1.8 | PASS |
+| `q35-2048-2cpu` | 16.8 | 29.7 | 1.8 | PASS |
+| `q35-1536-1cpu` | 17.0 | 30.1 | 1.8 | PASS |
+| `pc-1536-2cpu` | 27.7 | 40.8 | 1.8 | PASS |
+| `q35-scsi-1536-2cpu` | 17.2 | 30.2 | 1.8 | PASS |
+| `q35-stdvga-e1000-1536-2cpu` | 19.2 | 32.2 | 1.8 | PASS |
+| `q35-tcg-1536-2cpu` | 143.1 | 207.9 | 16.6 | PASS |
 
 In every profile the live system had 0 failed systemd units, a DHCP lease on
 the emulated Ethernet device, `HDA-Intel` audio, `intel` and `amd` microcode,
-and the login screen drew at 1280x800 with 55.9% lit pixels.
+and the login screen drew at 1280x800 with 55.7% lit pixels.
 
-- ISO: `xyldaraos-0.7.0-dev-x86_64.iso`, 1,358,579,712 bytes, SHA-256
-  `f818a6b8a60f6b1606a052f89505b239deacfb5d983eb65e931ebfd7d7dd9c80`.
-- Evidence: `docs/test-evidence/hardware-qemu-matrix-0.7.0.json` (per-profile
+- ISO: `xyldaraos-1.0.0-x86_64.iso`, 1,358,579,712 bytes, SHA-256
+  `831ee50c8d5ce84f53205c967728da5440246640ec360ad531129d476a6e78b5`.
+- Evidence: `docs/test-evidence/hardware-qemu-matrix-1.0.0.json` (per-profile
   configuration, checks, facts, timings, and login screen statistics).
 - Serial logs per profile are in `build/hw-matrix-artifacts/serial-<profile>.log`
   (build output, not in the repository).
 
 Screenshots from that run:
 
-- `docs/screenshots/xyldara-hw-matrix-q35-stdvga-e1000-0.7.0.png`: login
+- `docs/screenshots/xyldara-hw-matrix-q35-stdvga-e1000-1536-2cpu-1.0.0.png`: login
   screen with the std VGA / `bochs-drm` driver and the Intel `e1000` NIC
   profile.
-- `docs/screenshots/xyldara-hw-matrix-pc-i440fx-0.7.0.png`: login screen on
+- `docs/screenshots/xyldara-hw-matrix-pc-1536-2cpu-1.0.0.png`: login screen on
   the i440FX (`pc`) chipset with IDE CD-ROM and `ens3`.
-- `docs/screenshots/xyldara-hw-matrix-q35-1024-0.7.0.png`: login screen with
+- `docs/screenshots/xyldara-hw-matrix-q35-1024-2cpu-1.0.0.png`: login screen with
   1024 MiB memory (945 MiB visible).
 
-![QEMU std VGA / e1000 login screen](screenshots/xyldara-hw-matrix-q35-stdvga-e1000-0.7.0.png)
+![QEMU std VGA / e1000 login screen](screenshots/xyldara-hw-matrix-q35-stdvga-e1000-1536-2cpu-1.0.0.png)
 
-![QEMU i440FX login screen](screenshots/xyldara-hw-matrix-pc-i440fx-0.7.0.png)
+![QEMU i440FX login screen](screenshots/xyldara-hw-matrix-pc-1536-2cpu-1.0.0.png)
 
-![QEMU 1024 MiB login screen](screenshots/xyldara-hw-matrix-q35-1024-0.7.0.png)
+![QEMU 1024 MiB login screen](screenshots/xyldara-hw-matrix-q35-1024-2cpu-1.0.0.png)
 
 ## How to run
 
 ```sh
 source ~/toolchain/env.sh
-python3 tests/test-hw-matrix.py --iso build/iso-out/xyldaraos-0.7.0-dev-x86_64.iso
+python3 tests/test-hw-matrix.py --iso build/iso-out/xyldaraos-1.0.0-x86_64.iso
 ```
 
 Options: `--profiles a,b` runs only the named profiles, `--list` prints the
 profile names, `--artifacts DIR` sets the output directory (default
 `build/hw-matrix-artifacts`). Exit codes: 0 all profiles passed, 1 a profile
-failed, 2 usage or setup error. The full matrix takes about 9 minutes with
-KVM; the TCG profile alone takes about 5 minutes.
+failed, 2 usage or setup error. The full matrix takes about 8 minutes with
+KVM; the TCG profile alone takes about 6 minutes.
 
 To see the limits of the profiles, read `PROFILES` at the top of
 `tests/test-hw-matrix.py`.
@@ -134,7 +134,7 @@ To see the limits of the profiles, read `PROFILES` at the top of
 - **Memory.** 1024 MiB is the lowest memory size tested (login screen
   reached, 945 MiB visible). The full desktop test runs at 1536 MiB only.
 - **TCG profile.** The TCG profile has no KVM acceleration and is slow
-  (boot 174.5 s, login screen 246.4 s, power off 17.0 s). TCG timing is not
+  (boot 143.1 s, login screen 207.9 s, power off 16.6 s). TCG timing is not
   a performance result.
 - **One run.** The matrix ran once on 2027-01-01 with QEMU 8.2.2 and OVMF
   2024.02; no other QEMU or OVMF versions are tested.

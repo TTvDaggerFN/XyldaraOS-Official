@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-XyldaraOS-Proprietary
-// Xyldara Files 1.0.2: file manager for the XYLDARA OS live desktop.
+// Xyldara Files 1.0.3: file manager for the XYLDARA OS live desktop.
 // Lists folders, navigates the file system, previews text and images, copies,
 // moves, renames, trashes, deletes, creates folders, searches below the open
 // folder, and undoes operations on files and folders (single or multi-select).
@@ -956,7 +956,7 @@ int main(int argc, char **argv)
     QGuiApplication app(argc, argv);
     app.setApplicationName(QStringLiteral("xyldara-files"));
     app.setApplicationDisplayName(QStringLiteral("Xyldara Files"));
-    app.setApplicationVersion(QStringLiteral("1.0.2"));
+    app.setApplicationVersion(QStringLiteral("1.0.3"));
     app.setOrganizationName(QStringLiteral("YeeYeeDevelopment"));
 
     XyldaraFilesBackend backend;

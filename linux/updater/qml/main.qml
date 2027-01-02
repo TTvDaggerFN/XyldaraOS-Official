@@ -20,8 +20,65 @@ Window {
     property bool hasChecked: false
     property bool updateAvailable: false
     property bool busy: false
+    property bool installing: false
+    property bool passwordOpen: false
     property string statusMessage: "Loading..."
     property bool statusOk: true
+
+    onClosing: function(close) {
+        // Keep the window open while a check or update worker runs.
+        if (win.busy)
+            close.accepted = false
+    }
+
+    Connections {
+        target: updater
+        function onCheckFinished(result) {
+            var r = null
+            try {
+                r = JSON.parse(result)
+            } catch (e) {
+                r = null
+            }
+            win.busy = false
+            win.hasChecked = true
+            if (r && r.ok === true && r.release) {
+                win.releaseObj = r.release || ({})
+                win.updateAvailable = r.release.update_available === true
+                win.statusOk = true
+                win.statusMessage = r.message || "Update repository checked."
+            } else {
+                win.updateAvailable = false
+                win.statusOk = false
+                win.statusMessage = (r && r.message) || "Check failed."
+            }
+        }
+        function onInstallFinished(result) {
+            var r = null
+            try {
+                r = JSON.parse(result)
+            } catch (e) {
+                r = null
+            }
+            win.busy = false
+            win.installing = false
+            win.passwordOpen = false
+            if (r && r.ok === true) {
+                var msg = r.message || "Update installed."
+                win.updateAvailable = false
+                applyStatus(JSON.parse(updater.refresh()))
+                win.statusOk = true
+                win.statusMessage = msg
+            } else {
+                win.statusOk = false
+                win.statusMessage = (r && r.message) || "Update failed."
+            }
+        }
+        function onStepFinished(name, ok, detail) {
+            win.statusOk = true
+            win.statusMessage = "Installing update: " + detail
+        }
+    }
 
     function fact(value) {
         return (value === undefined || value === null || value === "") ? "—" : String(value)
@@ -54,35 +111,28 @@ Window {
     function checkUpdates() {
         if (busy) return
         busy = true
-        var r = JSON.parse(updater.check())
-        busy = false
-        hasChecked = true
-        if (r.ok === true && r.release) {
-            releaseObj = r.release || ({})
-            updateAvailable = r.release.update_available === true
-            statusOk = true
-            statusMessage = r.message || "Update repository checked."
-        } else {
-            updateAvailable = false
-            statusOk = false
-            statusMessage = r.message || "Check failed."
-        }
+        statusOk = true
+        statusMessage = "Checking the signed update repository..."
+        updater.startCheck()
     }
     function installUpdate() {
-        if (busy || !updateAvailable) return
-        busy = true
-        var r = JSON.parse(updater.install())
-        busy = false
-        if (r.ok === true) {
-            var msg = r.message || "Update installed."
-            updateAvailable = false
-            applyStatus(JSON.parse(updater.refresh()))
-            statusOk = true
-            statusMessage = msg
-        } else {
-            statusOk = false
-            statusMessage = r.message || "Update failed."
+        if (busy || !updateAvailable || statusObj.installed !== true) return
+        if (statusObj.is_root !== true) {
+            passField.text = ""
+            passwordOpen = true
+            return
         }
+        startInstallWithPassword("")
+    }
+    function startInstallWithPassword(password) {
+        if (busy) return
+        busy = true
+        installing = true
+        passwordOpen = false
+        statusOk = true
+        statusMessage = "Installing update: starting..."
+        updater.startInstall(password)
+        passField.text = ""
     }
 
     Component.onCompleted: {
@@ -402,6 +452,102 @@ Window {
             color: "#AEB6C2"
             font.family: "DejaVu Sans"
             font.pixelSize: 10
+        }
+    }
+
+    // Administrator password dialog for non-root desktop sessions.
+    Rectangle {
+        anchors.fill: parent
+        z: 100
+        visible: win.passwordOpen
+        color: "#CC0B0D10"
+
+        MouseArea {
+            anchors.fill: parent
+        }
+
+        Rectangle {
+            width: 460
+            height: 220
+            anchors.centerIn: parent
+            radius: 10
+            color: "#171A1F"
+            border.width: 1
+            border.color: "#2C333D"
+
+            Text {
+                x: 24
+                y: 22
+                text: "Administrator password"
+                color: "#F2F4F7"
+                font.family: "DejaVu Sans"
+                font.pixelSize: 16
+                font.weight: Font.DemiBold
+            }
+            Text {
+                x: 24
+                y: 54
+                width: 412
+                wrapMode: Text.Wrap
+                text: "Installing an update replaces the OS files. Enter the administrator password to continue."
+                color: "#AEB6C2"
+                font.family: "DejaVu Sans"
+                font.pixelSize: 11
+            }
+            Rectangle {
+                x: 24
+                y: 106
+                width: 412
+                height: 36
+                radius: 6
+                color: "#101317"
+                border.width: 1
+                border.color: passField.activeFocus ? "#4CC38A" : "#2C333D"
+
+                TextInput {
+                    id: passField
+                    anchors.fill: parent
+                    anchors.leftMargin: 10
+                    anchors.rightMargin: 10
+                    verticalAlignment: TextInput.AlignVCenter
+                    echoMode: TextInput.Password
+                    color: "#F2F4F7"
+                    selectionColor: "#2F6F52"
+                    font.family: "DejaVu Sans"
+                    font.pixelSize: 13
+                    clip: true
+                    focus: win.passwordOpen
+                    Keys.onReturnPressed: {
+                        if (passField.text.length > 0)
+                            win.startInstallWithPassword(passField.text)
+                    }
+                    Keys.onEscapePressed: {
+                        passField.text = ""
+                        win.passwordOpen = false
+                    }
+                }
+            }
+            UpdaterButton {
+                x: 24
+                y: 160
+                width: 120
+                height: 32
+                label: "Cancel"
+                onClicked: {
+                    passField.text = ""
+                    win.passwordOpen = false
+                }
+            }
+            UpdaterButton {
+                x: 316
+                y: 160
+                width: 120
+                height: 32
+                label: "Install"
+                primary: true
+                enabled: passField.text.length > 0 && !win.busy
+                onClicked: win.startInstallWithPassword(passField.text)
+            }
         }
     }
 }

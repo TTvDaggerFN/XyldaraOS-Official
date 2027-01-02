@@ -23,7 +23,7 @@
 #include <sys/socket.h>
 #include <unistd.h>
 
-static const char *kVersion = "1.0.2";
+static const char *kVersion = "1.0.3";
 
 class XyldaraSystem final : public QObject {
     Q_OBJECT

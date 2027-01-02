@@ -1,4 +1,4 @@
-# XYLDARA OS 1.0.2 live image packages (x86_64, UEFI-only stable ISO).
+# XYLDARA OS 1.0.3 live image packages (x86_64, UEFI-only stable ISO).
 # Base userland, Linux kernel, archiso initramfs hooks, networking, disk tools,
 # firmware/microcode for physical laptops (Lenovo B50 target), and the
 # Wayland + Qt 6/QML desktop: labwc compositor, layer-shell shell, PipeWire,
@@ -73,7 +73,7 @@ wireplumber
 # wired and wireless connections. systemd-resolved provides DNS.
 networkmanager
 
-# 1.0.2 Terminal: foot is a small Wayland terminal emulator. The Start
+# 1.0.3 Terminal: foot is a small Wayland terminal emulator. The Start
 # launcher Quick apps tile and Super+T open it on the live desktop.
 foot
 
@@ -90,7 +90,7 @@ dnsmasq
 bubblewrap
 openssl
 
-# 1.0.2 Xyldara Updater (whole-OS updates): unsquashfs unpacks the new
+# 1.0.3 Xyldara Updater (whole-OS updates): unsquashfs unpacks the new
 # airootfs.sfs from the verified release ISO before it is applied over /.
 squashfs-tools
 

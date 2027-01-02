@@ -65,7 +65,7 @@ const char *kLiveRootfs = "/run/archiso/airootfs";
 const char *kWorkDir = "/run/xyldara-installer/target";
 const char *kReportPath = "/run/xyldara/installer-report.json";
 const char *kInstalledHostname = "xyldara";
-const char *kInstalledTitle = "XYLDARA OS 1.0.2 (installed)";
+const char *kInstalledTitle = "XYLDARA OS 1.0.3 (installed)";
 const char *kBootloader = "systemd-boot";
 const quint64 kMinDiskBytes = 8ULL * 1024ULL * 1024ULL * 1024ULL;
 const qint64 kEspSectors = 1048576; // 512 MiB in 512-byte sectors
@@ -906,7 +906,7 @@ InstallResult performInstall(const QString &diskPath, const QString &user, const
                                   .arg(QString::fromLatin1(kVersion), res.rootUuid, res.espUuid);
         if (!writeFile(tgt + QStringLiteral("/etc/fstab"), fstab.toUtf8(), 0644))
             return fail(QStringLiteral("configure"), QStringLiteral("could not write /etc/fstab"));
-        const QByteArray motd = QByteArrayLiteral("XYLDARA OS 1.0.2 (installed system)\n"
+        const QByteArray motd = QByteArrayLiteral("XYLDARA OS 1.0.3 (installed system)\n"
                                                   "Sign in on the login screen with the user account created by the installer.\n");
         if (!writeFile(tgt + QStringLiteral("/etc/motd"), motd, 0644))
             return fail(QStringLiteral("configure"), QStringLiteral("could not write /etc/motd"));
@@ -1096,7 +1096,7 @@ InstallResult performInstall(const QString &diskPath, const QString &user, const
 void printUsage(FILE *out)
 {
     fprintf(out,
-            "xyldara-installer %s - Xyldara Installer (XYLDARA OS 1.0.2)\n"
+            "xyldara-installer %s - Xyldara Installer (XYLDARA OS 1.0.3)\n"
             "\n"
             "Usage:\n"
             "  xyldara-installer [help | version]\n"

@@ -17,7 +17,7 @@ The 0.7.0 image was renamed from YeeYeeOS to XYLDARA OS; old `yee-*`
 commands, PAM service, config paths, and environment variables remain as
 compatibility aliases (see [docs/MIGRATION.md](docs/MIGRATION.md)).
 
-- Version: **1.0.2 Stable Release**
+- Version: **1.0.3 Stable Release**
 - Architecture: x86_64, UEFI
 - Base: Arch Linux, systemd, Linux kernel 7.3
 - Status: live stable ISO boots in QEMU/OVMF to an XYLDARA OS login screen
@@ -85,7 +85,7 @@ compatibility aliases (see [docs/MIGRATION.md](docs/MIGRATION.md)).
 
 ![XYR Sample app running in the sandbox on the xyldara desktop](docs/screenshots/xyldara-xyr-sample-xyldara-1.0.0.png)
 
-## What works today (1.0.2)
+## What works today (1.0.3)
 
 - **Login manager and lock screen (`xyldara-login`, `xyldara-lockscreen`)**:
   - `/usr/local/bin/xyldara-login` runs on tty1 from `/root/.bash_profile`. It
@@ -749,11 +749,11 @@ linux/scripts/setup-arch-env.sh
 
 # 2. Build the live stable ISO (about 5-7 minutes with a warm package cache)
 linux/scripts/build-iso.sh
-# -> build/iso-out/xyldaraos-1.0.2-x86_64.iso (+ .sha256)
+# -> build/iso-out/xyldaraos-1.0.3-x86_64.iso (+ .sha256)
 
 # 3. Boot and desktop-test it in QEMU/OVMF
 source ~/toolchain/env.sh   # provides qemu-system-x86_64 and OVMF_DIR here
-python3 tests/test-iso-boot.py --iso build/iso-out/xyldaraos-1.0.2-x86_64.iso
+python3 tests/test-iso-boot.py --iso build/iso-out/xyldaraos-1.0.3-x86_64.iso
 ```
 
 The same commands work on a normal Linux host with `qemu-system-x86_64`, OVMF,
@@ -993,6 +993,11 @@ See [docs/ROADMAP.md](docs/ROADMAP.md):
   `xyldaraos-1.0.2-x86_64.iso`); Start launcher Quick apps tiles for
   Installer, Browser, Terminal, and Updater; `foot` terminal on the live ISO;
   signed whole-OS update index (GitHub `updates` branch). No QEMU or
+  real-hardware test run for this build yet.
+- **1.0.3** — fixes Installer and Xyldara Updater window freezes: installs run
+  in a worker thread with live step status. The Updater checks and installs
+  asynchronously and asks for the administrator password when it runs as a
+  normal user. Published through the signed update repository. No QEMU or
   real-hardware test run for this build yet.
 
 ## Previous custom-kernel project

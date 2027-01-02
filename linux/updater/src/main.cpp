@@ -38,7 +38,9 @@
 #include <QUrl>
 #include <QVector>
 
+#include <atomic>
 #include <cerrno>
+#include <functional>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -956,7 +958,8 @@ struct UpdateResult {
 };
 
 UpdateResult performUpdate(const QString &repoSpecArg, const QString &localIso,
-                           bool reinstall, bool keepIso, const QString &mode)
+                           bool reinstall, bool keepIso, const QString &mode,
+                           const std::function<void(const StepResult &)> &onStep = {})
 {
     Q_UNUSED(mode);
     UpdateResult res;
@@ -972,13 +975,15 @@ UpdateResult performUpdate(const QString &repoSpecArg, const QString &localIso,
     QString downloadedIso;
     bool didDownload = false;
 
-    auto record = [&res](const QString &name, bool ok, const QString &detail, qint64 startMs) {
+    auto record = [&res, &onStep](const QString &name, bool ok, const QString &detail, qint64 startMs) {
         StepResult s;
         s.name = name;
         s.ok = ok;
         s.detail = detail;
         s.ms = QDateTime::currentMSecsSinceEpoch() - startMs;
         res.steps.append(s);
+        if (onStep)
+            onStep(s);
     };
     auto cleanup = [&]() {
         if (mounted) {
@@ -1287,6 +1292,7 @@ QJsonObject statusJson(const QString &repo)
     o.insert(QStringLiteral("kernel"), kernelVersion());
     const bool inst = installedSystem();
     o.insert(QStringLiteral("installed"), inst);
+    o.insert(QStringLiteral("is_root"), ::geteuid() == 0);
     const QJsonObject manifest = readInstallManifest();
     QString host = manifest.value(QStringLiteral("hostname")).toString();
     if (host.isEmpty())
@@ -1520,6 +1526,27 @@ int runCli(const QStringList &args)
         return Ok;
     }
 
+    if (cmd == QLatin1String("__install_root")) {
+        if (::geteuid() != 0) {
+            printErr(QStringLiteral("__install_root needs root"));
+            return OpFailed;
+        }
+        auto onStep = [](const StepResult &s) {
+            printOut(QStringLiteral("XYLDARA_UPDATER_STEP name=%1 ok=%2 detail=\"%3\"")
+                         .arg(s.name, s.ok ? QStringLiteral("1") : QStringLiteral("0"), s.detail));
+        };
+        const UpdateResult r = performUpdate(repoSpec, isoArg, reinstall, keepIso,
+                                             QStringLiteral("elevated"), onStep);
+        printOut(QStringLiteral("XYLDARA_UPDATER_RESULT %1").arg(compactJson(r.toJson())));
+        if (r.uptodate)
+            return Ok;
+        if (!r.ok) {
+            printErr(r.error);
+            return OpFailed;
+        }
+        return Ok;
+    }
+
     printErr(QStringLiteral("unknown command: %1").arg(cmd));
     printUsage(stderr);
     return Usage;
@@ -1551,7 +1578,78 @@ public:
         return compactJson(o);
     }
 
-    Q_INVOKABLE QString check()
+    Q_INVOKABLE void startCheck()
+    {
+        if (m_busy.exchange(true)) {
+            QJsonObject o;
+            o.insert(QStringLiteral("ok"), false);
+            o.insert(QStringLiteral("statusOk"), false);
+            o.insert(QStringLiteral("message"), QStringLiteral("Xyldara Updater is busy."));
+            emit checkFinished(compactJson(o));
+            return;
+        }
+        QThread *t = QThread::create([this]() {
+            const QString out = runCheck();
+            m_busy.store(false);
+            emit checkFinished(out);
+        });
+        connect(t, &QThread::finished, t, &QObject::deleteLater);
+        t->start();
+    }
+
+    // Runs the update in a worker thread. When the window runs as root, the
+    // update runs here. A normal desktop user gets the update through sudo,
+    // using the administrator password from the password dialog.
+    Q_INVOKABLE void startInstall(const QString &password)
+    {
+        if (m_busy.exchange(true)) {
+            QJsonObject o;
+            o.insert(QStringLiteral("ok"), false);
+            o.insert(QStringLiteral("statusOk"), false);
+            o.insert(QStringLiteral("message"), QStringLiteral("Xyldara Updater is busy."));
+            emit installFinished(compactJson(o));
+            return;
+        }
+        QThread *t = QThread::create([this, password]() {
+            QString out;
+            if (::geteuid() == 0)
+                out = runInstallDirect();
+            else
+                out = runInstallElevated(password);
+            m_busy.store(false);
+            emit installFinished(out);
+        });
+        connect(t, &QThread::finished, t, &QObject::deleteLater);
+        t->start();
+    }
+
+signals:
+    void checkFinished(const QString &result);
+    void installFinished(const QString &result);
+    void stepFinished(const QString &name, bool ok, const QString &detail);
+
+private:
+    std::atomic<bool> m_busy{false};
+
+    static QJsonObject outerFromResult(const UpdateResult &r)
+    {
+        QJsonObject o;
+        if (r.ok) {
+            o.insert(QStringLiteral("ok"), true);
+            o.insert(QStringLiteral("statusOk"), true);
+            o.insert(QStringLiteral("message"), r.uptodate
+                         ? r.message
+                         : QStringLiteral("Updated to XYLDARA OS %1. Restart to use the new kernel.").arg(r.version));
+        } else {
+            o.insert(QStringLiteral("ok"), false);
+            o.insert(QStringLiteral("statusOk"), false);
+            o.insert(QStringLiteral("message"), QStringLiteral("Update failed: %1").arg(r.error));
+        }
+        o.insert(QStringLiteral("result"), r.toJson());
+        return o;
+    }
+
+    QString runCheck()
     {
         const QString repo = resolveRepo(QString());
         QTemporaryDir temp;
@@ -1579,26 +1677,116 @@ public:
         return compactJson(o);
     }
 
-    Q_INVOKABLE QString install()
+    QString runInstallDirect()
     {
         const QString repo = resolveRepo(QString());
-        const UpdateResult r = performUpdate(repo, QString(), false, false, QStringLiteral("gui"));
-        const QJsonObject result = r.toJson();
-        printOut(QStringLiteral("XYLDARA_UPDATER_RESULT %1").arg(compactJson(result)));
-        QJsonObject o;
-        if (r.ok) {
-            o.insert(QStringLiteral("ok"), true);
-            o.insert(QStringLiteral("statusOk"), true);
-            o.insert(QStringLiteral("message"), r.uptodate
-                         ? r.message
-                         : QStringLiteral("Updated to XYLDARA OS %1. Restart to use the new kernel.").arg(r.version));
-        } else {
+        auto onStep = [this](const StepResult &s) {
+            emit stepFinished(s.name, s.ok, s.detail);
+        };
+        const UpdateResult r = performUpdate(repo, QString(), false, false, QStringLiteral("gui"), onStep);
+        printOut(QStringLiteral("XYLDARA_UPDATER_RESULT %1").arg(compactJson(r.toJson())));
+        return compactJson(outerFromResult(r));
+    }
+
+    QString runInstallElevated(const QString &password)
+    {
+        auto failed = [](const QString &msg) {
+            QJsonObject o;
             o.insert(QStringLiteral("ok"), false);
             o.insert(QStringLiteral("statusOk"), false);
-            o.insert(QStringLiteral("message"), QStringLiteral("Update failed: %1").arg(r.error));
+            o.insert(QStringLiteral("message"), msg);
+            return compactJson(o);
+        };
+        const QString repo = resolveRepo(QString());
+        QProcess proc;
+        proc.setProgram(QStringLiteral("sudo"));
+        proc.setArguments({QStringLiteral("-S"), QStringLiteral("-p"), QString(),
+                           QStringLiteral("--"), QCoreApplication::applicationFilePath(),
+                           QStringLiteral("__install_root"), QStringLiteral("--repo"), repo});
+        proc.start();
+        if (!proc.waitForStarted(10000))
+            return failed(QStringLiteral("Update failed: could not start sudo: %1").arg(proc.errorString()));
+        proc.write(password.toUtf8() + '\n');
+        proc.closeWriteChannel();
+
+        QByteArray outBuf;
+        QByteArray errBuf;
+        QString resultLine;
+        const QRegularExpression stepRe(QStringLiteral("^XYLDARA_UPDATER_STEP name=(\\S+) ok=([01]) detail=\"(.*)\"$"));
+        auto handleLine = [&](const QString &raw) {
+            const QString line = raw.trimmed();
+            if (line.startsWith(QStringLiteral("XYLDARA_UPDATER_STEP "))) {
+                const QRegularExpressionMatch m = stepRe.match(line);
+                if (m.hasMatch())
+                    emit stepFinished(m.captured(1), m.captured(2) == QStringLiteral("1"), m.captured(3));
+            } else if (line.startsWith(QStringLiteral("XYLDARA_UPDATER_RESULT "))) {
+                resultLine = line.mid(int(qstrlen("XYLDARA_UPDATER_RESULT ")));
+            }
+        };
+        auto consumeOut = [&]() {
+            while (true) {
+                const int idx = outBuf.indexOf('\n');
+                if (idx < 0)
+                    break;
+                const QString line = QString::fromUtf8(outBuf.left(idx));
+                outBuf.remove(0, idx + 1);
+                handleLine(line);
+            }
+        };
+        const qint64 deadline = QDateTime::currentMSecsSinceEpoch() + 4LL * 3600 * 1000;
+        while (proc.state() != QProcess::NotRunning) {
+            if (QDateTime::currentMSecsSinceEpoch() > deadline) {
+                proc.kill();
+                proc.waitForFinished(3000);
+                return failed(QStringLiteral("Update failed: timed out waiting for the update."));
+            }
+            proc.waitForReadyRead(300);
+            outBuf += proc.readAllStandardOutput();
+            errBuf += proc.readAllStandardError();
+            consumeOut();
         }
-        o.insert(QStringLiteral("result"), result);
-        return compactJson(o);
+        outBuf += proc.readAllStandardOutput();
+        errBuf += proc.readAllStandardError();
+        consumeOut();
+        if (!outBuf.trimmed().isEmpty())
+            handleLine(QString::fromUtf8(outBuf));
+
+        if (!resultLine.isEmpty()) {
+            QJsonParseError pe;
+            const QJsonDocument jd = QJsonDocument::fromJson(resultLine.toUtf8(), &pe);
+            if (pe.error == QJsonParseError::NoError && jd.isObject()) {
+                const QJsonObject child = jd.object();
+                const bool ok = child.value(QStringLiteral("ok")).toBool();
+                const bool uptodate = child.value(QStringLiteral("uptodate")).toBool();
+                QJsonObject o;
+                o.insert(QStringLiteral("ok"), ok);
+                o.insert(QStringLiteral("statusOk"), ok);
+                if (ok) {
+                    o.insert(QStringLiteral("message"), uptodate
+                                 ? child.value(QStringLiteral("message")).toString()
+                                 : QStringLiteral("Updated to XYLDARA OS %1. Restart to use the new kernel.")
+                                       .arg(child.value(QStringLiteral("version")).toString()));
+                } else {
+                    QString err = child.value(QStringLiteral("error")).toString();
+                    if (err.isEmpty())
+                        err = QStringLiteral("unknown error");
+                    o.insert(QStringLiteral("message"), QStringLiteral("Update failed: %1").arg(err));
+                }
+                o.insert(QStringLiteral("result"), child);
+                return compactJson(o);
+            }
+        }
+        QString err = QString::fromUtf8(errBuf).trimmed();
+        err.replace(QStringLiteral("\r"), QString());
+        const QStringList lines = err.split('\n', Qt::SkipEmptyParts);
+        if (!lines.isEmpty())
+            err = lines.last().trimmed();
+        if (err.isEmpty())
+            err = QStringLiteral("the privileged updater exited with code %1").arg(proc.exitCode());
+        if (err.contains(QStringLiteral("Sorry")) || err.contains(QStringLiteral("password"))
+            || err.contains(QStringLiteral("sudoers")))
+            return failed(QStringLiteral("Administrator password failed: %1").arg(err));
+        return failed(QStringLiteral("Update failed: %1").arg(err));
     }
 };
 

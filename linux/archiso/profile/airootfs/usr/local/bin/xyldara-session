@@ -87,8 +87,8 @@ if [ -f "$keyboard_conf" ]; then
 fi
 
 session_user=$(id -un)
-printf 'XYLDARA_SESSION_START version=1.0.2 compositor=labwc shell=xyldara-shell user=%s\n' "$session_user" > /dev/console 2>/dev/null || true
-printf '<4>XYLDARA_SESSION_START version=1.0.2 compositor=labwc shell=xyldara-shell user=%s\n' "$session_user" > /dev/kmsg 2>/dev/null || true
+printf 'XYLDARA_SESSION_START version=1.0.3 compositor=labwc shell=xyldara-shell user=%s\n' "$session_user" > /dev/console 2>/dev/null || true
+printf '<4>XYLDARA_SESSION_START version=1.0.3 compositor=labwc shell=xyldara-shell user=%s\n' "$session_user" > /dev/kmsg 2>/dev/null || true
 
 labwc 2>&1 | logger -t xyldara-session
 # labwc ended: stop the session bus and audio daemons started above so the

@@ -115,14 +115,14 @@ Default URL:
   "updated_at": "2027-01-02T00:00:00Z",
   "releases": [
     {
-      "version": "1.0.2",
-      "tag": "v1.0.2",
-      "iso": "xyldaraos-1.0.2-x86_64.iso",
-      "url": "https://github.com/TTvDaggerFN/XyldaraOS-Official/releases/download/v1.0.2/xyldaraos-1.0.2-x86_64.iso",
+      "version": "1.0.3",
+      "tag": "v1.0.3",
+      "iso": "xyldaraos-1.0.3-x86_64.iso",
+      "url": "https://github.com/TTvDaggerFN/XyldaraOS-Official/releases/download/v1.0.3/xyldaraos-1.0.3-x86_64.iso",
       "sha256": "<64 lowercase hex>",
       "size": 1358579712,
       "released_at": "2027-01-02T00:00:00Z",
-      "release_url": "https://github.com/TTvDaggerFN/XyldaraOS-Official/releases/tag/v1.0.2",
+      "release_url": "https://github.com/TTvDaggerFN/XyldaraOS-Official/releases/tag/v1.0.3",
       "notes": "First line of the release notes"
     }
   ]

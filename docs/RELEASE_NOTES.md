@@ -1,5 +1,27 @@
 # XYLDARA OS release notes
 
+## 1.0.3
+
+Release date: 2027-01-02
+Developer: YeeYeeDevelopment
+Base: Arch Linux, systemd, UEFI systemd-boot
+Tagline: **Beyond the Expected.**
+
+- Version labels changed from 1.0.2 to 1.0.3: `VERSION` is `1.0.3`,
+  `/etc/os-release` has `VERSION_ID=1.0.3`,
+  `VERSION="1.0.3 (Stable Release)"`, and `PRETTY_NAME="XYLDARA OS 1.0.3"`.
+- ISO name: `xyldaraos-1.0.3-x86_64.iso`.
+- Xyldara Installer 0.1: the install runs in a worker thread, so the window
+  does not freeze during wipe, format, copy, or initramfs work. Step status
+  updates live, and a failed step is marked FAIL.
+- Xyldara Updater 0.1: check and install run in a worker thread with live step
+  status. The window does not close while an update runs. When the window runs
+  as a normal user, it asks for the administrator password and runs the
+  privileged update through `sudo` (the user is in `wheel`).
+- Published through the signed update repository (`updates` branch):
+  installed 1.0.2 systems can update to 1.0.3 with Xyldara Updater.
+- No QEMU or real-hardware test run for this build yet.
+
 ## 1.0.2
 
 Release date: 2027-01-02

@@ -433,6 +433,20 @@ compatibility aliases (see [docs/MIGRATION.md](docs/MIGRATION.md)).
   disks, invalid credentials, and non-root installs are refused before any
   write. The installed system boots from the disk alone with systemd-boot
   and the ext4 root by UUID. See [docs/INSTALLER.md](docs/INSTALLER.md).
+- **Xyldara Updater (`xyldara-updater`)**: a 0.1 preview of the whole-OS
+  updater for installed systems. It reads a signed update index
+  (`index.json` + Ed25519 `index.json.sig`, default from the GitHub `updates`
+  branch), checks it with the trusted key
+  `/etc/xyldara/updater/trusted/xyldara-updates.pem`, downloads the release
+  ISO, checks its size and SHA-256 against the signed index, unpacks the new
+  root filesystem, copies it over `/` while keeping accounts, home, fstab,
+  machine-id, and user settings, regenerates the initramfs, and updates
+  systemd-boot, the kernel, and the boot entry on the ESP. The window
+  (Qt Quick, 1000×560) shows this system, the newest release, **Check for
+  updates**, and **Install update**. CLI: `xyldara-updater version`, `help`,
+  `status [--json]`, `check`, `download`, `install --confirm [--reinstall]
+  [--iso FILE]`; `install` needs root and an installed system (refused on the
+  live ISO). See [docs/UPDATER.md](docs/UPDATER.md).
 - **Xyldara Recovery (`xyldara-recovery`)**: a 0.1 preview of the recovery
   environment. The ISO has a second systemd-boot entry `XYLDARA OS Recovery
   0.1 (UEFI)` (`02-xyldara-recovery.conf`, boot parameter
@@ -712,12 +726,14 @@ linux/perf/              xyldara-perf: Xyldara Performance (boot breakdown, syst
 linux/security/          xyldara-security: Xyldara Security (read-only audit: accounts, files, keys, kernel, network, window)
 linux/recovery/          xyldara-recovery: Xyldara Recovery (recovery boot entry, tty1 text console, read-only diagnostics)
 linux/installer/         xyldara-installer: Xyldara Installer (Qt Quick window, CLI, 12-step install to a blank disk)
+linux/updater/           xyldara-updater: Xyldara Updater (whole-OS updates from a signed GitHub update repository)
 linux/hwd/               xyldara-hwd: hardware detection tool and --json report
 linux/login/             xyldara-lockscreen: login greeter and session lock screen (Wayland client)
 linux/xyr/               xyldara-xyr: Xyldara Runtime (XYR) package verifier and bubblewrap sandbox
 linux/xyr-sample/        xyldara-xyr-sample: Qt Quick sample .xyldara application
 linux/scripts/           setup-arch-env.sh (Arch + Qt 6 toolchain), build-iso.sh (ISO builder),
-                         build-xyr-packages.sh (packs and signs the sample .xyldara packages)
+                         build-xyr-packages.sh (packs and signs the sample .xyldara packages),
+                         publish-update-index.py (builds and signs the whole-OS update index)
 tests/test-iso-boot.py   QEMU/OVMF boot + desktop test for the ISO
 docs/                    architecture, migration, roadmap, build, branding, licensing, hardware, evidence
 XyldaraAI/                Xyldara AI 0.2.0 backend (installed at /usr/share/xyldara/ai; os_integration.py is the OS 0.1 preview)
@@ -996,6 +1012,7 @@ from 0.5.0 onward. See [docs/MIGRATION.md](docs/MIGRATION.md).
 - [Xyldara Security 0.2](docs/SECURITY.md)
 - [Xyldara Recovery 0.1](docs/RECOVERY.md)
 - [Xyldara Installer 0.1](docs/INSTALLER.md)
+- [Xyldara Updater 0.1](docs/UPDATER.md)
 - [Hardware compatibility](docs/HARDWARE_COMPATIBILITY.md)
 - [QEMU hardware profile matrix](docs/HARDWARE_MATRIX.md)
 - [Licensing](docs/LICENSING.md)

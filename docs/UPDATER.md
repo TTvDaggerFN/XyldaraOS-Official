@@ -90,6 +90,11 @@ ISO with `xyldara-installer`.
 
 ## Update repository (GitHub `updates` branch)
 
+All future XYLDARA OS upgrades and improvements go through this update
+repository: publish a new signed release ISO to the GitHub releases, then the
+`Publish Updates` workflow rebuilds `index.json` and `index.json.sig` on the
+`updates` branch. Installed systems pick it up with Xyldara Updater.
+
 The update repository is the orphan branch `updates` of
 `TTvDaggerFN/XyldaraOS-Official`:
 

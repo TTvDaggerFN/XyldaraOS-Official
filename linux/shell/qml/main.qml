@@ -39,6 +39,14 @@ Window {
             { id: "settings", name: "Settings", detail: "System, hardware, network, audio", glyph: "S" },
             { id: "files", name: "Files", detail: "Browse folders and preview files", glyph: "F" }
         ]
+        // Quick-launch apps shown at the top of the Start launcher so the
+        // Installer, Browser, Terminal, and Updater are visible right away.
+        property var quickApps: [
+            { id: "installer", name: "Installer", glyph: "I" },
+            { id: "browser", name: "Browser", glyph: "B" },
+            { id: "terminal", name: "Terminal", glyph: ">_" },
+            { id: "updater", name: "Updater", glyph: "U" }
+        ]
         // Apps that match the Start launcher search text (all apps when the
         // search is empty). selectedApp indexes this list.
         property var filteredApps: {
@@ -423,7 +431,7 @@ Window {
     property string layerRole: "dock"
     visible: false
     width: 680
-    height: (shell.menuOpen || shell.powerOpen) ? 440 : 102
+    height: (shell.menuOpen || shell.powerOpen) ? 510 : 102
     color: "transparent"
     title: "XYLDARA OS Dock"
 
@@ -527,14 +535,16 @@ Window {
             }
         }
 
-        // Start launcher panel.
+        // Start launcher panel. The app rows and search box keep their screen
+        // positions (the column is anchored to the bottom); the Quick apps
+        // strip grows upward above the header when the panel opens.
         Rectangle {
             id: startPanel
             anchors.horizontalCenter: parent.horizontalCenter
             anchors.bottom: dock.top
             anchors.bottomMargin: 14
             width: 640
-            height: 320
+            height: 404
             radius: 14
             color: "#F5171A1F"
             border.width: 1
@@ -546,9 +556,83 @@ Window {
                 if (visible && shell.menuOpen) startSearch.forceActiveFocus();
             }
 
+            // Quick-launch strip: Installer, Browser, Terminal, Updater.
             Column {
-                anchors.fill: parent
-                anchors.margins: 22
+                id: quickStrip
+                anchors.horizontalCenter: parent.horizontalCenter
+                anchors.bottom: launcherColumn.top
+                anchors.bottomMargin: 8
+                spacing: 6
+                width: startPanel.width - 44
+
+                Text {
+                    text: "QUICK APPS"
+                    color: "#8E98A6"
+                    font.family: "DejaVu Sans"
+                    font.pixelSize: 10
+                    font.weight: Font.DemiBold
+                }
+                Row {
+                    spacing: 8
+                    Repeater {
+                        model: shell.quickApps
+                        Rectangle {
+                            width: (quickStrip.width - 3 * 8) / 4
+                            height: 46
+                            radius: 9
+                            color: quickMouse.containsMouse ? "#2E3540" : "#232830"
+                            border.width: 1
+                            border.color: quickMouse.containsMouse ? "#F05A5A" : "#343B46"
+
+                            MouseArea {
+                                id: quickMouse
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: shell.launch(modelData.id)
+                            }
+                            Row {
+                                anchors.centerIn: parent
+                                spacing: 8
+                                Rectangle {
+                                    width: 28
+                                    height: 28
+                                    radius: 7
+                                    color: quickMouse.containsMouse ? "#D62B2B" : "#1B2027"
+                                    border.width: 1
+                                    border.color: quickMouse.containsMouse ? "#F05A5A" : "#343B46"
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    Text {
+                                        anchors.centerIn: parent
+                                        text: modelData.glyph
+                                        color: "#FFFFFF"
+                                        font.family: "DejaVu Sans"
+                                        font.pixelSize: 11
+                                        font.weight: Font.Bold
+                                    }
+                                }
+                                Text {
+                                    text: modelData.name
+                                    color: "#F2F4F7"
+                                    font.family: "DejaVu Sans"
+                                    font.pixelSize: 13
+                                    font.weight: Font.DemiBold
+                                    anchors.verticalCenter: parent.verticalCenter
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            Column {
+                id: launcherColumn
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.bottom: parent.bottom
+                anchors.leftMargin: 22
+                anchors.rightMargin: 22
+                anchors.bottomMargin: 46
                 spacing: 10
 
                 Item {

@@ -53,6 +53,10 @@ public:
         static const QHash<QString, QString> binaries = {
             {QStringLiteral("settings"), QStringLiteral("/usr/local/bin/xyldara-control")},
             {QStringLiteral("files"), QStringLiteral("/usr/local/bin/xyldara-files")},
+            {QStringLiteral("installer"), QStringLiteral("/usr/local/bin/xyldara-installer")},
+            {QStringLiteral("browser"), QStringLiteral("/usr/local/bin/xyldara-browser")},
+            {QStringLiteral("terminal"), QStringLiteral("/usr/bin/foot")},
+            {QStringLiteral("updater"), QStringLiteral("/usr/local/bin/xyldara-updater")},
         };
         const QString binary = binaries.value(app);
         if (binary.isEmpty()) {

@@ -53,6 +53,15 @@
     <keybind key="W-b">
       <action name="Execute" command="/usr/local/bin/xyldara-browser" />
     </keybind>
+    <keybind key="W-t">
+      <action name="Execute" command="/usr/bin/foot" />
+    </keybind>
+    <keybind key="W-i">
+      <action name="Execute" command="/usr/local/bin/xyldara-installer" />
+    </keybind>
+    <keybind key="W-u">
+      <action name="Execute" command="/usr/local/bin/xyldara-updater" />
+    </keybind>
     <!-- Lock the session (ext-session-lock lock screen). -->
     <keybind key="W-l">
       <action name="Execute" command="/usr/local/bin/xyldara-lockscreen" />

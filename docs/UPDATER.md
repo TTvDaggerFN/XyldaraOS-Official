@@ -20,8 +20,9 @@ sudo xyldara-updater install --confirm
 # Then restart to use the new kernel
 ```
 
-Open the window with `xyldara-updater` (no arguments) or from the desktop
-entry `Xyldara Updater`. The window shows this system, the newest release,
+Open the window with `xyldara-updater` (no arguments), from the desktop
+entry `Xyldara Updater`, or from the Start launcher **Updater** quick app
+(Super+U also opens it). The window shows this system, the newest release,
 **Check for updates**, and **Install update**.
 
 The live ISO runs from RAM only. `install` refuses to run there (it needs

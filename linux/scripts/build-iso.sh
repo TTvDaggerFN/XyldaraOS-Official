@@ -295,6 +295,8 @@ for unit in \
     "$AIROOT/usr/share/xyldara/updater/XyldaraEmblem.qml" \
     "$AIROOT/etc/xyldara/updater/trusted/xyldara-updates.pem" \
     "$AIROOT/usr/bin/unsquashfs" \
+    "$AIROOT/usr/bin/foot" \
+    "$AIROOT/usr/share/applications/foot.desktop" \
     "$AIROOT/usr/bin/python3" \
     "$AIROOT/usr/local/bin/xyldara-browser" \
     "$AIROOT/usr/lib/libQt6WebEngineCore.so.6" \

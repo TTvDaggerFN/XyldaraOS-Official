@@ -48,8 +48,10 @@
 #include <QUrl>
 
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <cstdio>
+#include <functional>
 #include <sys/stat.h>
 #include <sys/types.h>
 #include <unistd.h>
@@ -678,7 +680,8 @@ void cleanupMounts(const QString &workDir)
 }
 
 InstallResult performInstall(const QString &diskPath, const QString &user, const QString &password,
-                             const QString &mode)
+                             const QString &mode,
+                             const std::function<void(const QString &, bool, const QString &)> &onStep = {})
 {
     Q_UNUSED(mode);
     InstallResult res;
@@ -688,14 +691,16 @@ InstallResult performInstall(const QString &diskPath, const QString &user, const
     const QString workDir = QString::fromLatin1(kWorkDir);
     const QString liveRoot = QString::fromLatin1(kLiveRootfs);
 
-    auto record = [&res](const QString &name, bool ok, const QString &detail,
-                         Clock::time_point start) {
+    auto record = [&res, &onStep](const QString &name, bool ok, const QString &detail,
+                                  Clock::time_point start) {
         StepResult s;
         s.name = name;
         s.ok = ok;
         s.detail = cleanText(detail);
         s.ms = elapsedMs(start, Clock::now());
         res.steps.append(s);
+        if (onStep)
+            onStep(s.name, s.ok, s.detail);
     };
     auto fail = [&res, &workDir](const QString &step, const QString &msg) {
         res.ok = false;
@@ -813,7 +818,7 @@ InstallResult performInstall(const QString &diskPath, const QString &user, const
         const ProcResult r = runProc(QStringLiteral("mkfs.ext4"),
                                      {QStringLiteral("-F"), QStringLiteral("-q"),
                                       QStringLiteral("-L"), QStringLiteral("xyldara-root"), rootPart},
-                                     180000);
+                                     600000);
         if (!r.ok())
             return fail(QStringLiteral("mkfs_root"), procErrorLine(r, QStringLiteral("mkfs.ext4 failed")));
         const ProcResult u = runProc(QStringLiteral("blkid"),
@@ -863,7 +868,7 @@ InstallResult performInstall(const QString &diskPath, const QString &user, const
         const Clock::time_point s = Clock::now();
         const ProcResult r = runProc(QStringLiteral("cp"),
                                      {QStringLiteral("-a"), liveRoot + QStringLiteral("/."), workDir + QStringLiteral("/")},
-                                     900000);
+                                     3600000);
         if (!r.ok())
             return fail(QStringLiteral("copy_rootfs"), procErrorLine(r, QStringLiteral("copy rootfs failed")));
         // The live system gets /etc/os-release as a symlink in its writable
@@ -970,7 +975,7 @@ InstallResult performInstall(const QString &diskPath, const QString &user, const
                                               "-g /boot/initramfs-linux.img").arg(kver);
         const ProcResult r = runProc(QStringLiteral("arch-chroot"),
                                      {workDir, QStringLiteral("/bin/bash"), QStringLiteral("-c"), script},
-                                     300000);
+                                     1200000);
         const QString initramfs = workDir + QStringLiteral("/boot/initramfs-linux.img");
         const QString machineId = workDir + QStringLiteral("/etc/machine-id");
         if (!r.ok())
@@ -1393,6 +1398,12 @@ class InstallerBackend : public QObject
 public:
     explicit InstallerBackend(QObject *parent = nullptr) : QObject(parent) {}
 
+signals:
+    void installFinished(const QString &resultJson);
+    void stepFinished(const QString &name, bool ok, const QString &detail);
+
+public:
+
     Q_INVOKABLE QString refresh()
     {
         const QJsonObject sys = systemInfoJson();
@@ -1427,11 +1438,16 @@ public:
         return compactJson(o);
     }
 
-    Q_INVOKABLE QString install(const QString &diskPath, const QString &userName,
-                                const QString &password, const QString &confirmPassword)
+    // Runs the install in a worker thread so the window keeps repainting and
+    // answering input. Step and final results come back over queued signals.
+    Q_INVOKABLE void startInstall(const QString &diskPath, const QString &userName,
+                                  const QString &password, const QString &confirmPassword)
     {
-        if (m_busy)
-            return compactJson(errorJson(QStringLiteral("an install is already running"), QStringLiteral("busy")));
+        if (m_busy.load()) {
+            emit installFinished(compactJson(errorJson(QStringLiteral("an install is already running"),
+                                                       QStringLiteral("busy"))));
+            return;
+        }
         const QString disk = cleanText(diskPath);
         const QString user = cleanText(userName);
         QString credError;
@@ -1452,52 +1468,68 @@ public:
             o.insert(QStringLiteral("error"), credError);
             o.insert(QStringLiteral("message"),
                      QStringLiteral("Install failed at step validate: %1; nothing was written.").arg(credError));
-            return compactJson(o);
+            emit installFinished(compactJson(o));
+            return;
         }
-        m_busy = true;
+        m_busy.store(true);
         printOut(QStringLiteral("XYLDARA_INSTALLER_START disk=%1 user=%2").arg(disk, user));
-        const InstallResult res = performInstall(diskPath, user, password, QStringLiteral("window"));
-        const QJsonObject report = resultJson(res, QStringLiteral("window"));
-        writeReportFile(report);
-        int okSteps = 0;
-        for (const StepResult &s : res.steps) {
-            if (s.ok)
-                ++okSteps;
-        }
-        printOut(QStringLiteral("XYLDARA_INSTALLER_RUN ok=%1 disk=%2 steps=%3/%4 duration_s=%5 "
-                                "root_uuid=%6 esp_uuid=%7 user=%8")
-                     .arg(res.ok ? QStringLiteral("1") : QStringLiteral("0"))
-                     .arg(res.diskPath.isEmpty() ? disk : res.diskPath)
-                     .arg(okSteps)
-                     .arg(res.steps.size())
-                     .arg(fmt1(res.durationMs / 1000.0), res.rootUuid, res.espUuid, res.user));
-        if (!res.ok)
-            printOut(QStringLiteral("XYLDARA_INSTALLER_ERROR %1").arg(res.error));
-        m_busy = false;
+        QThread *worker = QThread::create([this, disk, diskPath, user, password]() {
+            const InstallResult res = performInstall(
+                diskPath, user, password, QStringLiteral("window"),
+                [this](const QString &name, bool ok, const QString &detail) {
+                    printOut(QStringLiteral("XYLDARA_INSTALLER_STEP name=%1 ok=%2 detail=\"%3\"")
+                                 .arg(name, ok ? QStringLiteral("1") : QStringLiteral("0"), detail));
+                    QMetaObject::invokeMethod(this, [this, name, ok, detail]() {
+                        emit stepFinished(name, ok, detail);
+                    }, Qt::QueuedConnection);
+                });
+            const QJsonObject report = resultJson(res, QStringLiteral("window"));
+            writeReportFile(report);
+            int okSteps = 0;
+            for (const StepResult &s : res.steps) {
+                if (s.ok)
+                    ++okSteps;
+            }
+            printOut(QStringLiteral("XYLDARA_INSTALLER_RUN ok=%1 disk=%2 steps=%3/%4 duration_s=%5 "
+                                    "root_uuid=%6 esp_uuid=%7 user=%8")
+                         .arg(res.ok ? QStringLiteral("1") : QStringLiteral("0"))
+                         .arg(res.diskPath.isEmpty() ? disk : res.diskPath)
+                         .arg(okSteps)
+                         .arg(res.steps.size())
+                         .arg(fmt1(res.durationMs / 1000.0), res.rootUuid, res.espUuid, res.user));
+            if (!res.ok)
+                printOut(QStringLiteral("XYLDARA_INSTALLER_ERROR %1").arg(res.error));
+            m_busy.store(false);
 
-        QJsonObject o;
-        o.insert(QStringLiteral("ok"), true);
-        o.insert(QStringLiteral("statusOk"), res.ok);
-        o.insert(QStringLiteral("disk"), res.diskPath.isEmpty() ? disk : res.diskPath);
-        o.insert(QStringLiteral("steps"), report.value(QStringLiteral("steps")));
-        o.insert(QStringLiteral("manifest"), res.manifest);
-        o.insert(QStringLiteral("duration_ms"), res.durationMs);
-        o.insert(QStringLiteral("failed_step"), res.failedStep);
-        o.insert(QStringLiteral("error"), res.error);
-        QString message;
-        if (res.ok) {
-            message = QStringLiteral("XYLDARA OS is installed on %1. Sign in as %2. Remove the live medium and boot from the disk.")
-                          .arg(res.diskPath, res.user);
-        } else {
-            message = QStringLiteral("Install failed at step %1: %2").arg(res.failedStep, res.error);
-        }
-        o.insert(QStringLiteral("message"), message);
-        return compactJson(o);
+            QJsonObject o;
+            o.insert(QStringLiteral("ok"), true);
+            o.insert(QStringLiteral("statusOk"), res.ok);
+            o.insert(QStringLiteral("disk"), res.diskPath.isEmpty() ? disk : res.diskPath);
+            o.insert(QStringLiteral("steps"), report.value(QStringLiteral("steps")));
+            o.insert(QStringLiteral("manifest"), res.manifest);
+            o.insert(QStringLiteral("duration_ms"), res.durationMs);
+            o.insert(QStringLiteral("failed_step"), res.failedStep);
+            o.insert(QStringLiteral("error"), res.error);
+            QString message;
+            if (res.ok) {
+                message = QStringLiteral("XYLDARA OS is installed on %1. Sign in as %2. Remove the live medium and boot from the disk.")
+                              .arg(res.diskPath, res.user);
+            } else {
+                message = QStringLiteral("Install failed at step %1: %2").arg(res.failedStep, res.error);
+            }
+            o.insert(QStringLiteral("message"), message);
+            const QString out = compactJson(o);
+            QMetaObject::invokeMethod(this, [this, out]() {
+                emit installFinished(out);
+            }, Qt::QueuedConnection);
+        });
+        QObject::connect(worker, &QThread::finished, worker, &QObject::deleteLater);
+        worker->start();
     }
 
 private:
     bool m_readyPrinted = false;
-    bool m_busy = false;
+    std::atomic<bool> m_busy{false};
 };
 
 int main(int argc, char **argv)

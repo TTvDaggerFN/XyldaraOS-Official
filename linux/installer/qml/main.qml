@@ -32,6 +32,36 @@ Window {
     property string page: "main"
     property bool installed: false
 
+    onClosing: function(close) {
+        // Keep the window open while the install worker runs; closing the
+        // window would exit the app and stop the install midway.
+        if (win.busy)
+            close.accepted = false
+    }
+
+    Connections {
+        target: installer
+        function onInstallFinished(result) {
+            var r = null
+            try {
+                r = JSON.parse(result)
+            } catch (e) {
+                r = null
+            }
+            applyResult(r)
+        }
+        function onStepFinished(name, ok, detail) {
+            for (var i = 0; i < stepModel.count; ++i) {
+                if (stepModel.get(i).name === name) {
+                    stepModel.setProperty(i, "stateText", ok === true ? "OK" : "FAIL")
+                    stepModel.setProperty(i, "stateCode", ok === true ? 1 : 2)
+                    break
+                }
+            }
+            win.statusMessage = "Installing XYLDARA OS: " + name + " — " + detail
+        }
+    }
+
     function fact(v) {
         return (v === undefined || v === null || v === "") ? "—" : String(v)
     }
@@ -118,6 +148,16 @@ Window {
             }
             win.installed = r.statusOk === true
             win.statusOk = r.statusOk === true
+            if (win.installed !== true && r.failed_step !== undefined && r.failed_step !== "") {
+                for (var k = 0; k < stepModel.count; ++k) {
+                    if (stepModel.get(k).name === r.failed_step &&
+                            stepModel.get(k).stateCode !== 2) {
+                        stepModel.setProperty(k, "stateText", "FAIL")
+                        stepModel.setProperty(k, "stateCode", 2)
+                        break
+                    }
+                }
+            }
             win.statusMessage = r.message || (win.installed ? "Install finished." : "Install failed.")
         } else {
             win.statusOk = false
@@ -140,14 +180,10 @@ Window {
         win.installed = false
         win.statusMessage = "Installing XYLDARA OS to " + win.selectedPath + "..."
         resetSteps()
-        var r = null
-        try {
-            r = JSON.parse(installer.install(win.selectedPath, userField.text,
-                                             passField.text, confirmField.text))
-        } catch (e) {
-            r = null
-        }
-        applyResult(r)
+        // startInstall returns at once; the worker thread sends step and
+        // result signals so the window stays responsive during the copy.
+        installer.startInstall(win.selectedPath, userField.text,
+                               passField.text, confirmField.text)
     }
     Component.onCompleted: {
         var r = null

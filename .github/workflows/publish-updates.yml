@@ -42,7 +42,7 @@ jobs:
           set -euo pipefail
           KEY_FILE="$(mktemp)"
           OUT_DIR="$(mktemp -d)"
-          trap 'rm -f "$KEY_FILE"; rm -rf "$OUT_DIR"' EXIT
+          trap 'rm -f "$KEY_FILE"' EXIT
           chmod 600 "$KEY_FILE"
           printf '%s\n' "$SIGNING_KEY" > "$KEY_FILE"
           python3 linux/scripts/publish-update-index.py \

@@ -147,6 +147,7 @@ build_component linux/perf xyldara-perf perf
 build_component linux/security xyldara-security security
 build_component linux/recovery xyldara-recovery ""
 build_component linux/installer xyldara-installer installer
+build_component linux/updater xyldara-updater updater
 
 # Xyldara AI OS integration: install the Xyldara AI 0.2.0 Python backend
 # (standard library only) at /usr/share/xyldara/ai for the xyldara-ai window
@@ -168,6 +169,7 @@ for pair in             "yee-shell:xyldara-shell" "yee-settings:xyldara-control"
             "yee-defender:xyldara-defender" "yee-ai:xyldara-ai" "yee-perf:xyldara-perf" \
             "yee-security:xyldara-security" "yee-recovery:xyldara-recovery" \
             "yee-installer:xyldara-installer" \
+            "yee-updater:xyldara-updater" \
             "yee-hwd:xyldara-hwd" \
             "yee-lockscreen:xyldara-lockscreen" "yee-login:xyldara-login" \
             "yee-session:xyldara-session" "yee-welcome:xyldara-welcome" \
@@ -225,6 +227,7 @@ for unit in \
     "$AIROOT/usr/local/bin/xyldara-xyr-sample" \
     "$AIROOT/usr/bin/bwrap" \
     "$AIROOT/usr/bin/openssl" \
+    "$AIROOT/usr/bin/unsquashfs" \
     "$AIROOT/usr/share/xyldara/apps/xyldara-xyr-sample.xyldara" \
     "$AIROOT/usr/share/xyldara/apps/xyldara-xyr-probe.xyldara" \
     "$AIROOT/usr/share/xyldara/apps/xyldara-xyr-probe-open.xyldara" \
@@ -284,6 +287,14 @@ for unit in \
     "$AIROOT/usr/share/xyldara/installer/main.qml" \
     "$AIROOT/usr/share/xyldara/installer/InstallerButton.qml" \
     "$AIROOT/usr/share/xyldara/installer/XyldaraEmblem.qml" \
+    "$AIROOT/usr/local/bin/xyldara-updater" \
+    "$AIROOT/usr/local/bin/yee-updater" \
+    "$AIROOT/usr/share/applications/xyldara-updater.desktop" \
+    "$AIROOT/usr/share/xyldara/updater/main.qml" \
+    "$AIROOT/usr/share/xyldara/updater/UpdaterButton.qml" \
+    "$AIROOT/usr/share/xyldara/updater/XyldaraEmblem.qml" \
+    "$AIROOT/etc/xyldara/updater/trusted/xyldara-updates.pem" \
+    "$AIROOT/usr/bin/unsquashfs" \
     "$AIROOT/usr/bin/python3" \
     "$AIROOT/usr/local/bin/xyldara-browser" \
     "$AIROOT/usr/lib/libQt6WebEngineCore.so.6" \

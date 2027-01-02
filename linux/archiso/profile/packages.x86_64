@@ -86,6 +86,10 @@ dnsmasq
 bubblewrap
 openssl
 
+# 1.0.0 Xyldara Updater (whole-OS updates): unsquashfs unpacks the new
+# airootfs.sfs from the verified release ISO before it is applied over /.
+squashfs-tools
+
 # 0.8.0 Xyldara AI OS integration: Python 3 standard-library backend for the
 # local Xyldara AI assistant window and CLI (no third-party Python packages).
 python

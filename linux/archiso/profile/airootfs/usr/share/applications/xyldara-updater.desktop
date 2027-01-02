@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Xyldara Updater
+Name[de]=Xyldara Updater
+Comment=Whole-OS updates from the signed XYLDARA OS update repository
+Comment[de]=Systemupdates aus dem signierten XYLDARA OS Update-Repository
+Exec=/usr/local/bin/xyldara-updater
+Icon=xyldara-app-icon
+Terminal=false
+Categories=System;Settings;
+Keywords=xyldara;updater;update;system;
+StartupNotify=true

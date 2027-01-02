@@ -1,0 +1,79 @@
+name: Publish Updates
+
+# Rebuilds and signs the whole-OS update index (updates branch) whenever a
+# GitHub release changes. The Xyldara Updater in XYLDARA OS reads index.json
+# and index.json.sig from:
+#   https://raw.githubusercontent.com/TTvDaggerFN/XyldaraOS-Official/updates/index.json
+on:
+  release:
+    types: [published, edited, released, deleted]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: publish-updates
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Check signing secret
+        env:
+          SIGNING_KEY: ${{ secrets.XYLDARA_UPDATER_SIGNING_KEY }}
+        run: |
+          if [ -z "$SIGNING_KEY" ]; then
+            echo "::error::Repository secret XYLDARA_UPDATER_SIGNING_KEY is not set"
+            exit 1
+          fi
+          echo "Signing secret is present"
+
+      - name: Build and sign update index
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          SIGNING_KEY: ${{ secrets.XYLDARA_UPDATER_SIGNING_KEY }}
+        run: |
+          set -euo pipefail
+          KEY_FILE="$(mktemp)"
+          OUT_DIR="$(mktemp -d)"
+          trap 'rm -f "$KEY_FILE"; rm -rf "$OUT_DIR"' EXIT
+          chmod 600 "$KEY_FILE"
+          printf '%s\n' "$SIGNING_KEY" > "$KEY_FILE"
+          python3 linux/scripts/publish-update-index.py \
+            --repo "$GITHUB_REPOSITORY" \
+            --key "$KEY_FILE" \
+            --out "$OUT_DIR"
+          ls -l "$OUT_DIR"
+          sha256sum "$OUT_DIR/index.json" "$OUT_DIR/index.json.sig"
+          echo "INDEX_OUT=$OUT_DIR" >> "$GITHUB_ENV"
+
+      - name: Publish updates branch
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test -n "$INDEX_OUT"
+          git init -q build/updates-branch
+          cd build/updates-branch
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          cp "$INDEX_OUT/index.json" "$INDEX_OUT/index.json.sig" "$INDEX_OUT/README.md" .
+          git add index.json index.json.sig README.md
+          git commit -q -m "Publish signed XYLDARA OS update index" || echo "No changes to publish"
+          AUTH="$(printf 'x-access-token:%s' "$GITHUB_TOKEN" | base64 -w0)"
+          git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $AUTH" \
+            push --force "https://github.com/${GITHUB_REPOSITORY}.git" HEAD:refs/heads/updates
+          echo "Published updates branch:"
+          python3 - <<'PY'
+          import json
+          data = json.load(open("index.json"))
+          print("format", data["format"], "updated_at", data["updated_at"])
+          for rel in data["releases"]:
+              print(" ", rel["version"], rel["iso"], rel["size"], rel["sha256"][:16])
+          PY

@@ -1,0 +1,41 @@
+{
+  "format": 1,
+  "name": "xyldara-os",
+  "channel": "stable",
+  "updated_at": "2027-01-02T03:32:51Z",
+  "releases": [
+    {
+      "version": "1.0.3",
+      "tag": "v1.0.3",
+      "iso": "xyldaraos-1.0.3-x86_64.iso",
+      "url": "https://github.com/TTvDaggerFN/XyldaraOS-Official/releases/download/v1.0.3/xyldaraos-1.0.3-x86_64.iso",
+      "sha256": "e4adb3dc4700fc1f768cb4f235cf263e9ec53670db405ebabd5803b1bad62e3b",
+      "size": 1366382592,
+      "released_at": "2027-01-02T03:31:27Z",
+      "release_url": "https://github.com/TTvDaggerFN/XyldaraOS-Official/releases/tag/v1.0.3",
+      "notes": "XYLDARA OS 1.0.3"
+    },
+    {
+      "version": "1.0.2",
+      "tag": "v1.0.2",
+      "iso": "xyldaraos-1.0.2-x86_64.iso",
+      "url": "https://github.com/TTvDaggerFN/XyldaraOS-Official/releases/download/v1.0.2/xyldaraos-1.0.2-x86_64.iso",
+      "sha256": "0444df585cf0636057f66bf7a1321e5559d43d9a27444d868a38957af882d891",
+      "size": 1366362112,
+      "released_at": "2027-01-02T02:48:06Z",
+      "release_url": "https://github.com/TTvDaggerFN/XyldaraOS-Official/releases/tag/v1.0.2",
+      "notes": "XYLDARA OS 1.0.2."
+    },
+    {
+      "version": "1.0.0",
+      "tag": "v1.0.0",
+      "iso": "xyldaraos-1.0.0-x86_64.iso",
+      "url": "https://github.com/TTvDaggerFN/XyldaraOS-Official/releases/download/v1.0.0/xyldaraos-1.0.0-x86_64.iso",
+      "sha256": "63dd942be4136296957d23a4f171d1c876882942b6fe4cb791a66d68b9292819",
+      "size": 1366353920,
+      "released_at": "2027-01-02T00:40:42Z",
+      "release_url": "https://github.com/TTvDaggerFN/XyldaraOS-Official/releases/tag/v1.0.0",
+      "notes": "Release date: 2027-01-01 (ISO built 2027-01-01; QEMU tests finished 2027-01-02)"
+    }
+  ]
+}

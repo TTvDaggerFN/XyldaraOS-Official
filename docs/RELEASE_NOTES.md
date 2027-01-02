@@ -1,5 +1,29 @@
 # XYLDARA OS release notes
 
+## 1.0.2
+
+Release date: 2027-01-02
+Developer: YeeYeeDevelopment
+Base: Arch Linux, systemd, UEFI systemd-boot
+Tagline: **Beyond the Expected.**
+
+- Version labels changed from 1.0.0 to 1.0.2: `VERSION` is `1.0.2`,
+  `/etc/os-release` has `VERSION_ID=1.0.2`, `VERSION="1.0.2 (Stable Release)"`,
+  and `PRETTY_NAME="XYLDARA OS 1.0.2"`.
+- ISO name: `xyldaraos-1.0.2-x86_64.iso`.
+- Boot entries `XYLDARA OS 1.0.2 (UEFI)` and `XYLDARA OS 1.0.2 (installed)`,
+  boot splash, `/etc/issue`, `/etc/motd`, welcome banner, desktop watermark,
+  top bar `Stable Release 1.0.2`, Settings, login, Store, Browser, Files,
+  Installer, and hardware report show 1.0.2.
+- Start launcher: new **Quick apps** strip with **Installer**, **Browser**,
+  **Terminal**, and **Updater** tiles. The Settings and Files rows and the
+  search box keep their positions.
+- Terminal: `foot` 1.29 is installed in the live image; Super+T opens it
+  (Super+I Installer, Super+B Browser, Super+U Updater).
+- Xyldara Updater 0.1 preview: signed whole-OS updates from the GitHub
+  `updates` branch (`index.json` + Ed25519 `index.json.sig`).
+- No QEMU or real-hardware test run for this build yet.
+
 ## 1.0.0 Stable Release — Initial Public Release
 
 Release date: 2027-01-01 (ISO built 2027-01-01; QEMU tests finished 2027-01-02)

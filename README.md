@@ -17,14 +17,16 @@ The 0.7.0 image was renamed from YeeYeeOS to XYLDARA OS; old `yee-*`
 commands, PAM service, config paths, and environment variables remain as
 compatibility aliases (see [docs/MIGRATION.md](docs/MIGRATION.md)).
 
-- Version: **1.0.0 Stable Release**
+- Version: **1.0.2 Stable Release**
 - Architecture: x86_64, UEFI
 - Base: Arch Linux, systemd, Linux kernel 7.3
 - Status: live stable ISO boots in QEMU/OVMF to an XYLDARA OS login screen
   (PAM sign-in over labwc + ext-session-lock with a session picker for the
   `root` and `xyldara` accounts), then a labwc Wayland desktop
   with the layer-shell XYLDARA OS Qt 6/QML shell, window management, a Super+L
-  lock screen, a Start launcher that opens Xyldara Control and Xyldara Files,
+  lock screen, a Start launcher that opens Xyldara Control and Xyldara Files
+  plus Quick apps tiles for Xyldara Installer, Xyldara Browser, Terminal
+  (`foot`), and Xyldara Updater,
   NetworkManager with network controls, time zone, language, keyboard
   layout, and network proxy controls in Xyldara Control, the `xyldara-hwd`
   hardware report, PipeWire audio, Xyldara Runtime (XYR) sandboxed `.xyldara`
@@ -83,7 +85,7 @@ compatibility aliases (see [docs/MIGRATION.md](docs/MIGRATION.md)).
 
 ![XYR Sample app running in the sandbox on the xyldara desktop](docs/screenshots/xyldara-xyr-sample-xyldara-1.0.0.png)
 
-## What works today (1.0.0)
+## What works today (1.0.2)
 
 - **Login manager and lock screen (`xyldara-login`, `xyldara-lockscreen`)**:
   - `/usr/local/bin/xyldara-login` runs on tty1 from `/root/.bash_profile`. It
@@ -747,11 +749,11 @@ linux/scripts/setup-arch-env.sh
 
 # 2. Build the live stable ISO (about 5-7 minutes with a warm package cache)
 linux/scripts/build-iso.sh
-# -> build/iso-out/xyldaraos-1.0.0-x86_64.iso (+ .sha256)
+# -> build/iso-out/xyldaraos-1.0.2-x86_64.iso (+ .sha256)
 
 # 3. Boot and desktop-test it in QEMU/OVMF
 source ~/toolchain/env.sh   # provides qemu-system-x86_64 and OVMF_DIR here
-python3 tests/test-iso-boot.py --iso build/iso-out/xyldaraos-1.0.0-x86_64.iso
+python3 tests/test-iso-boot.py --iso build/iso-out/xyldaraos-1.0.2-x86_64.iso
 ```
 
 The same commands work on a normal Linux host with `qemu-system-x86_64`, OVMF,
@@ -986,6 +988,12 @@ See [docs/ROADMAP.md](docs/ROADMAP.md):
   built and tested in QEMU (97/97 checks), with the desktop, applications,
   docs, installation guide, and release packaging. Real hardware validation
   of the 1.0.0 ISO is still open.
+- **1.0.2** — version labels updated to 1.0.2 (`VERSION`, `/etc/os-release`,
+  boot entries, splash, shell, login, apps, ISO name
+  `xyldaraos-1.0.2-x86_64.iso`); Start launcher Quick apps tiles for
+  Installer, Browser, Terminal, and Updater; `foot` terminal on the live ISO;
+  signed whole-OS update index (GitHub `updates` branch). No QEMU or
+  real-hardware test run for this build yet.
 
 ## Previous custom-kernel project
 

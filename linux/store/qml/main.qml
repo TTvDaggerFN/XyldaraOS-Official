@@ -368,7 +368,7 @@ Window {
             anchors.right: parent.right
             anchors.rightMargin: 24
             anchors.verticalCenter: parent.verticalCenter
-            text: "XYLDARA OS 1.0.0"
+            text: "XYLDARA OS 1.0.2"
             color: "#6E7783"
             font.family: "DejaVu Sans"
             font.pixelSize: 11

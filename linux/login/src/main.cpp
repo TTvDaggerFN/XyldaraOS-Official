@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-XyldaraOS-Proprietary
-// XYLDARA OS lock screen and login screen (1.0.0).
+// XYLDARA OS lock screen and login screen (1.0.2).
 //
 // xyldara-lockscreen is a Wayland client for the ext-session-lock-v1 protocol.
 // labwc hides all normal windows and sends input only to the lock surface
@@ -60,7 +60,7 @@
 
 namespace {
 
-const char *kVersion = "1.0.0";
+const char *kVersion = "1.0.2";
 
 struct Output {
     uint32_t globalName = 0;
@@ -536,7 +536,7 @@ void drawLockScreen(QImage &img, const State &s, const QDateTime &now, QRectF *f
         p.setPen(cDim);
         const QFontMetrics fm(foot);
         const QString text = QStringLiteral(
-            "XYLDARA OS 1.0.0  ·  PAM sign-in  ·  ext-session-lock");
+            "XYLDARA OS 1.0.2  ·  PAM sign-in  ·  ext-session-lock");
         p.drawText(QRectF(0, h - 44, w, fm.height()), Qt::AlignHCenter, text);
     }
     p.end();

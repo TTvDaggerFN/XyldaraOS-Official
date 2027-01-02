@@ -596,7 +596,7 @@ Window {
                 Text {
                     id: versionText
                     anchors.centerIn: parent
-                    text: "1.0.0 Stable Release"
+                    text: "1.0.2 Stable Release"
                     color: win.cMetal
                     font.family: "DejaVu Sans"
                     font.pixelSize: 10
@@ -742,7 +742,7 @@ Window {
             anchors.bottom: parent.bottom
             anchors.bottomMargin: 14
             wrapMode: Text.WordWrap
-            text: "XYLDARA OS 1.0.0  ·  Live session\n↑ ↓ panes  ·  F5 refresh"
+            text: "XYLDARA OS 1.0.2  ·  Live session\n↑ ↓ panes  ·  F5 refresh"
             color: win.cMetalDim
             font.family: "DejaVu Sans"
             font.pixelSize: 11

@@ -1,0 +1,121 @@
+name: Build ISO
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag to create or update (default: v<VERSION>, for example v1.0.0)'
+        required: false
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-iso-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Free disk space
+        run: |
+          sudo rm -rf \
+            /usr/share/dotnet \
+            /usr/local/lib/android \
+            /opt/ghc \
+            /usr/local/share/boost \
+            /usr/share/swift \
+            /opt/microsoft \
+            /usr/share/google-cloud-sdk \
+            /usr/local/aws-cli \
+            /usr/local/aws-sam-cli \
+            /usr/lib/jvm \
+            /usr/local/share/chromium \
+            /usr/local/share/geckodriver \
+            /usr/local/share/chromedriver-linux64 \
+            2>/dev/null || true
+          sudo apt-get clean
+          df -h /
+
+      - name: Install host tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends zstd curl tar ca-certificates
+          python3 --version
+          zstd --version
+
+      - name: Prepare Arch build environment
+        run: bash linux/scripts/setup-arch-env.sh
+
+      - name: Build ISO
+        run: bash linux/scripts/build-iso.sh
+
+      - name: Verify ISO checksum
+        run: |
+          set -euo pipefail
+          ls -lh build/iso-out
+          cd build/iso-out
+          sha256sum -c *.iso.sha256
+          ISO_NAME="$(ls -1 *.iso | head -n 1)"
+          test -n "$ISO_NAME"
+          echo "ISO_NAME=$ISO_NAME" >> "$GITHUB_ENV"
+
+      - name: Upload workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: xyldara-iso-${{ github.run_number }}
+          path: |
+            build/iso-out/*.iso
+            build/iso-out/*.iso.sha256
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
+
+      - name: Create or update release assets
+        if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          VERSION="$(tr -d '[:space:]' < VERSION)"
+          if [ "${GITHUB_REF_TYPE:-}" = "tag" ]; then
+            TAG="${GITHUB_REF_NAME}"
+          else
+            TAG="${INPUT_TAG}"
+            if [ -z "$TAG" ]; then
+              TAG="v${VERSION}"
+            fi
+          fi
+          echo "Release tag: $TAG"
+          echo "ISO: $ISO_NAME ($(stat -c %s "build/iso-out/$ISO_NAME") bytes)"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Release $TAG exists; replacing assets"
+            gh release upload "$TAG" \
+              "build/iso-out/$ISO_NAME" \
+              "build/iso-out/$ISO_NAME.sha256" \
+              --clobber
+          else
+            echo "Release $TAG does not exist; creating it"
+            awk '/^## /{n++} n==1' docs/RELEASE_NOTES.md > build/release-notes.md
+            printf '\n\n## Downloads\n\n- `%s` (1.27 GiB, UEFI boot)\n- `%s.sha256`\n\nBuilt by GitHub Actions from commit `%s`.\n\nVerify: `sha256sum -c %s.sha256`\n' \
+              "$ISO_NAME" "$ISO_NAME" "$GITHUB_SHA" "$ISO_NAME" >> build/release-notes.md
+            gh release create "$TAG" \
+              "build/iso-out/$ISO_NAME" \
+              "build/iso-out/$ISO_NAME.sha256" \
+              --target "$GITHUB_SHA" \
+              --title "XYLDARA OS $VERSION" \
+              --notes-file build/release-notes.md \
+              --latest
+          fi
+          gh release view "$TAG" --json tagName,isDraft,assets \
+            --jq '{tag: .tagName, draft: .isDraft, assets: [.assets[] | {name, size, state}]}'
